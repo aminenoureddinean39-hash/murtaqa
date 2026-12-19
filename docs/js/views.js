@@ -692,7 +692,7 @@ img{width:34mm;height:34mm}
   /* ===================== مركز النور ===================== */
   M.route('nour', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'nour', title: 'مركز النور التربوي',
-      sub: 'المحضن الصيفي — أربعون يومًا، ولكلّ نادٍ مركزه وإدارته',
+      sub: 'محضنٌ تربويّ في العُطَل والمواسم وعلى مدار العام، ولكلّ نادٍ مركزه وإدارته',
       tabs: [{ k: 'centers', t: 'المراكز' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'campers', t: 'الملتحقون' }] });
     if (tab.k === 'centers') return entityPane(pane, 'centers',
       { emptyHint: 'مركزٌ في كلّ نادٍ، ولو كان فيه فوج واحد.' });
@@ -1685,7 +1685,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     { k: 'zad', nm: 'الزاد', ds: 'تحفيظ القرآن', ic: 'mushaf', g: '#0A3F49,#177C80', glow: 'rgba(23,124,128,.5)', on: true },
     { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#16294F,#2F5B95', glow: 'rgba(47,91,149,.5)', on: true },
     { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#5E3A0C,#B07F25', glow: 'rgba(176,127,37,.5)', on: true },
-    { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحضن الصيفي', ic: 'lamp', g: '#3D1F3A,#7A3E6E', glow: 'rgba(122,62,110,.5)', on: true },
+    { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحاضن والمواسم التربوية', ic: 'lamp', g: '#3D1F3A,#7A3E6E', glow: 'rgba(122,62,110,.5)', on: true },
     { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#4E1420,#97303F', glow: 'rgba(151,48,63,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
   const star = (x, y, s, o) => `<svg class="spark" style="inset-inline-start:${x};top:${y};width:${s}px;height:${s}px;opacity:${o}"

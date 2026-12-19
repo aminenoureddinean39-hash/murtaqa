@@ -237,6 +237,7 @@ const Murtaqa = (() => {
     // ----- مركز النور -----
     centers: { module: 'nour', label: 'المركز', fields: [
       { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1 },
+      { k: 'kind', t: 'نوع المحضن', type: 'select', col: 1, opts: ['صيفي', 'ربيعي', 'شتوي', 'على مدار العام', 'مناسبة خاصّة'] },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
       { k: 'director', t: 'المدير', type: 'text', col: 1 },
       { k: 'start', t: 'البداية', type: 'date', col: 1 },
