@@ -2,7 +2,7 @@
 // - GET  ?op=key          : المفتاح العامّ لاشتراك المتصفّح (عامّ، لا سرّ فيه)
 // - POST {op:'test'}      : إشعار تجريبي لأجهزة المستخدم نفسه (برمز دخوله)
 // - POST {type:'request'} : من قاعدة البيانات وحدها (بمفتاح سرّيّ داخلي) عند طلب انضمام جديد
-// - POST {type:'access'|'task'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
+// - POST {type:'access'|'task'|'visit'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
 import webpush from 'npm:web-push@3.6.7';
 
 const BASE = Deno.env.get('SUPABASE_URL')!;
@@ -76,7 +76,7 @@ async function admins() {
 // إشعار صاحب الإسناد: صلاحية أُسندت أو عُدّلت، أو مهمّة متابعة أُسندت إليه
 const ROLES: Record<string, string> = {
   admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع'
+  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة'
 };
 const UUID = /^[0-9a-f-]{36}$/;
 async function nameOf(col: string, id?: string) {
@@ -98,6 +98,27 @@ async function assigned(body: { type: string; path?: string; op?: string; actor?
     return sendTo([uid], {
       title: body.op === 'INSERT' ? 'أُسندت إليك صلاحيتك في مُرتقى' : 'عُدّلت صلاحيتك في مُرتقى',
       body: `${roles || 'عضو'}${club ? ' — ' + club : ''}. افتح التطبيق لتبدأ.`, url: SITE, tag: 'acc-' + uid
+    });
+  }
+  // استمارة نزول: يُشعَر مربّو الفوج ومساعدوهم، ورئيس النادي ومتابعه
+  if (body.type === 'visit') {
+    if (!/^visits\//.test(path) || !doc.group_id) return { sent: 0, devices: 0 };
+    const acc = (await rest('docs?col=eq.access&select=path,data')) as { path: string; data: Record<string, unknown> }[];
+    const to = new Set<string>();
+    for (const a of acc) {
+      const d = a.data || {}; if (d.status === 'suspended') continue;
+      const rs = (Array.isArray(d.roles) && d.roles.length ? d.roles : [d.role]) as string[];
+      const gs = Array.isArray(d.group_ids) ? d.group_ids as string[] : [];
+      if ((rs.includes('mentor') || rs.includes('assistant')) && gs.includes(String(doc.group_id))) to.add(a.path.split('/')[1]);
+      if ((rs.includes('club_manager') || rs.includes('club_followup')) && d.club_id && d.club_id === doc.club_id) to.add(a.path.split('/')[1]);
+    }
+    to.delete(String(body.actor || ''));
+    const g = await nameOf('groups', String(doc.group_id));
+    const band = doc.total == null ? '' : doc.total >= 85 ? 'ممتاز' : doc.total >= 70 ? 'جيّد' : doc.total >= 50 ? 'مقبول' : 'يحتاج مرافقة';
+    return sendTo([...to].filter(x => UUID.test(x)), {
+      title: `نزول ميدانيّ إلى ${g || 'الفوج'}`,
+      body: `سجّل ${String(doc.by_name || 'متابع').slice(0, 60)} استمارة المتابعة${doc.total != null ? ` — النتيجة ${doc.total}٪ (${band})` : ''}.`,
+      url: SITE + '?v=visits', tag: 'visit-' + path.split('/')[1]
     });
   }
   // مهمّة
@@ -123,7 +144,7 @@ Deno.serve(async (req) => {
     if (hook) {
       const want = await priv('hook');
       if (!want || hook !== want) return json({ error: 'forbidden' }, 403);
-      if (body.type === 'access' || body.type === 'task') return json(await assigned(body));
+      if (body.type === 'access' || body.type === 'task' || body.type === 'visit') return json(await assigned(body));
       if (body.type !== 'request' || !/^access_requests\/[0-9a-f-]{36}$/.test(String(body.path))) return json({ error: 'bad' }, 400);
       const doc = (await rest(`docs?path=eq.${encodeURIComponent(body.path)}&select=data`))?.[0]?.data || {};
       const name = String(doc.name || 'أخ جديد').slice(0, 80);

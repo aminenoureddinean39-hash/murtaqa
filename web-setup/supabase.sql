@@ -203,3 +203,73 @@ create trigger docs_notify_assign_upd after update on public.docs
     or (new.col = 'tasks' and coalesce(new.data->>'assignee_id', '') <> ''
       and old.data->>'assignee_id' is distinct from new.data->>'assignee_id'))
   execute function public.murtaqa_notify_assign();
+
+-- استمارات النزول: يملؤها كلّ من له حساب ولو لم يُسنَد إليه نطاق، ويعدّلها صاحبها أو الإدارة.
+-- ويُتاح لكلّ حساب قراءة أسماء النوادي والأفواج وحدها ليختار الفوج الذي نزل إليه.
+drop policy if exists docs_read   on public.docs;
+drop policy if exists docs_insert on public.docs;
+drop policy if exists docs_update on public.docs;
+drop policy if exists docs_delete on public.docs;
+
+create policy docs_read on public.docs for select to authenticated using (
+  public.murtaqa_is_owner() or public.murtaqa_is_member()
+  or path = 'access/' || auth.uid()::text
+  or path = 'access_requests/' || auth.uid()::text
+  or col in ('clubs', 'groups')
+  or (col = 'visits' and data->>'by_id' = auth.uid()::text)
+);
+create policy docs_insert on public.docs for insert to authenticated with check (
+  case col
+    when 'access' then public.murtaqa_is_admin()
+    when 'access_requests' then path = 'access_requests/' || auth.uid()::text or public.murtaqa_is_admin()
+    when 'visits' then data->>'by_id' = auth.uid()::text or public.murtaqa_is_admin() or public.murtaqa_is_owner()
+    else public.murtaqa_is_owner() or public.murtaqa_is_member()
+  end
+);
+create policy docs_update on public.docs for update to authenticated
+  using (
+    case col
+      when 'access' then public.murtaqa_is_admin()
+      when 'access_requests' then path = 'access_requests/' || auth.uid()::text or public.murtaqa_is_admin()
+      when 'visits' then data->>'by_id' = auth.uid()::text or public.murtaqa_is_admin() or public.murtaqa_is_owner()
+      else public.murtaqa_is_owner() or public.murtaqa_is_member()
+    end)
+  with check (
+    case col
+      when 'access' then public.murtaqa_is_admin()
+      when 'access_requests' then path = 'access_requests/' || auth.uid()::text or public.murtaqa_is_admin()
+      when 'visits' then data->>'by_id' = auth.uid()::text or public.murtaqa_is_admin() or public.murtaqa_is_owner()
+      else public.murtaqa_is_owner() or public.murtaqa_is_member()
+    end);
+create policy docs_delete on public.docs for delete to authenticated using (
+  case col
+    when 'access' then public.murtaqa_is_admin()
+    when 'access_requests' then path = 'access_requests/' || auth.uid()::text or public.murtaqa_is_admin()
+    when 'visits' then data->>'by_id' = auth.uid()::text or public.murtaqa_is_admin() or public.murtaqa_is_owner()
+    else public.murtaqa_is_owner() or public.murtaqa_is_member()
+  end
+);
+
+-- إشعار المربّي ومسؤولي النادي حين تُسجَّل استمارة نزول على فوجهم
+drop trigger if exists docs_notify_visit on public.docs;
+create trigger docs_notify_visit after insert on public.docs
+  for each row when (new.col = 'visits')
+  execute function public.murtaqa_notify_assign();
+
+create or replace function public.murtaqa_notify_assign() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  select v into s from public.murtaqa_private where k = 'hook';
+  if s is null then return new; end if;
+  perform net.http_post(
+    url := 'https://dtuxrhnnwmygwpgqpqih.supabase.co/functions/v1/murtaqa-push',
+    body := jsonb_build_object('type', case new.col when 'access' then 'access' when 'visits' then 'visit' else 'task' end,
+      'path', new.path, 'op', tg_op, 'actor', (select auth.uid())),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-murtaqa-hook', s),
+    timeout_milliseconds := 8000);
+  return new;
+exception when others then
+  return new;
+end $$;
+revoke execute on function public.murtaqa_notify_assign() from public, anon, authenticated;
