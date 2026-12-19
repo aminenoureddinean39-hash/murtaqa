@@ -136,7 +136,7 @@
 <title>بطاقات الرواحل — ${esc(title)}</title>
 <style>
 @page{size:A4;margin:10mm}
-body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;margin:0;color:#16201C}
+body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;margin:0;color:#16201C}
 h1{font-size:15px;margin:0 0 6mm;color:#0F4C3A}
 .w{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}
 .c{border:1.2px solid #0F4C3A;border-radius:4mm;padding:4mm;text-align:center;break-inside:avoid;height:80mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
@@ -915,7 +915,7 @@ img{width:34mm;height:34mm}
   }
 
   const MR_CSS = `@page{size:A4;margin:12mm}
-body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;color:#16201C;margin:0;font-size:11.5px;line-height:1.6}
+body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;color:#16201C;margin:0;font-size:11.5px;line-height:1.6}
 .mr{break-after:page}.mr:last-child{break-after:auto}
 .mr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:#0F4C3A;color:#fff;padding:12px 16px;border-radius:8px}
 .mr-head h2{margin:2px 0;font-size:22px}.mr-kicker{color:#E8C97A;font-weight:700;font-size:11px}.mr-sub{opacity:.85;font-size:11px}
@@ -1057,7 +1057,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 .pc{border:1.4px solid #0F4C3A;border-radius:10px;padding:12px 16px;margin-bottom:10px;break-inside:avoid;background:#fff;color:#16201C}
 .pc header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #E6E1D6;padding-bottom:6px}
 .pc-b{font-weight:700;color:#0F4C3A}.pc-p{background:#0F4C3A;color:#fff;border-radius:99px;padding:1px 10px;font-size:11px}
-.pc-to{color:#55605A;font-size:11px;margin-top:8px}.pc h2{font-family:Amiri,serif;font-size:26px;margin:0;color:#0F4C3A}
+.pc-to{color:#55605A;font-size:11px;margin-top:8px}.pc h2{font-family:"Markazi Text",Amiri,serif;font-size:26px;margin:0;color:#0F4C3A}
 .pc-g{color:#55605A;font-size:12px;margin-bottom:8px}
 .pc-grid{display:grid;grid-template-columns:150px 1fr;gap:12px}
 .pc-att,.pc-ward{background:#F7F5F0;border-radius:8px;padding:8px 10px}.pc span{color:#55605A;font-size:10.5px;display:block}
@@ -1073,7 +1073,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     if (!list.length) return toast('لا رواحل', 'err');
     const title = `بطاقات الأولياء — ${d.group.name} — ${d.period.name}`;
     M.saveFile(`${title}.html`.replace(/[\\/:*?"<>|]/g, '-'), `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>${esc(title)}</title><style>@page{size:A4;margin:10mm}body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;margin:0;line-height:1.55}${PC_CSS}</style></head>
+<title>${esc(title)}</title><style>@page{size:A4;margin:10mm}body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;margin:0;line-height:1.55}${PC_CSS}</style></head>
 <body>${list.map(m => parentCard(d, m)).join('')}</body></html>`);
   }
 
@@ -1361,7 +1361,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const lab = (x) => M.VISIT_SCALE.find(o => o.v === x)?.t || '—';
     const b = M.visitBand(v.total);
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>استمارة النزول — ${esc(v.group_name)}</title>
-      <style>body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.6}
+      <style>body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.6}
       h1{font-size:1.4rem;text-align:center;margin:.2rem 0}h2{font-size:1.05rem;margin:1.2rem 0 .4rem;border-bottom:2px solid #0F4C3A;padding-bottom:.2rem}
       table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border:1px solid #bbb;padding:.35rem .5rem;text-align:start;vertical-align:top}
       th{background:#F3EEE2;width:34%}.meta td{width:25%}.tot{font-size:1.1rem;text-align:center;margin:1rem 0;padding:.6rem;border:2px solid #0F4C3A;border-radius:8px}
@@ -1705,6 +1705,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${star('88%', '36%', 16, .28)}${star('50%', '4%', 13, .3)}${star('3%', '86%', 18, .22)}
         <div class="chip-brand">مُــرتقــى</div>
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
+        ${M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
+          : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
         <div class="mods">
           ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>

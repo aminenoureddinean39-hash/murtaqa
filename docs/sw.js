@@ -1,7 +1,7 @@
 /* مُرتقى — عامل الخدمة: يحفظ ملفّات التطبيق على الجهاز لفتح سريع ودون اتّصال.
    لا يمرّ عبره شيء من بيانات Supabase. */
-const CACHE = 'murtaqa-fa8318dd1a';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/app.css", "css/cloud.css", "js/config.js", "js/cloud.js", "js/vendor/qrcode.min.js", "js/quran.js", "js/core.js", "js/views.js", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "fonts/amiri-arabic-400.woff2", "fonts/amiri-arabic-700.woff2", "fonts/amiri-latin-400.woff2", "fonts/amiri-latin-700.woff2", "fonts/plex-arabic-400.woff2", "fonts/plex-arabic-500.woff2", "fonts/plex-arabic-600.woff2", "fonts/plex-arabic-700.woff2", "fonts/plex-latin-400.woff2", "fonts/plex-latin-500.woff2", "fonts/plex-latin-600.woff2", "fonts/plex-latin-700.woff2"];
+const CACHE = 'murtaqa-77526cfd1d';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/app.css", "css/cloud.css", "js/config.js", "js/cloud.js", "js/vendor/qrcode.min.js", "js/quran.js", "js/core.js", "js/views.js", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "fonts/markazi-arabic.woff2", "fonts/markazi-latin.woff2", "fonts/naskh-arabic.woff2", "fonts/readex-latin.woff2"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
