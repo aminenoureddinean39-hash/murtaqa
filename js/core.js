@@ -2274,7 +2274,13 @@ const Murtaqa = (() => {
     : (r?.content || []).map(c => c?.text || '').join('\n') || (() => { try { return JSON.stringify(r?.payload); } catch { return ''; } })();
   // ردّ execute_sql قد يأتي مصفوفة، أو {result: نصّ}، أو نصًّا فيه JSON مغلَّف، أو نصًّا مُهرَّبًا داخل JSON
   function sbRows(r) {
-    const TAG = /<untrusted-data-[\w-]+>\s*([\s\S]*?)\s*<\/untrusted-data-[\w-]+>/;
+    // الوسم يُذكر أوّلًا في جملة التمهيد، فالبيانات بين آخر وسم فتح قبل وسم الإغلاق وبين وسم الإغلاق
+    const tagged = (t) => {
+      const c = t.match(/<\/untrusted-data-([\w-]+)>/); if (!c) return null;
+      const end = c.index, open = '<untrusted-data-' + c[1] + '>';
+      const start = t.lastIndexOf(open, end); if (start < 0) return null;
+      return t.slice(start + open.length, end).trim();
+    };
     const cands = [r?.payload, ...(r?.content || []).map(c => c?.text), r?.structuredContent];
     for (let v of cands) {
       for (let depth = 0; depth < 6 && v != null; depth++) {
@@ -2288,10 +2294,10 @@ const Murtaqa = (() => {
         }
         if (typeof v !== 'string') break;
         try { v = JSON.parse(v); continue; } catch { /* ليس JSON خالصًا */ }
-        const m = v.match(TAG);
-        if (!m) { if (/^\s*(ERROR|error)/.test(v)) throw syncErr('رفضت السحابة الطلب: ' + v.slice(0, 200), 'sql'); break; }
-        try { v = JSON.parse(m[1]); continue; } catch { /* قد يكون مُهرَّبًا */ }
-        try { v = JSON.parse(JSON.parse('"' + m[1] + '"')); continue; } catch { break; }
+        const inner = tagged(v);
+        if (inner == null) { if (/^\s*(ERROR|error)/.test(v)) throw syncErr('رفضت السحابة الطلب: ' + v.slice(0, 200), 'sql'); break; }
+        try { v = JSON.parse(inner); continue; } catch { /* قد يكون مُهرَّبًا */ }
+        try { v = JSON.parse(JSON.parse('"' + inner + '"')); continue; } catch { break; }
       }
     }
     return null;
