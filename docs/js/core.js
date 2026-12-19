@@ -42,6 +42,7 @@ const Murtaqa = (() => {
     lamp: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2v2.2M12 19.8V22M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2 12h2.2M19.8 12H22M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6',
     tent: 'M12 3 3 20.5h18L12 3ZM12 9.2 8.4 20.5h7.2L12 9.2Z',
     menu: 'M4 6.5h16M4 12h16M4 17.5h10',
+    clip: 'M9 4.5H7.5A1.5 1.5 0 0 0 6 6v13.5A1.5 1.5 0 0 0 7.5 21h9a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H15M9 3.5h6v2.5H9zM9 11l1.5 1.5L14 9M9 16.5h6',
     sun: 'M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
     moon: 'M20.2 14.6A8.2 8.2 0 0 1 9.4 3.8a8.2 8.2 0 1 0 10.8 10.8Z',
     lock: 'M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19v-7a1.5 1.5 0 0 1 1.5-1.5ZM8 10.5V7.5a4 4 0 0 1 8 0v3',
@@ -301,9 +302,11 @@ const Murtaqa = (() => {
   /* ======== الصلاحيات والنطاق ======== */
   const ROLES = {
     admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-    mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع'
+    mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة'
   };
-  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'];
+  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead', 'mentor', 'assistant', 'raheel'];
+  // صاحب صفة «راحلة» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
+  const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
   const rolesOf = (a) => {
     const r = (Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor']).filter(x => ROLES[x]);
     return r.length ? ROLE_ORDER.filter(x => r.includes(x)) : ['mentor'];
@@ -357,6 +360,83 @@ const Murtaqa = (() => {
     state.admin = false;
     state.user = { full_name: doc?.name || state.me?.name || 'مستخدم', role, roles, club_id: doc?.club_id || null,
       role_label: roles.map(r => ROLES[r]).join(' · ') };
+  }
+
+
+  /* ===================== استمارة النزول الميداني (متابعة الأفواج التربوية) =====================
+     الأصل: استمارة «متابعة الأفواج التربوية» الورقية (المكان والزمان، المربّي، المتربّون)،
+     وأُضيف إليها «دفتر المربّي» و«الخلاصة»، ولكلّ بند مؤشّر سلوكيّ يُقاس عليه بسلّم من أربع درجات. */
+  const VISIT_SCALE = [
+    { v: 4, t: 'ممتاز', d: 'متحقّق تمامًا وباستمرار' },
+    { v: 3, t: 'جيّد', d: 'متحقّق مع ملاحظات يسيرة' },
+    { v: 2, t: 'مقبول', d: 'متحقّق جزئيًّا، يحتاج تحسينًا' },
+    { v: 1, t: 'ضعيف', d: 'غير متحقّق' }
+  ];
+  const VISIT_SECTIONS = [
+    { k: 'place', t: 'المكان والزمان للقاء', w: 20, items: [
+      { k: 'clean', t: 'نظافة المكان', i: 'المكان نظيف ومهيّأ قبل وصول الأفراد، ويُترك بعد اللقاء كما وُجد أو أحسن.' },
+      { k: 'air', t: 'التهوية والتدفئة والتكييف', i: 'الحرارة والتهوية والإضاءة مناسبة للفصل، لا تشغل الأفراد ولا تُتعبهم.' },
+      { k: 'shoes', t: 'ترتيب الأحذية', i: 'الأحذية مصفوفة في موضع مخصّص، ويتولّى الأفراد ترتيبها بأنفسهم.' },
+      { k: 'setup', t: 'تهيئة المكان ووسائله', i: 'جلسة تتيح التواصل بالنظر (حلقة أو نصف دائرة)، ووسائل اللقاء حاضرة: مصاحف، لوح، أوراق.' },
+      { k: 'time', t: 'الانضباط بالوقت', i: 'بدأ اللقاء في موعده المعلوم وانتهى في وقته، ووُزّع الوقت على فقراته دون إطالة.' }
+    ] },
+    { k: 'mentor', t: 'المربّي', w: 40, items: [
+      { k: 'manage', t: 'تسيير اللقاء وإدارته', i: 'فقرات واضحة متسلسلة (افتتاح، مادّة، نشاط، ختام)، وانتقال سلس بينها، وحزم ليّن في الضبط.' },
+      { k: 'prep', t: 'تحضير المادّة', i: 'مادّة محضّرة مكتوبة، لها هدف محدّد مرتبط بمحور البرنامج، مناسبة لسنّ الأفراد ومستواهم.' },
+      { k: 'delivery', t: 'طريقة الإلقاء', i: 'وضوح وتشويق وأمثلة من واقع الأفراد، وأسئلة تُشركهم، ولغة سليمة قريبة منهم.' },
+      { k: 'look', t: 'السمت والهندام', i: 'قدوة في المظهر والهيئة والكلام والجلسة، يُرى فيه ما يدعو إليه.' },
+      { k: 'roll', t: 'ضبط الأفراد حضورًا وغيابًا وتأخّرًا', i: 'يسجّل الحضور في وقته، ويعرف الغائب وسببه، ويعالج التأخّر بلا تشهير.' },
+      { k: 'embrace', t: 'استيعاب جميع الأفراد واحتواؤهم', i: 'يُشرك الجميع بالتساوي، ويحتوي الخجول والمشاغب، ولا يستأثر به بعضهم.' },
+      { k: 'motivate', t: 'التحفيز والتعزيز', i: 'يثني على الإحسان بعينه، ويوجّه الخطأ بلطف وعلى انفراد، ويربط الأفراد بأهداف قريبة.' }
+    ] },
+    { k: 'book', t: 'دفتر المربّي', w: 15, items: [
+      { k: 'exists', t: 'وجود الدفتر وانتظامه', i: 'دفتر (ورقيّ أو في مُرتقى) حاضر مع المربّي، مرتّب، مؤرَّخة صفحاته.' },
+      { k: 'attendance', t: 'سجلّ الحضور محيَّن', i: 'الحضور والغياب مسجّلان لكلّ لقاء دون انقطاع، حتّى آخر لقاء.' },
+      { k: 'plans', t: 'تحضير اللقاءات مكتوب', i: 'لكلّ لقاء خطّة: الهدف، المادّة، النشاط، الوقت؛ ويُدوَّن ما تحقّق منها.' },
+      { k: 'follow', t: 'المتابعة الفردية', i: 'ملاحظات عن كلّ فرد: تقدّمه، حاجاته، التواصل مع وليّه، الزيارات والمكالمات.' },
+      { k: 'ward', t: 'متابعة الوِرد والتكاليف', i: 'تُتابَع بطاقة المحاسبة والتكاليف وتُراجَع مع الأفراد بانتظام.' }
+    ] },
+    { k: 'members', t: 'المتربّون', w: 25, items: [
+      { k: 'serious', t: 'الجدّية والانضباط', i: 'حضور في الموعد، إصغاء، التزام بآداب المجلس دون تنبيه متكرّر.' },
+      { k: 'engage', t: 'الاستيعاب والتفاعل والتجاوب', i: 'يسألون ويجيبون ويشاركون في النشاط، ويُحسنون إعادة الفكرة بعباراتهم.' },
+      { k: 'level', t: 'المستوى والوعي', i: 'فهم يناسب مرحلتهم، وربط لما يتعلّمونه بسلوكهم وواقعهم.' },
+      { k: 'look', t: 'السمت والهندام', i: 'هيئة لائقة بمجلس العلم والتربية، ونظافة وحسن جلسة.' },
+      { k: 'bond', t: 'الأخوّة والتعاون', i: 'احترام متبادل، وتعاون في الخدمة والترتيب، وغياب السخرية والتنابز.' }
+    ] }
+  ];
+  const VISIT_BANDS = [[85, 'ممتاز', 'ok'], [70, 'جيّد', 'ok'], [50, 'مقبول', 'warn'], [0, 'يحتاج مرافقة', 'bad']];
+  const visitBand = (p) => p == null ? null : VISIT_BANDS.find(([m]) => p >= m);
+  // النسبة: مجموع الدرجات على أعلاها في البنود المقيَّمة، ثمّ متوسّط موزون للأقسام
+  function visitScore(scores = {}) {
+    const sec = {}; let wsum = 0, acc = 0;
+    for (const s of VISIT_SECTIONS) {
+      const got = s.items.map(it => +scores[s.k + '.' + it.k] || 0).filter(v => v >= 1 && v <= 4);
+      sec[s.k] = got.length ? Math.round(got.reduce((a, b) => a + b, 0) / (got.length * 4) * 100) : null;
+      if (sec[s.k] != null) { wsum += s.w; acc += sec[s.k] * s.w; }
+    }
+    return { sections: sec, total: wsum ? Math.round(acc / wsum) : null };
+  }
+  const VISIT_DAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+  function visitClean(body, groups) {
+    const g = groups.find(x => x.id === String(body.group_id || ''));
+    if (!g) throw new Error('اختر الفوج الذي نزلت إليه');
+    const scores = {};
+    for (const s of VISIT_SECTIONS) for (const it of s.items) {
+      const v = +(body.scores || {})[s.k + '.' + it.k];
+      if (v >= 1 && v <= 4) scores[s.k + '.' + it.k] = v;
+    }
+    if (Object.keys(scores).length < 3) throw new Error('قيّم ثلاثة بنود على الأقلّ');
+    const notes = {};
+    for (const s of VISIT_SECTIONS) { const t = S((body.notes || {})[s.k], 1500); if (t) notes[s.k] = t; }
+    const n = (x) => { const v = parseInt(x, 10); return Number.isFinite(v) && v >= 0 && v < 1000 ? v : undefined; };
+    const sc = visitScore(scores);
+    return clean({
+      group_id: g.id, club_id: g.club_id || null, date: S(body.date, 10) || today(),
+      mentor_name: S(body.mentor_name, 120), day: VISIT_DAYS.includes(body.day) ? body.day : undefined,
+      start: S(body.start, 5), end: S(body.end, 5), present: n(body.present), enrolled: n(body.enrolled),
+      scores, notes, strengths: S(body.strengths, 2000), improve: S(body.improve, 2000), recs: S(body.recs, 2000),
+      total: sc.total, sections: sc.sections
+    });
   }
 
   const clubName = (id) => state.clubs.find(c => c.id === id)?.name || '—';
@@ -953,6 +1033,34 @@ const Murtaqa = (() => {
     if (p[0] === 'staff' && p[1] && method === 'DELETE') { needWrite(); await docOf('staff', p[1]).delete(); return { ok: true }; }
 
     /* --- الرواحل --- */
+    // استمارات النزول: يملؤها كلّ من له حساب؛ ويراها صاحبها، ومن يتولّى الفوج أو ناديه، والمتابع المركزي
+    if (path === '/visits' || p[0] === 'visits') {
+      const mine = (v) => !!state.myId && v.by_id === state.myId;
+      const sees = (v) => seesAll() || mine(v) || okClub(v.club_id) || (v.group_id && okGroup(v.group_id));
+      const canEdit = (v) => !state.suspended && (state.admin || mine(v));
+      const deco = (v) => ({ ...v, group_name: groupOf(v.group_id)?.name || '—', club_name: clubName(v.club_id), mine: mine(v), editable: canEdit(v) });
+      if (path === '/visits' && method === 'GET') {
+        let rows = (await rowsOf('visits')).filter(sees);
+        if (q.group_id) rows = rows.filter(v => v.group_id === q.group_id);
+        return rows.map(deco).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      }
+      if (path === '/visits' && method === 'POST') {
+        if (state.suspended || !state.user) throw new Error('هذا خارج نطاق صلاحيتك');
+        const id = uid();
+        await docOf('visits', id).set(clean({ ...visitClean(body, state.groups), by_id: state.myId || undefined, by_name: state.user.full_name, at: today() }));
+        return { ok: true, id };
+      }
+      const cur = p[1] ? await oneOf('visits', p[1]) : null;
+      if (!cur || !sees(cur)) throw new Error('الاستمارة غير موجودة');
+      if (method === 'GET') return deco(cur);
+      if (!canEdit(cur)) throw new Error('يعدّل الاستمارة صاحبها أو الإدارة العامة');
+      if (method === 'PUT') {
+        await docOf('visits', p[1]).set(clean({ ...visitClean(body, state.groups), by_id: cur.by_id, by_name: cur.by_name, at: cur.at, edited: today() }));
+        return { ok: true };
+      }
+      if (method === 'DELETE') { await docOf('visits', p[1]).delete(); return { ok: true }; }
+    }
+
     if (path === '/members' && method === 'GET') {
       let rows = (await rowsOf('members')).filter(m => okGroup(m.group_id));
       if (q.group_id) rows = rows.filter(m => m.group_id === q.group_id);
@@ -1143,6 +1251,7 @@ const Murtaqa = (() => {
       // المربّون أوّلًا، ثمّ متابع النادي، ثمّ رئيسه
       const live = acc.filter(a => a.status !== 'suspended');
       for (const a of live) if (rolesOf(a).includes('mentor') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مربّي الفوج — له حساب');
+      for (const a of live) if (rolesOf(a).includes('assistant') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مساعد المربّي — له حساب');
       for (const a of live) if (rolesOf(a).includes('club_followup') && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي — له حساب');
       for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي — له حساب');
       if (state.myId) add(state.myId, state.user.full_name, 'أنت');
@@ -1749,6 +1858,73 @@ const Murtaqa = (() => {
     return o;
   };
 
+
+  /* ---------- استمارة النزول: البناء والقراءة (تُستعمل داخل التطبيق وفي شاشة الانتظار) ---------- */
+  function visitFormHtml(v = {}, groups = [], mentorsOf = () => []) {
+    const sc = v.scores || {}, nt = v.notes || {};
+    const clubs = [...new Set(groups.map(g => g.club_name || '—'))];
+    const gsel = `<div class="field"><label for="f_group_id">الفوج</label><select id="f_group_id" name="group_id" required>
+      <option value="">— اختر الفوج —</option>${clubs.map(c => `<optgroup label="${esc(c)}">${groups.filter(g => (g.club_name || '—') === c)
+        .map(g => `<option value="${esc(g.id)}" ${g.id === v.group_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</optgroup>`).join('')}
+      </select></div>`;
+    const pick = (key) => `<div class="vf-pick" role="radiogroup">${VISIT_SCALE.map(o => `
+      <label title="${esc(o.d)}"><input type="radio" name="s:${key}" value="${o.v}" ${+sc[key] === o.v ? 'checked' : ''}><span>${o.t}</span></label>`).join('')}
+      <label class="na" title="لم يُلاحَظ أو لا ينطبق"><input type="radio" name="s:${key}" value="0" ${sc[key] ? '' : 'checked'}><span>—</span></label></div>`;
+    return `<div class="vf">
+      <div class="vf-meta">
+        ${gsel}
+        ${field('تاريخ النزول', 'date', { type: 'date', value: v.date || today() })}
+        <div class="field"><label for="f_mentor_name">اسم المربّي</label>
+          <input id="f_mentor_name" name="mentor_name" list="vf-mentors" value="${esc(v.mentor_name || '')}"><datalist id="vf-mentors"></datalist></div>
+        ${select('يوم اللقاء التربوي', 'day', [{ v: '', t: '—' }, ...VISIT_DAYS], v.day || '')}
+        ${field('بداية اللقاء فعليًّا', 'start', { type: 'time', value: v.start || '' })}
+        ${field('نهايته', 'end', { type: 'time', value: v.end || '' })}
+        ${field('الحاضرون', 'present', { type: 'number', value: v.present ?? '' })}
+        ${field('المسجّلون في الفوج', 'enrolled', { type: 'number', value: v.enrolled ?? '' })}
+      </div>
+      <details class="vf-help"><summary>سلّم القياس وكيف تُحسب النتيجة</summary>
+        <ul>${VISIT_SCALE.map(o => `<li><b>${o.v} — ${o.t}:</b> ${o.d}</li>`).join('')}<li><b>— :</b> لم يُلاحَظ أو لا ينطبق، فلا يدخل في الحساب.</li></ul>
+        <p>نسبة كلّ قسم = مجموع درجاته ÷ أعلى درجاته الممكنة. والنتيجة العامّة متوسّط موزون:
+        ${VISIT_SECTIONS.map(s => `${s.t} ${s.w}٪`).join('، ')}.
+        التقدير: ${VISIT_BANDS.map(([m, t]) => m ? `${t} من ${m}٪` : `${t} دون 50٪`).join('، ')}.</p>
+        <p>قِس كلّ بند بمؤشّره المكتوب تحته، لا بالانطباع العامّ؛ واكتب في الملاحظات الواقعة التي بنيت عليها الدرجة.</p></details>
+      ${VISIT_SECTIONS.map((s, n) => `<fieldset class="vf-sec" data-sec="${s.k}">
+        <legend><span class="vf-n">${n + 1}</span>${esc(s.t)} <small>وزنه ${s.w}٪</small><output data-out="${s.k}"></output></legend>
+        ${s.items.map(it => `<div class="vf-it"><div class="vf-q"><b>${esc(it.t)}</b><small>${esc(it.i)}</small></div>${pick(s.k + '.' + it.k)}</div>`).join('')}
+        ${area('ملاحظات أخرى', 'n:' + s.k, nt[s.k] || '', 'الوقائع التي بُنيت عليها الدرجات، وما لم يرد في البنود')}
+      </fieldset>`).join('')}
+      <fieldset class="vf-sec"><legend><span class="vf-n">${VISIT_SECTIONS.length + 1}</span>الخلاصة</legend>
+        ${area('نقاط القوّة', 'strengths', v.strengths || '', 'ما يُثنى عليه ويُحافظ عليه')}
+        ${area('ما يحتاج تحسينًا', 'improve', v.improve || '')}
+        ${area('التوصيات والتوجيهات', 'recs', v.recs || '', 'توجيهات عملية محدّدة بموعد إن أمكن')}
+      </fieldset>
+      <div class="vf-live" aria-live="polite"></div>
+    </div>`;
+  }
+  function visitRead(root) {
+    const o = { scores: {}, notes: {} };
+    $$('input,select,textarea', root).forEach(i => {
+      if (!i.name) return;
+      if (i.name.startsWith('s:')) { if (i.checked && +i.value) o.scores[i.name.slice(2)] = +i.value; return; }
+      if (i.name.startsWith('n:')) { o.notes[i.name.slice(2)] = i.value; return; }
+      if (i.type !== 'radio') o[i.name] = i.value;
+    });
+    return o;
+  }
+  // يربط الحساب الحيّ واقتراح أسماء المربّين بالاستمارة بعد عرضها
+  function visitWire(root, mentorsOf = () => []) {
+    const live = () => {
+      const r = visitScore(visitRead(root).scores);
+      for (const s of VISIT_SECTIONS) { const o = $(`[data-out="${s.k}"]`, root); if (o) o.textContent = r.sections[s.k] == null ? '' : r.sections[s.k] + '٪'; }
+      const b = visitBand(r.total);
+      $('.vf-live', root).innerHTML = r.total == null ? '<span class="muted">قيّم البنود لتظهر النتيجة</span>'
+        : `النتيجة العامّة <b>${r.total}٪</b> <span class="tag ${b[2]}">${b[1]}</span>`;
+    };
+    const ms = () => { const dl = $('#vf-mentors', root); if (dl) dl.innerHTML = mentorsOf($('[name=group_id]', root).value).map(n => `<option value="${esc(n)}">`).join(''); };
+    root.addEventListener('change', live); live();
+    $('[name=group_id]', root)?.addEventListener('change', ms); ms();
+  }
+
   const readOnly = () => !state.writable;
   const canEditStructure = () => state.writable;
   const is = (...r) => r.some(has);
@@ -1780,7 +1956,8 @@ const Murtaqa = (() => {
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'members', t: 'الرواحل', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
-    { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' }, { k: 'reports', t: 'التقارير', i: 'chart' },
+    { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' },
+    { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
@@ -1792,7 +1969,8 @@ const Murtaqa = (() => {
   }
 
   function allowedViews() {
-    const v = ['hub', 'tasks'];
+    if (onlyRaheel()) return ['hub', 'visits', 'visit'];
+    const v = ['hub', 'tasks', 'visits', 'visit'];
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
     if (okModule('manhal') && (state.admin || state.scope.all || state.scope.clubs.length)) v.push('club_monthly');
@@ -1834,7 +2012,7 @@ const Murtaqa = (() => {
       b.setAttribute('aria-label', dark ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي');
       b.title = b.getAttribute('aria-label');
     });
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0B1A14' : '#0F4C3A');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0B1A14' : '#FBF7EE');
   }
   function setTheme(t) {
     document.documentElement.dataset.theme = t;
@@ -1928,6 +2106,41 @@ const Murtaqa = (() => {
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
   }
 
+  async function pendingVisit(screen, nm, myId) {
+    let groups = [];
+    try {
+      const [clubs, gs] = await Promise.all([rowsOf('clubs'), rowsOf('groups')]);
+      groups = gs.map(g => ({ ...g, club_name: clubs.find(c => c.id === g.club_id)?.name || '—' }))
+        .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
+    } catch { /* لا شيء */ }
+    if (!groups.length) return toast('لم تُسجَّل أفواج بعد، أو تعذّر جلبها', 'err');
+    const box = document.createElement('div');
+    box.className = 'pv-wrap';
+    box.innerHTML = `<div class="card" style="text-align:start"><h3 style="margin-top:0">استمارة النزول الميداني</h3>
+      <p class="muted" style="margin-top:0">باسم: ${esc(nm)}</p>${visitFormHtml({}, groups)}
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem"><button id="pv-save">${icon('check')} حفظ الاستمارة</button>
+      <button class="btn-2" id="pv-x">رجوع</button></div></div>`;
+    screen.innerHTML = ''; screen.appendChild(box);
+    visitWire(box);
+    window.MurtaqaCloud?.decorate?.(box);
+    window.scrollTo({ top: 0 });
+    $('#pv-x', box).onclick = () => location.reload();
+    $('#pv-save', box).onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        const v = visitClean(visitRead(box), groups);
+        await docOf('visits', uid()).set(clean({ ...v, by_id: myId || undefined, by_name: nm, at: today() }));
+        const b = visitBand(v.total);
+        box.innerHTML = `<div class="card" style="text-align:start"><h3 style="margin-top:0">حُفظت الاستمارة، بارك الله فيك</h3>
+          <p>النتيجة العامّة: <b>${v.total ?? '—'}٪</b> ${b ? `<span class="tag ${b[2]}">${b[1]}</span>` : ''}</p>
+          <p class="muted">تصل إلى المتابع المركزي ومسؤولي النادي ومربّي الفوج.</p>
+          <button id="pv-more">استمارة أخرى</button> <button class="btn-2" onclick="location.reload()">انتهيت</button></div>`;
+        $('#pv-more', box).onclick = () => pendingVisit(screen, nm, myId);
+        window.MurtaqaCloud?.decorate?.(box);
+      } catch (err) { toast(err.message || 'تعذّر الحفظ', 'err'); e.target.disabled = false; }
+    };
+  }
+
   async function boot() {
     const screen = $('#boot');
     db = await claude.use('db').catch(() => null);
@@ -1964,8 +2177,15 @@ const Murtaqa = (() => {
           <p class="muted">وصل طلبك إلى الإدارة العامة. حين يُسنَد إليك نطاقك — ناديك أو أفواجك أو مشروعك —
           تفتح الصفحة فتجد عملك أمامك.</p>
           <button onclick="location.reload()">تحديث</button>
+        </div>
+        <div class="card" style="text-align:start;margin-top:1rem" id="pv">
+          <h3 style="margin-top:0">استمارة النزول الميداني</h3>
+          <p class="muted">إن كُلّفت بزيارة فوج تربويّ فلا تنتظر الإسناد: يكفي حسابك لتملأ استمارة المتابعة.</p>
+          <button id="pv-go">${icon('clip')} ملء استمارة النزول</button>
         </div></div>`;
       state.pending = true;
+      state.myId = myId;
+      $('#pv-go').onclick = () => pendingVisit(screen, nm, myId);
       return;
     }
 
@@ -2001,5 +2221,5 @@ const Murtaqa = (() => {
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
 })();

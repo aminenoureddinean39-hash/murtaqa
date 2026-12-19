@@ -226,7 +226,9 @@ img{width:34mm;height:34mm}
         <p class="muted" style="margin:0"><b>متابع النادي</b> يتابع أفواج ناديه ويكتب تقرير المتابعة الشهري ويرفعه.
         <b>رئيس النادي</b> يرى ناديه كلّه ويعتمد تقرير متابعه أو يعيده بملاحظة.
         <b>المتابع المركزي</b> يرى النوادي كلّها، ويضيف النوادي والأفواج ويعدّلها، ويعمل في بياناتها، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها؛ ويبقى حذف النوادي والصلاحيات والإعدادات للإدارة العامة.
-        <b>مربّي الفوج</b> يعمل في أفواجه المحدّدة وحدها، ولا يفتح أفواجًا جديدة.
+        <b>مربّي الفوج</b> يعمل في أفواجه المحدّدة وحدها، ولا يفتح أفواجًا جديدة؛ و<b>مساعد المربّي</b> مثله في أفواجه.
+        <b>الراحلة</b> يرى المشاريع ويملأ استمارة النزول ويرى ما ملأه وحده.
+        واستمارة النزول يملؤها كلّ من له حساب ولو لم يُسنَد إليه شيء.
         اختر <b>النادي</b> لمتابع النادي ورئيسه (فبه يُربطان بناديهما)، واختر <b>الأفواج</b> للمربّي.
         يرى كلٌّ المشاريعَ كلّها في الرئيسية، ولا يدخل إلا ما أُشِّر عليه في «المشاريع المسموح بها».</p>`;
     };
@@ -1290,6 +1292,121 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   const pName = (k) => String(k || '').startsWith('m:') ? M.monthName(k.slice(2)) : String(k || '').replace(/^l:/, '');
   const since = (d) => { if (!d) return ''; const n = Math.round((new Date(today()) - new Date(d)) / 864e5);
     return n <= 0 ? 'اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : n <= 10 ? `منذ ${n} أيام` : `منذ ${n} يومًا`; };
+
+  /* ===================== النزول الميداني ===================== */
+  const vBand = (p) => { const b = M.visitBand(p); return b ? `<span class="tag ${b[2]}">${p}٪ · ${b[1]}</span>` : '<span class="muted">—</span>'; };
+  const vMentors = {};
+  const mentorsFor = async (gid) => {
+    if (!gid || vMentors[gid]) return vMentors[gid] || [];
+    try { vMentors[gid] = (await api.get('/tasks/assignees?group_id=' + encodeURIComponent(gid))).map(x => x.name); }
+    catch { vMentors[gid] = []; }
+    return vMentors[gid];
+  };
+  function openVisitForm(v = null) {
+    const groups = M.state.groups;
+    if (!groups.length) return toast('لا أفواج مسجّلة بعد', 'err');
+    modal({ wide: true, title: v ? 'تعديل استمارة النزول' : 'استمارة النزول الميداني',
+      body: M.visitFormHtml(v || {}, groups),
+      onOpen: (bd) => {
+        const wire = () => M.visitWire(bd, (gid) => { mentorsFor(gid).then(ns => { const dl = $('#vf-mentors', bd); if (dl) dl.innerHTML = ns.map(n => `<option value="${esc(n)}">`).join(''); }); return vMentors[gid] || []; });
+        wire();
+      },
+      actions: [{ label: 'حفظ الاستمارة', run: async (bd) => {
+        const body = M.visitRead(bd);
+        if (v) { await api.put('/visits/' + v.id, body); toast('حُفظ التعديل'); M.go('visit', v.id); }
+        else { const r = await api.post('/visits', body); toast('حُفظت الاستمارة'); M.go('visit', r.id); }
+      } }] });
+  }
+
+  M.route('visits', async (view) => {
+    const rows = await api.get('/visits');
+    const avg = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    const tot = avg(rows.map(r => r.total).filter(x => x != null));
+    const secAvg = M.VISIT_SECTIONS.map(s => ({ s, a: avg(rows.map(r => r.sections?.[s.k]).filter(x => x != null)) })).filter(x => x.a != null);
+    const weak = secAvg.slice().sort((a, b) => a.a - b.a)[0];
+    // أضعف البنود عبر كلّ الاستمارات: هي ما يُبنى عليه التكوين
+    const items = [];
+    for (const s of M.VISIT_SECTIONS) for (const it of s.items) {
+      const vs = rows.map(r => r.scores?.[s.k + '.' + it.k]).filter(x => x >= 1);
+      if (vs.length) items.push({ t: it.t, sec: s.t, p: Math.round(vs.reduce((a, b) => a + b, 0) / (vs.length * 4) * 100), n: vs.length });
+    }
+    const low = items.sort((a, b) => a.p - b.p).slice(0, 5);
+    view.innerHTML = head('النزول الميداني', 'استمارة متابعة الأفواج التربوية: المكان والزمان، المربّي، دفتر المربّي، المتربّون',
+      M.state.suspended ? '' : `<button id="vnew">${icon('plus')} استمارة نزول جديدة</button>`) + `
+      ${rows.length ? `<div class="grid g4">
+        <div class="card stat"><div class="k">الاستمارات</div><div class="v">${rows.length}</div><div class="s">آخرها ${esc(rows[0].date || '—')}</div></div>
+        <div class="card stat"><div class="k">متوسّط النتيجة</div><div class="v">${tot ?? '—'}${tot != null ? '٪' : ''}</div><div class="s">${tot != null ? esc(M.visitBand(tot)[1]) : ''}</div></div>
+        <div class="card stat"><div class="k">الأفواج المزورة</div><div class="v">${new Set(rows.map(r => r.group_id)).size}</div><div class="s">من ${M.state.groups.length} فوج</div></div>
+        <div class="card stat"><div class="k">أضعف الأقسام</div><div class="v" style="font-size:1.25rem">${weak ? esc(weak.s.t) : '—'}</div><div class="s">${weak ? weak.a + '٪' : ''}</div></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><header><h3>الأقسام</h3></header>
+          ${secAvg.map(x => `<div class="vrow"><span>${esc(x.s.t)}</span>${bar(x.a, 100)}<b>${x.a}٪</b></div>`).join('')}</div>
+        <div class="card"><header><h3>أولى البنود بالتكوين</h3></header>
+          ${low.map(x => `<div class="vrow"><span>${esc(x.t)} <small class="muted">${esc(x.sec)}</small></span>${bar(x.p, 100, x.p < 50 ? 'bad' : x.p < 70 ? 'warn' : '')}<b>${x.p}٪</b></div>`).join('')}
+          <p class="muted" style="margin:.6rem 0 0;font-size:.78rem">متوسّط كلّ بند في الاستمارات كلّها؛ أدناها أولاها بلقاء تكوينيّ للمربّين.</p></div>
+      </div>
+      <div class="card"><header><h3>الاستمارات</h3></header><div class="tw"><table class="stack"><thead><tr>
+        <th>التاريخ</th><th>الفوج</th><th>المربّي</th><th>المتابِع</th><th>النتيجة</th><th></th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td>${esc(r.date || '—')}</td><td><b>${esc(r.group_name)}</b><div class="muted" style="font-size:.74rem">${esc(r.club_name)}</div></td>
+          <td>${esc(r.mentor_name || '—')}</td><td>${esc(r.by_name || '—')}</td><td>${vBand(r.total)}</td>
+          <td><button class="btn-link" data-v="${esc(r.id)}">عرض</button></td></tr>`).join('')}
+      </tbody></table></div></div>`
+      : `<div class="card">${empty('لا استمارات بعد', 'حين تنزل إلى فوج تربويّ املأ الاستمارة هنا؛ تُحسب النتيجة تلقائيًّا وتصل إلى من يعنيهم الأمر.')}</div>`}`;
+    $('#vnew')?.addEventListener('click', () => openVisitForm());
+    $$('[data-v]').forEach(b => b.onclick = () => M.go('visit', b.dataset.v));
+  });
+
+  function visitDoc(v) {
+    const lab = (x) => M.VISIT_SCALE.find(o => o.v === x)?.t || '—';
+    const b = M.visitBand(v.total);
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>استمارة النزول — ${esc(v.group_name)}</title>
+      <style>body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.6}
+      h1{font-size:1.4rem;text-align:center;margin:.2rem 0}h2{font-size:1.05rem;margin:1.2rem 0 .4rem;border-bottom:2px solid #0F4C3A;padding-bottom:.2rem}
+      table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border:1px solid #bbb;padding:.35rem .5rem;text-align:start;vertical-align:top}
+      th{background:#F3EEE2;width:34%}.meta td{width:25%}.tot{font-size:1.1rem;text-align:center;margin:1rem 0;padding:.6rem;border:2px solid #0F4C3A;border-radius:8px}
+      small{color:#555}@media print{body{margin:0}}</style></head><body>
+      <h1>استمارة متابعة الأفواج التربوية</h1>
+      <table class="meta"><tr><td><b>الفوج:</b> ${esc(v.group_name)}</td><td><b>النادي:</b> ${esc(v.club_name)}</td><td><b>المربّي:</b> ${esc(v.mentor_name || '—')}</td><td><b>المتابع:</b> ${esc(v.by_name || '—')}</td></tr>
+      <tr><td><b>التاريخ:</b> ${esc(v.date || '—')}</td><td><b>يوم اللقاء:</b> ${esc(v.day || '—')}</td><td><b>التوقيت:</b> ${esc(v.start || '—')} – ${esc(v.end || '—')}</td><td><b>الحضور:</b> ${v.present ?? '—'} / ${v.enrolled ?? '—'}</td></tr></table>
+      ${M.VISIT_SECTIONS.map((s, n) => `<h2>${n + 1}. ${esc(s.t)} — ${v.sections?.[s.k] ?? '—'}${v.sections?.[s.k] != null ? '٪' : ''}</h2><table>
+        ${s.items.map(it => `<tr><th>${esc(it.t)}<br><small>${esc(it.i)}</small></th><td>${lab(v.scores?.[s.k + '.' + it.k])}</td></tr>`).join('')}
+        ${v.notes?.[s.k] ? `<tr><th>ملاحظات أخرى</th><td>${esc(v.notes[s.k])}</td></tr>` : ''}</table>`).join('')}
+      <h2>الخلاصة</h2><table><tr><th>نقاط القوّة</th><td>${esc(v.strengths || '—')}</td></tr><tr><th>ما يحتاج تحسينًا</th><td>${esc(v.improve || '—')}</td></tr>
+      <tr><th>التوصيات والتوجيهات</th><td>${esc(v.recs || '—')}</td></tr></table>
+      <div class="tot">النتيجة العامّة: <b>${v.total ?? '—'}٪</b> ${b ? '— ' + b[1] : ''}</div>
+      <p><small>سلّم القياس: ${M.VISIT_SCALE.map(o => `${o.v} ${o.t} (${o.d})`).join('، ')}. الأوزان: ${M.VISIT_SECTIONS.map(s => `${s.t} ${s.w}٪`).join('، ')}.</small></p>
+      <table style="margin-top:2rem"><tr><td style="height:4rem">توقيع المتابع:</td><td>توقيع المربّي:</td></tr></table></body></html>`;
+  }
+
+  M.route('visit', async (view) => {
+    const v = await api.get('/visits/' + encodeURIComponent(M.state.arg || ''));
+    const lab = (x) => { const o = M.VISIT_SCALE.find(o => o.v === x); return o ? `<span class="tag ${x >= 3 ? 'ok' : x === 2 ? 'warn' : 'bad'}">${o.t}</span>` : '<span class="muted">—</span>'; };
+    view.innerHTML = head(`نزول إلى ${v.group_name}`, `${v.club_name} · ${v.date || ''} · المتابِع: ${v.by_name || '—'}`,
+      `<button class="btn-2" data-go="visits">${icon('back')} النزول الميداني</button>
+       <button class="btn-2" id="vdl">${icon('download')} تنزيل للطباعة</button>
+       ${v.editable ? `<button class="btn-2" id="ved">تعديل</button><button class="btn-danger" id="vdel">حذف</button>` : ''}`) + `
+      <div class="grid g4">
+        <div class="card stat"><div class="k">النتيجة العامّة</div><div class="v">${v.total ?? '—'}${v.total != null ? '٪' : ''}</div><div class="s">${v.total != null ? esc(M.visitBand(v.total)[1]) : ''}</div></div>
+        <div class="card stat"><div class="k">المربّي</div><div class="v" style="font-size:1.2rem">${esc(v.mentor_name || '—')}</div><div class="s">${esc(v.day || '')}</div></div>
+        <div class="card stat"><div class="k">التوقيت</div><div class="v" style="font-size:1.2rem">${esc(v.start || '—')} – ${esc(v.end || '—')}</div></div>
+        <div class="card stat"><div class="k">الحضور</div><div class="v">${v.present ?? '—'}</div><div class="s">${v.enrolled ? 'من ' + v.enrolled + ' مسجّلًا' : ''}</div></div>
+      </div>
+      ${M.VISIT_SECTIONS.map((s, n) => `<div class="card"><header><h3>${n + 1}. ${esc(s.t)}</h3>${v.sections?.[s.k] != null ? vBand(v.sections[s.k]) : ''}</header>
+        <div class="tw"><table><tbody>${s.items.map(it => `<tr><td><b>${esc(it.t)}</b><div class="muted" style="font-size:.76rem">${esc(it.i)}</div></td>
+          <td style="width:7rem">${lab(v.scores?.[s.k + '.' + it.k])}</td></tr>`).join('')}</tbody></table></div>
+        ${v.notes?.[s.k] ? `<p style="margin:.7rem 0 0;white-space:pre-wrap"><b>ملاحظات:</b> ${esc(v.notes[s.k])}</p>` : ''}</div>`).join('')}
+      <div class="card"><header><h3>الخلاصة</h3></header>
+        <p style="white-space:pre-wrap"><b>نقاط القوّة:</b> ${esc(v.strengths || '—')}</p>
+        <p style="white-space:pre-wrap"><b>ما يحتاج تحسينًا:</b> ${esc(v.improve || '—')}</p>
+        <p style="white-space:pre-wrap;margin-bottom:0"><b>التوصيات والتوجيهات:</b> ${esc(v.recs || '—')}</p></div>`;
+    $('#vdl').onclick = () => M.saveFile(`استمارة النزول - ${v.group_name} - ${v.date || ''}.html`.replace(/[\\/:*?"<>|]/g, '-'), visitDoc(v));
+    $('#ved')?.addEventListener('click', () => openVisitForm(v));
+    $('#vdel')?.addEventListener('click', async () => {
+      if (!(await M.confirmBox('حذف هذه الاستمارة نهائيًّا؟'))) return;
+      await api.del('/visits/' + v.id); toast('حُذفت'); M.go('visits');
+    });
+  });
 
   M.route('cell', async (view) => {
     const b = await api.get('/cell/board');
