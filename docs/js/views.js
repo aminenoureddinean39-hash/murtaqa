@@ -2609,10 +2609,50 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
   const BACKUP_SIZE = (b) => Object.values(b?.data || {}).reduce((a, x) => a + (Array.isArray(x) ? x.length : 0), 0);
 
+
+  /* مزامنة نسخة Claude مع نسخة التثبيت (السحابة) — للمالك عبر موصّل Supabase */
+  async function syncCard(slot) {
+    if (!slot) return;
+    let info;
+    try { info = await M.syncInfo(); } catch { return; }
+    const when = (m) => m?.at ? new Date(m.at).toLocaleString('ar-DZ', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const sum = (m) => m ? `آخر مزامنة: ${esc(when(m))} — جُلب ${m.pulled || 0}، ورُفع ${m.pushed || 0}${m.conflicts ? `، وتعارض ${m.conflicts} (قُدّمت فيه نسخة التثبيت)` : ''}.` : 'لم تُجرَ مزامنة بعد.';
+    slot.innerHTML = `<div class="card sync-card"><header><h3>${icon('spark')} مزامنة النسختين</h3>
+      ${info.can ? `<div class="sp"><button class="btn-s" id="sync-go">زامن الآن</button></div>` : ''}</header>
+      <p class="muted" style="margin-top:0">تجعل بيانات هذه النسخة ونسخة التثبيت (الهاتف والحاسوب) واحدة:
+      ما أُضيف أو عُدّل أو حُذف في إحداهما ينتقل إلى الأخرى، وإذا عُدّل السجلّ نفسه في الجهتين قُدّمت نسخة التثبيت.
+      لا تُنقل الصلاحيات ولا طلبات الدخول، فلكلّ نسخة حساباتها.</p>
+      ${info.can ? `<div class="msg info" id="sync-msg">${sum(info.meta)}</div>`
+        : `<div class="msg info">تحتاج المزامنة إلى موصّل <b>Supabase</b> في حسابك على Claude:
+          افتح الإعدادات ← الموصّلات (Connectors)، واربط Supabase بالحساب الذي أنشأت به نسخة التثبيت، ثمّ أعد فتح هذه الصفحة.</div>`}
+    </div>`;
+    const go = $('#sync-go', slot); if (!go) return;
+    go.onclick = async () => {
+      const msg = $('#sync-msg', slot);
+      go.disabled = true; msg.className = 'msg info';
+      try {
+        const st = await M.syncSupabase((t) => { msg.textContent = t; });
+        const parts = [];
+        if (st.pulled) parts.push(`جُلب من نسخة التثبيت ${st.pulled}`);
+        if (st.pushed) parts.push(`رُفع إليها ${st.pushed}`);
+        if (st.deletedHere) parts.push(`حُذف هنا ${st.deletedHere}`);
+        if (st.deletedThere) parts.push(`حُذف هناك ${st.deletedThere}`);
+        if (st.conflicts) parts.push(`تعارض ${st.conflicts} قُدّمت فيه نسخة التثبيت`);
+        if (st.skipped) parts.push(`تُرك ${st.skipped} لكبر حجمه أو لاسم غير صالح`);
+        msg.className = 'msg ok';
+        msg.textContent = parts.length ? 'تمّت المزامنة: ' + parts.join('، ') + '.' : 'النسختان متطابقتان، لا جديد.';
+        toast('تمّت المزامنة');
+      } catch (e) {
+        msg.className = 'msg err'; msg.textContent = e.message || 'تعذّرت المزامنة';
+      } finally { go.disabled = false; }
+    };
+  }
+
   /* ===================== الإعدادات ===================== */
   M.route('settings', async (view) => {
     const ward = M.state.ward;
     view.innerHTML = head('الإعدادات', 'المحاور وبنود وِرد المحاسبة') + `
+      <div id="sync-slot"></div>
       <div class="card"><header><h3>المحاور</h3>
         ${M.readOnly() ? '' : `<div class="sp"><button class="btn-2 btn-s" id="add-axis">${icon('plus')} محور</button></div>`}</header>
         <p class="muted" style="margin-top:0">تظهر في قوائم المادّتين عند تسجيل الحصة.</p>
@@ -2659,6 +2699,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <p class="muted" style="margin-bottom:0">تُفتح بالرابط من أيّ جهاز بلا تنزيل، والبيانات محفوظة
         في قاعدة بيانات التطبيق وتبقى بعد إغلاق الصفحة.</p>
       </div>`;
+    if (M.state.admin && !window.MurtaqaCloud && M.syncInfo) syncCard($('#sync-slot', view));
 
     const saveWard = async (items) => { await api.put('/config/ward', { items }); await M.loadRefs(); M.render(); toast('حُفظ'); };
     const wardForm = (w = {}) => field('اسم البند', 'label', { value: w.label, required: true }) +

@@ -2233,6 +2233,174 @@ const Murtaqa = (() => {
     };
   }
 
+  /* ---------- مزامنة النسختين: Claude ↔ السحابة (Supabase) ----------
+     يشغّلها المالك وحده عبر موصّل Supabase في حسابه. سجلّ الحالة في sync/<col>
+     يحفظ لكلّ مستند [بصمة النسخة المحلّية، بصمة السحابة] عند آخر مزامنة؛
+     فما تغيّر في جهة واحدة يُنقل إلى الأخرى، وما تغيّر في الجهتين تُقدَّم فيه السحابة. */
+  const SB_PROJECT = 'dtuxrhnnwmygwpgqpqih';
+  const SB_PATH = /^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/;
+  const SYNC_SKIP = new Set(['access', 'access_requests', 'sync']);
+  const syncCols = () => [...new Set([...BACKUP_COLS, ...Object.keys(ENT), 'preps', 'visits'])].filter(c => !SYNC_SKIP.has(c)).sort();
+  let mcpCap;
+  const mcpOf = async () => (mcpCap === undefined ? (mcpCap = await claude.use('mcp').catch(() => null)) : mcpCap);
+  const stableJson = (v) => v === null || typeof v !== 'object' ? JSON.stringify(v)
+    : Array.isArray(v) ? '[' + v.map(x => x === undefined ? 'null' : stableJson(x)).join(',') + ']'
+    : '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stableJson(v[k])).join(',') + '}';
+  const hashOf = (v) => {
+    const s = stableJson(v); let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36) + '.' + s.length.toString(36);
+  };
+  const syncErr = (m, code) => Object.assign(new Error(m), { code });
+
+  async function sbSql(query) {
+    const mcp = await mcpOf();
+    if (!mcp) throw syncErr('موصّل Supabase غير متاح في هذا العرض', 'off');
+    let r;
+    try { r = await mcp.callTool('Supabase', 'execute_sql', { project_id: SB_PROJECT, query }); }
+    catch (e) {
+      const c = e?.code || '';
+      if (c === 'server_not_connected' || c === 'not_granted') throw syncErr('اربط موصّل Supabase بحسابك في Claude ثمّ أعد المحاولة', 'off');
+      if (c === 'approval_required') throw syncErr('وافق على استعمال موصّل Supabase حين يُطلب منك ثمّ أعد المحاولة', c);
+      if (c === 'response_too_large') throw syncErr('ردّ السحابة أكبر من المسموح', c);
+      throw syncErr('تعذّر الاتّصال بالسحابة: ' + String(e?.message || c).slice(0, 160), c || 'tool_error');
+    }
+    let t = r?.payload;
+    if (t && typeof t === 'object' && !Array.isArray(t) && 'result' in t) t = t.result;
+    if (Array.isArray(t)) return t;
+    if (typeof t !== 'string') t = (r?.content || []).map(c => c?.text || '').join('\n');
+    const m = String(t).match(/<untrusted-data-[\w-]+>\s*([\s\S]*?)\s*<\/untrusted-data-[\w-]+>/);
+    try { const out = JSON.parse(m ? m[1] : t); return Array.isArray(out) ? out : []; }
+    catch { throw syncErr('تعذّر قراءة ردّ السحابة', 'parse'); }
+  }
+  const sqlList = (paths) => 'array[' + paths.map(p => "'" + String(p).replace(/'/g, "''") + "'").join(',') + ']::text[]';
+  const dollar = (s) => { let t; do t = '$m' + Math.random().toString(36).slice(2, 10) + '$'; while (s.includes(t)); return t + s + t; };
+  const QUIET = "select set_config('murtaqa.sync', 'on', true) v";
+
+  async function syncSupabase(onStep = () => {}) {
+    if (!state.admin) throw new Error('المزامنة للإدارة العامة');
+    needWrite();
+    const cols = syncCols();
+    const colOf = (p) => p.split('/')[0];
+    // 1) النسخة المحلّية
+    onStep('قراءة بيانات هذه النسخة…');
+    const L = new Map();
+    for (const c of cols) for (const r of await rowsOf(c)) { const { id, ...d } = r; L.set(c + '/' + id, d); }
+    const w = await db.doc('config/ward').get();
+    if (w.exists) L.set('config/ward', w.data());
+    // 2) سجلّ آخر مزامنة
+    const B = new Map(), ledger = {};
+    for (const c of [...cols, 'config']) {
+      const s = await db.doc('sync/' + c).get();
+      ledger[c] = s.exists ? (s.data().p || {}) : {};
+      for (const [id, v] of Object.entries(ledger[c])) if (Array.isArray(v)) B.set(c + '/' + id, v);
+    }
+    // 3) بصمات السحابة
+    onStep('قراءة بصمات السحابة…');
+    const R = new Map();
+    const colArr = 'array[' + cols.map(c => "'" + c + "'").join(',') + ']::text[]';
+    let last = '';
+    for (;;) {
+      const rows = await sbSql(`select path, md5(data::text) h from public.docs where (col = any(${colArr}) or path = 'config/ward') and path > ${"'" + last.replace(/'/g, "''") + "'"} order by path limit 2000`);
+      for (const x of rows) if (x?.path) R.set(x.path, x.h);
+      if (rows.length < 2000) break;
+      last = rows[rows.length - 1].path;
+    }
+    // 4) القرار لكلّ مستند
+    const pull = [], pullDel = [], push = [], pushDel = [], check = [];
+    const st = { pulled: 0, pushed: 0, deletedHere: 0, deletedThere: 0, conflicts: 0, skipped: 0, same: 0 };
+    const lh = new Map([...L].map(([p, d]) => [p, hashOf(d)]));
+    const next = new Map(B);
+    for (const p of new Set([...L.keys(), ...R.keys(), ...B.keys()])) {
+      const l = lh.get(p) || null, r = R.get(p) || null, b = B.get(p) || [null, null];
+      if (b[1] === 'skip' && l === b[0] && !r) { st.same++; continue; } // تُرك من قبل ولم يتغيّر
+      const lc = l !== b[0], rc = r !== b[1];
+      if (!lc && !rc) { st.same++; continue; }
+      if (!l && !r) { next.delete(p); continue; }
+      if (lc && !rc) { l ? push.push(p) : pushDel.push(p); continue; }
+      if (!lc && rc) { r ? pull.push(p) : pullDel.push(p); continue; }
+      // تغيّر في الجهتين (أو أوّل مزامنة)
+      if (!r) push.push(p);
+      else if (!l) pull.push(p);
+      else check.push(p);
+    }
+    // 5) جلب ما يُسحب أو يُقارن
+    const fetched = new Map();
+    const need = [...pull, ...check];
+    for (let i = 0; i < need.length;) {
+      let n = 60, rows;
+      for (;;) {
+        try { rows = await sbSql(`select path, data, md5(data::text) h from public.docs where path = any(${sqlList(need.slice(i, i + n))})`); break; }
+        catch (e) { if (e.code === 'response_too_large' && n > 1) { n = Math.max(1, n >> 2); continue; } throw e; }
+      }
+      for (const x of rows) fetched.set(x.path, x);
+      i += n;
+      onStep(`جلب من السحابة… ${Math.min(i, need.length)} / ${need.length}`);
+    }
+    for (const p of check) {
+      const x = fetched.get(p);
+      if (x && hashOf(x.data) === lh.get(p)) { next.set(p, [lh.get(p), x.h]); st.same++; }
+      else { pull.push(p); st.conflicts++; }
+    }
+    // 6) الكتابة هنا
+    let k = 0;
+    for (const p of new Set(pull)) {
+      const x = fetched.get(p); if (!x || !x.data || typeof x.data !== 'object') continue;
+      if (p !== 'config/ward' && !cols.includes(colOf(p))) continue;
+      await db.doc(p).set(x.data);
+      next.set(p, [hashOf(x.data), x.h]); st.pulled++;
+      if (++k % 25 === 0) onStep(`حفظ في هذه النسخة… ${k}`);
+    }
+    for (const p of pullDel) { await db.doc(p).delete(); next.delete(p); st.deletedHere++; }
+    // 7) الكتابة في السحابة
+    onStep('رفع التعديلات إلى السحابة…');
+    const items = [];
+    for (const p of push) {
+      const d = L.get(p), s = JSON.stringify(d);
+      if (!SB_PATH.test(p) || s.length >= 400000) { st.skipped++; next.set(p, [lh.get(p), 'skip']); continue; }
+      items.push({ p, d, n: s.length + p.length + 16 });
+    }
+    for (let i = 0; i < items.length;) {
+      const batch = []; let size = 0;
+      while (i < items.length && (batch.length === 0 || size + items[i].n < 900000)) { batch.push(items[i]); size += items[i].n; i++; }
+      const json = JSON.stringify(batch.map(x => ({ p: x.p, d: x.d })));
+      const rows = await sbSql(`with q as (${QUIET}), x as (select e->>'p' path, e->'d' data from jsonb_array_elements(${dollar(json)}::jsonb) e)
+insert into public.docs(path, data) select x.path, x.data from x, q on conflict (path) do update set data = excluded.data returning path, md5(data::text) h`);
+      const hs = new Map(rows.map(x => [x.path, x.h]));
+      for (const x of batch) if (hs.has(x.p)) { next.set(x.p, [lh.get(x.p), hs.get(x.p)]); st.pushed++; }
+      onStep(`رفع إلى السحابة… ${st.pushed} / ${items.length}`);
+    }
+    for (let i = 0; i < pushDel.length; i += 300) {
+      const part = pushDel.slice(i, i + 300);
+      await sbSql(`with q as (${QUIET}) delete from public.docs d using q where d.path = any(${sqlList(part)})`);
+      for (const p of part) { next.delete(p); st.deletedThere++; }
+    }
+    // 8) حفظ السجلّ
+    const out = {};
+    for (const c of [...cols, 'config']) out[c] = {};
+    for (const [p, v] of next) { const c = colOf(p); if (out[c]) out[c][p.slice(c.length + 1)] = v; }
+    for (const c of Object.keys(out)) {
+      if (stableJson(out[c]) !== stableJson(ledger[c])) await db.doc('sync/' + c).set({ p: out[c] });
+    }
+    await db.doc('sync/meta').set({ at: new Date().toISOString(), ...st });
+    if (st.pulled || st.deletedHere) await loadRefs();
+    return st;
+  }
+  async function syncInfo() {
+    const mcp = await mcpOf();
+    let can = !!mcp;
+    if (mcp?.listTools) {
+      try {
+        const t = await mcp.listTools('Supabase');
+        const arr = Array.isArray(t) ? t : (t?.tools || []);
+        can = !arr.length || arr.some(x => (x?.name || x) === 'execute_sql');
+      } catch { can = false; }
+    }
+    let meta = null;
+    try { const s = await db.doc('sync/meta').get(); meta = s.exists ? s.data() : null; } catch { /* لا شيء */ }
+    return { can, meta };
+  }
+
   async function boot() {
     const screen = $('#boot');
     db = await claude.use('db').catch(() => null);
@@ -2313,5 +2481,5 @@ const Murtaqa = (() => {
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase, syncInfo };
 })();
