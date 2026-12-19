@@ -1705,7 +1705,6 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${star('88%', '36%', 16, .28)}${star('50%', '4%', 13, .3)}${star('3%', '86%', 18, .22)}
         <div class="chip-brand">مُــرتقــى</div>
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
-        <p class="lede">من الفوج التربوي إلى المخيّم الصيفي: كلّ مشروع في مكانه، وبياناته تحت يدك أينما كنت.</p>
         <div class="mods">
           ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
