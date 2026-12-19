@@ -174,6 +174,8 @@ create or replace function public.murtaqa_notify_assign() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare s text;
 begin
+  -- مزامنة النسختين لا تُطلق إشعارات
+  if coalesce(current_setting('murtaqa.sync', true), '') = 'on' then return new; end if;
   select v into s from public.murtaqa_private where k = 'hook';
   if s is null then return new; end if;
   perform net.http_post(
@@ -260,6 +262,8 @@ create or replace function public.murtaqa_notify_assign() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare s text;
 begin
+  -- مزامنة النسختين لا تُطلق إشعارات
+  if coalesce(current_setting('murtaqa.sync', true), '') = 'on' then return new; end if;
   select v into s from public.murtaqa_private where k = 'hook';
   if s is null then return new; end if;
   perform net.http_post(
