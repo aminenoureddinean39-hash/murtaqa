@@ -163,6 +163,8 @@ img{width:34mm;height:34mm}
       if (rs.includes('followup')) bits.push('كلّ النوادي: إضافة وتعديل واعتماد نهائيّ');
       if (p.club_id) bits.push('نادي ' + esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—'));
       if (p.group_ids?.length) bits.push(`${p.group_ids.length} فوج`);
+      if (['mentor', 'assistant'].some(r => rs.includes(r)) && !p.group_ids?.length && !p.club_id && !rs.includes('followup'))
+        bits.push('<span class="tag bad">بلا فوج: لا يستطيع تسجيل الحصص</span>');
       const mods = (p.modules || []).filter(k => k !== 'manhal').map(k => M.MODULE_KEYS[k]);
       if (mods.length) bits.push(mods.join('، '));
       return bits.join(' · ') || '—';
@@ -238,6 +240,8 @@ img{width:34mm;height:34mm}
       const group_ids = $$('#gpick input:checked', b).map(i => i.dataset.g);
       const roles = $$('#rpick input:checked', b).map(i => i.dataset.r);
       if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
+      if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup'].includes(r)) && !group_ids.length && !v.club_id)
+        throw new Error('اختر فوج المربّي من «الأفواج»؛ فبه يسجّل حصصه وموادّها');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
       await api.put('/access/' + id, { ...v, roles, group_ids, modules: modules.length ? modules : ['manhal'] });
       M.render(); toast('حُفظ النطاق');
@@ -2188,10 +2192,15 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   }
 
   /* ===================== الحصص ===================== */
+  const myGroupOptions = () => M.state.groups.filter(g => M.okGroup(g.id)).map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }));
+  const noGroupMsg = () => modal({ title: 'لم يُسنَد إليك فوجٌ بعد',
+    body: `<p style="margin-top:0">يسجّل المربّي حصص فوجه وموادّها بنفسه، ولكنّ حسابك لم يُربط بفوجٍ بعد.</p>
+      <p style="margin-bottom:0">اطلب من رئيس النادي أو الإدارة: <b>الصلاحيات ← إسناد نطاق ← الأفواج</b>، وتأشير فوجك. فإذا حُفظ ظهر لك زرّ «تسجيل حصة» على فوجك مباشرة.</p>` });
   const newSession = (presetGroup) => {
-    if (!M.state.groups.length) return toast('أضف فوجًا أوّلًا', 'err');
+    const opts = myGroupOptions();
+    if (!opts.length) return M.state.groups.length ? noGroupMsg() : toast('أضف فوجًا أوّلًا', 'err');
     modal({ title: 'تسجيل حصة جديدة',
-      body: select('الفوج', 'group_id', M.groupOptions(), presetGroup || '') +
+      body: select('الفوج', 'group_id', opts, presetGroup || opts[0].v) +
         field('تاريخ الحصة', 'date', { type: 'date', value: today(), required: true }) +
         `<div class="row">${field('الشهر التربوي', 'month_label', { placeholder: 'الشهر الأول' })}
          ${select('رقم الحصة في الشهر', 'session_no', [1, 2, 3, 4], 1)}</div>`,
@@ -2218,6 +2227,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <td><button class="btn-link" data-go="session" data-arg="${s.id}">فتح</button></td></tr>`).join('')}
         </tbody></table></div></div>`
         : empty('لا حصص بعد', 'الحصة هي نبض الفوج؛ سجّل أوّل واحدة.'));
+    if (!M.readOnly() && !M.state.admin && !myGroupOptions().length) view.insertAdjacentHTML('afterbegin',
+      `<div class="msg info" style="margin-bottom:1rem">لم يُربط حسابك بفوجٍ بعد، فلا تستطيع تسجيل الحصص وموادّها. اطلب من رئيس النادي أو الإدارة إسناد فوجك إليك من «الصلاحيات».</div>`);
     if ($('#new')) $('#new').onclick = () => newSession();
   });
 

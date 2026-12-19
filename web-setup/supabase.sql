@@ -273,3 +273,12 @@ exception when others then
   return new;
 end $$;
 revoke execute on function public.murtaqa_notify_assign() from public, anon, authenticated;
+
+-- «اسأل سؤالًا»: عدّاد الأسئلة اليوميّ لكلّ مستخدم (تقرؤه دالّة murtaqa-ask وحدها بمفتاح الخادم)
+create table if not exists public.murtaqa_ask_log (
+  uid uuid not null, day date not null, n int not null default 0,
+  primary key (uid, day));
+alter table public.murtaqa_ask_log enable row level security;
+revoke all on public.murtaqa_ask_log from anon, authenticated;
+-- الحدّ اليوميّ (يُعدَّل من هنا): ثلاثون سؤالًا لكلّ مستخدم
+insert into public.murtaqa_private (k, v) values ('ask_daily', '30') on conflict (k) do nothing;
