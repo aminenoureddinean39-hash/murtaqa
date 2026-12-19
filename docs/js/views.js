@@ -873,6 +873,7 @@ img{width:34mm;height:34mm}
       <p class="mr-lead">${lead}</p>
       <div class="mr-figs">
         ${fig('الحصص', sm.sessions, pd.expected ? `من ${pd.expected} في الشهر التربوي` : '')}
+        ${r.impact && r.impact.score != null ? fig('أثر الموادّ', r.impact.score + '٪', 'درجة التمكّن في حصّة القياس', 'gold') : ''}
         ${fig('الحضور', pctTxt(sm.rate), delta(r), 'gold')}
         ${fig('وِرد المحاسبة', pctTxt(sm.ward))}
         ${fig('الرواحل', sm.members)}
@@ -882,11 +883,22 @@ img{width:34mm;height:34mm}
       ${r.sessions.length ? `<h3>الحصص ومضمونها</h3>
       <table class="mr-t"><thead><tr><th>التاريخ</th><th>#</th><th>المادّة الأولى</th><th>المادّة الثانية</th><th>الكلمة التوجيهية</th><th>الحضور</th></tr></thead><tbody>
         ${r.sessions.map(x => `<tr><td>${esc(x.date)}<div class="mr-m">${esc(M.dayOf(x.date))}</div></td><td>${esc(nz(x.session_no))}</td>
-          <td>${esc(nz(x.material_1))}${x.axis_1 ? `<div class="mr-m">${esc(x.axis_1)}</div>` : ''}</td>
-          <td>${esc(nz(x.material_2))}${x.axis_2 ? `<div class="mr-m">${esc(x.axis_2)}</div>` : ''}</td>
+          ${x.kind === 'athar' ? `<td colspan="2"><b>قياس الأثر والمراجعة</b><div class="mr-m">مراجعة موادّ الشهر وتقدير أثرها في الرواحل</div></td>`
+          : x.kind === 'takmili' ? `<td colspan="2"><b>النشاط التكميلي</b>${x.activity || x.act_type ? `: ${esc(x.activity || x.act_type)}` : ''}<div class="mr-m">${esc([x.act_type && x.activity ? x.act_type : '', x.act_place].filter(Boolean).join(' · '))}</div></td>`
+          : `<td>${esc(nz(x.material_1))}${x.axis_1 ? `<div class="mr-m">${esc(x.axis_1)}</div>` : ''}</td>
+          <td>${esc(nz(x.material_2))}${x.axis_2 ? `<div class="mr-m">${esc(x.axis_2)}</div>` : ''}</td>`}
           <td class="mr-wrap">${esc(nz(String(x.guiding_word || '').slice(0, 140)))}</td>
           <td>${x.marked ? `${x.present}/${x.marked}` : '—'}</td></tr>`).join('')}
       </tbody></table>` : ''}
+
+      ${r.impact ? `<h3>أثر موادّ الشهر${r.impact.score != null ? ` — درجة التمكّن العامّة ${r.impact.score}٪` : ''}</h3>
+      <table class="mr-t"><thead><tr><th>المادّة</th><th>متمكّن</th><th>متوسّط</th><th>يحتاج متابعة</th><th>التمكّن</th></tr></thead><tbody>
+        ${r.impact.materials.map(m => `<tr${m.low * 2 >= m.n ? ' class="mr-low"' : ''}><td><b>${esc(m.title)}</b>${m.axis ? `<div class="mr-m">${esc(m.axis)}</div>` : ''}</td>
+          <td>${m.good}</td><td>${m.mid}</td><td>${m.low}</td>
+          <td><span class="mr-bar"><i style="width:${Math.round(m.good / m.n * 100)}%"></i></span> ${Math.round(m.good / m.n * 100)}٪</td></tr>`).join('')}
+      </tbody></table>
+      ${r.impact.weak.length ? `<p class="mr-m"><b>يحتاجون متابعةً في بعض الموادّ:</b> ${r.impact.weak.map(w => `${esc(w.full_name)} (${w.low})`).join('، ')}</p>` : ''}
+      ${r.impact.notes.length ? `<p class="mr-m"><b>ملاحظات المراجعة:</b> ${r.impact.notes.map(esc).join(' — ')}</p>` : ''}` : ''}
 
       ${r.sessions.length ? `<div class="mr-two">
         <div><h3>المحاور المطروقة هذا الشهر</h3>${r.axes.now.length ? `<div class="mr-chips">${r.axes.now.map(a => `<span class="on">${esc(a)}</span>`).join('')}</div>` : '<p class="mr-m">لم تُحدَّد محاور المادّتين.</p>'}</div>
@@ -1946,13 +1958,15 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       month: () => months.length ? months.map(mo => {
         const ss = d.sessions.filter(s => s.month_label === mo);
         return `<div style="margin-bottom:1rem"><h4 style="margin:0 0 .4rem">${esc(mo)}</h4>
-          <div class="month">${[1, 2, 3, 4].map(no => {
-            const s = ss.find(x => Number(x.session_no) === no);
-            return s ? `<div class="slot done" data-go="session" data-arg="${s.id}">
-                <b>الحصة ${no}</b>${esc(s.date)}<div style="font-size:.74rem">${esc(nz(s.material_1, '—'))}</div></div>`
-              : `<div class="slot"><b style="color:var(--ink-3)">الحصة ${no}</b>لم تُسجَّل</div>`;
+          <div class="month">${[1, 2, 3, 4, 5, 6].map(no => {
+            const s = ss.find(x => Number(x.session_no) === no), k = M.sessionKind(no);
+            const lbl = k === 'tarbawi' ? `الحصة ${no}` : `${no} · ${M.SESSION_KIND_T[k]}`;
+            const sub = s ? (k === 'takmili' ? nz(s.activity || s.act_type, '—') : k === 'athar' ? 'المراجعة وقياس الأثر' : nz(s.material_1, '—')) : '';
+            return s ? `<div class="slot done${k === 'tarbawi' ? '' : ' x'}" data-go="session" data-arg="${s.id}">
+                <b>${esc(lbl)}</b>${esc(s.date)}<div style="font-size:.74rem">${esc(sub)}</div></div>`
+              : `<div class="slot${k === 'tarbawi' ? '' : ' x'}"><b style="color:var(--ink-3)">${esc(lbl)}</b>لم تُسجَّل</div>`;
           }).join('')}</div></div>`;
-      }).join('') : empty('لم تُسمَّ الشهور بعد', 'اكتب «الشهر التربوي» في الحصة ليُبنى هذا الجدول (أربع حصص للشهر).'),
+      }).join('') : empty('لم تُسمَّ الشهور بعد', 'اكتب «الشهر التربوي» في الحصة ليُبنى هذا الجدول (ستّ حصص للشهر: أربعٌ تربويّة، وقياس الأثر، والنشاط التكميلي).'),
 
       coverage: () => `<p class="muted" style="margin-top:0">كم مرّة طُرق كلّ محور في حصص هذا الفوج — ليتبيّن المطروق والمهمَل.</p>
         <div class="grid g2">${d.coverage.map(c => `
@@ -2203,7 +2217,21 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       body: select('الفوج', 'group_id', opts, presetGroup || opts[0].v) +
         field('تاريخ الحصة', 'date', { type: 'date', value: today(), required: true }) +
         `<div class="row">${field('الشهر التربوي', 'month_label', { placeholder: 'الشهر الأول' })}
-         ${select('رقم الحصة في الشهر', 'session_no', [1, 2, 3, 4], 1)}</div>`,
+         ${select('رقم الحصة في الشهر', 'session_no', M.SESSION_NO_OPTS, 1)}</div>
+         <p class="muted" id="ns-hint" style="margin:.2rem 0 0;font-size:.82rem">الشهر التربوي ستّ حصص: أربعٌ تربويّة، ثمّ قياس الأثر والمراجعة، ثمّ النشاط التكميلي. والترتيب أَولى ولا يلزم.</p>`,
+      onOpen: async (b) => {
+        // اقتراح الشهر ورقم الحصة التالية من آخر حصص الفوج
+        let all = []; try { all = await api.get('/sessions'); } catch { return; }
+        const suggest = () => {
+          const gid = $('[name=group_id]', b).value, mine = all.filter(x => x.group_id === gid && x.month_label);
+          if (!mine.length) return;
+          const last = mine[0].month_label, used = new Set(mine.filter(x => x.month_label === last).map(x => +x.session_no));
+          const next = [1, 2, 3, 4, 5, 6].find(n => !used.has(n));
+          if (!next) return;
+          $('[name=month_label]', b).value = last; $('[name=session_no]', b).value = String(next);
+        };
+        $('[name=group_id]', b).onchange = suggest; suggest();
+      },
       actions: [{ label: 'إنشاء وفتح الحصة', run: async (b) => {
         const r = await api.post('/sessions', vals(b)); M.go('session', r.id);
       } }] });
@@ -2279,31 +2307,57 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         </tbody></table></div></div>`;
     };
 
+    const kind = M.sessionKind(s.session_no);
+    const mats = d.materials || [];
+    const imp = JSON.parse(JSON.stringify(s.impact || {}));
+    const impactCard = () => `<div class="card imp" id="imp">
+        <header><h3>${icon('check')} قياس الأثر — كلّ مادّة على حدة</h3><span class="muted" style="font-size:.8rem">${M.IMPACT.slice().reverse().join(' · ')}</span></header>
+        ${!mats.length ? `<div class="empty"><b>لا موادّ للحصص التربوية في هذا الشهر بعد</b>تظهر هنا موادّ الحصص ١–٤ التي تحمل «الشهر التربوي» نفسه${s.month_label ? ` («${esc(s.month_label)}»)` : ''}. اكتب الشهر نفسه في تلك الحصص وعناوين موادّها.</div>`
+          : !d.rows.length ? empty('لا رواحل في هذا الفوج', 'أضف رواحل الفوج ليُقاس أثر الموادّ فيهم.')
+          : `<div class="tw"><table class="imp-t"><thead><tr><th>الراحلة</th>${mats.map(m => `<th><span class="imp-h">${esc(m.title)}</span>${m.session_no ? `<small>الحصة ${esc(m.session_no)}</small>` : ''}</th>`).join('')}</tr></thead>
+            <tbody>${d.rows.map(r => `<tr><td><b>${esc(r.full_name)}</b></td>${mats.map(m => {
+              const v = imp[r.member_id]?.[m.key];
+              return `<td><select data-imp="${esc(r.member_id)}" data-mk="${esc(m.key)}" aria-label="${esc(r.full_name)} — ${esc(m.title)}" ${ro ? 'disabled' : ''} class="imp-s${v == null ? '' : ' v' + v}">
+                <option value="">—</option>${M.IMPACT.map((t, i) => ({ t, i })).reverse().map(({ t, i }) => `<option value="${i}" ${v === i ? 'selected' : ''}>${t}</option>`).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody>
+            <tfoot><tr><th>نسبة التمكّن</th>${mats.map(m => `<td data-sum="${esc(m.key)}">—</td>`).join('')}</tr></tfoot></table></div>`}
+        <form id="impf">${area('ملاحظات المراجعة وما يحتاج إعادة', 'review_notes', s.review_notes || '')}</form>
+      </div>`;
     view.innerHTML = head(`${s.group_name} — ${s.date}`,
-      `${s.club_name} · ${M.dayOf(s.date)}${s.session_no ? ' · الحصة ' + s.session_no : ''}${s.month_label ? ' من ' + s.month_label : ''}`,
+      `${s.club_name} · ${M.dayOf(s.date)}${s.session_no ? ' · ' + M.sessionTitle(s.session_no) : ''}${s.month_label ? ' من ' + s.month_label : ''}`,
       `<button class="btn-2" data-go="group" data-arg="${s.group_id}">${icon('back')} الفوج</button>
        ${ro ? '' : `<button id="save">${icon('check')} حفظ الحصة</button>`}
        ${ro ? '' : `<button class="btn-danger" id="del">حذف</button>`}`) + `
 
-      <div class="card"><header><h3>${icon('book')} مضمون الحصة</h3></header>
+      <div class="card"><header><h3>${icon('book')} مضمون الحصة</h3><span class="tag ${kind === 'tarbawi' ? 'mut' : 'ok'}" id="kind-tag">${esc(M.SESSION_KIND_T[kind])}</span></header>
         <form id="sform">
           <div class="row">
             ${field('الشهر التربوي', 'month_label', { value: s.month_label })}
-            ${select('رقم الحصة', 'session_no', [1, 2, 3, 4], s.session_no || 1)}
+            ${select('رقم الحصة', 'session_no', M.SESSION_NO_OPTS, s.session_no || 1)}
             ${field('المدّة (دقيقة)', 'duration_min', { type: 'number', value: s.duration_min })}
           </div>
-          <fieldset><legend>المادّتان</legend>
+          <div data-k="takmili">
+            <p class="muted" style="margin:.2rem 0 .6rem">نشاطٌ يكمّل موادّ الشهر ويُنزلها في واقع الرواحل؛ يُسجَّل فيه الحضور ووِرد المحاسبة كسائر الحصص.</p>
+            <div class="row">${select('نوع النشاط', 'act_type', [{ v: '', t: '—' }, ...M.ACT_TYPES], s.act_type || '')}
+            ${field('المكان', 'act_place', { value: s.act_place })}</div>
+            ${field('عنوان النشاط', 'activity', { value: s.activity })}
+            ${area('هدفه وصلته بموادّ الشهر', 'act_goal', s.act_goal || '')}
+          </div>
+          <div data-k="athar">
+            <p class="muted" style="margin:.2rem 0 0">حصّة مراجعةٍ لموادّ الشهر وقياسٍ لأثرها في كلّ راحلة: قدّر كلّ مادّة على حدة في جدول «قياس الأثر» أسفل الصفحة.</p>
+          </div>
+          <fieldset data-k="tarbawi"><legend>المادّتان</legend>
             <div class="row">${select('محور المادّة الأولى', 'axis_1', M.axisOptions(), s.axis_1)}
             ${field('عنوان المادّة الأولى', 'material_1', { value: s.material_1 })}</div>
             <div class="row">${select('محور المادّة الثانية', 'axis_2', M.axisOptions(), s.axis_2)}
             ${field('عنوان المادّة الثانية', 'material_2', { value: s.material_2 })}</div>
           </fieldset>
           ${area('الكلمة التوجيهية', 'guiding_word', s.guiding_word || '')}
-          ${area('الموعظة', 'sermon', s.sermon || '')}
-          ${field('النشاط الترفيهي/التكميلي', 'activity', { value: s.activity })}
+          <div data-k="tarbawi">${area('الموعظة', 'sermon', s.sermon || '')}
+          ${field('النشاط الترفيهي', 'activity_t', { value: kind === 'tarbawi' ? s.activity : '' })}</div>
           ${area('ملاحظات الحصة', 'notes', s.notes || '')}
         </form>
       </div>
+      ${kind === 'athar' ? impactCard() : ''}
 
       <div class="card">
         <header><h3>الحضور ووِرد المحاسبة</h3>
@@ -2376,9 +2430,37 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     recount();
     $$('#att input[type=radio]').forEach(r => r.onchange = recount);
 
+    // ما يظهر من الاستمارة بحسب نوع الحصة
+    const showKind = (k) => {
+      $$('#sform [data-k]').forEach(x => { x.hidden = x.dataset.k !== k; $$('input,select,textarea', x).forEach(i => i.disabled = ro || x.dataset.k !== k); });
+      const tag = $('#kind-tag'); if (tag) { tag.textContent = M.SESSION_KIND_T[k]; tag.className = 'tag ' + (k === 'tarbawi' ? 'mut' : 'ok'); }
+    };
+    showKind(kind);
+    const sno = $('#sform [name=session_no]');
+    if (sno) sno.onchange = () => {
+      const k = M.sessionKind(sno.value); showKind(k);
+      if ((k === 'athar') !== (kind === 'athar')) toast('احفظ الحصة ليظهر جدول قياس الأثر أو يختفي');
+    };
+    const impSum = () => mats.forEach(m => {
+      const vs = $$(`[data-mk="${m.key}"]`).map(x => x.value).filter(v => v !== '').map(Number);
+      const c = $(`[data-sum="${m.key}"]`); if (c) c.textContent = vs.length ? `${Math.round(vs.filter(v => v === 2).length / vs.length * 100)}٪ (${vs.length})` : '—';
+    });
+    $$('[data-imp]').forEach(x => x.onchange = () => { x.className = 'imp-s' + (x.value === '' ? '' : ' v' + x.value); impSum(); });
+    impSum();
+    const collectImpact = () => { const o = {}; $$('[data-imp]').forEach(x => { if (x.value !== '') (o[x.dataset.imp] ||= {})[x.dataset.mk] = +x.value; }); return o; };
+
     if ($('#save')) $('#save').onclick = async (e) => {
       e.target.disabled = true;
-      try { await api.put('/sessions/' + id, { ...vals($('#sform')), rows: collect() }); toast('حُفظت الحصة'); }
+      try {
+        const v = vals($('#sform')), k = M.sessionKind(v.session_no);
+        // حقل النشاط واحدٌ في البيانات: الترفيهيّ في الحصة التربوية، وعنوان النشاط في التكميلية
+        if (k === 'tarbawi') v.activity = v.activity_t ?? ''; delete v.activity_t;
+        for (const n of ['activity', 'act_type', 'act_place', 'act_goal', 'sermon', 'material_1', 'material_2', 'axis_1', 'axis_2']) if (!(n in v)) delete v[n];
+        const body = { ...v, rows: collect() };
+        if ($('#impf')) Object.assign(body, vals($('#impf')), { impact: collectImpact() });
+        await api.put('/sessions/' + id, body); toast('حُفظت الحصة');
+        if ((k === 'athar') !== (kind === 'athar')) M.go('session', id);
+      }
       catch (err) { toast(err.message, 'err'); }
       e.target.disabled = false;
     };

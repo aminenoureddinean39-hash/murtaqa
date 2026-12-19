@@ -271,7 +271,7 @@ button svg,.btn svg{width:15px;height:15px}
 .spin{width:26px;height:26px;border:2.5px solid var(--line);border-top-color:var(--brand-3);border-radius:50%;
   margin:.8rem auto;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-.month{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem}
+.month{display:grid;grid-template-columns:repeat(6,1fr);gap:.5rem}
 .month .slot{border:1px dashed var(--line);border-radius:var(--r-s);padding:.5rem;text-align:center;font-size:.8rem;
   color:var(--ink-3);background:var(--surface-2)}
 .month .slot.done{border-style:solid;border-color:var(--brand-soft);background:var(--brand-tint);color:var(--ink-2);cursor:pointer}
@@ -281,7 +281,7 @@ button svg,.btn svg{width:15px;height:15px}
   .card{padding:.85rem;border-radius:12px}
   .phead h1{font-size:1.65rem}
   table{font-size:.84rem} th,td{padding:.4rem .45rem}
-  .month{grid-template-columns:repeat(2,1fr)}
+  .month{grid-template-columns:repeat(3,1fr)}
 }
 
 /* ======================= الواجهة الرئيسية (الهوية) ======================= */
@@ -998,3 +998,34 @@ td,th{line-height:1.6}
 .prep-save{position:sticky;bottom:.6rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;
   padding:.7rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-2);z-index:5}
 @media (max-width:700px){.lib-sbar{flex-direction:column}.prep-save{bottom:calc(64px + env(safe-area-inset-bottom,0px) + .4rem)}}
+
+/* الشهر التربوي: الحصّتان الخامسة والسادسة، وقياس الأثر */
+.month .slot.x{border-color:color-mix(in srgb,var(--gold) 45%,var(--line))}
+.month .slot.x.done{background:color-mix(in srgb,var(--gold) 10%,var(--surface));border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
+.month .slot.x b{color:color-mix(in srgb,var(--gold) 70%,var(--ink))}
+.imp-t{min-width:100%}
+.imp-t th{vertical-align:bottom}
+.imp-t .imp-h{display:block;max-width:11rem;white-space:normal;line-height:1.35}
+.imp-t th small{display:block;font-weight:400;color:var(--ink-3);font-size:.72rem}
+.imp-t tfoot th,.imp-t tfoot td{font-size:.8rem;color:var(--ink-2);border-top:1px solid var(--line)}
+.imp-s{min-width:7.5rem;font-size:.84rem;padding:.3rem .45rem}
+.imp-s.v2{border-color:var(--brand);background:var(--brand-tint);color:var(--brand)}
+.imp-s.v1{border-color:color-mix(in srgb,var(--gold) 60%,transparent);background:color-mix(in srgb,var(--gold) 10%,var(--surface))}
+.imp-s.v0{border-color:var(--bad, #b3261e);background:color-mix(in srgb,var(--bad, #b3261e) 8%,var(--surface))}
+#imp form{margin-top:.8rem}
+
+/* أدوات الآية */
+.ayt{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.9rem 1.2rem}
+.ayt-g h4{margin:0 0 .35rem;font-size:.82rem;color:var(--gold);font-weight:700}
+.ayt-l{display:flex;flex-direction:column;gap:.15rem}
+.ayt-l a{display:block;padding:.32rem .55rem;border-radius:8px;color:var(--ink);text-decoration:none;font-size:.88rem;border:1px solid transparent}
+.ayt-l a:hover,.ayt-l a:focus-visible{background:var(--brand-tint);border-color:var(--brand-soft);color:var(--brand)}
+.ayt-l a.on{background:var(--brand-tint);color:var(--brand);font-weight:700}
+.ayt-n{font-size:.78rem;margin:.9rem 0 0}
+.lib-qf{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin-bottom:.6rem}
+.lib-qf .field{margin:0;display:flex;flex-direction:column;gap:.25rem;font-size:.82rem;color:var(--ink-2)}
+.lib-qf select{min-width:13rem}
+.lib-qf input{width:6.5rem}
+.lib-qn{font-size:.8rem;color:var(--ink-3);padding-bottom:.55rem}
+.lib-qh{font-family:var(--f-display, inherit);font-size:1.25rem;margin:.4rem 0 .8rem;color:var(--brand)}
+.lib-tabs{overflow-x:auto;scrollbar-width:none}

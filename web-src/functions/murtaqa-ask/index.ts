@@ -14,7 +14,7 @@ const KEY: string = (() => {
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
 };
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -39,6 +39,8 @@ function userMsg(mode: string, input: Record<string, unknown>, ps: P[]) {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  // فحص الجاهزية: هل وُضع المفتاح؟ (لا يكشف شيئًا غير ذلك)
+  if (req.method === 'GET') return json({ ready: !!Deno.env.get('ANTHROPIC_API_KEY') });
   if (req.method !== 'POST') return json({ error: 'bad' }, 405);
   try {
     // من السائل؟ عضوٌ غير موقوف، أو المالك
