@@ -24,6 +24,11 @@ copy(SRC / 'vendor/qrcode.min.js', OUT / 'js/vendor/qrcode.min.js')   # qrcodejs
 copy(SRC / 'vendor/qrcode.LICENSE', OUT / 'js/vendor/qrcode.LICENSE')
 for p in (SRC / 'icons').iterdir(): copy(p, OUT / 'icons' / p.name)
 copy(SRC / 'manifest.webmanifest', OUT / 'manifest.webmanifest')
+FONTS = sorted(p.name for p in (ROOT / 'fonts').iterdir())   # خطوط مستضافة (رخصة OFL)
+for n in FONTS: copy(ROOT / 'fonts' / n, OUT / 'fonts' / n)
+# شعارات المشاريع (إن وُجدت): logos/manhal.png وأخواتها
+LOGOS = sorted(p.name for p in (ROOT / 'logos').iterdir()) if (ROOT / 'logos').is_dir() else []
+for n in LOGOS: copy(ROOT / 'logos' / n, OUT / 'logos' / n)
 
 # الصفحة: من index.html نفسها، مع ما يلزم التثبيت والاتّصال
 html = (ROOT / 'index.html').read_text(encoding='utf-8')
@@ -51,7 +56,8 @@ assert 'js/cloud.js' in html and 'Murtaqa.boot()' not in html and 'manifest.webm
 # عامل الخدمة: رقم نسخة من بصمة الملفّات، فيتحدّث التطبيق عند كلّ بناء جديد
 shell = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/cloud.css', 'js/config.js', 'js/cloud.js',
          'js/vendor/qrcode.min.js', 'js/quran.js', 'js/core.js', 'js/views.js',
-         'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png']
+         'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'] + \
+        ['fonts/' + n for n in FONTS if n.endswith('.woff2')] + ['logos/' + n for n in LOGOS]
 h = hashlib.sha256()
 for f in shell[1:]: h.update((OUT / f).read_bytes())
 h.update((SRC / 'sw.js').read_bytes())
