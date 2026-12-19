@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مُرتقى — متابعة الأفواج التربوية</title>
+<meta name="claude:search" content="تطبيق عربي متكامل لإدارة عمل تربوي بمشاريعه: نوادٍ وأفواج ورواحل، تسجيل الحصة التربوية بمادّتيها ومحاورها، كشف حضور ووِرد محاسبة أسبوعيّ بشبكة الأيام السبعة وبنود بالتقدير، قائمة إنذار مبكّر بمن يحتاج متابعة تُسنَد مهمّةً إلى المربّي بموعد وتُغلَق بمتابعة مكتوبة، بطاقات رمز QR للطباعة، تحفيظ القرآن وتكوين المربّين والمخيّمات، تقرير شهري لكلّ فوج بتقييم المربّي ولكلّ نادٍ بتقييم مديره، وبطاقة شهرية لوليّ كلّ راحلة تُنسخ أو تُرسل بواتساب يُنزَّل للطباعة، وخليّة متابعة: متابع النادي يكتب تقرير الشهر ويرفعه، ورئيس النادي يعتمده أو يعيده بملاحظة، والمتابع المركزي يعتمده نهائيًّا، مع توجيهات تصير مهامّ بمواعيد، ونسخة احتياطية. واجهة من اليمين إلى اليسار بلوحة مؤشّرات وبطاقات وجداول، يشبه أنظمة متابعة الطلاب والحضور.">
+<meta name="theme-color" content="#0F4C3A">
+<link rel="stylesheet" href="css/app.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+  <div id="boot" class="boot">
+    <div>
+      <div class="display" style="font-size:2.2rem;font-weight:700;color:#0F4C3A">مُرتقى</div>
+      <div style="color:#55605A;font-size:.9rem">متابعة الأفواج التربوية</div>
+      <div class="spin"></div>
+      <div style="color:#8B948E;font-size:.82rem">جارٍ فتح قاعدة البيانات…</div>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <header class="topbar"><div class="in">
+      <div class="brand">مُرتقى <small>متابعة الأفواج التربوية</small></div>
+      <nav id="nav"></nav>
+      <div class="who" id="who"></div>
+    </div></header>
+    <main id="view"></main>
+    <nav class="tabbar" id="tabbar"></nav>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="js/quran.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/views.js"></script>
+  <script>Murtaqa.boot();</script>
+</body>
+</html>
