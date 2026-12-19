@@ -2265,13 +2265,36 @@ const Murtaqa = (() => {
       if (c === 'response_too_large') throw syncErr('ردّ السحابة أكبر من المسموح', c);
       throw syncErr('تعذّر الاتّصال بالسحابة: ' + String(e?.message || c).slice(0, 160), c || 'tool_error');
     }
-    let t = r?.payload;
-    if (t && typeof t === 'object' && !Array.isArray(t) && 'result' in t) t = t.result;
-    if (Array.isArray(t)) return t;
-    if (typeof t !== 'string') t = (r?.content || []).map(c => c?.text || '').join('\n');
-    const m = String(t).match(/<untrusted-data-[\w-]+>\s*([\s\S]*?)\s*<\/untrusted-data-[\w-]+>/);
-    try { const out = JSON.parse(m ? m[1] : t); return Array.isArray(out) ? out : []; }
-    catch { throw syncErr('تعذّر قراءة ردّ السحابة', 'parse'); }
+    const rows = sbRows(r);
+    if (rows) return rows;
+    const shape = r?.payload === undefined ? 'content' : typeof r.payload;
+    throw syncErr('تعذّر قراءة ردّ السحابة (' + shape + ': ' + String(sbText(r)).replace(/\s+/g, ' ').slice(0, 140) + ')', 'parse');
+  }
+  const sbText = (r) => typeof r?.payload === 'string' ? r.payload
+    : (r?.content || []).map(c => c?.text || '').join('\n') || (() => { try { return JSON.stringify(r?.payload); } catch { return ''; } })();
+  // ردّ execute_sql قد يأتي مصفوفة، أو {result: نصّ}، أو نصًّا فيه JSON مغلَّف، أو نصًّا مُهرَّبًا داخل JSON
+  function sbRows(r) {
+    const TAG = /<untrusted-data-[\w-]+>\s*([\s\S]*?)\s*<\/untrusted-data-[\w-]+>/;
+    const cands = [r?.payload, ...(r?.content || []).map(c => c?.text), r?.structuredContent];
+    for (let v of cands) {
+      for (let depth = 0; depth < 6 && v != null; depth++) {
+        if (Array.isArray(v)) {
+          if (v.length && v.every(x => x && typeof x === 'object' && 'type' in x && 'text' in x)) { v = v.map(x => x.text).join('\n'); continue; }
+          return v;
+        }
+        if (typeof v === 'object') {
+          if (v.error) throw syncErr('رفضت السحابة الطلب: ' + String(v.error?.message || v.error).slice(0, 200), 'sql');
+          v = v.result ?? v.rows ?? v.data ?? v.text ?? v.content; continue;
+        }
+        if (typeof v !== 'string') break;
+        try { v = JSON.parse(v); continue; } catch { /* ليس JSON خالصًا */ }
+        const m = v.match(TAG);
+        if (!m) { if (/^\s*(ERROR|error)/.test(v)) throw syncErr('رفضت السحابة الطلب: ' + v.slice(0, 200), 'sql'); break; }
+        try { v = JSON.parse(m[1]); continue; } catch { /* قد يكون مُهرَّبًا */ }
+        try { v = JSON.parse(JSON.parse('"' + m[1] + '"')); continue; } catch { break; }
+      }
+    }
+    return null;
   }
   const sqlList = (paths) => 'array[' + paths.map(p => "'" + String(p).replace(/'/g, "''") + "'").join(',') + ']::text[]';
   const dollar = (s) => { let t; do t = '$m' + Math.random().toString(36).slice(2, 10) + '$'; while (s.includes(t)); return t + s + t; };
