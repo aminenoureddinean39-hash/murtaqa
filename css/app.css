@@ -1029,3 +1029,27 @@ td,th{line-height:1.6}
 .lib-qn{font-size:.8rem;color:var(--ink-3);padding-bottom:.55rem}
 .lib-qh{font-family:var(--f-display, inherit);font-size:1.25rem;margin:.4rem 0 .8rem;color:var(--brand)}
 .lib-tabs{overflow-x:auto;scrollbar-width:none}
+
+/* القائمة كلّها في متناول اليد على شاشات الحاسوب المتوسّطة:
+   - بين 761 و1099: تلتفّ أزرار الشريط العلوي على سطرين بدل أن تختفي خلف تمريرٍ لا يُرى
+   - العمود الجانبي: يتقلّص ليتّسع للشاشة، ويظهر شريط التمرير إن بقي ما لا يتّسع */
+@media (min-width:761px) and (max-width:1099px){
+  .topbar .in{flex-wrap:wrap;row-gap:.35rem}
+  .topbar nav{flex-wrap:wrap;overflow:visible;order:3;flex:1 1 100%;margin:0}
+}
+@media (min-width:1100px){
+  .topbar nav{min-height:0;scrollbar-width:thin;scrollbar-color:rgba(212,169,79,.35) transparent}
+  .topbar nav::-webkit-scrollbar{display:block;width:6px}
+  .topbar nav::-webkit-scrollbar-thumb{background:rgba(212,169,79,.35);border-radius:6px}
+}
+@media (min-width:1100px) and (max-height:880px){
+  .topbar .in{padding:.8rem .8rem .7rem;gap:.55rem}
+  .brand{font-size:1.45rem}
+  .brand small{display:none}
+  .topbar nav{gap:0}
+  .topbar nav button{padding:.3rem .7rem;font-size:.86rem}
+  .topbar nav button svg{width:16px;height:16px}
+  .nav-sec{padding:.45rem .75rem .1rem;font-size:.66rem}
+  .who{padding-top:.5rem;gap:.35rem}
+  .who>span:not(.mq-acts){flex-direction:row!important;gap:.4rem;align-items:baseline;flex-wrap:wrap}
+}
