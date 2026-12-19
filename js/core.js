@@ -1761,10 +1761,11 @@ const Murtaqa = (() => {
     <path d="M34.5 6 36 10.2 40.2 11.7 36 13.2 34.5 17.4 33 13.2 28.8 11.7 33 10.2 34.5 6Z" fill="#D4A94F"/></svg>`;
   const NAV = [
     { k: 'hub', t: 'الرئيسية', i: 'home' },
-    { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' }, { k: 'sessions', t: 'الحصص', i: 'calendar' },
+    { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
+    { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'members', t: 'الرواحل', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
-    { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path' }, { k: 'reports', t: 'التقارير', i: 'chart' },
-    { k: 'access', t: 'الصلاحيات', i: 'users' },
+    { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' }, { k: 'reports', t: 'التقارير', i: 'chart' },
+    { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
   const TABS = ['hub', 'dashboard', 'tasks', 'sessions', 'members'];
@@ -1790,14 +1791,14 @@ const Murtaqa = (() => {
   function renderShell() {
     const allow = allowedViews();
     $('#nav').innerHTML = NAV.filter(n => allow.includes(n.k))
-      .map(n => `<button data-k="${n.k}">${icon(n.i)}${n.t}</button>`).join('');
+      .map(n => `${n.sec ? `<div class="nav-sec" aria-hidden="true">${n.sec}</div>` : ''}<button data-k="${n.k}">${icon(n.i)}<span>${n.t}</span></button>`).join('');
     $$('#nav button').forEach(b => b.onclick = () => go(b.dataset.k));
     $('#tabbar').innerHTML = TABS.filter(k => allow.includes(k)).map(k => {
       const n = NAV.find(x => x.k === k);
       return `<button data-k="${k}">${icon(n.i)}<span>${n.t}</span></button>`;
     }).join('');
     $$('#tabbar button').forEach(b => b.onclick = () => go(b.dataset.k));
-    $('#who').innerHTML = `<span><b>${esc(state.user.full_name)}</b> · ${esc(state.user.role_label)}</span>`;
+    $('#who').innerHTML = `<span><b>${esc(state.user.full_name)}</b><small class="role">${esc(state.user.role_label)}</small></span>`;
     window.MurtaqaCloud?.decorate?.($('#who'));
     const br = $('.brand');
     if (br) { br.innerHTML = `${LOGO}<span>مُرتقى</span> <small>منظومة العمل التربوي</small>`; br.onclick = () => go('hub'); }
@@ -1920,6 +1921,12 @@ const Murtaqa = (() => {
     await render();
     if (state.admin) setInterval(() => { if (document.visibilityState === 'visible') refreshBadge(); }, 90000);
   }
+
+  window.addEventListener('unhandledrejection', (e) => {
+    if (!state.ready) return;
+    const m = String(e.reason?.message || '');
+    toast(/[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.', 'err');
+  });
 
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,

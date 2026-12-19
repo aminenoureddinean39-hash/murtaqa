@@ -1553,14 +1553,16 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   }
 
   /* ===================== الواجهة الرئيسية ===================== */
+  // شعار كلّ مشروع: ضع ملفّه في مجلّد logos/ واكتب اسمه هنا، فيحلّ محلّ الأيقونة (مثال: manhal: 'logos/manhal.png')
+  const LOGOS = {};
   const MODULES = [
-    { k: 'manhal', nm: 'مَنهل', ds: 'الأفواج التربوية', ic: 'drop', g: '#1A6B4F,#2F8A69', glow: 'rgba(47,138,105,.6)', on: true },
-    { k: 'zad', nm: 'الزاد', ds: 'تحفيظ القرآن', ic: 'mushaf', g: '#0E7490,#14B8A6', glow: 'rgba(20,184,166,.5)', on: true },
-    { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#6D28D9,#8B5CF6', glow: 'rgba(139,92,246,.5)', on: true },
-    { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#B45309,#F59E0B', glow: 'rgba(245,158,11,.45)', on: true },
-    { k: 'nour', nm: 'مركز النور', ds: 'المحضن الصيفي', ic: 'lamp', g: '#1D4ED8,#3B82F6', glow: 'rgba(59,130,246,.5)', on: true },
-    { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#9F1239,#E11D48', glow: 'rgba(225,29,72,.45)', on: true }
-  ];
+    { k: 'manhal', nm: 'مَنهل', ds: 'الأفواج التربوية', ic: 'drop', g: '#0C3F30,#1F7A5A', glow: 'rgba(47,138,105,.55)', on: true },
+    { k: 'zad', nm: 'الزاد', ds: 'تحفيظ القرآن', ic: 'mushaf', g: '#0A3F49,#177C80', glow: 'rgba(23,124,128,.5)', on: true },
+    { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#16294F,#2F5B95', glow: 'rgba(47,91,149,.5)', on: true },
+    { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#5E3A0C,#B07F25', glow: 'rgba(176,127,37,.5)', on: true },
+    { k: 'nour', nm: 'مركز النور', ds: 'المحضن الصيفي', ic: 'lamp', g: '#3D1F3A,#7A3E6E', glow: 'rgba(122,62,110,.5)', on: true },
+    { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#4E1420,#97303F', glow: 'rgba(151,48,63,.5)', on: true }
+  ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
   const star = (x, y, s, o) => `<svg class="spark" style="inset-inline-start:${x};top:${y};width:${s}px;height:${s}px;opacity:${o}"
     viewBox="0 0 24 24" fill="#D4A94F"><path d="M12 0c.9 6.9 4.2 10.2 11.1 11.1C16.2 12 12.9 15.3 12 22.2 11.1 15.3 7.8 12 .9 11.1 7.8 10.2 11.1 6.9 12 0Z"/></svg>`;
 
@@ -1578,32 +1580,27 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${star('88%', '36%', 16, .28)}${star('50%', '4%', 13, .3)}${star('3%', '86%', 18, .22)}
         <div class="chip-brand">مُــرتقــى</div>
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
-        <p class="lede">من الفوج التربوي إلى المخيّم الصيفي — كلّ مشروع في مكانه، وبياناته تحت يدك أينما كنت.</p>
+        <p class="lede">من الفوج التربوي إلى المخيّم الصيفي: كلّ مشروع في مكانه، وبياناته تحت يدك أينما كنت.</p>
         <div class="mods">
           ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
               ${m.mine ? '' : `<span class="lock" title="خارج صلاحيتك">${icon('lock')}</span>`}
-              <span class="sq" style="background:linear-gradient(145deg,${m.g});--glow:${m.glow}">${icon(m.ic)}</span>
+              <span class="sq${m.logo ? ' has-logo' : ''}" style="background:linear-gradient(145deg,${m.g});--glow:${m.glow}">${m.logo
+                ? `<img src="${esc(m.logo)}" alt="" onerror="this.parentNode.classList.remove('has-logo');this.replaceWith(document.createRange().createContextualFragment(this.dataset.ic))" data-ic="${esc(icon(m.ic))}">`
+                : icon(m.ic)}</span>
               <span class="nm">${esc(m.nm)}</span>
               <span class="ds">${esc(m.ds)}</span>
               ${counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
             </button>`).join('')}
         </div>
-        ${manhal ? `<div class="live">
-          <div><b>${t.groups}</b><span>فوج</span></div>
-          <div><b>${t.members}</b><span>راحلة</span></div>
-          <div><b>${t.sessions}</b><span>حصة</span></div>
-          <div><b>${t.marks ? pct(t.presents, t.marks) + '٪' : '—'}</b><span>حضور</span></div>
-        </div>` : ''}
       </section>
 
-      ${manhal ? `<div class="grid g3">
-        <button class="tile" data-go="sessions"><h3>تسجيل حصة</h3>
-          <div class="muted" style="font-size:.82rem">المادّتان والحضور ووِرد المحاسبة في كشف واحد.</div></button>
-        <button class="tile" data-go="groups"><h3>الأفواج</h3>
-          <div class="muted" style="font-size:.82rem">الشهر التربوي، المحاور المطروقة، الطاقم.</div></button>
-        <button class="tile" data-go="reports"><h3>التقارير</h3>
-          <div class="muted" style="font-size:.82rem">نِسب الحضور ومعدّلات الوِرد، كلّ نادٍ على حدة.</div></button>
+      ${manhal ? `<div class="card quick" role="list">
+        ${[['sessions', 'calendar', 'تسجيل حصة', 'المادّتان والحضور ووِرد المحاسبة في كشف واحد'],
+           ['groups', 'layers', 'الأفواج', `${t.groups} فوج، و${t.members} راحلة`],
+           ['reports', 'chart', 'التقارير', t.marks ? `الحضور العامّ ${pct(t.presents, t.marks)}٪ في ${t.sessions} حصة` : 'نِسب الحضور ومعدّلات الوِرد']]
+          .map(([k, ic, h, d]) => `<button role="listitem" data-go="${k}"><span class="qi">${icon(ic)}</span>
+            <span><b>${h}</b><small>${esc(d)}</small></span><span class="go">${icon('back')}</span></button>`).join('')}
       </div>` : ''}`;
 
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
