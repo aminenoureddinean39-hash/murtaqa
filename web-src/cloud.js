@@ -1,0 +1,359 @@
+/* =====================================================================
+   مُرتقى — طبقة الاتّصال للنسخة المستقلّة (Supabase)
+   تقدّم للتطبيق الواجهة نفسها التي يقدّمها Claude: db و user و downloads،
+   فيعمل core.js و views.js كما هما دون تعديل في منطقهما.
+   - الدخول: بريد وكلمة مرور (Supabase Auth عبر REST، بلا مكتبات خارجية).
+   - البيانات: جدول docs واحد؛ الحماية في سياسات RLS على الخادم.
+   - دون اتّصال: تُعرض آخر نسخة محفوظة على الجهاز للاطّلاع، ولا يُقبل حفظ.
+   ===================================================================== */
+(() => {
+  const CFG = window.MURTAQA_CONFIG || {};
+  const URL0 = String(CFG.url || '').replace(/\/+$/, '');
+  const KEY = String(CFG.key || '');
+  const configured = /^(https:\/\/.+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/.*)?)$/.test(URL0) && KEY.length > 20 && !/ضع|PUT_|YOUR_/i.test(URL0 + KEY);
+  const legacyJwtKey = KEY.startsWith('eyJ');
+  const AUTH_KEY = 'mq_auth';
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- الجلسة ---------- */
+  let auth = null;
+  try { auth = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { auth = null; }
+  const saveAuth = (a) => { auth = a; if (a) localStorage.setItem(AUTH_KEY, JSON.stringify(a)); else localStorage.removeItem(AUTH_KEY); };
+  const fromSession = (s) => ({ access_token: s.access_token, refresh_token: s.refresh_token,
+    expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user: s.user });
+
+  const AR_ERR = {
+    invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.',
+    user_already_exists: 'هذا البريد مسجّل من قبل؛ ادخل بكلمة مرورك.',
+    email_exists: 'هذا البريد مسجّل من قبل؛ ادخل بكلمة مرورك.',
+    weak_password: 'كلمة المرور ضعيفة: ثمانية أحرف على الأقلّ، ويُستحسن أن تجمع حروفًا وأرقامًا.',
+    email_not_confirmed: 'لم يُؤكَّد هذا البريد بعد. افتح رسالة التأكيد في بريدك، أو اطلب من الإدارة إطفاء «تأكيد البريد».',
+    over_email_send_rate_limit: 'بلغ الخادم حدّ رسائل البريد المسموح في الساعة. أعد المحاولة لاحقًا.',
+    over_request_rate_limit: 'محاولات كثيرة متتالية. انتظر دقيقة ثمّ أعد.',
+    email_address_not_authorized: 'خدمة البريد في Supabase لم تُعدّ بعد لإرسال الرسائل إلى هذا العنوان. راجع الإدارة.',
+    email_address_invalid: 'عنوان البريد غير صالح.',
+    validation_failed: 'تحقّق من البريد وكلمة المرور.',
+    signup_disabled: 'التسجيل الجديد مغلق. راجع الإدارة.',
+    same_password: 'كلمة المرور الجديدة هي القديمة نفسها.',
+  };
+  async function authCall(path, body, method = 'POST', token) {
+    let res;
+    try {
+      res = await fetch(URL0 + '/auth/v1/' + path, { method,
+        headers: { apikey: KEY, 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : legacyJwtKey ? { authorization: 'Bearer ' + KEY } : {}) },
+        body: body ? JSON.stringify(body) : undefined });
+    } catch { throw new Error('تعذّر الاتّصال بالخادم. تحقّق من الإنترنت.'); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const code = j.error_code || j.code || j.error;
+      const e = new Error(AR_ERR[code] || (code === 'invalid_grant' ? AR_ERR.invalid_credentials : 'تعذّر إتمام العملية: ' + (j.msg || j.error_description || j.message || res.status)));
+      e.code = code; e.status = res.status; throw e;
+    }
+    return j;
+  }
+  let refreshing = null;
+  async function refresh() {
+    if (!auth?.refresh_token) throw Object.assign(new Error('انتهت الجلسة'), { code: 'no_session' });
+    refreshing ||= authCall('token?grant_type=refresh_token', { refresh_token: auth.refresh_token })
+      .then(s => saveAuth(fromSession(s)))
+      .catch(e => { if (e.status >= 400 && e.status < 500) saveAuth(null); throw e; })
+      .finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  async function token() {
+    if (!auth) throw Object.assign(new Error('انتهت الجلسة'), { code: 'no_session' });
+    if (auth.expires_at - 60 < Date.now() / 1000 && navigator.onLine !== false) {
+      try { await refresh(); } catch (e) { if (!auth) throw e; }
+    }
+    return auth.access_token;
+  }
+
+  /* ---------- ذاكرة الجهاز (للاطّلاع دون اتّصال) ---------- */
+  const idb = (() => {
+    let dbp = null;
+    const open = () => dbp ||= new Promise((ok, no) => {
+      const r = indexedDB.open('murtaqa-cache', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    });
+    const tx = async (mode, fn) => { const d = await open(); return new Promise((ok, no) => {
+      const t = d.transaction('kv', mode), s = t.objectStore('kv'); const r = fn(s);
+      t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); }); };
+    return {
+      get: (k) => tx('readonly', s => s.get(k)).catch(() => undefined),
+      set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => {}),
+      clear: () => tx('readwrite', s => s.clear()).catch(() => {}),
+    };
+  })();
+  const ckey = (k) => (auth?.user?.id || '') + '|' + k;
+
+  let offlineShown = false;
+  function setOffline(on) {
+    let b = $('#mq-offline');
+    if (on && !b) {
+      b = document.createElement('div'); b.id = 'mq-offline';
+      b.style.cssText = 'position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom) + 64px);margin:auto;width:max-content;max-width:92vw;z-index:96;background:#5B4A1E;color:#fff;padding:.45rem .9rem;border-radius:999px;font-size:.82rem;box-shadow:0 6px 18px rgba(0,0,0,.2)';
+      b.textContent = 'لا اتّصال بالإنترنت — تُعرض آخر نسخة محفوظة على هذا الجهاز، والحفظ موقوف حتّى يعود الاتّصال.';
+      document.body.appendChild(b);
+    }
+    if (!on && b) b.remove();
+    offlineShown = on;
+  }
+  addEventListener('online', () => setOffline(false));
+
+  /* ---------- REST ---------- */
+  const OFFLINE = 'لا اتّصال بالإنترنت؛ لم يُحفظ التغيير. أعد المحاولة حين يعود الاتّصال.';
+  async function rest(method, query, { body, headers = {}, retry = true } = {}) {
+    const t = await token();
+    let res;
+    try {
+      res = await fetch(URL0 + '/rest/v1/' + query, { method,
+        headers: { apikey: KEY, authorization: 'Bearer ' + t, 'content-type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch { const e = new Error(OFFLINE); e.offline = true; throw e; }
+    if (res.status === 401 && retry) { await refresh(); return rest(method, query, { body, headers, retry: false }); }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      if (j.code === '42501' || res.status === 403) throw new Error('ليست لك صلاحية هذا الحفظ. إن كان حسابك جديدًا فانتظر إسناد نطاقك من الإدارة.');
+      if (j.code === '23514') throw new Error('بيانات غير مقبولة: المعرّف أو الحجم خارج الحدّ المسموح.');
+      throw new Error('تعذّر الحفظ في الخادم (' + (j.message || res.status) + ')');
+    }
+    if (offlineShown) setOffline(false);
+    return res.status === 204 ? null : res.json().catch(() => null);
+  }
+  // قراءة مع بديل من ذاكرة الجهاز عند انقطاع الاتّصال
+  async function readThrough(k, fn) {
+    try { const v = await fn(); idb.set(ckey(k), v); return v; }
+    catch (e) {
+      if (!e.offline) throw e;
+      const v = await idb.get(ckey(k));
+      if (v === undefined) throw new Error('لا اتّصال بالإنترنت، ولم تُحفظ هذه الصفحة على الجهاز من قبل.');
+      setOffline(true); return v;
+    }
+  }
+
+  // ذاكرة قصيرة داخل الصفحة: تُجمِّع طلبات المجموعة نفسها في العرض الواحد، وتُفرَّغ عند كلّ حفظ
+  const memo = new Map(); const TTL = 4000;
+  const invalidate = (col) => { for (const k of memo.keys()) if (k === 'c:' + col || k.startsWith('d:' + col + '/')) memo.delete(k); };
+  const enc = encodeURIComponent;
+
+  async function loadCollection(col) {
+    const out = []; const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const rows = await rest('GET', `docs?select=path,data&col=eq.${enc(col)}&order=path.asc&limit=${PAGE}&offset=${from}`);
+      out.push(...rows); if (rows.length < PAGE) break;
+    }
+    return out;
+  }
+  const snap = (path, data) => ({ exists: data != null, id: path.slice(path.indexOf('/') + 1),
+    data: () => JSON.parse(JSON.stringify(data ?? {})) });
+
+  const db = {
+    doc(path) {
+      const col = path.split('/')[0];
+      const get = async () => {
+        const k = 'd:' + path, m = memo.get(k);
+        if (m && Date.now() - m.t < TTL) return snap(path, await m.v);
+        const v = readThrough(k, async () => (await rest('GET', `docs?select=data&path=eq.${enc(path)}`))[0]?.data ?? null);
+        memo.set(k, { t: Date.now(), v }); v.catch(() => memo.delete(k));
+        return snap(path, await v);
+      };
+      const set = async (data) => {
+        invalidate(col); memo.delete('d:' + path);
+        await rest('POST', 'docs?on_conflict=path', { body: { path, data: JSON.parse(JSON.stringify(data ?? {})) },
+          headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+        invalidate(col);
+      };
+      return {
+        get, set,
+        update: async (patch) => { memo.delete('d:' + path); const s = await get(); await set({ ...(s.exists ? s.data() : {}), ...patch }); },
+        delete: async () => { invalidate(col); await rest('DELETE', `docs?path=eq.${enc(path)}`, { headers: { prefer: 'return=minimal' } }); invalidate(col); },
+      };
+    },
+    collection(col) {
+      return { get: async () => {
+        const k = 'c:' + col, m = memo.get(k);
+        let v;
+        if (m && Date.now() - m.t < TTL) v = m.v;
+        else { v = readThrough(k, () => loadCollection(col)); memo.set(k, { t: Date.now(), v }); v.catch(() => memo.delete(k)); }
+        return { docs: (await v).map(r => snap(r.path, r.data)) };
+      } };
+    },
+  };
+
+  const user = {
+    me: async () => ({ name: auth?.user?.user_metadata?.name || auth?.user?.email || 'مستخدم', email: auth?.user?.email || null }),
+    id: async () => auth?.user?.id || null,
+    isOwner: async () => {
+      try { const v = await readThrough('owner', () => rest('POST', 'rpc/murtaqa_is_owner', { body: {} })); return v === true; }
+      catch { return false; }
+    },
+  };
+
+  /* ---------- التنزيل: رابط تنزيل، أو المشاركة في الهاتف ---------- */
+  const MIME = { csv: 'text/csv', json: 'application/json', html: 'text/html', txt: 'text/plain', svg: 'image/svg+xml' };
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const downloads = {
+    save: async ({ filename, data }) => {
+      const ext = String(filename).split('.').pop().toLowerCase();
+      const type = (MIME[ext] || 'application/octet-stream') + ';charset=utf-8';
+      const blob = data instanceof Blob ? data : new Blob([data], { type });
+      if (isIOS && standalone() && navigator.canShare) {
+        const f = new File([blob], filename, { type: blob.type });
+        if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: filename }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    },
+  };
+
+  window.claude = { use: async (n) => n === 'db' ? db : n === 'user' ? user : n === 'downloads' ? downloads : null };
+
+  /* ---------- التثبيت ---------- */
+  let deferred = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; document.documentElement.classList.add('mq-can-install'); });
+  addEventListener('appinstalled', () => { deferred = null; document.documentElement.classList.remove('mq-can-install'); });
+  function installHelp() {
+    if (deferred) { deferred.prompt(); deferred.userChoice.finally(() => { deferred = null; }); return; }
+    const ua = navigator.userAgent;
+    const how = standalone() ? '<p>التطبيق مثبّت ومفتوح الآن في نافذته.</p>'
+      : isIOS ? `<ol><li>افتح هذا الرابط في <b>Safari</b> (لا في متصفّح آخر).</li><li>اضغط زرّ <b>المشاركة</b> (المربّع والسهم إلى أعلى).</li>
+          <li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> ثمّ «إضافة».</li></ol><p class="muted">تظهر أيقونة مُرتقى بين تطبيقاتك وتُفتح في نافذة خاصّة.</p>`
+      : /Android/i.test(ua) ? `<ol><li>افتح الرابط في <b>Chrome</b>.</li><li>من قائمة النقاط الثلاث اختر <b>«تثبيت التطبيق»</b> أو «إضافة إلى الشاشة الرئيسية».</li></ol>`
+      : /Macintosh/.test(ua) && !/Chrome|Edg/.test(ua) ? `<ol><li>في Safari: قائمة <b>«ملف»</b> ← <b>«إضافة إلى Dock»</b>.</li></ol>`
+      : `<ol><li>في <b>Edge</b> أو <b>Chrome</b>: اضغط أيقونة التثبيت في شريط العنوان، أو من القائمة <b>«التطبيقات» ← «تثبيت مُرتقى»</b>.</li>
+          <li>يظهر في قائمة «ابدأ» ويمكن تثبيته على شريط المهامّ.</li></ol>`;
+    const d = document.createElement('div');
+    d.className = 'mq-sheet'; d.innerHTML = `<div class="card" role="dialog" aria-modal="true"><h3 style="margin-top:0">تثبيت مُرتقى على هذا الجهاز</h3>${how}
+      <div style="text-align:end"><button class="btn-2" data-x>حسنًا</button></div></div>`;
+    d.onclick = (e) => { if (e.target === d || e.target.hasAttribute('data-x')) d.remove(); };
+    document.body.appendChild(d);
+  }
+
+  async function signOut() {
+    try { if (auth) await authCall('logout', null, 'POST', auth.access_token); } catch { /* نكمل */ }
+    saveAuth(null); await idb.clear(); memo.clear();
+    location.reload();
+  }
+
+  // أزرار «تثبيت» و«خروج» في رأس التطبيق وفي شاشات الانتظار
+  function decorate(root) {
+    if (!root || $('.mq-acts', root)) return;
+    const s = document.createElement('span'); s.className = 'mq-acts';
+    s.innerHTML = `${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
+    root.appendChild(s);
+    $('[data-mq-install]', s)?.addEventListener('click', installHelp);
+    $('[data-mq-out]', s).addEventListener('click', signOut);
+  }
+
+  /* ---------- شاشة الدخول ---------- */
+  const LOGO = `<svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" style="color:#0F4C3A"><rect x="9" y="30" width="8" height="9" rx="2" fill="currentColor" opacity=".6"/><rect x="20" y="24" width="8" height="15" rx="2" fill="currentColor" opacity=".8"/><rect x="31" y="18" width="8" height="21" rx="2" fill="currentColor"/><path d="M34.5 6 36 10.2 40.2 11.7 36 13.2 34.5 17.4 33 13.2 28.8 11.7 33 10.2 34.5 6Z" fill="#D4A94F"/></svg>`;
+  function screen(inner) {
+    const b = $('#boot'); b.classList.remove('hidden');
+    b.innerHTML = `<div class="mq-login">${LOGO}<div class="display" style="font-size:2.1rem;font-weight:700;color:var(--brand);line-height:1.2">مُرتقى</div>
+      <div class="muted" style="margin-bottom:1rem">منظومة العمل التربوي</div>${inner}</div>`;
+    return b;
+  }
+  function loginScreen(mode = 'in', note = '') {
+    const up = mode === 'up';
+    const b = screen(`<form class="card mq-form" novalidate>
+        <div class="tabs2" role="tablist"><button type="button" class="${up ? '' : 'on'}" data-m="in">الدخول</button><button type="button" class="${up ? 'on' : ''}" data-m="up">حساب جديد</button></div>
+        ${note ? `<div class="msg info">${note}</div>` : ''}
+        ${up ? '<label>الاسم الكامل<input name="fullname" autocomplete="name" required maxlength="80" placeholder="كما يعرفه الإخوة"></label>' : ''}
+        <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required inputmode="email"></label>
+        <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
+        <div class="msg err hidden" data-err></div>
+        <button type="submit" class="mq-go">${up ? 'إنشاء الحساب' : 'دخول'}</button>
+        ${up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">بعد إنشاء الحساب يصل طلبك إلى الإدارة العامة، فتُسند إليك ناديك أو فوجك أو مشروعك.</p>'
+             : '<button type="button" class="linkish" data-forgot>نسيت كلمة المرور؟</button>'}
+      </form>
+      <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>`);
+    b.querySelectorAll('[data-m]').forEach(x => x.onclick = () => loginScreen(x.dataset.m));
+    $('[data-mq-install]', b).onclick = installHelp;
+    const f = $('form', b), err = $('[data-err]', b), go = $('.mq-go', b);
+    const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); go.disabled = false; };
+    $('[data-forgot]', b)?.addEventListener('click', async () => {
+      const email = f.elements.namedItem('email').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return fail('اكتب بريدك أوّلًا ثمّ اضغط «نسيت كلمة المرور».');
+      try { await authCall('recover?redirect_to=' + enc(location.href.split('#')[0]), { email });
+        loginScreen('in', 'أُرسل رابط تعيين كلمة مرور جديدة إلى بريدك، إن كان مسجّلًا. افتح الرسالة من هذا الجهاز.'); }
+      catch (e) { fail(e.code === 'email_address_not_authorized' || e.code === 'over_email_send_rate_limit'
+        ? 'خدمة البريد غير مهيّأة بعد لإرسال روابط الاستعادة. راجع الإدارة العامة: تحذف حسابك من لوحة Supabase فتسجّل من جديد، ثمّ تعيد إسناد نطاقك.'
+        : e.message); }
+    });
+    f.onsubmit = async (e) => {
+      e.preventDefault(); err.classList.add('hidden');
+      const el = (n) => f.elements.namedItem(n);
+      const email = el('email').value.trim(), password = el('password').value, name = el('fullname')?.value.trim();
+      if (up && (!name || name.length < 3)) return fail('اكتب اسمك الكامل.');
+      if (!/^\S+@\S+\.\S+$/.test(email)) return fail('اكتب بريدًا صحيحًا.');
+      if (password.length < 8) return fail('كلمة المرور ثمانية أحرف على الأقلّ.');
+      go.disabled = true;
+      try {
+        if (up) {
+          const s = await authCall('signup', { email, password, data: { name } });
+          if (!s.access_token) return loginScreen('in', 'أُنشئ الحساب. افتح رسالة التأكيد التي وصلت بريدك، ثمّ ادخل.');
+          saveAuth(fromSession(s));
+        } else saveAuth(fromSession(await authCall('token?grant_type=password', { email, password })));
+        start();
+      } catch (x) { fail(x.message); }
+    };
+    f.elements.namedItem(up ? 'fullname' : 'email').focus();
+  }
+  function newPasswordScreen(tok) {
+    const b = screen(`<form class="card mq-form"><h3 style="margin:0">كلمة مرور جديدة</h3>
+      <label>كلمة المرور الجديدة<input name="password" type="password" dir="ltr" autocomplete="new-password" minlength="8" required></label>
+      <div class="msg err hidden" data-err></div><button type="submit" class="mq-go">حفظ</button></form>`);
+    const f = $('form', b), err = $('[data-err]', b);
+    f.onsubmit = async (e) => { e.preventDefault();
+      if (f.password.value.length < 8) { err.textContent = 'ثمانية أحرف على الأقلّ.'; return err.classList.remove('hidden'); }
+      try { await authCall('user', { password: f.password.value }, 'PUT', tok); history.replaceState(null, '', location.pathname + location.search); start(); }
+      catch (x) { err.textContent = x.message; err.classList.remove('hidden'); } };
+  }
+
+  /* ---------- الإقلاع ---------- */
+  async function start() {
+    if (!auth) return loginScreen();
+    // تحقّق من الجلسة عند الإقلاع (ومن تحديث بيانات الحساب)، ولا نعطّل العمل دون اتّصال
+    if (navigator.onLine !== false) {
+      try { const t = await token(); auth.user = await authCall('user', null, 'GET', t); saveAuth(auth); }
+      catch (e) { if (!auth || e.status === 401 || e.status === 403) { saveAuth(null); return loginScreen('in', 'انتهت الجلسة؛ ادخل من جديد.'); } }
+    }
+    $('#boot').innerHTML = '<div><div class="spin"></div><div class="muted">جارٍ فتح قاعدة البيانات…</div></div>';
+    const app = typeof Murtaqa !== 'undefined' ? Murtaqa : null;   // معرَّف في core.js بـ const، فلا يكون على window
+    await app.boot();
+    decorate($('#who'));
+    if (app.state.pending || !app.state.ready) decorate($('#boot .card') || $('#boot'));
+  }
+
+  window.MurtaqaCloud = { decorate, installHelp, signOut, configured };
+
+  addEventListener('DOMContentLoaded', () => {
+    if (!configured) {
+      screen(`<div class="card" style="text-align:start;max-width:30rem"><h3 style="margin-top:0">لم تُربط قاعدة البيانات بعد</h3>
+        <p>افتح الملفّ <code>js/config.js</code> وضع فيه رابط مشروع Supabase ومفتاحه العامّ (Publishable key)، كما في دليل الإعداد.</p></div>`);
+      return;
+    }
+    // العودة من رابط استعادة كلمة المرور
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('type') === 'recovery' && h.get('access_token')) {
+      saveAuth({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'),
+        expires_at: Number(h.get('expires_at')) || Math.floor(Date.now() / 1000) + 3600, user: null });
+      return newPasswordScreen(h.get('access_token'));
+    }
+    start();
+  });
+
+  /* ---------- عامل الخدمة: يحفظ ملفّات التطبيق للفتح السريع ودون اتّصال ---------- */
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.onupdatefound = () => { const w = reg.installing; if (!w) return;
+        w.onstatechange = () => { if (w.state === 'installed' && navigator.serviceWorker.controller) {
+          const d = document.createElement('div'); d.className = 'msg info mq-update';
+          d.innerHTML = 'نسخة أحدث من مُرتقى جاهزة. <button class="btn-s">تحديث الآن</button>';
+          $('button', d).onclick = () => location.reload(); document.body.appendChild(d); } }; };
+    }).catch(() => {}));
+  }
+})();

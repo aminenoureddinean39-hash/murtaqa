@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مُرتقى — متابعة الأفواج التربوية</title>
+<meta name="theme-color" content="#0F4C3A">
+<meta name="description" content="مُرتقى: منظومة متابعة العمل التربوي — الأفواج والرواحل والحصص والمشاريع وخليّة المتابعة.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="مُرتقى">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/cloud.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+  <div id="boot" class="boot">
+    <div>
+      <div class="display" style="font-size:2.2rem;font-weight:700;color:#0F4C3A">مُرتقى</div>
+      <div style="color:#55605A;font-size:.9rem">متابعة الأفواج التربوية</div>
+      <div class="spin"></div>
+      <div style="color:#8B948E;font-size:.82rem">جارٍ فتح قاعدة البيانات…</div>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <header class="topbar"><div class="in">
+      <div class="brand">مُرتقى <small>متابعة الأفواج التربوية</small></div>
+      <nav id="nav"></nav>
+      <div class="who" id="who"></div>
+    </div></header>
+    <main id="view"></main>
+    <nav class="tabbar" id="tabbar"></nav>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/vendor/qrcode.min.js"></script>
+  <script src="js/quran.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/views.js"></script>
+  
+</body>
+</html>
