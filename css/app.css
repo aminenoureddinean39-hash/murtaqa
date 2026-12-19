@@ -239,11 +239,11 @@ button svg,.btn svg{width:15px;height:15px}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 .modal{background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-2);width:100%;max-width:660px;
   max-height:92dvh;overflow-y:auto;border:1px solid var(--line)}
-.modal header{display:flex;align-items:center;padding:.8rem 1.1rem;border-bottom:1px solid var(--line-2);
+.modal>header{display:flex;align-items:center;padding:.8rem 1.1rem;border-bottom:1px solid var(--line-2);
   position:sticky;top:0;background:var(--surface);z-index:2}
-.modal header h3{margin:0;font-family:var(--display)}
-.modal header button{margin-inline-start:auto;background:none;border:0;color:var(--ink-2);font-size:1.4rem;padding:0 .3rem}
-.modal header button:hover{background:none;color:var(--ink)}
+.modal>header h3{margin:0;font-family:var(--display)}
+.modal>header button{margin-inline-start:auto;background:none;border:0;color:var(--ink-2);font-size:1.4rem;padding:0 .3rem}
+.modal>header button:hover{background:none;color:var(--ink)}
 .modal .body{padding:1rem 1.1rem}
 .modal .foot{display:flex;gap:.5rem;padding:.75rem 1.1rem;border-top:1px solid var(--line-2);
   position:sticky;bottom:0;background:var(--surface)}
@@ -1053,3 +1053,44 @@ td,th{line-height:1.6}
   .who{padding-top:.5rem;gap:.35rem}
   .who>span:not(.mq-acts){flex-direction:row!important;gap:.4rem;align-items:baseline;flex-wrap:wrap}
 }
+
+/* ---------- المساعد الذكيّ ---------- */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ai-hd{display:flex;align-items:center;gap:.8rem;margin-bottom:.9rem}
+.ai-hd h3{margin:0;font-family:var(--display);font-size:1.35rem;color:var(--brand)}
+.ai-hd small{display:block;line-height:1.6;margin-top:.1rem}
+.ai-orb{flex:none;display:grid;place-items:center;width:2.8rem;height:2.8rem;border-radius:50%;
+  background:radial-gradient(circle at 30% 30%,var(--gold-soft),var(--brand-soft));border:1px solid var(--gold);color:var(--gold)}
+.ai-orb svg{width:22px;height:22px}
+.ai-modes{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .8rem}
+.ai-modes button{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);box-shadow:none;border-radius:999px;padding:.35rem .95rem;font-size:.9rem;font-weight:600}
+.ai-modes button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.lib-ask-f select{width:auto}
+.lib-ask-f button svg,.ayt-ai button svg,.imp-ai button svg{width:17px;height:17px;vertical-align:-3px}
+.lib-ans{border-top:3px solid var(--gold)}
+.lib-ans>header{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem}
+.lib-ans>header h3{margin:.3rem 0 0;font-family:var(--display);font-size:1.3rem;line-height:1.5}
+.ai-tag{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:700;color:var(--gold);background:var(--gold-soft);
+  border:1px solid var(--gold);border-radius:999px;padding:.1rem .6rem}
+.ai-tag svg{width:13px;height:13px}
+.ai-acts{display:flex;gap:.35rem;flex:none}.ai-acts svg{width:15px;height:15px;vertical-align:-2px}
+.ans h5{font-family:var(--display);font-size:1.05rem;color:var(--gold);margin:.9rem 0 .2rem}
+.ans h4:first-child{margin-top:.3rem}
+.lib-srch svg{width:16px;height:16px;vertical-align:-3px}
+.lib-wsrc{margin:0;padding-inline-start:1.4rem;font-size:.88rem;columns:2 18rem;column-gap:1.5rem}
+.lib-wsrc li{margin:.2rem 0;break-inside:avoid}
+.lib-wsrc a{color:var(--ink-2);text-decoration:none;border-bottom:1px dotted var(--line)}
+.lib-wsrc a:hover{color:var(--brand)}
+.ai-foot{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin-top:1rem;padding-top:.7rem;border-top:1px dashed var(--line);font-size:.82rem;color:var(--ink-3)}
+.ai-foot svg{width:15px;height:15px}
+.lib-wait div{display:flex;flex-direction:column;gap:.15rem}
+.lib-wait small{font-size:.8rem}
+.sref{cursor:pointer}
+.ayt-ai{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.8rem 1rem;margin-bottom:.8rem;border:1px dashed var(--gold);border-radius:12px;background:var(--gold-soft)}
+.ayt-ai small{flex:1;min-width:14rem;line-height:1.6}
+.ayt-more{margin-top:.8rem}
+.ayt-more summary{cursor:pointer;color:var(--ink-2);font-weight:600;padding:.3rem 0}
+.modal .lib-ans{box-shadow:none;margin:0}
+#imp-q{margin-top:.8rem}
+#imp-q .lib-ans{box-shadow:none}
+@media (max-width:760px){.lib-ans>header{flex-direction:column}.ai-modes button{flex:1 1 auto}}

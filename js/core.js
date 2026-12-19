@@ -47,7 +47,10 @@ const Murtaqa = (() => {
     sun: 'M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
     moon: 'M20.2 14.6A8.2 8.2 0 0 1 9.4 3.8a8.2 8.2 0 1 0 10.8 10.8Z',
     lock: 'M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19v-7a1.5 1.5 0 0 1 1.5-1.5ZM8 10.5V7.5a4 4 0 0 1 8 0v3',
-    bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2ZM10 21h4'
+    bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2ZM10 21h4',
+    spark: 'M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1-5.1-1.9 5.1-1.9ZM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z',
+    copy: 'M9 8.5h9.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 19.5V10A1.5 1.5 0 0 1 9 8.5ZM16.5 8.5V5A1.5 1.5 0 0 0 15 3.5H5.5A1.5 1.5 0 0 0 4 5v9.5A1.5 1.5 0 0 0 5.5 16h2',
+    info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.5M12 7.6v.1'
   };
   const icon = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n] || ''}"/></svg>`;
@@ -142,14 +145,16 @@ const Murtaqa = (() => {
   const SESSION_NO_OPTS = [1, 2, 3, 4, 5, 6].map(n => ({ v: n, t: n <= 4 ? `${n} — حصة تربوية` : `${n} — ${SESSION_KIND_T[sessionKind(n)]}` }));
   const IMPACT = ['يحتاج متابعة', 'متوسّط', 'متمكّن'];
   const ACT_TYPES = ['رحلة', 'نشاط رياضي', 'زيارة', 'عمل تطوّعي', 'مسابقة', 'أمسية أو سهرة', 'مخيّم قصير', 'أخرى'];
-  // موادّ الحصص التربوية من الشهر نفسه (للحصة الخامسة)
-  const monthMaterials = (s, all) => {
+  // حصص الشهر التربوية نفسه للفوج نفسه
+  const monthSessions = (s, all) => {
     const same = (x) => x.group_id === s.group_id && x.id !== s.id && sessionKind(x.session_no) === 'tarbawi'
       && (s.month_label ? x.month_label === s.month_label : String(x.date || '').slice(0, 7) === String(s.date || '').slice(0, 7));
-    return all.filter(same).sort((a, b) => (+a.session_no || 9) - (+b.session_no || 9) || String(a.date).localeCompare(String(b.date)))
+    return all.filter(same).sort((a, b) => (+a.session_no || 9) - (+b.session_no || 9) || String(a.date).localeCompare(String(b.date)));
+  };
+  // موادّ الحصص التربوية من الشهر نفسه (للحصة الخامسة)
+  const monthMaterials = (s, all) => monthSessions(s, all)
       .flatMap(x => [[1, x.material_1, x.axis_1], [2, x.material_2, x.axis_2]].filter(m => m[1])
         .map(([i, t, a]) => ({ key: `${x.id}:${i}`, title: t, axis: a || null, session_no: x.session_no || null, date: x.date })));
-  };
   const cleanImpact = (o, keys, mids) => {
     const out = {};
     for (const [mid, v] of Object.entries(o || {})) {
@@ -1226,7 +1231,12 @@ const Murtaqa = (() => {
       const members = (await rowsOf('members')).filter(m => m.group_id === s.group_id && m.status === 'نشط')
         .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
       return { session: { ...s, group_name: g?.name || '—', club_name: g ? clubName(g.club_id) : '—', level: g?.level || null },
-        materials: sessionKind(s.session_no) === 'athar' ? monthMaterials(s, await rowsOf('sessions')) : [],
+        ...(sessionKind(s.session_no) === 'athar' ? await (async () => {
+          const all = await rowsOf('sessions');
+          return { materials: monthMaterials(s, all),
+            month_talks: monthSessions(s, all).map(x => ({ session_no: x.session_no || null, guiding_word: x.guiding_word || null, sermon: x.sermon || null }))
+              .filter(x => x.guiding_word || x.sermon) };
+        })() : { materials: [], month_talks: [] }),
         rows: members.map(m => ({ member_id: m.id, full_name: m.full_name, code: m.code, ...(s.rows?.[m.id] || {}) })) };
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'PUT') {

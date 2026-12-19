@@ -2320,6 +2320,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               return `<td><select data-imp="${esc(r.member_id)}" data-mk="${esc(m.key)}" aria-label="${esc(r.full_name)} — ${esc(m.title)}" ${ro ? 'disabled' : ''} class="imp-s${v == null ? '' : ' v' + v}">
                 <option value="">—</option>${M.IMPACT.map((t, i) => ({ t, i })).reverse().map(({ t, i }) => `<option value="${i}" ${v === i ? 'selected' : ''}>${t}</option>`).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody>
             <tfoot><tr><th>نسبة التمكّن</th>${mats.map(m => `<td data-sum="${esc(m.key)}">—</td>`).join('')}</tr></tfoot></table></div>`}
+        ${!ro && mats.length ? `<div class="prep-ai imp-ai"><div><b>${icon('spark')} أسئلة هذه الحصّة</b>
+            <small class="muted">يكتبها المساعد الذكيّ من موادّ الشهر وكلماته التوجيهيّة ومواعظه: ثلاثة أسئلة لكلّ مادّة (معرفيّ ووجدانيّ وسلوكيّ)، وأسئلةٌ جامعة، وسبر آراءٍ في مجموعاتٍ من أربعة، ومعايير التقدير.</small></div>
+            <button type="button" id="imp-ai">${icon('spark')} ولّد الأسئلة</button></div><div id="imp-q"></div>` : ''}
         <form id="impf">${area('ملاحظات المراجعة وما يحتاج إعادة', 'review_notes', s.review_notes || '')}</form>
       </div>`;
     view.innerHTML = head(`${s.group_name} — ${s.date}`,
@@ -2447,6 +2450,19 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     });
     $$('[data-imp]').forEach(x => x.onchange = () => { x.className = 'imp-s' + (x.value === '' ? '' : ' v' + x.value); impSum(); });
     impSum();
+    if ($('#imp-ai')) $('#imp-ai').onclick = async (e) => {
+      const btn = e.currentTarget, box = $('#imp-q'); btn.disabled = true;
+      box.innerHTML = M.lib.waitHtml('أقرأ موادّ الشهر وأكتب الأسئلة…');
+      const talks = d.month_talks || [];
+      const month = mats.map((m, i) => `${i + 1}. ${m.title}${m.axis ? ` (المحور: ${m.axis})` : ''}${m.session_no ? ` — الحصة ${m.session_no}` : ''}`).join('\n')
+        + (talks.length ? '\n\nالكلمات التوجيهية والمواعظ:\n' + talks.map(t => `- الحصة ${t.session_no || '—'}: ${[t.guiding_word && 'الكلمة: ' + t.guiding_word, t.sermon && 'الموعظة: ' + t.sermon].filter(Boolean).join(' | ')}`).join('\n') : '');
+      try {
+        const r = await M.lib.askAI('athar', { month, level: s.level || '', note: s.month_label ? 'الشهر التربوي: ' + s.month_label : '' }, []);
+        if (!box.isConnected) return;
+        box.innerHTML = M.lib.answerCard(r, { mode: 'athar', title: s.month_label || '' }); M.lib.wireAnswer(box, r);
+      } catch (err) { if (box.isConnected) box.innerHTML = `<div class="msg ${err.code === 'off' || err.code === 'no_key' ? 'info' : 'err'}">${esc(err.message)}</div>`; }
+      btn.disabled = false;
+    };
     const collectImpact = () => { const o = {}; $$('[data-imp]').forEach(x => { if (x.value !== '') (o[x.dataset.imp] ||= {})[x.dataset.mk] = +x.value; }); return o; };
 
     if ($('#save')) $('#save').onclick = async (e) => {
