@@ -2622,7 +2622,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <p class="muted" style="margin-top:0">تجعل بيانات هذه النسخة ونسخة التثبيت (الهاتف والحاسوب) واحدة:
       ما أُضيف أو عُدّل أو حُذف في إحداهما ينتقل إلى الأخرى، وإذا عُدّل السجلّ نفسه في الجهتين قُدّمت نسخة التثبيت.
       لا تُنقل الصلاحيات ولا طلبات الدخول، فلكلّ نسخة حساباتها.</p>
-      ${info.can ? `<div class="msg info" id="sync-msg">${sum(info.meta)}</div>`
+      ${info.can ? `<div class="msg ${M.state.syncAuto === 'err' ? 'err' : 'info'}" id="sync-msg">${M.state.syncAuto === 'run' ? 'المزامنة التلقائية جارية…'
+          : M.state.syncAuto === 'err' ? 'تعذّرت المزامنة التلقائية عند الفتح: ' + esc(M.state.syncErr || '') : sum(info.meta)}</div>
+        <p class="muted" style="margin:.6rem 0 0;font-size:.86rem">تجري المزامنة تلقائيًا كلّما فتحتَ هذه النسخة، واضغط «زامن الآن» بعد أيّ تعديل تريد أن يصل إلى الجميع في الحال.</p>`
         : `<div class="msg info">تحتاج المزامنة إلى موصّل <b>Supabase</b> في حسابك على Claude:
           افتح الإعدادات ← الموصّلات (Connectors)، واربط Supabase بالحساب الذي أنشأت به نسخة التثبيت، ثمّ أعد فتح هذه الصفحة.</div>`}
     </div>`;
