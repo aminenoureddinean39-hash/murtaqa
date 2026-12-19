@@ -430,7 +430,25 @@
     try { const v = new URL(e.data.url).searchParams.get('v'); if (v) Murtaqa.go(v); } catch { /* لا شيء */ }
   });
 
-  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push };
+  /* ---------- «اسأل سؤالًا» و«ساعدني في التحضير»: عبر دالّة الخادم، بمفتاح الجمعية المحفوظ فيها ---------- */
+  const ASK_FN = URL0 + '/functions/v1/murtaqa-ask';
+  const ASK_ERR = {
+    no_key: 'الإجابة الآلية لم تُفعَّل بعد: تضع الإدارة مفتاحها في إعدادات Supabase. وهذه أقرب المواضع في المكتبة:',
+    limit: 'بلغتَ حدّ الأسئلة اليوميّ؛ يتجدّد غدًا. وهذه أقرب المواضع في المكتبة:',
+    member: 'الإجابة الآلية لأصحاب الصلاحيات في المنظومة.',
+    refusal: 'اعتذر النموذج عن هذا السؤال؛ أعد صياغته.',
+  };
+  async function ask(payload) {
+    if (navigator.onLine === false) throw Object.assign(new Error('أنت دون اتّصال؛ الإجابة الآلية تحتاج الشبكة.'), { code: 'offline' });
+    const r = await fetch(ASK_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + await token() },
+      body: JSON.stringify(payload) }).catch(() => null);
+    if (!r) throw Object.assign(new Error('تعذّر الوصول إلى الخادم؛ تحقّق من الاتّصال.'), { code: 'net' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.text) throw Object.assign(new Error(ASK_ERR[j.error] || 'تعذّرت الإجابة الآن؛ أعد المحاولة بعد قليل.'), { code: j.error || 'server' });
+    return { text: j.text, left: j.left };
+  }
+
+  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {
