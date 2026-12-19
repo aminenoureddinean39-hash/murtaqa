@@ -133,6 +133,33 @@ const Murtaqa = (() => {
   const scaleMax = () => Math.max(1, (state.scale || SCALE_DEFAULT).length - 1);
   const modeOf = (it) => it.mode === 'scale' || it.mode === 'daily' ? it.mode : (it.key === 'dawah' ? 'scale' : 'daily');
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /* الشهر التربوي: ستّ حصص — أربعٌ تربويّة، والخامسة لقياس الأثر والمراجعة، والسادسة نشاطٌ تكميليّ.
+     الترتيب أَولى ولا يلزم. والحضور ووِرد المحاسبة في الستّ كلّها. */
+  const MONTH_SESSIONS = 6;
+  const sessionKind = (no) => (+no === 5 ? 'athar' : +no === 6 ? 'takmili' : 'tarbawi');
+  const SESSION_KIND_T = { tarbawi: 'حصة تربوية', athar: 'قياس الأثر والمراجعة', takmili: 'النشاط التكميلي' };
+  const sessionTitle = (no) => (no ? `الحصة ${no}${+no >= 5 ? ' — ' + SESSION_KIND_T[sessionKind(no)] : ''}` : 'حصة');
+  const SESSION_NO_OPTS = [1, 2, 3, 4, 5, 6].map(n => ({ v: n, t: n <= 4 ? `${n} — حصة تربوية` : `${n} — ${SESSION_KIND_T[sessionKind(n)]}` }));
+  const IMPACT = ['يحتاج متابعة', 'متوسّط', 'متمكّن'];
+  const ACT_TYPES = ['رحلة', 'نشاط رياضي', 'زيارة', 'عمل تطوّعي', 'مسابقة', 'أمسية أو سهرة', 'مخيّم قصير', 'أخرى'];
+  // موادّ الحصص التربوية من الشهر نفسه (للحصة الخامسة)
+  const monthMaterials = (s, all) => {
+    const same = (x) => x.group_id === s.group_id && x.id !== s.id && sessionKind(x.session_no) === 'tarbawi'
+      && (s.month_label ? x.month_label === s.month_label : String(x.date || '').slice(0, 7) === String(s.date || '').slice(0, 7));
+    return all.filter(same).sort((a, b) => (+a.session_no || 9) - (+b.session_no || 9) || String(a.date).localeCompare(String(b.date)))
+      .flatMap(x => [[1, x.material_1, x.axis_1], [2, x.material_2, x.axis_2]].filter(m => m[1])
+        .map(([i, t, a]) => ({ key: `${x.id}:${i}`, title: t, axis: a || null, session_no: x.session_no || null, date: x.date })));
+  };
+  const cleanImpact = (o, keys, mids) => {
+    const out = {};
+    for (const [mid, v] of Object.entries(o || {})) {
+      if (!mids.has(mid) || !v || typeof v !== 'object') continue;
+      const r = {}; for (const [k, x] of Object.entries(v)) if (keys.has(k) && [0, 1, 2].includes(+x) && x !== '' && x !== null) r[k] = +x;
+      if (Object.keys(r).length) out[mid] = r;
+    }
+    return out;
+  };
+
   // أسبوع المحاسبة: الأيام السبعة المنتهية بيوم الحصة (حصة الثلاثاء تحاسب من الأربعاء إلى الثلاثاء)
   function weekDays(date) {
     const base = new Date(date + 'T00:00:00');
@@ -571,7 +598,7 @@ const Murtaqa = (() => {
       group: { id: g.id, name: g.name, club_name: clubName(g.club_id), level: g.level, gender: g.gender,
         meeting_day: g.meeting_day, meeting_time: g.meeting_time, place: g.place },
       staff: staff.filter(x => x.group_id === gid).map(x => ({ name: x.name, role: x.role })),
-      period: { ...cur, from, to, expected: cur.kind === 'label' ? 4 : null },
+      period: { ...cur, from, to, expected: cur.kind === 'label' ? MONTH_SESSIONS : null },
       prev: prev ? { key: prev.key, name: prev.name, sessions: ps.length, rate: rate(ps) } : null,
       periods: per,
       summary: { sessions: ss.length, rate: rate(ss), marks: t.marks, presents: t.presents, members: people.length,
@@ -581,9 +608,24 @@ const Murtaqa = (() => {
         tasks_closed: tIn.filter(x => x.status === TASK_DONE && inside(x.closed)).length,
         tasks_open: tIn.filter(x => x.status === TASK_OPEN).length },
       sessions: ss.map(s => { const v = Object.values(s.rows || {});
-        return { id: s.id, date: s.date, session_no: s.session_no, material_1: s.material_1, axis_1: s.axis_1,
+        return { id: s.id, date: s.date, session_no: s.session_no, kind: sessionKind(s.session_no), material_1: s.material_1, axis_1: s.axis_1,
           material_2: s.material_2, axis_2: s.axis_2, guiding_word: s.guiding_word, activity: s.activity,
+          act_type: s.act_type, act_place: s.act_place, act_goal: s.act_goal,
           marked: v.length, present: v.filter(r => PRESENT(r.state)).length }; }),
+      impact: (() => {
+        const ath = ss.filter(s => sessionKind(s.session_no) === 'athar' && s.impact);
+        if (!ath.length) return null;
+        const mats = ath.flatMap(s => monthMaterials(s, gs).map(m => {
+          const vs = Object.values(s.impact).map(r => r[m.key]).filter(x => x != null);
+          return { title: m.title, axis: m.axis, n: vs.length, good: vs.filter(x => x === 2).length, mid: vs.filter(x => x === 1).length, low: vs.filter(x => x === 0).length };
+        })).filter(m => m.n);
+        const byM = people.map(m => {
+          const vs = ath.flatMap(s => Object.values(s.impact[m.id] || {}));
+          return { full_name: m.full_name, n: vs.length, low: vs.filter(x => x === 0).length, score: vs.length ? Math.round(vs.reduce((a, x) => a + x, 0) / (2 * vs.length) * 100) : null };
+        });
+        const all = mats.reduce((a, m) => a + m.good * 2 + m.mid, 0), mx = mats.reduce((a, m) => a + m.n * 2, 0);
+        return { score: mx ? Math.round(all / mx * 100) : null, materials: mats, weak: byM.filter(x => x.low > 0).sort((a, b) => b.low - a.low), notes: ath.map(s => s.review_notes).filter(Boolean) };
+      })(),
       axes: { now: [...coveredNow], never: state.axes.map(a => a.name).filter(n => !coveredEver.has(n)) },
       ward: wardItems, rows,
       alerts: alertsFor(people, gs.filter(s => !to || s.date <= to), fus).map(a => ({ full_name: a.full_name, reasons: a.reasons.filter(r => r !== 'تُوبع حديثًا') })).filter(a => a.reasons.length),
@@ -629,7 +671,7 @@ const Murtaqa = (() => {
     return {
       club: { id: c.id, name: c.name, commune: c.commune },
       managers: acc.filter(a => rolesOf(a).includes('club_manager') && a.club_id === cid && a.status !== 'suspended').map(a => a.name).filter(Boolean),
-      period: { ...cur, from: dates[0] || null, to, expected: cur.kind === 'label' ? 4 * active.length : null },
+      period: { ...cur, from: dates[0] || null, to, expected: cur.kind === 'label' ? MONTH_SESSIONS * active.length : null },
       prev: prev ? { name: prev.name, rate: pt.marks ? pct(pt.presents, pt.marks) : null } : null,
       periods: per,
       summary: { groups: active.length, met: met.length, sessions: sum(r => r.summary.sessions), marks, presents,
@@ -1184,6 +1226,7 @@ const Murtaqa = (() => {
       const members = (await rowsOf('members')).filter(m => m.group_id === s.group_id && m.status === 'نشط')
         .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
       return { session: { ...s, group_name: g?.name || '—', club_name: g ? clubName(g.club_id) : '—', level: g?.level || null },
+        materials: sessionKind(s.session_no) === 'athar' ? monthMaterials(s, await rowsOf('sessions')) : [],
         rows: members.map(m => ({ member_id: m.id, full_name: m.full_name, code: m.code, ...(s.rows?.[m.id] || {}) })) };
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'PUT') {
@@ -1208,7 +1251,17 @@ const Murtaqa = (() => {
         material_2: keep('material_2', v => S(v, 200)), axis_2: keep('axis_2', v => S(v, 120)),
         guiding_word: keep('guiding_word', v => S(v, 2000)), sermon: keep('sermon', v => S(v, 2000)),
         activity: keep('activity', v => S(v, 500)), duration_min: keep('duration_min', N),
-        notes: keep('notes', v => S(v, 2000))
+        notes: keep('notes', v => S(v, 2000)),
+        review_notes: keep('review_notes', v => S(v, 2000)),
+        act_type: keep('act_type', v => (ACT_TYPES.includes(v) ? v : null)), act_place: keep('act_place', v => S(v, 200)),
+        act_goal: keep('act_goal', v => S(v, 600)),
+        impact: has('impact') ? await (async () => {
+          const no = has('session_no') ? N(body.session_no) : cur.session_no;
+          if (sessionKind(no) !== 'athar') return cur.impact || null;
+          const keys = new Set(monthMaterials({ ...cur, id: p[1], session_no: no, month_label: has('month_label') ? S(body.month_label, 60) : cur.month_label }, await rowsOf('sessions')).map(m => m.key));
+          const mids = new Set((await rowsOf('members')).filter(m => m.group_id === cur.group_id).map(m => m.id));
+          const v = cleanImpact(body.impact, keys, mids); return Object.keys(v).length ? v : null;
+        })() : cur.impact
       }));
       return { ok: true };
     }
@@ -2249,6 +2302,6 @@ const Murtaqa = (() => {
 
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
-    wardFor, weekDays, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
+    wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
 })();

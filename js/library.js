@@ -2,7 +2,8 @@
    - مكتبة المقرّرات: لكلّ مشروع مقرّره على ترتيب خطّته (المستوى ← الوحدة ← الدرس).
    - بطاقة التحضير: يحضّر بها المربّي لقاءه على منهجٍ واحد متدرّج، وأدلّتها موثّقة بروابط إلى مصادرها.
    - البحث: بالكلمة (الأقرب صلة، كلّ الكلمات، أيّ كلمة، العبارة نفسها، مع مطابقة صيغ الكلمة)،
-     و«اسأل سؤالًا»: إجابةٌ من محتوى المكتبة مع مصادرها، وروابط إلى المكتبة الشاملة والباحث القرآني. */
+     و«اسأل سؤالًا»: إجابةٌ من محتوى المكتبة مع مصادرها، و«آيات القرآن»: التفسير والغريب وأسباب النزول والإعراب والقراءات لكلّ آية.
+   - المرجعية الفقهية للجمعية: المذهب المالكي؛ وتفاسير المالكية في أوّل القائمة. */
 (() => {
   const M = Murtaqa;
   const { esc, $, $$, today, icon, toast, modal, confirmBox } = M;
@@ -34,18 +35,40 @@
   const seesLesson = (r) => M.okModule(r.module) && (r.status !== 'draft' || canCurate(r.module));
 
   /* ---------- التفسير والمصادر ---------- */
-  const TAFASIR = [
-    { k: 'muyassar', t: 'التفسير الميسّر' }, { k: 'mukhtasar', t: 'المختصر في التفسير' }, { k: 'saadi', t: 'تفسير السعدي' },
-    { k: 'ibn-katheer', t: 'تفسير ابن كثير' }, { k: 'tabari', t: 'تفسير الطبري' }, { k: 'aysar-altafasir', t: 'أيسر التفاسير' },
-    { k: 'tadabbur-wa-amal', t: 'القرآن تدبّر وعمل' }, { k: 'siraaj-ghareeb', t: 'السراج في غريب القرآن' }
+  // أدوات الآية: كتبٌ يُفتح كلٌّ منها على الآية نفسها (روابط فقط، لا يُنسخ من نصوصها شيء)
+  const AYAH_TOOLS = [
+    { g: 'تفاسير المالكية', tafsir: true, items: [
+      { k: 'qurtubi', t: 'الجامع لأحكام القرآن — القرطبي' }, { k: 'ibn-atiyah', t: 'المحرّر الوجيز — ابن عطيّة' },
+      { k: 'altasheel', t: 'التسهيل لعلوم التنزيل — ابن جُزَيّ' }, { k: 'althaalabi', t: 'الجواهر الحسان — الثعالبي الجزائري' },
+      { k: 'ibn-aashoor', t: 'التحرير والتنوير — ابن عاشور' }, { k: 'zimneen', t: 'تفسير ابن أبي زمنين' },
+      { k: 'makki', t: 'الهداية إلى بلوغ النهاية — مكّي بن أبي طالب' }] },
+    { g: 'تفاسير ميسّرة', tafsir: true, items: [
+      { k: 'muyassar', t: 'التفسير الميسّر' }, { k: 'mukhtasar', t: 'المختصر في التفسير' }, { k: 'saadi', t: 'تفسير السعدي' },
+      { k: 'aysar-altafasir', t: 'أيسر التفاسير — أبو بكر الجزائري' }, { k: 'jalalayn', t: 'تفسير الجلالين' },
+      { k: 'tadabbur-wa-amal', t: 'القرآن تدبّر وعمل' }] },
+    { g: 'أمّهات التفسير', tafsir: true, items: [
+      { k: 'tabari', t: 'جامع البيان — الطبري' }, { k: 'ibn-katheer', t: 'تفسير ابن كثير' }, { k: 'baghawi', t: 'معالم التنزيل — البغوي' }] },
+    { g: 'أحكام القرآن', items: [{ k: 'ahkam-ibn-alarabee', t: 'أحكام القرآن — ابن العربي المالكي' }] },
+    { g: 'الغريب والمعاني', items: [
+      { k: 'siraaj-ghareeb', t: 'السراج في بيان غريب القرآن' }, { k: 'almuyassar-ghareeb', t: 'الميسّر في غريب القرآن' },
+      { k: 'ghareeb-ibn-qutaybah', t: 'تفسير غريب القرآن — ابن قتيبة' }] },
+    { g: 'أسباب النزول', items: [{ k: 'wahidi-asbab', t: 'أسباب النزول — الواحدي' }] },
+    { g: 'الإعراب', items: [
+      { k: 'aliraab-almuyassar', t: 'الإعراب الميسّر' }, { k: 'iraab-daas', t: 'إعراب القرآن — الدعّاس' },
+      { k: 'aljadwal', t: 'الجدول في إعراب القرآن' }] },
+    { g: 'القراءات', items: [
+      { k: 'm-sahabah', t: 'القراءات العشر من الشاطبية والدرّة' }, { k: 'tahbeer-altayseer', t: 'تحبير التيسير — ابن الجزري' }] },
+    { g: 'المصحف', items: [
+      { k: 'm-warsh-text', t: 'رواية ورش عن نافع' }, { k: 'm-warsh', t: 'رواية ورش (صفحة المصحف)' },
+      { k: 'm-t-warsh-alazraq', t: 'مصحف التجويد — ورش' }, { k: 'm-madinah-text', t: 'رواية حفص عن عاصم' }] }
   ];
+  const TAFASIR = AYAH_TOOLS.filter(g => g.tafsir).flatMap(g => g.items);
   const TKEY = 'mq-tafsir';
   const tafsir = () => { try { const t = localStorage.getItem(TKEY); return TAFASIR.some(x => x.k === t) ? t : 'muyassar'; } catch { return 'muyassar'; } };
   const surahName = (s) => QN()?.names?.[s - 1] || `سورة ${s}`;
   const surahLen = (s) => QN()?.hafs?.surahs?.[s - 1]?.[1] || 286;
   const quranUrl = (s, a, book = tafsir()) => `https://tafsir.app/${book}/${s}/${a}`;
   const shamelaUrl = (q) => 'https://shamela.ws/search?q=' + encodeURIComponent(q);
-  const sayedUrl = (q) => 'https://ahmadalsayed.net/search?q=' + encodeURIComponent(q);
   const ext = (href, label, cls = 'btn-2 btn-s') => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
 
   /* ---------- النصّ العربيّ: التطبيع ومطابقة صيغ الكلمة ---------- */
@@ -82,7 +105,7 @@
     return out;
   }
 
-  /* أنماط البحث كما في موقع الشيخ أحمد السيد: الأقرب صلة، كلّ الكلمات، أيّ كلمة، العبارة نفسها */
+  /* أنماط البحث: الأقرب صلة، كلّ الكلمات، أيّ كلمة، العبارة نفسها */
   function search(items, q, { mode = 'rel', forms = true, kind = '', module = '' } = {}) {
     const qn = norm(q).trim(); if (!qn) return [];
     let terms = words(q).filter(w => !STOP.has(w)); if (!terms.length) terms = words(q);
@@ -133,10 +156,12 @@
 2. اعتمد أوّلًا على «مقاطع المكتبة» المرفقة، وأحِل إلى كلّ معلومة منها برقمها بين معقوفين هكذا [3]. لا تنسب إلى مقطعٍ ما ليس فيه.
 3. إن احتجت إلى ما ليس في المقاطع فقل صراحةً: «من خارج مكتبة الجمعية:» ثمّ اذكره بإيجاز وحذر، وميّز المتّفق عليه من المختلف فيه، ولا تخمّن.
 4. الآيات: لا تكتب نصّ آيةٍ من حفظك؛ اذكرها بإحالتها وحدها بهذه الصيغة {{ق:رقم_السورة:رقم_الآية}} مثل {{ق:2:255}} بعدّ مصحف المدينة، ويجعلها التطبيق رابطًا إلى نصّها وتفسيرها. فإن كان نصّ الآية في المقاطع فانقله كما هو.
-5. الأحاديث والآثار وأقوال العلماء: لا تنسب نصًّا إلى كتابٍ أو صفحةٍ ولا تحكم على حديثٍ بصحّة أو ضعف من عندك. إن لم يكن النصّ في المقاطع فاقترح عبارة بحثٍ في المكتبة الشاملة بهذه الصيغة {{شاملة:العبارة}} ليتحقّق منها المربّي.
+5. الأحاديث والآثار وأقوال العلماء: لا تنسب نصًّا إلى كتابٍ أو صفحةٍ ولا تحكم على حديثٍ بصحّة أو ضعف من عندك. إن لم يكن النصّ في المقاطع فاقترح عبارة بحثٍ في كتب التراث بهذه الصيغة {{شاملة:العبارة}} ليتحقّق منها المربّي.
 6. إن كان في السؤال خطأ أو افتراضٌ غير مسلَّم فنبّه عليه بلطفٍ وبيّن وجهه.
 7. اكتب بعربيّة فصيحة رصينة واضحة، بلا حشو ولا تكرار. استعمل العناوين بـ«## » والقوائم بـ«- »، والتمييز بـ**نجمتين**.
-8. اختم بسطر «للتوسّع:» فيه عبارتا بحثٍ أو ثلاثٌ بصيغة {{شاملة:...}}.`;
+8. المرجعية الفقهية للجمعية هي المذهب المالكي: إذا تعلّق السؤال بحكمٍ فقهيّ أو عبادةٍ أو معاملة فاذكر قول المالكية أوّلًا وصرّح بأنّه قولهم، ثمّ نبّه على الخلاف المعتبر إن احتيج إليه بلا تشغيب. فإن لم تتيقّن من المعتمد في المذهب فقل ذلك صراحةً، وأحِل إلى أهل العلم المعتبرين في البلد، ولا تنسب قولًا إلى إمامٍ أو كتابٍ بعينه إلّا إن كان في المقاطع.
+9. لا تذكر في جوابك أسماء مواقع أو برامج أو تطبيقات؛ يكفي أن تضع الإحالات بالصيغ المذكورة.
+10. اختم بسطر «للتوسّع:» فيه عبارتا بحثٍ أو ثلاثٌ بصيغة {{شاملة:...}}.`;
   const PREP_SYSTEM = `${ASK_SYSTEM}
 
 المطلوب الآن مسودّة «بطاقة تحضير» لقاءٍ تربويّ، لا جوابُ سؤال. التزم هذه العناوين بأعيانها وبهذا الترتيب، كلّ عنوانٍ في سطرٍ يبدأ بـ«## »، وتحت كلّ عنوانٍ مضمونه:
@@ -186,11 +211,11 @@
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\{\{ق:(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?\}\}/g, (m, s, a, b) => {
         s = +s; a = +a; if (s < 1 || s > 114 || a < 1 || a > surahLen(s)) return esc(m);
-        return `<a class="qref" href="${quranUrl(s, a)}" target="_blank" rel="noopener">﴿${esc(surahName(s))}: ${a}${b ? '–' + b : ''}﴾</a>`;
+        return `<a class="qref" href="${quranUrl(s, a)}" target="_blank" rel="noopener" data-s="${s}" data-a="${a}">﴿${esc(surahName(s))}: ${a}${b ? '–' + b : ''}﴾</a>`;
       })
       .replace(/\{\{شاملة:([^}]{2,80})\}\}/g, (m, q) => {
         const raw = q.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-        return `<a class="sref" href="${esc(shamelaUrl(raw))}" target="_blank" rel="noopener">«${q}» في الشاملة</a>`;
+        return `<a class="sref" href="${esc(shamelaUrl(raw))}" target="_blank" rel="noopener" title="ابحث عن هذا النصّ في كتب التراث">«${q}»</a>`;
       })
       .replace(/\[(\d{1,2})\]/g, (m, n) => (+n >= 1 && +n <= ps.length) ? `<button type="button" class="cite" data-cite="${+n - 1}">${n}</button>` : m);
     const out = []; let list = null;
@@ -207,13 +232,19 @@
   }
   function bindCites(root, ps) {
     $$('[data-cite]', root).forEach(b => b.onclick = () => openHit(ps[+b.dataset.cite]));
+    $$('a.qref[data-s]', root).forEach(a => a.onclick = (e) => { e.preventDefault(); ayahModal(+a.dataset.s, +a.dataset.a); });
   }
+  /* ---------- أدوات الآية ---------- */
+  const ayahTools = (s, a) => AYAH_TOOLS.map(g => `<div class="ayt-g"><h4>${esc(g.g)}</h4><div class="ayt-l">
+      ${g.items.map(it => `<a href="${esc(quranUrl(s, a, it.k))}" target="_blank" rel="noopener" class="${it.k === tafsir() ? 'on' : ''}">${esc(it.t)}</a>`).join('')}</div></div>`).join('');
+  const ayahNote = '<p class="muted ayt-n">الأرقام بعدّ مصحف المدينة. وقد لا يكون للآية كلامٌ في بعض كتب الغريب وأسباب النزول والقراءات؛ فهي لا تتناول كلّ آية.</p>';
+  const ayahModal = (s, a) => modal({ title: `﴿${surahName(s)}: ${a}﴾`, body: `<div class="ayt">${ayahTools(s, a)}</div>${ayahNote}` });
   const openHit = (h) => h && M.go(h.kind === 'lesson' ? 'lesson' : 'prep', h.id);
   const sourcesHtml = (ps) => ps.length ? `<ol class="lib-src">${ps.map((p, i) => `<li><button type="button" class="btn-link" data-cite="${i}">
       <b>${esc(p.title || '—')}</b></button> <small class="muted">${esc(p.field)} · ${esc(p.where)}</small></li>`).join('')}</ol>` : '';
 
   /* ---------- الصفحة الرئيسية للقسم ---------- */
-  const TABS = [{ k: 'cur', t: 'المقرّرات' }, { k: 'preps', t: 'التحضيرات' }, { k: 'search', t: 'البحث' }, { k: 'ask', t: 'اسأل سؤالًا' }];
+  const TABS = [{ k: 'cur', t: 'المقرّرات' }, { k: 'preps', t: 'التحضيرات' }, { k: 'search', t: 'البحث' }, { k: 'ask', t: 'اسأل سؤالًا' }, { k: 'quran', t: 'آيات القرآن' }];
   let libTab = 'cur', curMod = null;
 
   M.route('library', async (view, arg) => {
@@ -221,8 +252,8 @@
     const mods = MODS();
     if (!curMod || !mods.includes(curMod)) curMod = mods[0] || 'manhal';
     view.innerHTML = `<div class="phead"><div><h1>المكتبة والتحضير</h1>
-        <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها يُحيل إلى المكتبة الشاملة والباحث القرآني</div></div>
-        <div class="sp"><label class="lib-tf"><span>روابط الآيات إلى</span><select id="lib-tf" aria-label="التفسير المعتمد في روابط الآيات">${TAFASIR.map(t => `<option value="${t.k}" ${t.k === tafsir() ? 'selected' : ''}>${esc(t.t)}</option>`).join('')}</select></label>
+        <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها، وأدواتٌ لكلّ آية: تفسيرها وغريبها وأسباب نزولها وإعرابها وقراءاتها</div></div>
+        <div class="sp"><label class="lib-tf"><span>روابط الآيات إلى</span><select id="lib-tf" aria-label="التفسير المعتمد في روابط الآيات">${AYAH_TOOLS.filter(g => g.tafsir).map(g => `<optgroup label="${esc(g.g)}">${g.items.map(t => `<option value="${t.k}" ${t.k === tafsir() ? 'selected' : ''}>${esc(t.t)}</option>`).join('')}</optgroup>`).join('')}</select></label>
           ${st().suspended ? '' : `<button id="lib-newprep">${icon('plus')} بطاقة تحضير</button>`}</div></div>
       <div class="lib-tabs" role="tablist">${TABS.map(t => `<button role="tab" data-lt="${t.k}" class="${t.k === libTab ? 'on' : ''}" aria-selected="${t.k === libTab}">${t.t}</button>`).join('')}</div>
       <div id="lib-pane"></div>`;
@@ -233,6 +264,7 @@
     if (libTab === 'cur') return curPane(pane, mods);
     if (libTab === 'preps') return prepsPane(pane);
     if (libTab === 'search') return searchPane(pane);
+    if (libTab === 'quran') return quranPane(pane);
     return askPane(pane);
   });
 
@@ -277,7 +309,7 @@
         <div class="field"><label for="lf_title">عنوان ${esc(sh.item)}</label><input id="lf_title" name="title" value="${esc(l.title || '')}" required></div>
         ${ar('goals', 'الأهداف', 'هدف في كلّ سطر')}${ar('outline', 'المحاور', 'محور في كلّ سطر، على تدرّجها')}
         ${ar('texts', 'النصوص والأدلّة', 'الآيات والأحاديث والآثار مع إحالاتها')}${ar('activities', 'الأنشطة والوسائل')}
-        ${ar('assess', 'التقويم')}${ar('refs', 'المراجع', 'الكتاب والجزء والصفحة، أو رابطه في الشاملة')}
+        ${ar('assess', 'التقويم')}${ar('refs', 'المراجع', 'الكتاب والجزء والصفحة، أو رابطه')}
         ${curator ? `<div class="field"><label for="lf_status">الحالة</label><select id="lf_status" name="status">
           <option value="approved" ${l.status !== 'draft' ? 'selected' : ''}>معتمد: يظهر لكلّ من في المشروع</option>
           <option value="draft" ${l.status === 'draft' ? 'selected' : ''}>مسودّة: لا يراها إلّا مسؤولو المقرّر</option></select></div>`
@@ -370,7 +402,7 @@
       sq = { q: $('[name=q]', form).value, mode: $('[name=mode]:checked', box).value, forms: $('[name=forms]', box).checked, kind: $('[name=kind]', box).value, module: $('[name=module]', box).value };
       if (!sq.q.trim()) return;
       const hits = search(await corpus(), sq.q, sq);
-      const outside = `<div class="lib-ext"><span>ابحث بالعبارة نفسها في:</span>${ext(shamelaUrl(sq.q), 'المكتبة الشاملة')}${ext(sayedUrl(sq.q), 'نتاج الشيخ أحمد السيد')}</div>`;
+      const outside = `<div class="lib-ext"><span>خارج مكتبة الجمعية:</span>${ext(shamelaUrl(sq.q), 'ابحث بالعبارة نفسها في كتب التراث')}</div>`;
       $('#lsr', pane).innerHTML = `<div class="card"><header><h3>${hits.length ? `${hits.length} موضعًا` : 'لا نتائج في مكتبة الجمعية'}</h3>
           ${hits.length ? `<button class="btn-2 btn-s" id="ls-ask">اسأل عن هذا</button>` : ''}</header>
         ${hits.slice(0, 40).map((h, i) => `<article class="hit"><button class="btn-link" data-hit="${i}"><b>${esc(h.title || '—')}</b></button>
@@ -385,6 +417,34 @@
     if (sq.q.trim()) run();
   }
 
+  /* --- آيات القرآن: أدوات كلّ آية --- */
+  let qa = { s: 1, a: 1 };
+  async function quranPane(pane) {
+    const opts = Array.from({ length: 114 }, (_, i) => `<option value="${i + 1}" ${i + 1 === qa.s ? 'selected' : ''}>${i + 1}. ${esc(surahName(i + 1))}</option>`).join('');
+    pane.innerHTML = `<div class="card lib-q">
+        <header><h3>${icon('book')} أدوات الآية</h3><span class="muted" style="font-size:.8rem">اختر السورة والآية، ثمّ افتح ما تحتاجه من كتب التفسير والغريب وأسباب النزول والإعراب والقراءات</span></header>
+        <form id="lqf" class="lib-qf">
+          <label class="field"><span>السورة</span><select name="s" aria-label="السورة">${opts}</select></label>
+          <label class="field"><span>الآية</span><input name="a" type="number" min="1" value="${qa.a}" aria-label="رقم الآية"></label>
+          <div class="lib-qn" id="lqn"></div>
+        </form>
+        <div id="lqt"></div>
+      </div>`;
+    const f = $('#lqf', pane);
+    const draw = () => {
+      const sv = +$('[name=s]', f).value, max = surahLen(sv);
+      const inp = $('[name=a]', f); inp.max = max;
+      const av = Math.min(Math.max(1, +inp.value || 1), max);
+      qa = { s: sv, a: av };
+      $('#lqn', pane).textContent = `آياتها ${max}`;
+      $('#lqt', pane).innerHTML = `<h4 class="lib-qh">﴿${esc(surahName(sv))}: ${av}﴾</h4><div class="ayt">${ayahTools(sv, av)}</div>${ayahNote}`;
+    };
+    $('[name=s]', f).onchange = () => { $('[name=a]', f).value = 1; draw(); };
+    $('[name=a]', f).oninput = draw;
+    f.onsubmit = (e) => { e.preventDefault(); draw(); };
+    draw();
+  }
+
   /* --- اسأل سؤالًا --- */
   let askQ = '', lastAns = null;
   async function askPane(pane) {
@@ -392,7 +452,7 @@
         <form id="laf"><label for="la-q" class="lib-ask-l">اسأل سؤالًا تجد جوابه من محتوى مكتبة الجمعية مع مصادره</label>
           <textarea id="la-q" name="q" rows="3" required placeholder="مثال: كيف أعالج الفتور عند الرواحل في الفوج؟">${esc(askQ)}</textarea>
           <div class="lib-ask-f"><button id="la-go">${icon('search')} أجبني</button>
-          <small class="muted">إجابةٌ آليّة من محتوى مكتبة الجمعية مع مصادرها. الآيات تُفتح بنصّها وتفسيرها، وما ليس في المكتبة يُحال إلى الشاملة لتتحقّق منه.</small></div></form>
+          <small class="muted">إجابةٌ آليّة من محتوى مكتبة الجمعية مع مصادرها. الآيات تُفتح بنصّها وتفاسيرها، وما ليس في المكتبة يُقترح لك البحث عنه في كتب التراث لتتحقّق منه. والمرجعية الفقهية: المذهب المالكي.</small></div></form>
       </div><div id="lar">${lastAns && lastAns.q === askQ ? lastAns.html : ''}</div>`;
     if (lastAns && lastAns.q === askQ) bindCites($('#lar', pane), lastAns.ps);
     $('#laf', pane).onsubmit = async (e) => {
@@ -407,7 +467,7 @@
         const html = `<div class="card lib-ans"><header><h3>الجواب</h3><span class="muted" style="font-size:.78rem">آليّ — راجعه قبل اعتماده</span></header>
             <div class="ans">${renderAnswer(r.text, ps)}</div>
             ${ps.length ? `<h4 class="lib-srch">المصادر من مكتبة الجمعية</h4>${sourcesHtml(ps)}` : '<p class="muted">لم يُعثَر في مكتبة الجمعية على ما يطابق السؤال؛ فما في الجواب من خارجها، فتحقّق منه.</p>'}
-            <div class="lib-ext"><span>للتوسّع:</span>${ext(shamelaUrl(q), 'المكتبة الشاملة')}${ext(sayedUrl(q), 'نتاج الشيخ أحمد السيد')}</div></div>`;
+            <div class="lib-ext"><span>للتوسّع:</span>${ext(shamelaUrl(q), 'ابحث في كتب التراث')}</div></div>`;
         lastAns = { q, html, ps }; out.innerHTML = html; bindCites(out, ps);
       } catch (err) {
         // بلا إجابة آلية: تُعرض المواضع الأقرب مرتّبةً بمصادرها
@@ -415,7 +475,7 @@
           <div class="msg ${err.code === 'off' || err.code === 'no_key' ? 'info' : 'err'}">${esc(err.message)}</div>
           ${ps.length ? ps.map((h, i) => `<article class="hit"><button class="btn-link" data-cite="${i}"><b>${esc(h.title || '—')}</b></button>
             <small class="muted">${esc(h.field)} · ${esc(h.where)}</small><p>${h.snip}</p></article>`).join('') : '<p class="muted">لا مواضع تطابق السؤال.</p>'}
-          <div class="lib-ext"><span>ابحث في:</span>${ext(shamelaUrl(q), 'المكتبة الشاملة')}${ext(sayedUrl(q), 'نتاج الشيخ أحمد السيد')}</div></div>`;
+          <div class="lib-ext"><span>خارج مكتبة الجمعية:</span>${ext(shamelaUrl(q), 'ابحث في كتب التراث')}</div></div>`;
         bindCites(out, ps);
       } finally { btn.disabled = false; }
     };
@@ -444,8 +504,11 @@
       $('[name=er]', ev).placeholder = k.value === 'q' ? 'ملاحظة على الآية (اختياري)' : 'المصدر: الكتاب والجزء والصفحة أو رقم الحديث';
       if (k.value === 'q' && +s.value) { a.max = surahLen(+s.value); }
       const sv = +s.value, av = +a.value;
-      if (k.value === 'q' && sv && av >= 1 && av <= surahLen(sv)) links.innerHTML = ext(quranUrl(sv, av), 'التفسير', 'btn-link') + ' ' + ext(quranUrl(sv, av, 'siraaj-ghareeb'), 'الغريب', 'btn-link');
-      else if (k.value !== 'q' && t.value.trim().length > 6) links.innerHTML = ext(shamelaUrl(t.value.trim().split(/\s+/).slice(0, 8).join(' ')), 'تحقّق في الشاملة', 'btn-link');
+      if (k.value === 'q' && sv && av >= 1 && av <= surahLen(sv)) {
+        links.innerHTML = ext(quranUrl(sv, av), 'التفسير', 'btn-link') + ' ' + ext(quranUrl(sv, av, 'siraaj-ghareeb'), 'الغريب', 'btn-link')
+          + ` <button type="button" class="btn-link" data-ayt>أدوات الآية</button>`;
+        $('[data-ayt]', links).onclick = () => ayahModal(sv, av);
+      } else if (k.value !== 'q' && t.value.trim().length > 6) links.innerHTML = ext(shamelaUrl(t.value.trim().split(/\s+/).slice(0, 8).join(' ')), 'تحقّق من النصّ', 'btn-link');
       else links.innerHTML = '';
     };
     [k, s, a].forEach(x => x.onchange = paint); a.oninput = paint; t.onchange = paint;
@@ -460,7 +523,7 @@
     ['ev', 'الأدلّة والنصوص', null],
     ['apply', 'التطبيق العملي', [['apply', '', 'واجبٌ أو عملٌ يؤدّيه المتربّي في أسبوعه']]],
     ['assess', 'التقويم', [['assess', '', 'أسئلة قصيرة تقيس الأهداف']]],
-    ['refs', 'المراجع', [['refs', '', 'الكتاب والجزء والصفحة، أو رابطه في الشاملة']]]
+    ['refs', 'المراجع', [['refs', '', 'الكتاب والجزء والصفحة، أو رابطه']]]
   ];
   // يُبنى الجواب الآليّ على هذه العناوين بأعيانها
   const AI_MAP = { 'الهدف المعرفي': 'goals_k', 'الهدف الوجداني': 'goals_w', 'الهدف السلوكي': 'goals_b', 'المدخل': 'hook', 'تحرير المفهوم': 'concept',
