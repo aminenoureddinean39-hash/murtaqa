@@ -157,9 +157,10 @@ img{width:34mm;height:34mm}
     ]);
     const roleTag = (r) => `<span class="tag ${r === 'admin' ? 'gold' : r === 'followup' ? 'mut' : ''}">${esc(M.ROLES[r] || r)}</span>`;
     const scopeText = (p) => {
-      if (p.role === 'admin') return 'كلّ المنظومة';
-      if (p.role === 'followup') return 'اطّلاع على الكلّ، واعتماد تقارير المتابعين';
+      const rs = M.rolesOf(p);
+      if (rs.includes('admin')) return 'كلّ المنظومة';
       const bits = [];
+      if (rs.includes('followup')) bits.push('كلّ النوادي: إضافة وتعديل واعتماد نهائيّ');
       if (p.club_id) bits.push('نادي ' + esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—'));
       if (p.group_ids?.length) bits.push(`${p.group_ids.length} فوج`);
       const mods = (p.modules || []).filter(k => k !== 'manhal').map(k => M.MODULE_KEYS[k]);
@@ -185,7 +186,7 @@ img{width:34mm;height:34mm}
           <th>الاسم</th><th>الصفة</th><th>النطاق</th><th>الحالة</th><th></th></tr></thead><tbody>
           ${people.map(p => `<tr>
             <td><b>${esc(p.name || 'مستخدم')}</b>${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}</td>
-            <td>${roleTag(p.role)}</td>
+            <td>${M.rolesOf(p).map(roleTag).join(' ')}</td>
             <td class="muted">${scopeText(p)}</td>
             <td>${p.status === 'suspended' ? '<span class="tag bad">موقوف</span>' : '<span class="tag ok">نشط</span>'}</td>
             <td style="white-space:nowrap">
@@ -201,7 +202,12 @@ img{width:34mm;height:34mm}
       const mods = p.modules || ['manhal'];
       return `
         ${field('الاسم كما يظهر', 'name', { value: p.name || '' })}
-        ${select('الصفة', 'role', Object.entries(M.ROLES).map(([v, t]) => ({ v, t })), p.role || 'mentor')}
+        <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
+          <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
+            <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
+              <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''}
+                style="width:auto;margin-inline-end:.3rem">${esc(M.ROLES[k])}</label>`).join('')}
+          </div></div>
         ${select('النادي', 'club_id', [{ v: '', t: '— لا نادٍ —' },
           ...M.state.clubs.map(c => ({ v: c.id, t: c.name }))], p.club_id || '')}
         <div class="field"><label>الأفواج المسنَدة (لمربّي الفوج)</label>
@@ -219,7 +225,7 @@ img{width:34mm;height:34mm}
         ${select('الحالة', 'status', [{ v: 'active', t: 'نشط' }, { v: 'suspended', t: 'موقوف' }], p.status || 'active')}
         <p class="muted" style="margin:0"><b>متابع النادي</b> يتابع أفواج ناديه ويكتب تقرير المتابعة الشهري ويرفعه.
         <b>رئيس النادي</b> يرى ناديه كلّه ويعتمد تقرير متابعه أو يعيده بملاحظة.
-        <b>المتابع المركزي</b> يطّلع على الكلّ، ويفتح الأفواج في أيّ نادٍ، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها.
+        <b>المتابع المركزي</b> يرى النوادي كلّها، ويضيف النوادي والأفواج ويعدّلها، ويعمل في بياناتها، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها؛ ويبقى حذف النوادي والصلاحيات والإعدادات للإدارة العامة.
         <b>مربّي الفوج</b> يعمل في أفواجه المحدّدة وحدها، ولا يفتح أفواجًا جديدة.
         اختر <b>النادي</b> لمتابع النادي ورئيسه (فبه يُربطان بناديهما)، واختر <b>الأفواج</b> للمربّي.
         يرى كلٌّ المشاريعَ كلّها في الرئيسية، ولا يدخل إلا ما أُشِّر عليه في «المشاريع المسموح بها».</p>`;
@@ -228,8 +234,10 @@ img{width:34mm;height:34mm}
     const saveFor = async (id, b) => {
       const v = vals(b);
       const group_ids = $$('#gpick input:checked', b).map(i => i.dataset.g);
+      const roles = $$('#rpick input:checked', b).map(i => i.dataset.r);
+      if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
-      await api.put('/access/' + id, { ...v, group_ids, modules: modules.length ? modules : ['manhal'] });
+      await api.put('/access/' + id, { ...v, roles, group_ids, modules: modules.length ? modules : ['manhal'] });
       M.render(); toast('حُفظ النطاق');
     };
 
@@ -1245,7 +1253,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       return;
     }
     const c = await api.get(`/reports/club_monthly?club_id=${encodeURIComponent(cid)}&period=${encodeURIComponent(key)}`);
-    const canNote = !M.readOnly() && (M.state.admin || M.state.user.role === 'club_manager');
+    const canNote = !M.readOnly() && (M.state.admin || M.has('club_manager'));
     const nt = c.note || {};
     view.innerHTML = head('تقرير النادي الشهري', `${c.club.name} — ${c.period.name}`,
       `${back}<button class="btn-2" id="dl-all">${icon('download')} مع تقارير الأفواج</button>
@@ -1330,7 +1338,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           لا متابعَ نادٍ مسجَّلًا بعد. أسنِد صفة «متابع النادي» من صفحة الصلاحيات، وإلى أن تفعل يكتب رئيس النادي التقرير ويرفعه مباشرة إلى المتابع المركزي.</p>` : ''}
       </div>
 
-      ${(role === 'followup' || role === 'admin') && b.officers.length ? `<div class="card"><header><h3>${icon('users')} عمل المتابعين</h3></header>
+      ${(M.state.admin || M.has('followup')) && b.officers.length ? `<div class="card"><header><h3>${icon('users')} عمل المتابعين</h3></header>
         <div class="tw"><table class="stack"><thead><tr><th>المتابع</th><th>النادي</th><th class="num">كتب</th><th class="num">اعتُمد</th>
           <th class="num">قيد المراجعة</th><th class="num">أُعيد</th><th>آخر رفع</th><th>التوجيهات</th></tr></thead><tbody>
           ${b.officers.map(o => `<tr><td><b>${esc(o.name)}</b></td><td class="muted">${esc(o.club_name)}</td>
@@ -1623,7 +1631,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     view.innerHTML = head('اللوحة', 'صورة العمل التربوي في لمحة',
       `${M.allowedViews().includes('cell') ? `<button class="btn-2" data-go="cell">${icon('path')} الخليّة${M.state.cellInbox && (M.state.cellInbox.review.length + M.state.cellInbox.returned.length)
           ? ` <i class="badge">${M.state.cellInbox.review.length + M.state.cellInbox.returned.length}</i>` : ''}</button>` : ''}
-       ${M.state.user.role === 'club_manager' ? `<button class="btn-2" data-go="club_monthly">${icon('chart')} تقرير النادي الشهري</button>` : ''}
+       ${M.has('club_manager') ? `<button class="btn-2" data-go="club_monthly">${icon('chart')} تقرير النادي الشهري</button>` : ''}
        ${M.readOnly() ? '' : `<button data-go="sessions">${icon('plus')} تسجيل حصة</button>`}`) + scopeNote + `
 
       <div class="grid g4" style="margin-bottom:1rem">
@@ -1691,12 +1699,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   M.route('clubs', async (view) => {
     const clubs = await api.get('/clubs');
     view.innerHTML = head('النوادي', `${clubs.length} نادٍ`,
-      M.readOnly() ? '' : `<button id="add">${icon('plus')} إضافة نادٍ</button>`) +
+      M.canEditClubs() ? `<button id="add">${icon('plus')} إضافة نادٍ</button>` : '') +
       (clubs.length ? `<div class="grid g3">${clubs.map(c => `
         <div class="card" style="margin:0">
-          <header><h3>${esc(c.name)}</h3>${M.readOnly() ? '' : `<div class="sp">
+          <header><h3>${esc(c.name)}</h3>${M.canEditClubs() ? `<div class="sp">
             <button class="btn-link" data-ed="${c.id}">تعديل</button>
-            <button class="btn-link bad" data-del="${c.id}">حذف</button></div>`}</header>
+            ${M.state.admin ? `<button class="btn-link bad" data-del="${c.id}">حذف</button>` : ''}</div>` : ''}</header>
           ${c.commune ? `<div class="muted" style="margin-top:-.4rem">${esc(c.commune)}</div>` : ''}
           <div class="nums" style="display:flex;gap:1.2rem;margin:.5rem 0">
             <span class="muted"><b style="display:block;font-size:1.2rem;color:var(--ink)">${c.groups_count}</b>فوج</span>

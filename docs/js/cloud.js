@@ -242,10 +242,27 @@
   function decorate(root) {
     if (!root || $('.mq-acts', root)) return;
     const s = document.createElement('span'); s.className = 'mq-acts';
-    s.innerHTML = `${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
+    s.innerHTML = `<button type="button" class="btn-2 btn-s" data-mq-bell aria-label="الإشعارات" title="الإشعارات"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span>الإشعارات</span></button>${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
     root.appendChild(s);
+    $('[data-mq-bell]', s)?.addEventListener('click', bellSheet);
     $('[data-mq-install]', s)?.addEventListener('click', installHelp);
     $('[data-mq-out]', s).addEventListener('click', signOut);
+  }
+
+  // ورقة الإشعارات: لكلّ مستخدم، يفعّلها على كلّ جهاز يريد أن يصله عليه الإشعار
+  function bellSheet() {
+    document.querySelectorAll('.more-sheet').forEach(x => x.remove());
+    const d = document.createElement('div');
+    d.className = 'more-sheet mq-bell'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'الإشعارات');
+    d.innerHTML = '<div class="more-in"><div class="more-grip" aria-hidden="true"></div><div data-card></div><button type="button" class="btn-2" data-x style="width:100%;margin-top:.6rem">إغلاق</button></div>';
+    const close = () => { d.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    d.onclick = (e) => { if (e.target === d) close(); };
+    $('[data-x]', d).onclick = close;
+    document.addEventListener('keydown', esc);
+    document.body.appendChild(d);
+    pushCard($('[data-card]', d));
+    requestAnimationFrame(() => d.classList.add('on'));
   }
 
   /* ---------- شاشة الدخول ---------- */
@@ -373,14 +390,15 @@
     }
   };
   const note = (t, kind = 'ok') => { try { Murtaqa.toast(t, kind); } catch { alert(t); } };
+  const isAdm = () => { try { return !!Murtaqa.state.admin; } catch { return false; } };
   async function pushCard(el) {
     if (!el) return;
     const st = await push.status().catch(() => 'unsupported');
     const body = {
       on: `<p style="margin:.2rem 0 .7rem"><span class="tag ok">مفعّلة على هذا الجهاز</span>
-            يصلك إشعار كلّما سجّل أخ جديد ينتظر صلاحيته، ولو كان مُرتقى مغلقًا.</p>
+            يصلك إشعار كلّما أُسندت إليك صلاحية أو عُدّلت، وكلّما أُسندت إليك مهمّة متابعة${isAdm() ? '، وكلّما سجّل أخ جديد ينتظر صلاحيته' : ''}، ولو كان مُرتقى مغلقًا.</p>
           <button class="btn-s" data-p="test">إرسال إشعار تجريبي</button> <button class="btn-2 btn-s" data-p="off">إيقافها على هذا الجهاز</button>`,
-      off: `<p style="margin:.2rem 0 .7rem">فعّلها ليصلك إشعار على هذا الجهاز (حاسوبًا كان أو هاتفًا) كلّما طلب أحدٌ الالتحاق.
+      off: `<p style="margin:.2rem 0 .7rem">فعّلها ليصلك إشعار على هذا الجهاز (حاسوبًا كان أو هاتفًا) كلّما أُسندت إليك صلاحية أو مهمّة${isAdm() ? '، وكلّما طلب أحدٌ الالتحاق' : ''}.
             فعّلها على كلّ جهاز تريد أن يصلك عليه الإشعار.</p>
           <button data-p="on">تفعيل الإشعارات على هذا الجهاز</button>`,
       install: `<p style="margin:.2rem 0 .7rem">على الآيفون والآيباد لا تعمل الإشعارات إلا بعد تثبيت مُرتقى على الشاشة الرئيسية:
@@ -390,7 +408,7 @@
             واسمح بالإشعارات، ثمّ أعد فتح هذه الصفحة.</p>`,
       unsupported: `<p style="margin:.2rem 0 0" class="muted">هذا المتصفّح لا يدعم الإشعارات. استعمل Chrome أو Edge أو Safari حديثًا.</p>`
     }[st];
-    el.innerHTML = `<div class="card"><header><h3>إشعارات طلبات الانضمام</h3></header>${body}</div>`;
+    el.innerHTML = `<div class="card"><header><h3>الإشعارات</h3></header>${body}</div>`;
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {

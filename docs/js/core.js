@@ -41,6 +41,9 @@ const Murtaqa = (() => {
     path: 'M4.5 20c2.5-8.5 7-13 15-14.6M13.5 4h6v6',
     lamp: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2v2.2M12 19.8V22M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2 12h2.2M19.8 12H22M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6',
     tent: 'M12 3 3 20.5h18L12 3ZM12 9.2 8.4 20.5h7.2L12 9.2Z',
+    menu: 'M4 6.5h16M4 12h16M4 17.5h10',
+    sun: 'M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+    moon: 'M20.2 14.6A8.2 8.2 0 0 1 9.4 3.8a8.2 8.2 0 1 0 10.8 10.8Z',
     lock: 'M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19v-7a1.5 1.5 0 0 1 1.5-1.5ZM8 10.5V7.5a4 4 0 0 1 8 0v3',
     bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2ZM10 21h4'
   };
@@ -300,6 +303,12 @@ const Murtaqa = (() => {
     admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
     mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع'
   };
+  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'];
+  const rolesOf = (a) => {
+    const r = (Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor']).filter(x => ROLES[x]);
+    return r.length ? ROLE_ORDER.filter(x => r.includes(x)) : ['mentor'];
+  };
+  const has = (r) => !!state.user && (state.admin && r === 'admin' || (state.user.roles || [state.user.role]).includes(r));
   const MODULE_KEYS = { manhal: 'الأفواج التربوية', zad: 'الزاد', rawahil: 'مدرسة الرواحل',
     sabili: 'هذه سبيلي', nour: 'مركز النور', awtad: 'أوتاد' };
 
@@ -318,10 +327,11 @@ const Murtaqa = (() => {
   const GROUP_OPENERS = ['followup', 'club_followup', 'club_manager'];
   const canAddGroup = (cid) => {
     if (state.suspended || !state.user) return false;
-    if (state.admin || state.user.role === 'followup') return true;
-    if (!GROUP_OPENERS.includes(state.user.role) || !okModule('manhal')) return false;
+    if (state.admin || has('followup')) return true;
+    if (!GROUP_OPENERS.some(has) || !okModule('manhal')) return false;
     return cid ? sc().clubs.includes(cid) : sc().clubs.length > 0;
   };
+  const canEditClubs = () => !state.suspended && (state.admin || has('followup'));
   const needGroupOpener = (cid) => {
     if (!canAddGroup(cid)) throw new Error('إضافة الأفواج ونقلها بين النوادي من صلاحية الإدارة والمتابع المركزي ومتابع النادي ورئيسه');
   };
@@ -330,22 +340,23 @@ const Murtaqa = (() => {
     if (owner || doc?.role === 'admin') {
       state.scope = { all: true, clubs: [], groups: [], modules: Object.keys(MODULE_KEYS), write: true };
       state.writable = true; state.admin = true; state.suspended = false;
-      state.user = { full_name: state.me?.name || 'الإدارة', role: 'admin', role_label: ROLES.admin };
+      state.user = { full_name: state.me?.name || doc?.name || 'الإدارة', role: 'admin', roles: ['admin'], role_label: ROLES.admin };
       return;
     }
-    const role = doc?.role || 'mentor';
+    const roles = rolesOf(doc), role = roles[0];
     const clubs = doc?.club_id ? [doc.club_id] : [];
     const groups = Array.isArray(doc?.group_ids) ? doc.group_ids : [];
     const modules = Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : ['manhal'];
     state.scope = {
-      all: role === 'followup', clubs, groups, modules,
-      write: role !== 'followup'
+      // المتابع المركزي: يرى الكلّ ويضيف ويعدّل في الكلّ، ويعتمد التقارير نهائيًّا
+      all: roles.includes('followup'), clubs, groups, modules,
+      write: true
     };
-    state.writable = role !== 'followup' && doc?.status !== 'suspended';
+    state.writable = doc?.status !== 'suspended';
     state.suspended = doc?.status === 'suspended';
     state.admin = false;
-    state.user = { full_name: doc?.name || state.me?.name || 'مستخدم', role,
-      role_label: ROLES[role] || role };
+    state.user = { full_name: doc?.name || state.me?.name || 'مستخدم', role, roles, club_id: doc?.club_id || null,
+      role_label: roles.map(r => ROLES[r]).join(' · ') };
   }
 
   const clubName = (id) => state.clubs.find(c => c.id === id)?.name || '—';
@@ -535,7 +546,7 @@ const Murtaqa = (() => {
     const open = ctasks.filter(t => t.status === TASK_OPEN);
     return {
       club: { id: c.id, name: c.name, commune: c.commune },
-      managers: acc.filter(a => a.role === 'club_manager' && a.club_id === cid && a.status !== 'suspended').map(a => a.name).filter(Boolean),
+      managers: acc.filter(a => rolesOf(a).includes('club_manager') && a.club_id === cid && a.status !== 'suspended').map(a => a.name).filter(Boolean),
       period: { ...cur, from: dates[0] || null, to, expected: cur.kind === 'label' ? 4 * active.length : null },
       prev: prev ? { name: prev.name, rate: pt.marks ? pct(pt.presents, pt.marks) : null } : null,
       periods: per,
@@ -572,19 +583,22 @@ const Murtaqa = (() => {
   const GROUP_RATES = ['متميّز', 'جيّد', 'يحتاج دعمًا', 'متعثّر'];
   const crId = (cid, key) => noteId('cr_' + cid, key);
   const periodName = (key) => key.startsWith('l:') ? key.slice(2) : monthName(key.slice(2));
-  const activeAcc = (acc, role, cid) => acc.filter(a => a.role === role && a.status !== 'suspended' && (!cid || a.club_id === cid));
+  const activeAcc = (acc, role, cid) => acc.filter(a => rolesOf(a).includes(role) && a.status !== 'suspended' && (!cid || a.club_id === cid));
   // ما يحقّ للمستخدم في تقرير نادٍ: كتابته، أو اعتماده في مرحلته
   function cellPowers(cid, rep, acc) {
-    const r = state.user.role, live = !state.suspended;
+    const live = !state.suspended, mine = !!state.user.club_id && state.user.club_id === cid;
     const officers = activeAcc(acc, 'club_followup', cid), heads = activeAcc(acc, 'club_manager', cid);
-    const author = live && (state.admin || (r === 'club_followup' && okClub(cid)) || (r === 'club_manager' && okClub(cid) && !officers.length));
+    // دور النادي يعمل في نادي صاحبه وحده (ولو كان متابعًا مركزيًّا أيضًا)
+    const asOfficer = has('club_followup') && (mine || okClub(cid) && !has('followup'));
+    const asHead = has('club_manager') && (mine || okClub(cid) && !has('followup'));
+    const author = live && (state.admin || asOfficer || (asHead && !officers.length));
     const st = rep?.status || CR.DRAFT;
     let act = null;
-    if (live && st === CR.HEAD && (state.admin || (r === 'club_manager' && okClub(cid)) || (r === 'followup' && !heads.length))) act = 'head';
-    if (live && st === CR.CENTRAL && (state.admin || r === 'followup')) act = 'central';
+    if (live && st === CR.HEAD && (state.admin || asHead || (has('followup') && !heads.length))) act = 'head';
+    if (live && st === CR.CENTRAL && (state.admin || has('followup'))) act = 'central';
     return { author, editable: author && (st === CR.DRAFT || st === CR.RET), act,
       officers: officers.map(a => a.name).filter(Boolean), heads: heads.map(a => a.name).filter(Boolean),
-      next: r === 'club_manager' || !heads.length ? CR.CENTRAL : CR.HEAD };
+      next: asHead || !heads.length ? CR.CENTRAL : CR.HEAD };
   }
   // صورة الأرقام: تُحسب حيّةً للمسوّدة، وتُجمَّد لحظة الرفع
   const cellSnap = (c) => ({ at: today(), summary: { ...c.summary }, prev: c.prev,
@@ -597,7 +611,7 @@ const Murtaqa = (() => {
     mine: !!state.myId && t.assignee_id === state.myId,
     group_name: groupOf(t.group_id)?.name || '—', club_name: clubName(t.club_id || groupOf(t.group_id)?.club_id) });
   const cellTaskOk = (t) => okClub(t.club_id) || (t.group_id && okGroup(t.group_id)) || (state.myId && t.assignee_id === state.myId);
-  const canManageCell = (t) => !state.suspended && (state.admin || (okClub(t.club_id) && (state.writable || state.user.role === 'followup')));
+  const canManageCell = (t) => !state.suspended && (state.admin || (okClub(t.club_id) && (state.writable || has('followup'))));
   const clubsInScope = () => state.clubs.filter(c => state.admin || state.scope.all || state.scope.clubs.includes(c.id));
   function inboxOf(reps, acc) {
     const out = { review: [], returned: [] };
@@ -709,7 +723,9 @@ const Murtaqa = (() => {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
       const [reqDoc, curDoc] = await Promise.all([oneOf('access_requests', p[1]).catch(() => null), oneOf('access', p[1]).catch(() => null)]);
       await docOf('access', p[1]).set(clean({
-        name: S(body.name, 120), email: S(reqDoc?.email || curDoc?.email, 160) || undefined, role: Object.keys(ROLES).includes(body.role) ? body.role : 'mentor',
+        name: S(body.name, 120), email: S(reqDoc?.email || curDoc?.email, 160) || undefined,
+        ...(() => { const rs = rolesOf({ roles: Array.isArray(body.roles) ? body.roles : [], role: body.role });
+          return { role: rs[0], roles: rs }; })(),
         club_id: S(body.club_id, 60), group_ids: Array.isArray(body.group_ids) ? body.group_ids : [],
         modules: Array.isArray(body.modules) ? body.modules : ['manhal'],
         status: body.status === 'suspended' ? 'suspended' : 'active',
@@ -853,13 +869,13 @@ const Murtaqa = (() => {
       }).filter(c => okClub(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     }
     if (path === '/clubs' && method === 'POST') {
-      needWriteIn(state.admin);
+      needWriteIn(canEditClubs());
       if (!S(body.name)) throw new Error('اسم النادي مطلوب');
       await docOf('clubs', uid()).set(clean({ name: S(body.name, 120), commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
       return { ok: true };
     }
     if (p[0] === 'clubs' && p[1] && method === 'PUT') {
-      needWriteIn(state.admin);
+      needWriteIn(canEditClubs());
       const cur = await oneOf('clubs', p[1]); if (!cur) throw new Error('النادي غير موجود');
       await docOf('clubs', p[1]).set(clean({ name: S(body.name, 120) || cur.name, commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
       return { ok: true };
@@ -1126,9 +1142,9 @@ const Murtaqa = (() => {
       const add = (id, name, note) => { if (name && !out.some(x => (id && x.id === id) || x.name === name)) out.push({ id, name, note }); };
       // المربّون أوّلًا، ثمّ متابع النادي، ثمّ رئيسه
       const live = acc.filter(a => a.status !== 'suspended');
-      for (const a of live) if (a.role === 'mentor' && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مربّي الفوج — له حساب');
-      for (const a of live) if (a.role === 'club_followup' && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي — له حساب');
-      for (const a of live) if (a.role === 'club_manager' && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي — له حساب');
+      for (const a of live) if (rolesOf(a).includes('mentor') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مربّي الفوج — له حساب');
+      for (const a of live) if (rolesOf(a).includes('club_followup') && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي — له حساب');
+      for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي — له حساب');
       if (state.myId) add(state.myId, state.user.full_name, 'أنت');
       for (const st of staff.filter(x => x.group_id === g.id)) add(null, st.name, st.role + ' — بلا حساب');
       return out;
@@ -1153,7 +1169,7 @@ const Murtaqa = (() => {
       const rid = S(body.report_id, 140);
       const rp = rid ? await oneOf('cell_reports', rid) : null;
       const pw = cellPowers(cid, rp, await rowsOf('access'));
-      if (!(pw.author || pw.act || (state.user.role === 'followup' && !state.suspended)) || !okClub(cid)) throw new Error('هذا خارج نطاق صلاحيتك');
+      if (!(pw.author || pw.act || (has('followup') && !state.suspended)) || !okClub(cid)) throw new Error('هذا خارج نطاق صلاحيتك');
       if (!S(body.title)) throw new Error('اكتب التوجيه');
       if (!S(body.assignee_name)) throw new Error('اختر من يتولّاه');
       const id = uid();
@@ -1221,7 +1237,7 @@ const Murtaqa = (() => {
 
     /* --- الخليّة --- */
     if (path === '/cell/inbox' && method === 'GET') {
-      if (!['admin', 'followup', 'club_followup', 'club_manager'].includes(state.user.role)) return { review: [], returned: [] };
+      if (!state.admin && !['followup', 'club_followup', 'club_manager'].some(has)) return { review: [], returned: [] };
       const [reps, acc] = await Promise.all([rowsOf('cell_reports'), rowsOf('access')]);
       return inboxOf(reps, acc);
     }
@@ -1578,7 +1594,7 @@ const Murtaqa = (() => {
     }
 
     if (p[0] === 'club_notes' && p[1] && method === 'PUT') {
-      needWriteIn(state.admin || (state.user.role === 'club_manager' && okClub(p[1])));
+      needWriteIn(state.admin || (has('club_manager') && okClub(p[1])));
       if (!/^[lm]:.+/.test(body.period || '')) throw new Error('الشهر مطلوب');
       await docOf('monthly_notes', noteId('club_' + p[1], body.period)).set(clean({ club_id: p[1], period: body.period,
         summary: S(body.summary, 3000), decisions: S(body.decisions, 3000), needs: S(body.needs, 3000),
@@ -1735,7 +1751,7 @@ const Murtaqa = (() => {
 
   const readOnly = () => !state.writable;
   const canEditStructure = () => state.writable;
-  const is = (...r) => state.user && r.includes(state.user.role);
+  const is = (...r) => r.some(has);
 
   async function loadRefs() {
     const [clubs, groups, axes, ward] = await Promise.all([
@@ -1768,7 +1784,7 @@ const Murtaqa = (() => {
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
-  const TABS = ['hub', 'dashboard', 'tasks', 'sessions', 'members'];
+  const TABS = ['hub', 'dashboard', 'tasks', 'sessions'];   // والباقي كلّه في «المزيد»
 
   function go(view, arg) {
     if (!allowedViews().includes(view)) { toast('هذا خارج نطاق صلاحيتك', 'err'); view = 'hub'; arg = null; }
@@ -1780,7 +1796,7 @@ const Murtaqa = (() => {
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
     if (okModule('manhal') && (state.admin || state.scope.all || state.scope.clubs.length)) v.push('club_monthly');
-    if (okModule('manhal') && ['admin', 'followup', 'club_followup', 'club_manager'].includes(state.user.role)) v.push('cell', 'cell_report');
+    if (okModule('manhal') && (state.admin || ['followup', 'club_followup', 'club_manager'].some(has))) v.push('cell', 'cell_report');
     if (state.admin) v.push('settings', 'access');
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
     if (okModule('zad')) v.push('zad_session', 'zad_student');
@@ -1796,12 +1812,64 @@ const Murtaqa = (() => {
     $('#tabbar').innerHTML = TABS.filter(k => allow.includes(k)).map(k => {
       const n = NAV.find(x => x.k === k);
       return `<button data-k="${k}">${icon(n.i)}<span>${n.t}</span></button>`;
-    }).join('');
-    $$('#tabbar button').forEach(b => b.onclick = () => go(b.dataset.k));
-    $('#who').innerHTML = `<span><b>${esc(state.user.full_name)}</b><small class="role">${esc(state.user.role_label)}</small></span>`;
+    }).join('') + `<button data-more aria-haspopup="dialog">${icon('menu')}<span>المزيد</span></button>`;
+    $$('#tabbar button[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
+    $('#tabbar [data-more]').onclick = openMore;
+    $('#who').innerHTML = `<span><b>${esc(state.user.full_name)}</b><small class="role">${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button>`;
+    $('#who [data-theme-btn]').onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
+    paintTheme();
     window.MurtaqaCloud?.decorate?.($('#who'));
     const br = $('.brand');
     if (br) { br.innerHTML = `${LOGO}<span>مُرتقى</span> <small>منظومة العمل التربوي</small>`; br.onclick = () => go('hub'); }
+  }
+
+  /* الوضعان: النهاري والليلي. يتبع الجهاز حتى يختار المستخدم، ثم يُحفظ اختياره */
+  const THEME_KEY = 'mq-theme';
+  const curTheme = () => document.documentElement.dataset.theme
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  function paintTheme() {
+    const dark = curTheme() === 'dark';
+    $$('[data-theme-btn]').forEach(b => {
+      b.innerHTML = `${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'الوضع النهاري' : 'الوضع الليلي'}</span>`;
+      b.setAttribute('aria-label', dark ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي');
+      b.title = b.getAttribute('aria-label');
+    });
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0B1A14' : '#0F4C3A');
+  }
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem(THEME_KEY, t); } catch { /* المتصفّح يمنع الحفظ: يبقى للجلسة */ }
+    paintTheme();
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', paintTheme);
+
+  function openMore() {
+    closeMore();
+    const d = document.createElement('div');
+    d.className = 'more-sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'كلّ الصفحات');
+    d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
+      <div class="more-who"><span><b>${esc(state.user.full_name)}</b><small>${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button></div>
+      <nav class="more-nav">${$('#nav').innerHTML}</nav></div>`;
+    $$('.more-nav button', d).forEach(b => b.onclick = () => { closeMore(); go(b.dataset.k); });
+    $('[data-theme-btn]', d).onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
+    d.onclick = (e) => { if (e.target === d) closeMore(); };
+    document.body.appendChild(d);
+    document.addEventListener('keydown', escMore);
+    paintTheme();
+    requestAnimationFrame(() => d.classList.add('on'));
+    $('.more-nav button.active, .more-nav button', d)?.focus({ preventScroll: true });
+  }
+  const escMore = (e) => { if (e.key === 'Escape') closeMore(); };
+  function closeMore() { $$('.more-sheet').forEach(x => x.remove()); document.removeEventListener('keydown', escMore); }
+  // نقطة على «المزيد» إن كان فيما خلفه عدد ينتظر
+  function moreBadge() {
+    const b = $('#tabbar [data-more]'); if (!b) return;
+    const n = $$('#nav button').filter(x => !TABS.includes(x.dataset.k))
+      .reduce((a, x) => a + (+(x.querySelector('.badge')?.textContent || 0)), 0);
+    let i = b.querySelector('.badge');
+    if (!n) { if (i) i.remove(); return; }
+    if (!i) { i = document.createElement('i'); i.className = 'badge'; b.appendChild(i); }
+    i.textContent = n;
   }
 
   // عدد مهامّي المفتوحة على زرّ «المتابعة»
@@ -1839,6 +1907,7 @@ const Murtaqa = (() => {
         i.textContent = n;
       });
     } catch { /* لا شيء */ }
+    finally { moreBadge(); }
   }
 
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
@@ -1848,7 +1917,8 @@ const Murtaqa = (() => {
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
     $$('#nav button').forEach(a => a.classList.toggle('active', a.dataset.k === key));
-    $$('#tabbar button').forEach(a => a.classList.toggle('active', a.dataset.k === key));
+    $$('#tabbar button[data-k]').forEach(a => a.classList.toggle('active', a.dataset.k === key));
+    $('#tabbar [data-more]')?.classList.toggle('active', !TABS.includes(key));
     await refreshBadge();
     view.innerHTML = '<div class="boot"><div><div class="spin"></div><div class="muted">جارٍ التحميل…</div></div></div>';
     try { await routes[key](view, state.arg); }
@@ -1931,5 +2001,5 @@ const Murtaqa = (() => {
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, MODULE_KEYS, okModule, canAddGroup, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
+    ROLES, ROLE_ORDER, rolesOf, has, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
 })();

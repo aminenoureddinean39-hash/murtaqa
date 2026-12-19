@@ -168,3 +168,38 @@ drop trigger if exists docs_notify_request on public.docs;
 create trigger docs_notify_request after insert on public.docs
   for each row when (new.col = 'access_requests')
   execute function public.murtaqa_notify_request();
+
+-- إشعار صاحب الإسناد: من أُسندت إليه صلاحية أو عُدّلت، ومن أُسندت إليه مهمّة متابعة
+create or replace function public.murtaqa_notify_assign() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  select v into s from public.murtaqa_private where k = 'hook';
+  if s is null then return new; end if;
+  perform net.http_post(
+    url := 'https://dtuxrhnnwmygwpgqpqih.supabase.co/functions/v1/murtaqa-push',
+    body := jsonb_build_object('type', case when new.col = 'access' then 'access' else 'task' end,
+      'path', new.path, 'op', tg_op, 'actor', (select auth.uid())),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-murtaqa-hook', s),
+    timeout_milliseconds := 8000);
+  return new;
+exception when others then
+  return new;
+end $$;
+revoke execute on function public.murtaqa_notify_assign() from public, anon, authenticated;
+
+drop trigger if exists docs_notify_assign_ins on public.docs;
+create trigger docs_notify_assign_ins after insert on public.docs
+  for each row when (new.col = 'access' or (new.col = 'tasks' and coalesce(new.data->>'assignee_id', '') <> ''))
+  execute function public.murtaqa_notify_assign();
+
+drop trigger if exists docs_notify_assign_upd on public.docs;
+create trigger docs_notify_assign_upd after update on public.docs
+  for each row when (
+    (new.col = 'access' and (
+      old.data->'role' is distinct from new.data->'role' or old.data->'roles' is distinct from new.data->'roles' or
+      old.data->'club_id' is distinct from new.data->'club_id' or old.data->'group_ids' is distinct from new.data->'group_ids' or
+      old.data->'modules' is distinct from new.data->'modules' or old.data->'status' is distinct from new.data->'status'))
+    or (new.col = 'tasks' and coalesce(new.data->>'assignee_id', '') <> ''
+      and old.data->>'assignee_id' is distinct from new.data->>'assignee_id'))
+  execute function public.murtaqa_notify_assign();

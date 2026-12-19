@@ -267,6 +267,9 @@ button svg,.btn svg{width:15px;height:15px}
   background:var(--surface);color:var(--ink-2);cursor:pointer;transition:.12s}
 .chip:hover{border-color:var(--brand-3)}
 .chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+/* الشريحة التي تحمل خانة اختيار: لونها يتبع الاختيار الفعلي لا الحالة عند الفتح */
+.chip:has(input:not(:checked)){background:var(--surface);color:var(--ink-2);border-color:var(--line)}
+.chip:has(input:checked){background:var(--brand);color:#fff;border-color:var(--brand)}
 .tabs2{display:flex;gap:.25rem;border-bottom:1px solid var(--line);margin-bottom:.9rem;overflow-x:auto}
 .tabs2 button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--ink-2);
   padding:.45rem .8rem;font-weight:600;font-size:.88rem;white-space:nowrap}
@@ -751,3 +754,38 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
   .phead{margin-bottom:1.1rem;padding-bottom:.8rem}
 }
 @media print{.topbar,.tabbar{display:none!important} #app{padding:0!important}}
+
+/* ======================= زرّ الوضعين ======================= */
+.th-btn{display:inline-flex;align-items:center;gap:.4rem;background:rgba(255,255,255,.08);color:#fff;
+  border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:.28rem .6rem;font:inherit;font-size:.76rem;cursor:pointer;
+  transition:background .2s var(--ease)}
+.th-btn:hover{background:rgba(255,255,255,.16)}
+.th-btn svg{width:16px;height:16px;color:#E3C274}
+@media (min-width:1100px){.who .th-btn{justify-content:center}}
+@media (max-width:1099px){.who .th-btn span{display:none}.who .th-btn{padding:.32rem;border-radius:50%}}
+
+/* ======================= ورقة «المزيد» على الهاتف ======================= */
+.more-sheet{position:fixed;inset:0;z-index:60;background:rgba(6,14,10,0);display:flex;align-items:flex-end;
+  transition:background .28s var(--ease)}
+.more-sheet.on{background:rgba(6,14,10,.5)}
+.more-in{width:100%;max-height:86dvh;overflow:auto;background:var(--surface);border-radius:22px 22px 0 0;
+  border-top:1px solid var(--line);padding:.5rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  transform:translateY(100%);transition:transform .32s var(--ease);position:relative;isolation:isolate}
+.more-sheet.on .more-in{transform:none}
+.more-in::before{content:"";position:absolute;inset:0 0 auto;height:90px;z-index:-1;background:var(--khatam) center/64px;opacity:.06;
+  mask-image:linear-gradient(#000,transparent);-webkit-mask-image:linear-gradient(#000,transparent)}
+.more-grip{width:42px;height:4px;border-radius:4px;background:var(--line);margin:.2rem auto .8rem}
+.more-who{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:0 .3rem .8rem;border-bottom:1px solid var(--line-2)}
+.more-who>span{display:flex;flex-direction:column;line-height:1.45}
+.more-who b{font-size:1rem;color:var(--ink)}
+.more-who small{color:var(--gold);font-size:.78rem}
+.more-who .th-btn{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+.more-who .th-btn svg{color:var(--gold)}
+.more-nav{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;padding-top:.4rem}
+.more-nav .nav-sec{grid-column:1/-1;display:block;font-size:.72rem;font-weight:700;color:var(--gold);padding:.8rem .2rem .1rem;letter-spacing:.03em}
+.more-nav button{display:flex;align-items:center;gap:.55rem;min-height:48px;padding:.55rem .7rem;border-radius:12px;
+  background:var(--surface-2);border:1px solid var(--line-2);color:var(--ink);font:inherit;font-size:.9rem;text-align:start;cursor:pointer}
+.more-nav button svg{width:19px;height:19px;color:var(--brand-2);flex:0 0 auto}
+.more-nav button.active{border-color:var(--gold);background:var(--gold-soft)}
+.more-nav button .badge{margin-inline-start:auto}
+@media (prefers-reduced-motion:reduce){.more-in{transition:none}}
