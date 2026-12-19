@@ -909,3 +909,4 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 .pv-wrap{width:min(100%,860px);margin:0 auto;padding:1rem .2rem 3rem}
 #boot:has(.pv-wrap){display:block;min-height:auto}
 @media (max-width:640px){.vf-it{grid-template-columns:1fr}.vf-pick span{min-width:3rem}}
+.hub h1+.mods{margin-top:1.9rem}
