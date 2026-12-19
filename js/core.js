@@ -2104,6 +2104,32 @@ const Murtaqa = (() => {
     if (my !== renderSeq) { if (doneSeq === renderSeq) return render(); return; }
     doneSeq = my;
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
+    polish(view, key);
+  }
+
+  /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة، وعدّ الأرقام عند الظهور */
+  const PARENT = { group: 'groups', session: 'sessions', visit: 'visits', cell_report: 'cell', monthly: 'reports',
+    club_monthly: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', rowdoc: 'hub' };
+  function sectionOf(k) {
+    const key = PARENT[k] || k; let sec = 'مُرتقى';
+    for (const n of NAV) { if (n.sec) sec = n.sec; if (n.k === key) return ['hub', 'dashboard', 'tasks'].includes(key) ? 'مُرتقى' : sec; }
+    return 'مُرتقى';
+  }
+  function polish(view, key) {
+    const h = $('.phead > div:first-child', view);
+    if (h && !$('.kicker', h)) h.insertAdjacentHTML('afterbegin', `<div class="kicker" aria-hidden="true"><i></i>${esc(sectionOf(key))}</div>`);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    $$('.stat .v', view).forEach(el => {
+      const m = /^(\D*)(\d{1,6})(\D*)$/.exec(el.textContent.trim()); if (!m) return;
+      const to = +m[2]; if (to < 2) return;
+      const t0 = performance.now(), dur = 900;
+      const step = (t) => {
+        const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+        el.textContent = m[1] + Math.round(to * e) + m[3];
+        if (p < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   async function pendingVisit(screen, nm, myId) {
