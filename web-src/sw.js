@@ -34,3 +34,21 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
+
+/* ---------- الإشعارات ---------- */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'مُرتقى', {
+    body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, dir: 'rtl', lang: 'ar',
+    icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png', data: { url: d.url || './' }
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
+    for (const w of ws) if (w.url.startsWith(self.registration.scope)) { w.postMessage({ mq: 'open', url }); return w.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});

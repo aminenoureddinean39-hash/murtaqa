@@ -40,7 +40,9 @@ const Murtaqa = (() => {
     compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z',
     path: 'M4.5 20c2.5-8.5 7-13 15-14.6M13.5 4h6v6',
     lamp: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2v2.2M12 19.8V22M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2 12h2.2M19.8 12H22M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6',
-    tent: 'M12 3 3 20.5h18L12 3ZM12 9.2 8.4 20.5h7.2L12 9.2Z'
+    tent: 'M12 3 3 20.5h18L12 3ZM12 9.2 8.4 20.5h7.2L12 9.2Z',
+    lock: 'M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19v-7a1.5 1.5 0 0 1 1.5-1.5ZM8 10.5V7.5a4 4 0 0 1 8 0v3',
+    bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2ZM10 21h4'
   };
   const icon = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n] || ''}"/></svg>`;
@@ -312,6 +314,17 @@ const Murtaqa = (() => {
   };
   const okModule = (k) => seesAll() || sc().modules.includes(k);
   const needWriteIn = (fn) => { needWrite(); if (!fn) throw new Error('هذا خارج نطاق صلاحيتك'); };
+  // فتح الأفواج: للإدارة والمتابع المركزي، ولمتابع النادي ورئيسه في ناديهما؛ لا للمربّي ولا لغيره
+  const GROUP_OPENERS = ['followup', 'club_followup', 'club_manager'];
+  const canAddGroup = (cid) => {
+    if (state.suspended || !state.user) return false;
+    if (state.admin || state.user.role === 'followup') return true;
+    if (!GROUP_OPENERS.includes(state.user.role) || !okModule('manhal')) return false;
+    return cid ? sc().clubs.includes(cid) : sc().clubs.length > 0;
+  };
+  const needGroupOpener = (cid) => {
+    if (!canAddGroup(cid)) throw new Error('إضافة الأفواج ونقلها بين النوادي من صلاحية الإدارة والمتابع المركزي ومتابع النادي ورئيسه');
+  };
 
   function applyAccess(doc, owner) {
     if (owner || doc?.role === 'admin') {
@@ -712,7 +725,9 @@ const Murtaqa = (() => {
     }
     if (path === '/access_requests' && method === 'GET') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
-      return await rowsOf('access_requests');
+      // طلب من له صلاحية فعلًا (أو طلبي أنا) لا ينتظر شيئًا
+      const [reqs, acc] = await Promise.all([rowsOf('access_requests'), rowsOf('access')]);
+      return reqs.filter(r => r.id !== state.myId && !acc.some(a => a.id === r.id));
     }
     if (p[0] === 'access_requests' && p[1] && method === 'DELETE') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
@@ -866,8 +881,9 @@ const Murtaqa = (() => {
       return rows;
     }
     if (path === '/groups' && method === 'POST') {
-      needWriteIn(state.admin || okClub(String(body.club_id)));
       if (!S(body.name) || !body.club_id) throw new Error('اسم الفوج والنادي مطلوبان');
+      needGroupOpener(String(body.club_id));
+      if (!state.clubs.some(c => c.id === String(body.club_id))) throw new Error('النادي غير موجود');
       if (!['بنيان', 'رواسي', 'رسوخ'].includes(body.level)) throw new Error('المستوى مطلوب');
       await docOf('groups', uid()).set(clean({
         name: S(body.name, 120), club_id: String(body.club_id), level: body.level,
@@ -891,10 +907,12 @@ const Murtaqa = (() => {
         stats: { marks: t.marks, presents: t.presents, members: members.filter(m => m.status === 'نشط').length } };
     }
     if (p[0] === 'groups' && p[1] && p.length === 2 && method === 'PUT') {
-      needWriteIn(okGroup(p[1]));
       const cur = await oneOf('groups', p[1]); if (!cur) throw new Error('الفوج غير موجود');
+      const moveTo = body.club_id ? String(body.club_id) : cur.club_id;
+      if (moveTo !== cur.club_id) { needGroupOpener(cur.club_id); needGroupOpener(moveTo); }
+      else needWriteIn(okGroup(p[1]));
       await docOf('groups', p[1]).set(clean({
-        name: S(body.name, 120) || cur.name, club_id: body.club_id ? String(body.club_id) : cur.club_id,
+        name: S(body.name, 120) || cur.name, club_id: moveTo,
         level: ['بنيان', 'رواسي', 'رسوخ'].includes(body.level) ? body.level : cur.level,
         gender: body.gender === 'إناث' ? 'إناث' : 'ذكور', meeting_day: S(body.meeting_day, 40),
         meeting_time: S(body.meeting_time, 40), place: S(body.place, 160),
@@ -1786,7 +1804,18 @@ const Murtaqa = (() => {
   }
 
   // عدد مهامّي المفتوحة على زرّ «المتابعة»
+  const setBadge = (k, n) => $$(`#nav [data-k="${k}"], #tabbar [data-k="${k}"]`).forEach(b => {
+    let i = b.querySelector('.badge');
+    if (!n) { if (i) i.remove(); return; }
+    if (!i) { i = document.createElement('i'); i.className = 'badge'; b.appendChild(i); }
+    i.textContent = n;
+  });
   async function refreshBadge() {
+    // طلبات الانضمام المنتظرة على زرّ «الصلاحيات» (للإدارة)
+    if (state.admin) try {
+      const [reqs, acc] = await Promise.all([rowsOf('access_requests'), rowsOf('access')]);
+      setBadge('access', reqs.filter(r => r.id !== state.myId && !acc.some(a => a.id === r.id)).length);
+    } catch { /* لا شيء */ }
     try {
       const n = (await routeApi('GET', '/tasks', { mine: '1', status: TASK_OPEN }, {})).length;
       state.myOpen = n;
@@ -1882,12 +1911,18 @@ const Murtaqa = (() => {
     $('#app').classList.remove('hidden');
     renderShell();
     await loadRefs();
+    // فتح صفحة بعينها من رابط (مثل الضغط على إشعار): ?v=access
+    try {
+      const qv = new URLSearchParams(location.search).get('v');
+      if (qv) { state.view = qv; history.replaceState(null, '', location.pathname + location.hash); }
+    } catch { /* لا شيء */ }
     if (!routes[state.view] || !allowedViews().includes(state.view)) state.view = 'hub';
     await render();
+    if (state.admin) setInterval(() => { if (document.visibilityState === 'visible') refreshBadge(); }, 90000);
   }
 
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, MODULE_KEYS, okModule, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
+    ROLES, MODULE_KEYS, okModule, canAddGroup, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName };
 })();

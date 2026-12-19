@@ -325,10 +325,94 @@
     const app = typeof Murtaqa !== 'undefined' ? Murtaqa : null;   // معرَّف في core.js بـ const، فلا يكون على window
     await app.boot();
     decorate($('#who'));
+    pushRenew();
     if (app.state.pending || !app.state.ready) decorate($('#boot .card') || $('#boot'));
   }
 
-  window.MurtaqaCloud = { decorate, installHelp, signOut, configured };
+  /* ---------- الإشعارات (Web Push): تصل ولو كان التطبيق مغلقًا ---------- */
+  const FN = URL0 + '/functions/v1/murtaqa-push';
+  const b64u = (s) => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(r, c => c.charCodeAt(0)); };
+  const push = {
+    supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+    async current() {
+      const reg = await navigator.serviceWorker.getRegistration();
+      return reg ? reg.pushManager.getSubscription() : null;
+    },
+    async status() {
+      if (isIOS && !standalone()) return 'install';
+      if (!push.supported()) return 'unsupported';
+      if (Notification.permission === 'denied') return 'denied';
+      return Notification.permission === 'granted' && await push.current() ? 'on' : 'off';
+    },
+    async save(s) {
+      const j = s.toJSON();
+      await rest('POST', 'push_subs?on_conflict=uid,endpoint', { body: { endpoint: j.endpoint, sub: j },
+        headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+    },
+    async enable() {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('لم يُسمح بالإشعارات على هذا الجهاز.');
+      const reg = await navigator.serviceWorker.ready;
+      const r = await fetch(FN + '?op=key').catch(() => null);
+      const key = r && r.ok ? (await r.json()).key : null;
+      if (!key) throw new Error('تعذّر الوصول إلى خادم الإشعارات؛ تحقّق من الاتّصال وأعد المحاولة.');
+      let s = await reg.pushManager.getSubscription();
+      if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+      await push.save(s);
+    },
+    async test() {
+      const r = await fetch(FN, { method: 'POST', headers: { authorization: 'Bearer ' + await token(), 'content-type': 'application/json' },
+        body: JSON.stringify({ op: 'test' }) }).catch(() => null);
+      if (!r || !r.ok) throw new Error('تعذّر إرسال الإشعار التجريبي.');
+      return r.json();
+    },
+    async disable() {
+      const s = await push.current(); if (!s) return;
+      await rest('DELETE', 'push_subs?endpoint=eq.' + encodeURIComponent(s.endpoint)).catch(() => {});
+      await s.unsubscribe().catch(() => {});
+    }
+  };
+  const note = (t, kind = 'ok') => { try { Murtaqa.toast(t, kind); } catch { alert(t); } };
+  async function pushCard(el) {
+    if (!el) return;
+    const st = await push.status().catch(() => 'unsupported');
+    const body = {
+      on: `<p style="margin:.2rem 0 .7rem"><span class="tag ok">مفعّلة على هذا الجهاز</span>
+            يصلك إشعار كلّما سجّل أخ جديد ينتظر صلاحيته، ولو كان مُرتقى مغلقًا.</p>
+          <button class="btn-s" data-p="test">إرسال إشعار تجريبي</button> <button class="btn-2 btn-s" data-p="off">إيقافها على هذا الجهاز</button>`,
+      off: `<p style="margin:.2rem 0 .7rem">فعّلها ليصلك إشعار على هذا الجهاز (حاسوبًا كان أو هاتفًا) كلّما طلب أحدٌ الالتحاق.
+            فعّلها على كلّ جهاز تريد أن يصلك عليه الإشعار.</p>
+          <button data-p="on">تفعيل الإشعارات على هذا الجهاز</button>`,
+      install: `<p style="margin:.2rem 0 .7rem">على الآيفون والآيباد لا تعمل الإشعارات إلا بعد تثبيت مُرتقى على الشاشة الرئيسية:
+            ثبّته، ثمّ افتحه من أيقونته، وعُد إلى هذه الصفحة لتفعيلها.</p>
+          <button class="btn-2" data-p="install">كيف أثبّته؟</button>`,
+      denied: `<p style="margin:.2rem 0 0">الإشعارات محظورة لهذا الموقع في إعدادات المتصفّح. افتح إعدادات الموقع (القفل بجانب الرابط، أو إعدادات التطبيق في الهاتف)،
+            واسمح بالإشعارات، ثمّ أعد فتح هذه الصفحة.</p>`,
+      unsupported: `<p style="margin:.2rem 0 0" class="muted">هذا المتصفّح لا يدعم الإشعارات. استعمل Chrome أو Edge أو Safari حديثًا.</p>`
+    }[st];
+    el.innerHTML = `<div class="card"><header><h3>إشعارات طلبات الانضمام</h3></header>${body}</div>`;
+    el.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (b.dataset.p === 'install') return installHelp();
+        if (b.dataset.p === 'on') { await push.enable(); note('فُعّلت الإشعارات على هذا الجهاز'); await push.test().catch(() => {}); }
+        if (b.dataset.p === 'off') { await push.disable(); note('أُوقفت على هذا الجهاز'); }
+        if (b.dataset.p === 'test') { const r = await push.test(); note(r.sent ? 'أُرسل؛ سيظهر الإشعار خلال لحظات' : 'لم يصل إلى الجهاز؛ أعد التفعيل', r.sent ? 'ok' : 'err'); }
+      } catch (e) { note(e.message || 'تعذّر ذلك', 'err'); }
+      finally { b.disabled = false; pushCard(el); }
+    });
+  }
+  // يجدّد الاشتراك بصمت عند كلّ فتح (قد يغيّره المتصفّح من حين لآخر)
+  async function pushRenew() {
+    try { if (push.supported() && Notification.permission === 'granted') { const s = await push.current(); if (s) await push.save(s); } } catch { /* لا شيء */ }
+  }
+  // الضغط على إشعار والتطبيق مفتوح: انتقل إلى الصفحة المقصودة
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    if (e.data?.mq !== 'open') return;
+    try { const v = new URL(e.data.url).searchParams.get('v'); if (v) Murtaqa.go(v); } catch { /* لا شيء */ }
+  });
+
+  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {
