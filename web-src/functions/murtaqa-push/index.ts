@@ -2,6 +2,7 @@
 // - GET  ?op=key          : المفتاح العامّ لاشتراك المتصفّح (عامّ، لا سرّ فيه)
 // - POST {op:'test'}      : إشعار تجريبي لأجهزة المستخدم نفسه (برمز دخوله)
 // - POST {type:'request'} : من قاعدة البيانات وحدها (بمفتاح سرّيّ داخلي) عند طلب انضمام جديد
+// - POST {type:'access'|'task'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
 import webpush from 'npm:web-push@3.6.7';
 
 const BASE = Deno.env.get('SUPABASE_URL')!;
@@ -72,6 +73,43 @@ async function admins() {
   return [...ids].filter(x => /^[0-9a-f-]{36}$/.test(x));
 }
 
+// إشعار صاحب الإسناد: صلاحية أُسندت أو عُدّلت، أو مهمّة متابعة أُسندت إليه
+const ROLES: Record<string, string> = {
+  admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
+  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع'
+};
+const UUID = /^[0-9a-f-]{36}$/;
+async function nameOf(col: string, id?: string) {
+  if (!id) return '';
+  const d = (await rest(`docs?path=eq.${encodeURIComponent(col + '/' + id)}&select=data`))?.[0]?.data;
+  return String(d?.name || d?.full_name || '').slice(0, 80);
+}
+async function assigned(body: { type: string; path?: string; op?: string; actor?: string }) {
+  const path = String(body.path || '');
+  const doc = (await rest(`docs?path=eq.${encodeURIComponent(path)}&select=data`))?.[0]?.data;
+  if (!doc) return { sent: 0, devices: 0 };
+  if (body.type === 'access') {
+    const uid = path.split('/')[1];
+    if (!/^access\//.test(path) || !UUID.test(uid) || uid === body.actor) return { sent: 0, devices: 0 };
+    if (doc.status === 'suspended')
+      return sendTo([uid], { title: 'مُرتقى', body: 'عُلّقت صلاحيتك مؤقّتًا. راجع الإدارة إن كان في الأمر خطأ.', url: SITE, tag: 'acc-' + uid });
+    const roles = (Array.isArray(doc.roles) && doc.roles.length ? doc.roles : [doc.role]).map((r: string) => ROLES[r]).filter(Boolean).join(' · ');
+    const club = await nameOf('clubs', doc.club_id);
+    return sendTo([uid], {
+      title: body.op === 'INSERT' ? 'أُسندت إليك صلاحيتك في مُرتقى' : 'عُدّلت صلاحيتك في مُرتقى',
+      body: `${roles || 'عضو'}${club ? ' — ' + club : ''}. افتح التطبيق لتبدأ.`, url: SITE, tag: 'acc-' + uid
+    });
+  }
+  // مهمّة
+  const to = String(doc.assignee_id || '');
+  if (!/^tasks\//.test(path) || !UUID.test(to) || to === body.actor) return { sent: 0, devices: 0 };
+  const due = doc.due ? ` — الموعد ${String(doc.due).slice(0, 10)}` : '';
+  return sendTo([to], {
+    title: 'مهمّة أُسندت إليك', body: `${String(doc.title || 'مهمّة متابعة').slice(0, 140)}${due}`,
+    url: SITE + '?v=tasks', tag: 'task-' + path.split('/')[1]
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
@@ -85,6 +123,7 @@ Deno.serve(async (req) => {
     if (hook) {
       const want = await priv('hook');
       if (!want || hook !== want) return json({ error: 'forbidden' }, 403);
+      if (body.type === 'access' || body.type === 'task') return json(await assigned(body));
       if (body.type !== 'request' || !/^access_requests\/[0-9a-f-]{36}$/.test(String(body.path))) return json({ error: 'bad' }, 400);
       const doc = (await rest(`docs?path=eq.${encodeURIComponent(body.path)}&select=data`))?.[0]?.data || {};
       const name = String(doc.name || 'أخ جديد').slice(0, 80);

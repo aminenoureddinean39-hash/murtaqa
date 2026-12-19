@@ -24,3 +24,13 @@
   .tabbar{padding-bottom:env(safe-area-inset-bottom)}
 }
 @media (max-width:720px){ .topbar .mq-acts{margin-inline-start:.3rem} }
+.mq-acts [data-mq-bell]{display:inline-flex;align-items:center;gap:.3rem}
+@media (max-width:1099px){ .mq-acts [data-mq-bell] span{display:none} }
+@media (min-width:761px){
+  .more-sheet.mq-bell{align-items:center;justify-content:center}
+  .mq-bell .more-in{width:min(30rem,94vw);border-radius:20px;border:1px solid var(--line);transform:translateY(14px);opacity:0;transition:transform .3s var(--ease),opacity .3s var(--ease)}
+  .mq-bell.on .more-in{transform:none;opacity:1}
+  .mq-bell .more-grip{display:none}
+}
+.mq-acts .btn-s{white-space:nowrap}
+@media (min-width:1100px){ .who .mq-acts{flex-wrap:wrap} .who .mq-acts [data-mq-bell]{flex-basis:100%;justify-content:center} }
