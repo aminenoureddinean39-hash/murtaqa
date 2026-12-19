@@ -313,7 +313,7 @@ const Murtaqa = (() => {
   };
   const has = (r) => !!state.user && (state.admin && r === 'admin' || (state.user.roles || [state.user.role]).includes(r));
   const MODULE_KEYS = { manhal: 'الأفواج التربوية', zad: 'الزاد', rawahil: 'مدرسة الرواحل',
-    sabili: 'هذه سبيلي', nour: 'مركز النور', awtad: 'أوتاد' };
+    sabili: 'هذه سبيلي', nour: 'مركز النور التربوي', awtad: 'أوتاد' };
 
   const sc = () => state.scope;
   const seesAll = () => sc().all;
