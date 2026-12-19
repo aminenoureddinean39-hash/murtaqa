@@ -2415,6 +2415,31 @@ insert into public.docs(path, data) select x.path, x.data from x, q on conflict 
     if (st.pulled || st.deletedHere) await loadRefs();
     return st;
   }
+  // مزامنة واحدة في كلّ مرّة: الزرّ والمزامنة التلقائية يشتركان فيها
+  let syncing = null;
+  const runSync = (onStep) => syncing || (syncing = syncSupabase(onStep).finally(() => { syncing = null; }));
+  // عند فتح نسخة Claude: مزامنة تلقائية في الخلفية للإدارة العامة
+  async function autoSync() {
+    try {
+      const info = await syncInfo();
+      if (!info.can) return;
+      if (info.meta?.at && Date.now() - Date.parse(info.meta.at) < 60000) return; // لتوّها زومنت
+      state.syncAuto = 'run';
+      const st = await runSync();
+      state.syncAuto = 'done'; state.syncErr = null;
+      const parts = [];
+      if (st.pulled || st.deletedHere) parts.push(`وصل من نسخة التثبيت ${st.pulled + st.deletedHere}`);
+      if (st.pushed || st.deletedThere) parts.push(`رُفع إليها ${st.pushed + st.deletedThere}`);
+      if (st.conflicts) parts.push(`تعارض ${st.conflicts} قُدّمت فيه نسخة التثبيت`);
+      if (!parts.length) return;
+      // لا نعيد رسم الصفحة والمستعمل يكتب في نموذج أو نافذة مفتوحة
+      const busy = document.querySelector('.modal-bg, .modal, dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+      if ((st.pulled || st.deletedHere) && !busy) await render();
+      toast('مزامنة تلقائية: ' + parts.join('، ') + (busy && (st.pulled || st.deletedHere) ? ' — تظهر عند الانتقال إلى صفحة أخرى' : ''));
+    } catch (e) {
+      state.syncAuto = 'err'; state.syncErr = e.message || 'تعذّرت المزامنة التلقائية';
+    }
+  }
   async function syncInfo() {
     const mcp = await mcpOf();
     let can = !!mcp;
@@ -2499,6 +2524,7 @@ insert into public.docs(path, data) select x.path, x.data from x, q on conflict 
     if (!routes[state.view] || !allowedViews().includes(state.view)) state.view = 'hub';
     await render();
     if (state.admin) setInterval(() => { if (document.visibilityState === 'visible') refreshBadge(); }, 90000);
+    if (state.admin && state.writable && !window.MurtaqaCloud) setTimeout(autoSync, 800);
   }
 
   window.addEventListener('unhandledrejection', (e) => {
@@ -2510,5 +2536,5 @@ insert into public.docs(path, data) select x.path, x.data from x, q on conflict 
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase, syncInfo };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
 })();
