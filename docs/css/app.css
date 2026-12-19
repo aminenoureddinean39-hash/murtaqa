@@ -286,6 +286,12 @@ button svg,.btn svg{width:15px;height:15px}
 .mod:hover{background:rgba(255,255,255,.04);transform:translateY(-3px)}
 .mod[disabled]{cursor:default;opacity:.62}
 .mod[disabled]:hover{background:none;transform:none}
+.mod{position:relative}
+.mod.locked{opacity:.5;filter:saturate(.35)}
+.mod.locked:hover{transform:none;background:rgba(255,255,255,.02)}
+.mod .lock{position:absolute;top:.35rem;inset-inline-end:calc(50% - 46px);width:24px;height:24px;border-radius:50%;
+  display:grid;place-items:center;background:#0B1F18;border:1px solid rgba(212,169,79,.5);color:#D4A94F;z-index:2}
+.mod .lock svg{width:13px;height:13px;stroke-width:2}
 .mod .sq{width:76px;height:76px;border-radius:22px;display:grid;place-items:center;position:relative;
   box-shadow:0 10px 30px -8px var(--glow,rgba(0,0,0,.6)), inset 0 1px 0 rgba(255,255,255,.22)}
 .mod .sq::after{content:"";position:absolute;inset:-26%;border-radius:50%;background:var(--glow,transparent);

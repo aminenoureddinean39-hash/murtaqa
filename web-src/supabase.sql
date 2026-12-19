@@ -117,3 +117,54 @@ create policy docs_delete on public.docs for delete to authenticated using (
 --    select id from auth.users where email = 'ضع-بريدك-هنا@example.com'
 --    on conflict do nothing;
 -- =====================================================================
+
+-- =====================================================================
+--  الإشعارات (طلبات الانضمام) — يُنفَّذ بعد نشر دالّة murtaqa-push
+--  (مصدرها في web-src/functions/murtaqa-push/index.ts، تُنشر بـ verify_jwt = false)
+--  غيّر رابط المشروع في الدالّة أدناه إن كان مشروعك غير هذا.
+-- =====================================================================
+create extension if not exists pg_net with schema extensions;
+
+create table if not exists public.push_subs (
+  uid        uuid not null default auth.uid(),
+  endpoint   text not null check (endpoint ~ '^https://' and length(endpoint) < 1000),
+  sub        jsonb not null check (pg_column_size(sub) < 4000),
+  created_at timestamptz not null default now(),
+  primary key (uid, endpoint)
+);
+alter table public.push_subs enable row level security;
+revoke all on public.push_subs from anon, authenticated;
+grant select, insert, update, delete on public.push_subs to authenticated;
+drop policy if exists push_subs_own on public.push_subs;
+create policy push_subs_own on public.push_subs for all to authenticated
+  using (uid = (select auth.uid())) with check (uid = (select auth.uid()));
+
+-- مفاتيح لا يقرؤها إلا الخادم: سرّ الربط بين القاعدة والدالّة، ومفاتيح VAPID (تولّدها الدالّة أوّل مرّة)
+create table if not exists public.murtaqa_private (k text primary key, v text not null);
+alter table public.murtaqa_private enable row level security;
+revoke all on public.murtaqa_private from anon, authenticated;
+insert into public.murtaqa_private (k, v)
+  values ('hook', encode(extensions.gen_random_bytes(24), 'hex'))
+  on conflict (k) do nothing;
+
+create or replace function public.murtaqa_notify_request() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  select v into s from public.murtaqa_private where k = 'hook';
+  if s is null then return new; end if;
+  perform net.http_post(
+    url := 'https://dtuxrhnnwmygwpgqpqih.supabase.co/functions/v1/murtaqa-push',
+    body := jsonb_build_object('type', 'request', 'path', new.path),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-murtaqa-hook', s),
+    timeout_milliseconds := 8000);
+  return new;
+exception when others then
+  return new;
+end $$;
+revoke execute on function public.murtaqa_notify_request() from public, anon, authenticated;
+
+drop trigger if exists docs_notify_request on public.docs;
+create trigger docs_notify_request after insert on public.docs
+  for each row when (new.col = 'access_requests')
+  execute function public.murtaqa_notify_request();

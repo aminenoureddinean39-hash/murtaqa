@@ -170,6 +170,7 @@ img{width:34mm;height:34mm}
     view.innerHTML = head('الصلاحيات', 'كلٌّ يدخل إلى ما يعنيه وحده',
       `<button class="btn-2" data-go="hub">${icon('back')} المشاريع</button>`) + `
 
+      <div id="mq-push"></div>
       ${reqs.length ? `<div class="card"><header><h3>طلبات دخول جديدة (${reqs.length})</h3></header>
         <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
         <div class="tw"><table><tbody>${reqs.map(r => `<tr>
@@ -218,8 +219,10 @@ img{width:34mm;height:34mm}
         ${select('الحالة', 'status', [{ v: 'active', t: 'نشط' }, { v: 'suspended', t: 'موقوف' }], p.status || 'active')}
         <p class="muted" style="margin:0"><b>متابع النادي</b> يتابع أفواج ناديه ويكتب تقرير المتابعة الشهري ويرفعه.
         <b>رئيس النادي</b> يرى ناديه كلّه ويعتمد تقرير متابعه أو يعيده بملاحظة.
-        <b>المتابع المركزي</b> يطّلع على الكلّ بلا تعديل في البيانات، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها.
-        <b>مربّي الفوج</b> يرى أفواجه المحدّدة وحدها. اختر النادي لمتابع النادي ورئيسه.</p>`;
+        <b>المتابع المركزي</b> يطّلع على الكلّ، ويفتح الأفواج في أيّ نادٍ، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها.
+        <b>مربّي الفوج</b> يعمل في أفواجه المحدّدة وحدها، ولا يفتح أفواجًا جديدة.
+        اختر <b>النادي</b> لمتابع النادي ورئيسه (فبه يُربطان بناديهما)، واختر <b>الأفواج</b> للمربّي.
+        يرى كلٌّ المشاريعَ كلّها في الرئيسية، ولا يدخل إلا ما أُشِّر عليه في «المشاريع المسموح بها».</p>`;
     };
 
     const saveFor = async (id, b) => {
@@ -230,6 +233,7 @@ img{width:34mm;height:34mm}
       M.render(); toast('حُفظ النطاق');
     };
 
+    window.MurtaqaCloud?.pushCard?.($('#mq-push'));
     $$('[data-assign]').forEach(b => b.onclick = () => modal({ wide: true,
       title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm }),
       actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }));
@@ -1576,8 +1580,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
         <p class="lede">من الفوج التربوي إلى المخيّم الصيفي — كلّ مشروع في مكانه، وبياناته تحت يدك أينما كنت.</p>
         <div class="mods">
-          ${MODULES.filter(m => M.okModule(m.k === 'manhal' ? 'manhal' : m.k)).map(m => `
-            <button class="mod" ${m.on ? `data-mod="${m.k}"` : 'disabled'}>
+          ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
+            <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
+              ${m.mine ? '' : `<span class="lock" title="خارج صلاحيتك">${icon('lock')}</span>`}
               <span class="sq" style="background:linear-gradient(145deg,${m.g});--glow:${m.glow}">${icon(m.ic)}</span>
               <span class="nm">${esc(m.nm)}</span>
               <span class="ds">${esc(m.ds)}</span>
@@ -1602,6 +1607,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </div>` : ''}`;
 
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
+    $$('[data-locked]').forEach(b => b.onclick = () => toast(`مشروع «${b.dataset.locked}» قائم في المنظومة، لكنّه ليس ضمن صلاحيتك. إن احتجت العمل فيه فاطلبه من الإدارة.`));
   });
 
   /* ===================== اللوحة ===================== */
@@ -1728,7 +1734,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const lv = sessionStorage.getItem('g_lv') || '';
     const shown = lv ? groups.filter(g => g.level === lv) : groups;
     view.innerHTML = head('الأفواج التربوية', `${groups.length} فوج`,
-      M.readOnly() ? '' : `<button id="add">${icon('plus')} إضافة فوج</button>`) + `
+      M.canAddGroup() ? `<button id="add">${icon('plus')} إضافة فوج</button>` : '') + `
       <div class="chips" style="margin-bottom:.9rem">
         <button class="chip ${lv ? '' : 'on'}" data-lv="">الكلّ</button>
         ${['بنيان', 'رواسي', 'رسوخ'].map(x => `<button class="chip ${lv === x ? 'on' : ''}" data-lv="${x}">${x}</button>`).join('')}
@@ -1752,15 +1758,22 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
     $$('[data-lv]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_lv', b.dataset.lv); M.render(); });
     if ($('#add')) $('#add').onclick = () => {
-      if (!M.state.clubs.length) return toast('أضف نادياً أوّلًا', 'err');
+      if (!M.state.clubs.some(c => M.canAddGroup(c.id))) return toast('أضف نادياً أوّلًا', 'err');
       modal({ title: 'إضافة فوج تربوي', body: groupForm(),
         actions: [{ label: 'حفظ', run: async (b) => { await api.post('/groups', vals(b)); await M.loadRefs(); M.render(); toast('أُضيف الفوج'); } }] });
     };
   });
 
+  // لا يُعرض في القائمة إلا ما يحقّ للمستخدم فتح فوج فيه؛ والمربّي يرى ناديه وحده فلا ينقل فوجه
+  const clubChoices = (g) => {
+    const mine = (!g.club_id || M.canAddGroup(g.club_id)) ? M.state.clubs.filter(c => M.canAddGroup(c.id)) : [];
+    const cur = M.state.clubs.find(c => c.id === g.club_id);
+    if (cur && !mine.includes(cur)) mine.unshift(cur);
+    return mine.map(c => ({ v: c.id, t: c.name }));
+  };
   const groupForm = (g = {}) =>
     field('اسم الفوج', 'name', { value: g.name, required: true }) +
-    select('النادي', 'club_id', M.state.clubs.map(c => ({ v: c.id, t: c.name })), g.club_id) +
+    select('النادي', 'club_id', clubChoices(g), g.club_id) +
     `<div class="row">${select('المستوى', 'level', ['بنيان', 'رواسي', 'رسوخ'], g.level || 'رواسي')}
      ${select('الجنس', 'gender', ['ذكور', 'إناث'], g.gender || 'ذكور')}</div>
      <div class="row">${field('يوم اللقاء', 'meeting_day', { value: g.meeting_day, placeholder: 'الجمعة' })}
