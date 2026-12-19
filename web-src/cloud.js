@@ -449,7 +449,10 @@
     return { text: j.text, sources: Array.isArray(j.sources) ? j.sources : [], left: j.left };
   }
 
-  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask };
+  // هل وُضع مفتاح المساعد في الخادم؟ (بلا مفتاح تبقى ميزات المساعد مخفيّة، ويعمل الباقي كلّه)
+  let readyP = null;
+  const aiReady = () => readyP ||= fetch(ASK_FN, { headers: { apikey: KEY } }).then(r => r.json()).then(j => !!j.ready).catch(() => false);
+  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

@@ -306,10 +306,18 @@
     return lib + lines.join('\n');
   }
   // هل يستطيع المساعد البحث في الشبكة؟ (نسخة GitHub: دالّة الخادم دائمًا؛ نسخة Claude: بحسب حدود العرض)
+  // هل المساعد متاح أصلًا؟ (نسخة GitHub: إن وُضع مفتاحه في الخادم؛ نسخة Claude: إن أُتيحت قدرة sample)
+  let aiOk = null;
+  async function aiOn() {
+    if (aiOk !== null) return aiOk;
+    const c = window.MurtaqaCloud;
+    if (c?.ask) return (aiOk = c.aiReady ? await c.aiReady() : true);
+    return (aiOk = !!(await claude.use('sample').catch(() => null)));
+  }
   let webOk = null;
   async function aiWeb() {
     if (webOk !== null) return webOk;
-    if (window.MurtaqaCloud?.ask) return (webOk = true);
+    if (window.MurtaqaCloud?.ask) return (webOk = await aiOn());
     const sample = await claude.use('sample').catch(() => null);
     webOk = !!(sample && (await sample.limits?.().catch(() => null))?.webSearch);
     return webOk;
@@ -325,6 +333,7 @@
     const web = !!opt.web && await aiWeb();
     input = { ...input, module_name: input.module_name || (input.module ? modName(input.module) : undefined) };
     const cloud = window.MurtaqaCloud;
+    if (cloud?.ask && !(await aiOn())) throw Object.assign(new Error('المساعد الذكيّ يعمل في نسخة Claude من مُرتقى؛ وهذه أقرب المواضع في مكتبة الجمعية.'), { code: 'off' });
     if (cloud?.ask) {
       const r = await cloud.ask({ mode, web, input, passages: ps.map(p => ({ kind: p.kind, title: p.title, where: p.where, field: p.field, text: String(p.text).slice(0, 2200) })) });
       return { text: r.text, sources: cleanSources(r.sources), web, left: r.left };
@@ -644,11 +653,12 @@
   let askQ = '', askMode = 'ask', askLv = '', askSurah = '', askRun = false, lastAns = null;
   const askKey = () => [askMode, askQ, askLv, askSurah].join('|');
   async function askPane(pane) {
-    const web = await aiWeb();
+    const web = await aiWeb(), on = await aiOn();
     const m = AI_MODES.find(x => x.k === askMode) || AI_MODES[0];
     pane.innerHTML = `<div class="card lib-ask">
         <div class="ai-hd"><span class="ai-orb">${icon('spark')}</span><div><h3>المساعد الذكيّ</h3>
-          <small class="muted">يجيبك هنا من مكتبة الجمعية أوّلًا، ثمّ من كتب التفسير والحديث والفقه المالكيّ${web ? '' : ' (البحث في الكتب غير متاحٍ في هذا العرض؛ يجيب من المكتبة ومن معرفته العامّة)'}</small></div></div>
+          <small class="muted">${!on ? 'يعمل المساعد الذكيّ في نسخة Claude من مُرتقى؛ وهنا تجد أقرب المواضع في مكتبة الجمعية لما تكتبه.'
+            : `يجيبك هنا من مكتبة الجمعية أوّلًا، ثمّ من كتب التفسير والحديث والفقه المالكيّ${web ? '' : ' (البحث في الكتب غير متاحٍ في هذا العرض؛ يجيب من المكتبة ومن معرفته العامّة)'}`}</small></div></div>
         <div class="ai-modes" role="tablist" aria-label="نوع الطلب">${AI_MODES.map(x => `<button type="button" role="tab" data-am="${x.k}" class="${x.k === m.k ? 'on' : ''}" aria-selected="${x.k === m.k}">${esc(x.t)}</button>`).join('')}</div>
         <form id="laf">
           ${m.surah ? `<div class="row"><label>السورة<select name="surah" required>${surahSel(askSurah)}</select></label></div>` : ''}
@@ -825,6 +835,7 @@
       a: $('[name=ek]', e).value === 'q' ? (+$('[name=ea]', e).value || undefined) : undefined, text: S($('[name=et]', e).value, 2000) || undefined,
       ref: S($('[name=er]', e).value, 400) || undefined, ok: $('[name=eok]', e).checked || undefined }))
       .filter(e => e.text || (e.k === 'q' && e.s && e.a));
+    if ($('#pp-ai', view)) aiOn().then(on => { if (!on) $('#pp-ai', view)?.closest('.prep-ai')?.remove(); });
     $('#pp-ai', view)?.addEventListener('click', async (e) => {
       const v = M.vals(form);
       if (!S(v.title)) return toast('اكتب الموضوع أوّلًا', 'err');
@@ -885,5 +896,5 @@
 
   // للاختبار والصيانة
   M.lib = { norm, stem, search, snippet, parseDraft, draftEvidence, renderAnswer, ASK_SYSTEM, PREP_SYSTEM, WEB_RULES, TASKS, systemFor, userMsg, SHAPE, TAFASIR, tafsir, TKEY,
-    askAI, aiWeb, answerCard, wireAnswer, waitHtml, plainAnswer, verifyModal, ayahModal, AI_MODES, LEVELS };
+    askAI, aiWeb, aiOn, answerCard, wireAnswer, waitHtml, plainAnswer, verifyModal, ayahModal, AI_MODES, LEVELS };
 })();

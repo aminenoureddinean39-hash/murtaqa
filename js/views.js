@@ -2450,6 +2450,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     });
     $$('[data-imp]').forEach(x => x.onchange = () => { x.className = 'imp-s' + (x.value === '' ? '' : ' v' + x.value); impSum(); });
     impSum();
+    if ($('#imp-ai')) M.lib.aiOn().then(on => { if (!on) $('.imp-ai')?.remove(); });
     if ($('#imp-ai')) $('#imp-ai').onclick = async (e) => {
       const btn = e.currentTarget, box = $('#imp-q'); btn.disabled = true;
       box.innerHTML = M.lib.waitHtml('أقرأ موادّ الشهر وأكتب الأسئلة…');
