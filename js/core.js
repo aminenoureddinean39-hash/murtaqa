@@ -1786,6 +1786,60 @@ const Murtaqa = (() => {
       return { ok: true };
     }
 
+
+    /* --- المواعيد القادمة --- */
+    if (path === '/agenda') {
+      const out = [];
+      const now = new Date(); now.setHours(0, 0, 0, 0);
+      const iso = (d) => d.toISOString().slice(0, 10);
+      const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
+      for (const g of state.groups.filter(x => okGroup(x.id) && x.status !== 'متوقف')) {
+        const target = DAYS[(g.meeting_day || '').trim()];
+        if (target === undefined) continue;
+        const diff = (target - now.getDay() + 7) % 7;
+        const d = new Date(now); d.setDate(d.getDate() + diff);
+        out.push({ date: iso(d), t: `حصة ${g.name}`, s: `${g.club_name || clubName(g.club_id)}${g.meeting_time ? ' · ' + g.meeting_time : ''}`,
+          view: 'group', arg: g.id });
+      }
+      if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
+        if (m.due && m.due >= iso(now) && ['مسنَد', 'جارٍ'].includes(m.status))
+          out.push({ date: m.due, t: `ثغر: ${m.title}`, s: m.owner || 'هذه سبيلي', view: 'sabili' });
+      if (okModule('awtad')) for (const t of await rowsOf('trips'))
+        if (t.start && t.start >= iso(now)) out.push({ date: t.start, t: `${t.kind || 'نشاط'}: ${t.name}`, s: t.place || 'أوتاد', view: 'awtad' });
+      if (okModule('nour')) for (const c of (await rowsOf('centers')).filter(x => okClub(x.club_id)))
+        if (c.start && c.start >= iso(now)) out.push({ date: c.start, t: `انطلاق مركز النور — ${c.season}`, s: clubName(c.club_id), view: 'nour' });
+      return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12);
+    }
+
+    /* --- بحث شامل --- */
+    if (path === '/search') {
+      const needle = String(q.q || '').trim();
+      if (needle.length < 2) return [];
+      const hit = (v) => String(v || '').includes(needle);
+      const res = [];
+      const push = (kind, label, sub, view, arg) => { if (res.length < 30) res.push({ kind, label, sub, view, arg }); };
+      if (okModule('manhal')) {
+        for (const m of (await rowsOf('members')).filter(x => okGroup(x.group_id)))
+          if (hit(m.full_name) || String(m.code).toUpperCase() === needle.toUpperCase()) {
+            const g = groupOf(m.group_id);
+            push('راحلة', m.full_name, g ? `${g.name} · ${clubName(g.club_id)}` : '', 'members', m.group_id);
+          }
+        for (const g of state.groups.filter(x => okGroup(x.id))) if (hit(g.name)) push('فوج', g.name, g.club_name || clubName(g.club_id), 'group', g.id);
+        for (const c of state.clubs.filter(x => okClub(x.id))) if (hit(c.name)) push('نادٍ', c.name, c.commune || '', 'clubs');
+      }
+      if (okModule('zad')) {
+        for (const c of (await rowsOf('circles')).filter(x => okClub(x.club_id))) if (hit(c.name)) push('حلقة', c.name, c.teacher || 'الزاد', 'zad');
+        for (const st of await rowsOf('students')) if (hit(st.full_name)) push('ملتحق بالزاد', st.full_name, 'الزاد', 'zad');
+      }
+      if (okModule('rawahil')) for (const t of (await rowsOf('trainees')).filter(x => okClub(x.club_id)))
+        if (hit(t.full_name)) push('متكوّن', t.full_name, 'مدرسة الرواحل', 'rawahil');
+      if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
+        if (hit(m.title) || hit(m.owner)) push('ثغر', m.title, m.owner || 'هذه سبيلي', 'sabili');
+      if (okModule('awtad')) for (const t of await rowsOf('trips')) if (hit(t.name)) push('نشاط', t.name, 'أوتاد', 'awtad');
+      if (okModule('nour')) for (const c of await rowsOf('campers')) if (hit(c.full_name)) push('ملتحق بالنور', c.full_name, 'مركز النور', 'nour');
+      return res;
+    }
+
     /* --- التقارير --- */
     if (path === '/reports/overview') {
       const from = /^\d{4}-\d{2}-\d{2}$/.test(q.from || '') ? q.from : '2000-01-01';
@@ -2046,6 +2100,8 @@ const Murtaqa = (() => {
     return v;
   }
 
+  const hooks = {};
+
   function renderShell() {
     const allow = allowedViews();
     $('#nav').innerHTML = NAV.filter(n => allow.includes(n.k))
@@ -2057,7 +2113,9 @@ const Murtaqa = (() => {
     }).join('') + `<button data-more aria-haspopup="dialog">${icon('menu')}<span>المزيد</span></button>`;
     $$('#tabbar button[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
     $('#tabbar [data-more]').onclick = openMore;
-    $('#who').innerHTML = `<span><b>${esc(state.user.full_name)}</b><small class="role">${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button>`;
+    $('#who').innerHTML = `<button type="button" class="btn-2 btn-s" id="gsearch" title="بحث شامل" aria-label="بحث شامل">${icon('search')}</button><span><b>${esc(state.user.full_name)}</b><small class="role">${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button>`;
+    const gsb = $('#gsearch');
+    if (gsb) gsb.onclick = () => hooks.search && hooks.search();
     $('#who [data-theme-btn]').onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
     paintTheme();
     window.MurtaqaCloud?.decorate?.($('#who'));
@@ -2533,6 +2591,6 @@ insert into public.docs(path, data) select x.path, x.data from x, q on conflict 
 
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
-    wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
+    wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
 })();
