@@ -162,8 +162,9 @@ const srv = http.createServer((q, r) => {
   const mMove = await tryApi((api, ids) => api.put('/groups/' + ids.g1, { name: 'فوج أ1', club_id: ids.B, level: 'بنيان' }), ids);
   check(mMove.startsWith('DENIED'), 'mentor cannot move his group to another club');
   const mEdit = await tryApi((api, ids) => api.put('/groups/' + ids.g1, { name: 'فوج أ1 المعدَّل', club_id: ids.A, level: 'بنيان', meeting_day: 'الجمعة' }), ids);
-  check(mEdit === 'ALLOWED', 'mentor can still edit his own group details');
+  check(mEdit === 'ALLOWED', 'mentor can still set his group\'s meeting day/time/place');
   await M((ids) => Murtaqa.go('group', ids.g1), ids); await pg.waitForTimeout(600);
+  check(!(await pg.$('#edit-group')) && !!(await pg.$('#edit-meet')), 'mentor sees «موعد اللقاء ومكانه» only, not full group edit');
   if (await pg.$('#edit-group')) { await pg.click('#edit-group'); await pg.waitForTimeout(300);
     const opts = await M(() => [...document.querySelectorAll('.modal select[name=club_id] option, dialog select[name=club_id] option, select[name=club_id] option')].map(o => o.textContent));
     check(opts.length === 1 && opts[0] === 'نادي أ', 'mentor edit form shows his club only: ' + opts.join('|')); await M(() => { document.querySelector('#modal-root').innerHTML = ''; }); }
@@ -284,7 +285,7 @@ const srv = http.createServer((q, r) => {
   await M(() => Murtaqa.go('visits')); await pg.waitForTimeout(600);
   check((await pg.$$('[data-v]')).length === 1, 'راحلة sees only his own visit');
   const names = [...docs.entries()].filter(([k]) => k.startsWith('groups/')).map(([, d]) => d.name).sort();
-  check(names.join('|') === ['فوج أ1 المعدَّل', 'فوج أ2', 'فوج أ3', 'فوج ب1'].sort().join('|'), 'exact groups in DB: ' + names.join('|'));
+  check(names.join('|') === ['فوج أ1', 'فوج أ2', 'فوج أ3', 'فوج ب1'].sort().join('|'), 'exact groups in DB (mentor could not rename his group): ' + names.join('|'));
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await br.close(); srv.close();
 })();
