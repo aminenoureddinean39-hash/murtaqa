@@ -111,6 +111,8 @@ const Murtaqa = (() => {
     try { return await fn(); } finally { if (outer) rowsCache = null; }
   }
   const oneOf = async (name, id) => {
+    // أثناء التقارير المجمّعة: قراءةٌ واحدة للمجموعة بدل قراءةٍ لكلّ فوج
+    if (rowsCache && name === 'monthly_notes') return (await rowsOf(name)).find(r => r.id === id) || null;
     const s = await docOf(name, id).get();
     return s.exists ? { id: s.id, ...s.data() } : null;
   };
@@ -651,8 +653,7 @@ const Murtaqa = (() => {
     const idx = list.findIndex(x => x.key === key);
     const cur = idx >= 0 ? list[idx] : { key, name: key.startsWith('l:') ? key.slice(2) : monthName(key.slice(2)), kind: key.startsWith('l:') ? 'label' : 'month' };
     const prev = idx > 0 ? list[idx - 1] : null;
-    const reps = [];
-    for (const gid of gids) reps.push(await monthlyReport(gid, key));
+    const reps = await cached(() => Promise.all(gids.map(gid => monthlyReport(gid, key))));
     const active = reps.filter(r => r.summary.sessions || (groupOf(r.group.id)?.status || 'نشط') === 'نشط');
     const met = active.filter(r => r.summary.sessions);
     const sum = (f) => met.reduce((a, r) => a + f(r), 0);
@@ -1708,12 +1709,9 @@ const Murtaqa = (() => {
       if (!/^[lm]:.+/.test(q.period || '')) throw new Error('اختر الشهر');
       if (q.group_id) return await monthlyReport(q.group_id, q.period);
       return cached(async () => {
-        const out = [];
-        for (const g of state.groups.filter(x => okGroup(x.id) && (!q.club_id || x.club_id === q.club_id))) {
-          const r = await monthlyReport(g.id, q.period);
-          if (r.summary.sessions || q.all) out.push(r);
-        }
-        return out;
+        const gs = state.groups.filter(x => okGroup(x.id) && (!q.club_id || x.club_id === q.club_id));
+        const all = await Promise.all(gs.map(g => monthlyReport(g.id, q.period)));
+        return all.filter(r => r.summary.sessions || q.all);
       });
     }
     if (path === '/reports/club_monthly' && method === 'GET') {

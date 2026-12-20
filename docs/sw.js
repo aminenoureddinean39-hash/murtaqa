@@ -1,6 +1,6 @@
 /* مُرتقى — عامل الخدمة: يحفظ ملفّات التطبيق على الجهاز لفتح سريع ودون اتّصال.
    لا يمرّ عبره شيء من بيانات Supabase. */
-const CACHE = 'murtaqa-fd9197c168';
+const CACHE = 'murtaqa-d358ab3596';
 const SHELL = ["./", "index.html", "manifest.webmanifest", "css/app.css", "css/cloud.css", "js/config.js", "js/cloud.js", "js/vendor/qrcode.min.js", "js/quran.js", "js/core.js", "js/views.js", "js/library.js", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "fonts/markazi-arabic.woff2", "fonts/markazi-latin.woff2", "fonts/naskh-arabic.woff2", "fonts/readex-latin.woff2"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -21,7 +21,15 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== location.origin) return;
   // لا يُحفظ أبدًا ما يحمل هويّة المستخدم أو بياناته
   if (req.headers.has('authorization') || /\/(rest|auth|storage|functions)\/v1\//.test(u.pathname)) return;
-  // ملفّات التطبيق: من الشبكة أوّلًا (لتصل التحديثات)، ومن الذاكرة عند الانقطاع
+  // ملفّات التطبيق المحفوظة مع هذه النسخة: من الجهاز فورًا، فيُفتح التطبيق دون انتظار الشبكة.
+  // والتحديث يصل بعامل خدمةٍ جديد (رقم نسخته من بصمة الملفّات) فيعرض التطبيق «تحديث الآن».
+  const rel = u.pathname.slice(new URL(self.registration.scope).pathname.length) || './';
+  if (req.mode === 'navigate' || SHELL.includes(rel)) {
+    e.respondWith(caches.open(CACHE).then(async c => (await c.match(req.mode === 'navigate' ? './index.html' : req, { ignoreSearch: true })) ||
+      fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; })));
+    return;
+  }
+  // سائر الملفّات: من الشبكة أوّلًا، ومن الذاكرة عند الانقطاع
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     try {

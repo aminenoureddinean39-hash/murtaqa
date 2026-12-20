@@ -2078,8 +2078,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       (!f.q || m.full_name.includes(f.q) || String(m.code).toUpperCase() === f.q.toUpperCase()) &&
       (!f.club || m.club_id === f.club) && (!f.level || m.level === f.level) && (!f.stage || m.world_stage === f.stage));
 
-    const draw = () => {
-      const rows = filtered();
+    // تُعرض الرواحل دفعاتٍ؛ فالقائمة الطويلة تُثقل الهاتف
+    const PAGE = 120; let shown = PAGE;
+    const draw = (keep) => {
+      if (!keep) shown = PAGE;
+      const all = filtered(), rows = all.slice(0, shown);
       $('#list').innerHTML = rows.length ? `<div class="tw"><table><thead><tr>
         <th>الاسم</th><th>الرمز</th><th>الفوج</th><th>المستوى</th><th>المرحلة</th><th>الهاتف</th><th>الحالة</th><th></th>
       </tr></thead><tbody>${rows.map(m => `<tr>
@@ -2092,10 +2095,13 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <td>${m.status === 'نشط' ? '<span class="tag ok">نشط</span>' : `<span class="tag mut">${esc(m.status)}</span>`}</td>
         <td style="white-space:nowrap"><button class="btn-link" data-view="${m.id}">الملفّ</button>
           ${M.readOnly() ? '' : `<button class="btn-link" data-ed="${m.id}">تعديل</button>`}</td>
-      </tr>`).join('')}</tbody></table></div>`
+      </tr>`).join('')}</tbody></table></div>${all.length > shown ? `<div class="more-row"><button class="btn-2" id="more">عرض المزيد (${all.length - shown} أخرى)</button></div>` : ''}`
         : empty('لا نتائج', 'جرّب تغيير التصفية أو البحث.');
-      $$('[data-view]').forEach(b => b.onclick = () => memberProfile(b.dataset.view));
-      $$('[data-ed]').forEach(b => b.onclick = () => memberForm(members.find(x => x.id === b.dataset.ed)));
+      if ($('#more')) $('#more').onclick = () => { shown += PAGE * 2; draw(true); };
+    };
+    $('#list').onclick = (e) => {
+      const v = e.target.closest('[data-view]'), ed = e.target.closest('[data-ed]');
+      if (v) memberProfile(v.dataset.view); else if (ed) memberForm(members.find(x => x.id === ed.dataset.ed));
     };
     $('#q').oninput = (e) => { f.q = e.target.value.trim(); draw(); };
     $('#club').onchange = (e) => { f.club = e.target.value; draw(); };

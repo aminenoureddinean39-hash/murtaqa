@@ -18,8 +18,9 @@ const canWrite = (uid, p) => { const col = p.split('/')[0];
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const send = (r, code, obj, h = {}) => { r.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', ...h }); r.end(obj === undefined ? '' : JSON.stringify(obj)); };
 
+const fileHits = {};
 const srv = http.createServer((q, r) => {
-  const u = new URL(q.url, 'http://x'); let body = '';
+  const u = new URL(q.url, 'http://x'); let body = ''; fileHits[u.pathname] = (fileHits[u.pathname] || 0) + 1;
   q.on('data', c => body += c); q.on('end', () => {
     const B = body ? JSON.parse(body) : {};
     if (u.pathname === '/test/owner') { owner = Object.values(users).find(x => x.email === B.email).id; return send(r, 200, { ok: true }); }
@@ -183,6 +184,10 @@ const srv = http.createServer((q, r) => {
   // دون اتّصال: عامل الخدمة + ذاكرة الجهاز
   await pg.evaluate(() => navigator.serviceWorker.ready);
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');
+  for (const k in fileHits) delete fileHits[k];
+  await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');
+  const shellHits = ['/', '/index.html', '/js/core.js', '/js/views.js', '/js/library.js', '/css/app.css'].filter(k => fileHits[k]);
+  check(!shellHits.length, 'app files open from the device, not the network: ' + shellHits.join(','));
   await M(() => Murtaqa.go('members')); await pg.waitForTimeout(800);
   await ctx.setOffline(true);
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)', { timeout: 15000 }).catch(() => errors.push('FAIL app did not open offline'));
