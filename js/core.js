@@ -2148,7 +2148,7 @@ const Murtaqa = (() => {
   }
 
   function allowedViews() {
-    if (onlyRaheel()) return ['hub', 'visits', 'visit'];
+    if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about'];
     const v = ['hub', 'tasks', 'visits', 'visit'];
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
@@ -2157,7 +2157,7 @@ const Murtaqa = (() => {
     if (state.admin) v.push('settings', 'access');
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
     if (okModule('zad')) v.push('zad_session', 'zad_student');
-    v.push('rowdoc', 'library', 'lesson', 'prep');
+    v.push('rowdoc', 'library', 'lesson', 'prep', 'about');
     return v;
   }
 
@@ -2211,9 +2211,10 @@ const Murtaqa = (() => {
     d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
       <div class="more-who"><span><b>${esc(state.user.full_name)}</b><small>${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button></div>
       <nav class="more-nav">${$('#nav').innerHTML}</nav>
-      <a class="more-about" href="https://aminenoureddinean39-hash.github.io/murtaqa/about.html" target="_blank" rel="noopener">حول مُرتقى · العرض التعريفي</a></div>`;
+      <button type="button" class="more-about" data-about>حول مُرتقى · الفيديو التعريفي</button></div>`;
     $$('.more-nav button', d).forEach(b => b.onclick = () => { closeMore(); go(b.dataset.k); });
     $('[data-theme-btn]', d).onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
+    $('[data-about]', d).onclick = () => { closeMore(); go('about'); };
     d.onclick = (e) => { if (e.target === d) closeMore(); };
     document.body.appendChild(d);
     document.addEventListener('keydown', escMore);
