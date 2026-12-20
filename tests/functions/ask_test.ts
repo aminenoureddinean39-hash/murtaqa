@@ -1,6 +1,6 @@
 // يختبر murtaqa-ask بمحاكاة Supabase وGemini وGroq
 // التشغيل: deno run -A tests/functions/ask_test.ts ./web-src/functions/murtaqa-ask/index.ts  (من جذر المستودع، والمسار يُعطى نسبةً إلى هذا الملفّ أو مطلقًا)
-const scen = { gem429: false, gemWebFail: true, groqOk: true, sheikhDown: false, owner: false };
+const scen = { gem429: false, gemWebFail: true, groqOk: true, sheikhDown: false, owner: false, budget: '', credit: false };
 const rpc: Record<string, unknown>[] = []; const claudeReq: Record<string, unknown>[] = [];
 const calls: string[] = []; const prompts: string[] = [];
 // صفحة بحثٍ مصغَّرة على هيئة الصفحة الحقيقيّة: النتائج مضمَّنة في قطع __next_f
@@ -21,10 +21,12 @@ globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
     return new Response(JSON.stringify([{ day: t, uid: 'u1', n: 3, in_tok: 36000, out_tok: 12000, searches: 2, usd: '0.21' }, { day: t, uid: 'u2', n: 1, in_tok: 12000, out_tok: 4000, searches: 0, usd: '0.064' },
       { day: '2000-01-01', uid: 'u3', n: 9, usd: '9' }])); }
   if (url.startsWith('https://api.anthropic.com/v1/messages')) { const b = JSON.parse(String(init!.body)); claudeReq.push(b);
+    if (scen.credit) return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }), { status: 400, headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ id: 'm1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'end_turn', stop_sequence: null,
       content: [{ type: 'text', text: 'جوابٌ من Claude' }],
       usage: { input_tokens: 12000, output_tokens: 4000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, server_tool_use: { web_search_requests: b.tools ? 2 : 0 } } }),
       { headers: { 'content-type': 'application/json' } }); }
+  if (url.includes('murtaqa_private?k=eq.ask_budget_usd')) return new Response(scen.budget ? JSON.stringify([{ v: scen.budget }]) : '[]');
   if (url.includes('murtaqa_private')) return new Response('[]');
   if (url.includes('murtaqa_ask_log')) return new Response(init?.method === 'POST' ? '' : '[]');
   if (url.includes('/v1beta/models?')) return new Response(JSON.stringify({ models: [
@@ -92,3 +94,16 @@ scen.owner = true;
 const u = await (await get()).json();
 ok(u.month.req === 4 && u.month.users === 2 && u.month.usd === 0.27 && u.today.req === 4 && u.cap === 10 && u.provider === 'claude', 'owner sees month usage: ' + JSON.stringify(u.month));
 ok((await handler(new Request('https://f/?usage=1'))).status === 401, 'usage needs sign-in');
+ok(u.budget === 20, 'usage report carries the monthly budget');
+// الميزانية: إذا بلغها صرفُ الشهر لم يُستعمل Claude، وأجاب المجّاني
+scen.budget = '5'; let n0 = claudeReq.length;
+j = await (await post({ mode: 'ask', input: { q: 'سؤال بعد الميزانية' } })).json();
+ok(j.text === '## الجواب\nنصٌّ تامّ.' && claudeReq.length === n0, 'over budget → free provider, claude not called');
+Deno.env.delete('GEMINI_API_KEY'); Deno.env.delete('GROQ_API_KEY');
+r = await post({ mode: 'ask', input: { q: 'سؤال بعد الميزانية' } });
+ok(r.status === 503 && (await r.json()).error === 'budget', 'over budget, no free key → budget error');
+Deno.env.set('GEMINI_API_KEY', 'g'); scen.budget = '';
+// نفاد الرصيد عند المزوّد → المجّاني
+scen.credit = true; n0 = claudeReq.length;
+j = await (await post({ mode: 'ask', input: { q: 'سؤال والرصيد نافد' } })).json();
+ok(j.text === '## الجواب\nنصٌّ تامّ.' && claudeReq.length > n0, 'credit exhausted → falls back to free');
