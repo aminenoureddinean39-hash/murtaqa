@@ -436,6 +436,7 @@
     no_key: 'المساعد الذكيّ لم يُفعَّل بعد: تضع الإدارة مفتاحه في إعدادات Supabase.',
     limit: 'بلغتَ حدّ الطلبات اليوميّ؛ يتجدّد غدًا.',
     busy: 'المساعد مشغولٌ الآن؛ أعد بعد دقيقة.',
+    budget: 'بلغ المساعد ميزانيته لهذا الشهر؛ يعود في أوّل الشهر القادم.',
     member: 'المساعد الذكيّ لأصحاب الصلاحيات في المنظومة.',
     refusal: 'اعتذر النموذج عن هذا السؤال؛ أعد صياغته.',
   };
@@ -485,6 +486,9 @@
       ${u.provider === 'free' ? '<p style="margin:.2rem 0 .6rem">يعمل المساعد الآن بالخدمة المجّانية، فلا كلفة عليه.</p>' : ''}
       <div class="tw"><table><tbody>${line('اليوم', u.today)}${line('هذا الشهر', u.month)}${line('الشهر الماضي', u.prev)}
         ${u.provider === 'claude' && u.month.req ? `<tr><td>المتوقّع إلى آخر الشهر</td><td class="muted">على وتيرة الأيّام الماضية</td><td dir="ltr" style="text-align:end">≈ ${usd(est)}</td></tr>` : ''}</tbody></table></div>
+      ${u.provider === 'claude' && u.budget >= 0 ? `<div style="margin:.6rem 0 .2rem">الميزانية الشهرية: <b dir="ltr">${usd(u.budget)}</b> · صُرف منها <b dir="ltr">${usd(u.month.usd)}</b>
+        <div style="height:.45rem;border-radius:1rem;background:var(--line,#ddd);overflow:hidden;margin-top:.3rem"><div style="height:100%;width:${Math.min(100, Math.round(u.month.usd / (u.budget || 1) * 100))}%;background:var(--brand-2,#2a7)"></div></div>
+        <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
   window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard };

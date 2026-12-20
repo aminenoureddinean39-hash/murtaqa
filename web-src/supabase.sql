@@ -299,3 +299,5 @@ revoke execute on function public.murtaqa_ask_add(uuid, date, bigint, bigint, in
 grant execute on function public.murtaqa_ask_add(uuid, date, bigint, bigint, int, numeric) to service_role;
 -- الحدّ اليوميّ (يُعدَّل من هنا): عشرة طلبات لكلّ مستخدم
 insert into public.murtaqa_private (k, v) values ('ask_daily', '10') on conflict (k) do nothing;
+-- ميزانية Claude الشهرية بالدولار (بعدها يُستعمل المجّاني حتى أوّل الشهر؛ -1 بلا حدّ)
+insert into public.murtaqa_private (k, v) values ('ask_budget_usd', '20') on conflict (k) do nothing;

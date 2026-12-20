@@ -8,6 +8,8 @@
 // - الحدّ اليوميّ لكلّ مستخدم: murtaqa_private k='ask_daily' (الافتراضي 10).
 // - الاستهلاك: يُسجَّل لكلّ طلبٍ عددُ الوحدات وكلفتها التقريبية بالدولار (murtaqa_ask_add)،
 //   ويقرؤه المالك وحده: GET ?usage=1 برمز دخوله.
+// - الميزانية الشهرية لـ Claude: murtaqa_private k='ask_budget_usd' (الافتراضي 20). إذا بلغها مجموعُ الشهر
+//   (أو نفد الرصيد عند المزوّد) لم يُستعمل Claude حتى أوّل الشهر، وأجاب المزوّد المجّاني إن وُضع مفتاحه.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { ASK_SYSTEM, PREP_SYSTEM, TASKS, WEB_RULES } from './prompts.ts';
 import { sheikhPassages, sheikhPack, type SP } from './sheikh.ts';
@@ -105,7 +107,7 @@ export function costOf(model: string, u: CU): Use {
 }
 const addUse = (a: Use, b: Use): Use => ({ in: a.in + b.in, out: a.out + b.out, s: a.s + b.s, usd: a.usd + b.usd });
 class Skip extends Error {} // تعذّر هذا المزوّد قبل أن يكتب شيئًا: جرّب التالي
-const T = { system: '', user: '', web: false, mode: 'ask' };
+const T = { system: '', user: '', web: false, mode: 'ask', noClaude: false };
 
 async function* sse(r: Response) {
   const rd = r.body!.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
@@ -146,6 +148,8 @@ async function* claude(apiKey: string, t: typeof T): AsyncGenerator<Chunk> {
     }
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.PermissionDeniedError) throw new Skip(String(e));
+    // نفاد الرصيد أو بلوغ حدّ الإنفاق عند المزوّد: انتقل إلى المجّاني
+    if (e instanceof Anthropic.APIError && /credit balance|spend(ing)? limit|billing/i.test(String((e as Error).message))) throw new Skip('claude credit');
     throw e;
   }
   if (r?.stop_reason === 'refusal') throw Object.assign(new Error('refusal'), { code: 'refusal' });
@@ -220,14 +224,22 @@ const ready = () => PROVIDERS.some(([k]) => !!Deno.env.get(k));
 // يجرّب المزوّدين بالترتيب حتى يكتب أحدهم أوّل حرف، ثمّ يبقى معه
 async function* answer(t: typeof T): AsyncGenerator<Chunk> {
   for (const [env, fn] of PROVIDERS) {
-    const key = Deno.env.get(env); if (!key) continue;
+    const key = Deno.env.get(env); if (!key || (t.noClaude && fn === claude)) continue;
     const it = fn(key, t);
     let first: IteratorResult<Chunk>;
     try { first = await it.next(); } catch (e) { if (e instanceof Skip) { console.error(env, e.message); continue; } throw e; }
     if (first.done) continue;
     yield first.value; yield* it; return;
   }
-  throw Object.assign(new Error('busy'), { code: 'busy' });
+  throw Object.assign(new Error('busy'), { code: t.noClaude ? 'budget' : 'busy' });
+}
+// ما صُرف على Claude هذا الشهر، والميزانية
+async function budgetState() {
+  const now = new Date(), m0 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+  const [rows, b] = await Promise.all([rest(`murtaqa_ask_log?day=gte.${m0}&usd=gt.0&select=usd`), rest(`murtaqa_private?k=eq.ask_budget_usd&select=v`)]);
+  const spent = (rows || []).reduce((a: number, r: { usd: number }) => a + Number(r.usd || 0), 0);
+  const budget = Number(b?.[0]?.v ?? 20);
+  return { spent, budget, over: budget >= 0 && spent >= budget };
 }
 
 // المستخدم صاحب الرمز، أو null
@@ -254,7 +266,8 @@ async function usageReport(req: Request) {
   };
   const today = d(now);
   const cap = Number((await rest(`murtaqa_private?k=eq.ask_daily&select=v`))?.[0]?.v || 10);
-  return json({ month: sum(d(m0), '9999'), prev: sum(d(p0), d(m0)), today: sum(today, today + 'z'), cap,
+  const bs = await budgetState();
+  return json({ budget: bs.budget, month: sum(d(m0), '9999'), prev: sum(d(p0), d(m0)), today: sum(today, today + 'z'), cap,
     day: now.getUTCDate(), days: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate(),
     provider: Deno.env.get('ANTHROPIC_API_KEY') ? 'claude' : ready() ? 'free' : 'none' });
 }
@@ -299,13 +312,13 @@ Deno.serve(async (req) => {
     await rest('murtaqa_ask_log?on_conflict=uid,day', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
       body: JSON.stringify({ uid: me.id, day, n: used + 1 }) });
     const left = cap - used - 1;
-    const sp = await spQ;
-    const it = answer({ system: systemFor(mode, web), user: userMsg(mode, input, ps, web, sp), web, mode });
+    const [sp, bs] = await Promise.all([spQ, Deno.env.get('ANTHROPIC_API_KEY') ? budgetState().catch(() => null) : Promise.resolve(null)]);
+    const it = answer({ system: systemFor(mode, web), user: userMsg(mode, input, ps, web, sp), web, mode, noClaude: !!bs?.over });
 
     // أوّل قطعة قبل الردّ، ليصل الخطأ (لا مزوّد متاح، اعتذار) ردًّا عاديًّا
     let first: IteratorResult<Chunk>;
     try { first = await it.next(); }
-    catch (e) { const c = (e as { code?: string }).code; return json({ error: c === 'refusal' ? 'refusal' : 'busy' }, c === 'refusal' ? 422 : 503); }
+    catch (e) { const c = (e as { code?: string }).code; return json({ error: c === 'refusal' || c === 'budget' ? c : 'busy' }, c === 'refusal' ? 422 : 503); }
 
     if (body.stream !== true) {
       let text = '', sources: Chunk['sources'] = [], w = false, usage: Use | undefined;
