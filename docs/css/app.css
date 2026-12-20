@@ -947,6 +947,9 @@ td,th{line-height:1.6}
 .lib-g{font-size:.8rem;line-height:1.55}
 .lib-blk p{margin:.3rem 0}
 .lib-lines{margin:0;padding-inline-start:1.2rem}.lib-lines li{margin:.25rem 0}
+.lib-sub{margin:1rem 0 .35rem;font-size:.98rem;color:var(--brand,inherit);border-inline-start:3px solid var(--line);padding-inline-start:.5rem}.lib-sub:first-child{margin-top:0}
+.lib-blk p{line-height:1.95}
+.lib-sub2{font-size:.9rem;border-inline-start-style:dotted;margin-top:.7rem}
 .lib-list{list-style:none;margin:0;padding:0}.lib-list li{padding:.45rem 0;border-bottom:1px dashed var(--line)}
 .lib-sbar{display:flex;gap:.5rem}
 .lib-sbar input{flex:1;font-size:1.05rem}
