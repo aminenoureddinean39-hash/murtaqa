@@ -1,10 +1,17 @@
 // يختبر murtaqa-ask بمحاكاة Supabase وGemini وGroq
 // التشغيل: deno run -A tests/functions/ask_test.ts ./web-src/functions/murtaqa-ask/index.ts  (من جذر المستودع، والمسار يُعطى نسبةً إلى هذا الملفّ أو مطلقًا)
-const scen = { gem429: false, gemWebFail: true, groqOk: true };
-const calls: string[] = [];
+const scen = { gem429: false, gemWebFail: true, groqOk: true, sheikhDown: false };
+const calls: string[] = []; const prompts: string[] = [];
+// صفحة بحثٍ مصغَّرة على هيئة الصفحة الحقيقيّة: النتائج مضمَّنة في قطع __next_f
+const SHEIKH_RES = { ok: true, data: { results: [
+  { source_type: 'episode', title: 'طالب العلم وصعوبات الطريق 02 | سؤال الفتور', series_title: 'طالب العلم وصعوبات الطريق', timestamp_display: '2:53', text: 'سأذكر نوعين من أنواع الفتور: الفتور الكلي الشمولي، والفتور الجزئي، وهذا فتور شمولي كلي يقع لكثير من السالكين.' },
+  { source_type: 'book', title: 'معالم في طريق الطلب', series_title: '', page_number: 40, text: 'ومن أعظم أسباب تجاوز الفتور أن يعرف السالك غايته، وأن يصحب من يعينه على الطريق ويذكّره إذا نسي.' },
+  { source_type: 'episode', title: 'قصير', text: 'نصٌّ قصير' }] } };
+const sheikhHtml = `<html><script>self.__next_f.push([1,${JSON.stringify('7a:' + JSON.stringify(SHEIKH_RES) + '\n')}])</script></html>`;
 const sseRes = (lines: unknown[]) => new Response(lines.map(l => `data: ${typeof l === 'string' ? l : JSON.stringify(l)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
   const url = String(u); calls.push(url.replace(/key=[^&]+/, 'key=K') + (init?.body ? ' ' + String(init.body).slice(0, 0) : ''));
+  if (url.startsWith('https://ahmadalsayed.net/search?q=')) return scen.sheikhDown ? new Response('x', { status: 500 }) : new Response(sheikhHtml);
   if (url.includes('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u1' }));
   if (url.includes('/rest/v1/docs')) return new Response(JSON.stringify([{ data: { role: 'mentor' } }]));
   if (url.includes('/rest/v1/app_owner')) return new Response('[]');
@@ -16,7 +23,7 @@ globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
     { name: 'models/gemini-3.8-flash-image', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/embedding-001', supportedGenerationMethods: ['embedContent'] }] }));
   if (url.includes(':streamGenerateContent')) {
-    const b = JSON.parse(String(init!.body));
+    const b = JSON.parse(String(init!.body)); prompts.push(JSON.stringify(b.contents));
     if (scen.gem429) return new Response('{"error":"quota"}', { status: 429 });
     if (b.tools && scen.gemWebFail) return new Response('{"error":"no grounding on free"}', { status: 400 });
     return sseRes([{ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '## الجواب\n' }] } }] },
@@ -39,6 +46,16 @@ ok((await (await handler(new Request('https://f/'))).json()).ready === true, 're
 let j = await (await post({ mode: 'ask', input: { q: 'كيف أعالج الفتور؟' } })).json();
 ok(j.text === '## الجواب\nنصٌّ تامّ.' && j.web === false, 'gemini json answer, thoughts dropped: ' + JSON.stringify(j));
 ok(calls.some(c => c.includes('gemini-3.8-flash:stream')) && !calls.some(c => c.includes('flash-image')), 'picks newest flash');
+{ const last = prompts.at(-1) || '';
+  ok(calls.some(c => c.startsWith('https://ahmadalsayed.net/search?q=' + encodeURIComponent('الفتور'))), 'sheikh search with key words only');
+  ok(last.includes('دروس الشيخ أحمد السيد') && last.includes('محاضرة «طالب العلم وصعوبات الطريق 02 | سؤال الفتور»') && last.includes('الدقيقة 2:53') && last.includes('كتاب «معالم في طريق الطلب»') && last.includes('ص 40') && !last.includes('نصٌّ قصير'), 'sheikh passages in the prompt with title, minute and page');
+  ok(!/ahmadalsayed|https?:\/\//.test(last.replace(/https:\/\/tafsir\.app[^\s"]*/g, '')), 'no site name or link in the prompt'); }
+scen.sheikhDown = true; prompts.length = 0;
+j = await (await post({ mode: 'wa', input: { title: 'الصبر على الطاعة' } })).json();
+ok(j.text && !(prompts.at(-1) || '').includes('دروس الشيخ'), 'sheikh site down → answers without it');
+scen.sheikhDown = false; prompts.length = 0;
+await post({ mode: 'verify', input: { q: 'حديث ما للتحقق' } });
+ok(!(prompts.at(-1) || '').includes('دروس الشيخ'), 'no sheikh passages for verify');
 calls.length = 0;
 let r = await post({ mode: 'ask', web: true, stream: true, input: { q: 'كيف أعالج الفتور؟' } });
 let t = await r.text();

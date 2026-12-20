@@ -174,6 +174,7 @@ const MOCK = `
   ok(await M(() => !window.__xss && !document.querySelector('.ans img')), 'answer html escaped');
   ok(await M(() => window.__prompts.at(-1).includes('مقاطع المكتبة') && window.__prompts.at(-1).includes('[1]') && !window.__prompts.at(-1).includes('مسودّة سرّية')), 'prompt carries visible passages only');
   await shot('lib_ask');
+  ok(await M(() => /^\(.+\)$/.test(document.querySelector('.ans .cite').textContent.trim()) && !/^\(\d+\)$/.test(document.querySelector('.ans .cite').textContent.trim())), 'citation shows the source title, not a number: ' + await M(() => document.querySelector('.ans .cite').textContent));
   await pg.click('.ans .cite'); await pg.waitForTimeout(350);
   ok(['lesson', 'prep'].includes(await M(() => Murtaqa.state.view)), 'citation opens source');
 
