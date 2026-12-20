@@ -199,7 +199,13 @@
 - الحكم على الحديث: انقله منسوبًا إلى من حكم به من الأئمّة كما وجدته، ولا تحكم من عندك؛ وإن لم تجد حكمًا معتبرًا فقل ذلك.
 - إن لم يثبت لك شيءٌ بالبحث فقل ذلك صراحةً، ولا تكمله من حفظك.
 - ومن دروس الشيخ أحمد السيد ومحاضراته وكتبه ما وافق السؤال، فانسبه إليه باسم المحاضرة أو الكتاب كما في القاعدة الثالثة.
-- لا تذكر في الجواب أسماء المواقع ولا روابطها، ولا يُعرض تحت الجواب شيء؛ فاذكر الكتاب ومؤلّفه أو المحاضرة وصاحبها في موضع النقل نفسه. وأبقِ الآيات بإحالتها {{ق:س:آ}}.`;
+- لا تذكر في الجواب أسماء المواقع ولا روابطها، ولا يُعرض تحت الجواب شيء؛ فاذكر الكتاب ومؤلّفه أو المحاضرة وصاحبها في موضع النقل نفسه. وأبقِ الآيات بإحالتها {{ق:س:آ}}.
+وهذا جوابٌ «محقَّق»، فالتزم فيه ما يلي (فإن حُدّدت لك عناوين بأعيانها فالتزمها وحدها، وطبّق قاعدتَي النقل والمراجعة):
+- النصّ المحتجّ به يوضع في سطرٍ مستقلّ يبدأ بـ«> »، ويليه مباشرةً سطرٌ يبدأ بـ«— » فيه مصدره: المؤلّف، ثمّ الكتاب، ثمّ الجزء والصفحة أو رقم الحديث، مثل: «— ابن تيمية، العبودية، ص ٤٤». ولا تضع هذا السطر إلّا لنصٍّ وجدته بلفظه.
+- إن كان في المسألة خلافٌ معتبر فاجعل له عنوان «## مواضع الاتفاق والاختلاف»: ابدأ بما اتّفقوا عليه، ثمّ الأقوال منسوبةً إلى أصحابها وقول المالكية أوّلًا، ثمّ ما تراه أقرب بدليله مصرّحًا بأنّه ترجيح.
+- اختم بعنوان «## الخلاصة» تحته سطران أو ثلاثة جامعة، ثمّ سطر «للتوسّع:» حيث يُطلب.
+- راجع قبل الختم كلّ نسبةٍ وإحالة: ما لم يثبت لك فاحذفه أو صرّح بأنّك لم تقف عليه.`;
+  const QUICK_RULES = `هذا جوابٌ «سريع» للأسئلة اليومية: ابدأ بعنوان «## الخلاصة» فيه الجواب في سطرين أو ثلاثة، ثمّ نقاطٌ قليلة بإحالاتها، في نحو مئتين إلى ثلاثمئة كلمة، بلا جولات تدقيقٍ موسّعة. وإن كانت المسألة تحتاج تحقيقًا أوسع أو فيها خلافٌ معتبر فنبّه على ذلك في سطرٍ أخير.`;
   const TASKS = {
     wa: `المطلوب الآن «كلمةٌ توجيهيّة» (موعظة قصيرة) تُلقى في الفوج، لا جوابُ سؤال، بهذه العناوين:
 ## العنوان
@@ -281,18 +287,25 @@
 (نشاطٌ تُقسَّم فيه الرواحل مجموعاتٍ من أربعة: لكلّ مجموعةٍ قضيّةٌ أو موقفٌ من موادّ الشهر تتحاور فيه عشر دقائق، ثمّ يعرض مقرّرها خلاصتها؛ اكتب ثلاث قضايا أو أربعًا)
 ## معايير التقدير للمربي
 (متى يُعدّ الراحلة في كلّ مادّة «متمكّنًا» أو «متوسّطًا» أو «يحتاج متابعة»: سطرٌ لكلّ تقدير)
-- لا حاجة هنا إلى مقاطع المكتبة ولا إلى سطر «للتوسّع».`
+- لا حاجة هنا إلى مقاطع المكتبة ولا إلى سطر «للتوسّع».`,
+    cards: `المطلوب الآن «بطاقات مذاكرة» تثبّت الموضوع المذكور عند الرواحل وتُراجَع على فترات، لا جوابُ سؤال:
+- اكتب ثماني بطاقات إلى اثنتي عشرة، كلّ بطاقةٍ سطران متتاليان: الأوّل يبدأ بـ«س: » وفيه سؤالٌ قصيرٌ محدّد، والثاني يبدأ بـ«ج: » وفيه الجواب في جملةٍ أو جملتين بإحالته [n] أو {{ق:س:آ}}، أو بمصدره إن كان نقلًا.
+- رتّبها من التعريف إلى الدليل إلى التطبيق، ونوّع بين: تعريفٍ، ودليلٍ، وفائدةٍ، وتمييزٍ بين ملتبسَين، وموقفٍ عمليّ، وراعِ المستوى المذكور.
+- لا عناوين ولا مقدّمة ولا سطر «للتوسّع».`
   };
   /*</ai-shared>*/
-  const systemFor = (mode, web) => (mode === 'prep' ? PREP_SYSTEM : TASKS[mode] ? `${ASK_SYSTEM}\n\n${TASKS[mode]}` : ASK_SYSTEM) + (web ? `\n\n${WEB_RULES}` : '');
+  const systemFor = (mode, web) => (mode === 'prep' ? PREP_SYSTEM : TASKS[mode] ? `${ASK_SYSTEM}\n\n${TASKS[mode]}` : ASK_SYSTEM) + (web ? `\n\n${WEB_RULES}` : mode === 'ask' ? `\n\n${QUICK_RULES}` : '');
   // أنماط المساعد في واجهته
   const AI_MODES = [
-    { k: 'ask', t: 'سؤال', ph: 'مثال: كيف أعالج الفتور عند الرواحل في الفوج؟', hint: 'جوابٌ فوريّ متدرّج، ثمّ توثيقه من كتب أهل العلم إن شئت.' },
+    { k: 'ask', t: 'سؤال', ph: 'مثال: كيف أعالج الفتور عند الرواحل في الفوج؟', hint: '«سريع» للأسئلة اليومية يصل إلى الخلاصة بإحالاتها، و«محقّق» يبحث أوسع ويراجع الأدلّة ويبيّن مواضع الاتفاق والاختلاف.' },
     { k: 'wa', t: 'كلمة توجيهية', ph: 'موضوع الكلمة، مثال: التوبة وفتح صفحة جديدة', hint: 'موعظةٌ قصيرة بلسان المربّي: مدخلٌ وثلاث رسائل ووقفةٌ عمليّة.', lv: true },
     { k: 'mat', t: 'مادّة تربوية', ph: 'عنوان المادّة، مثال: الصحبة الصالحة', hint: 'مسودّة مادّةٍ على منوال الدليل المعياريّ: من البطاقة الفنية إلى أسئلة الحوار.', lv: true },
     { k: 'surah', t: 'بين يدي السورة', ph: 'ملاحظة للمساعد (اختياري)، مثال: ركّز على قصّة أصحاب الكهف', hint: 'مادّة محور القرآن: التعريف بالسورة ومقاصدها ومناسباتها ووقفاتٌ وإسقاطات.', lv: true, surah: true },
-    { k: 'verify', t: 'تحقّق من نصّ', ph: 'الصق الحديث أو الأثر أو القول المنسوب', hint: 'من أخرجه، وما حكم الأئمّة عليه، وهل يصلح في المادّة على شرط الدليل المعياريّ.', web: true }
+    { k: 'verify', t: 'تحقّق من نصّ', ph: 'الصق الحديث أو الأثر أو القول المنسوب', hint: 'من أخرجه، وما حكم الأئمّة عليه، وهل يصلح في المادّة على شرط الدليل المعياريّ.', web: true },
+    { k: 'cards', t: 'بطاقات مذاكرة', ph: 'الموضوع أو عنوان المادّة، مثال: الإخلاص', hint: 'بطاقاتُ سؤالٍ وجواب بمصادرها، يقلّبها الراحلة ويراجعها على فترات.', lv: true }
   ];
+  // وضعا الإجابة: «سريع» للأسئلة اليومية، و«محقّق» (الافتراضيّ) ببحثٍ أوسع ومراجعةٍ للأدلّة والإحالات
+  const DEPTH_MODES = ['ask', 'wa', 'cards'];
   const AI_T = { ...Object.fromEntries(AI_MODES.map(m => [m.k, m.t])), prep: 'بطاقة تحضير', tafsir: 'بيان الآية', athar: 'أسئلة قياس الأثر' };
   const LEVELS = ['بنيان', 'رواسي', 'رسوخ'];
   function packPassages(ps) {
@@ -310,7 +323,7 @@
   // هل يستطيع المساعد البحث في الشبكة؟ (نسخة GitHub: دالّة الخادم دائمًا؛ نسخة Claude: بحسب حدود العرض)
   // هل المساعد متاح أصلًا؟ (نسخة GitHub: إن وُضع مفتاحه في الخادم؛ نسخة Claude: إن أُتيحت قدرة sample)
   // المساعد الذكيّ مؤجَّل: يظهر مظلَّلًا بشارة «قريبًا» في كلّ مواضعه. اجعلها false لتفعيله.
-  const AI_SOON = !globalThis.MURTAQA_AI_ON; // MURTAQA_AI_ON: للاختبارات وحدها
+  const AI_SOON = !!globalThis.MURTAQA_AI_SOON; // مفتوح؛ MURTAQA_AI_SOON لاختبار حالة «قريبًا» وحدها
   const soonTag = '<span class="soon-b">قريبًا</span>';
   // يظلّل كتلة ميزةٍ من ميزات المساعد ويعطّل أزرارها
   const soonBlock = (el) => { if (!el) return; el.classList.add('is-soon'); el.setAttribute('aria-disabled', 'true');
@@ -376,23 +389,39 @@
       .replace(/\{\{شاملة:([^}]{2,120})\}\}/g, (m, q) =>
         `<a class="sref" href="#" data-vq="${q}" title="تحقّق من هذا النصّ">«${q}»</a>`)
       .replace(/\[(\d{1,2})\]/g, (m, n) => (+n >= 1 && +n <= ps.length) ? `<button type="button" class="cite" data-cite="${+n - 1}" title="افتح الموضع">(${esc(citeName(ps[+n - 1]))})</button>` : m);
-    const out = []; let list = null;
+    const out = []; let list = null, sum = null, q = null, card = null;
+    const flush = () => { if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; } };
+    const endQ = () => { if (q) { out.push(`<blockquote class="ans-q">${q.join('<br>')}</blockquote>`); q = null; } };
+    const endSum = () => { flush(); endQ(); if (sum !== null) { const body = out.splice(sum); out.push(`<div class="ans-sum">${body.join('')}</div>`); sum = null; } };
     for (const ln of String(text || '').split('\n')) {
       const t = ln.trim();
+      // بطاقة مذاكرة: «س:» ثمّ «ج:»
+      if (/^س\s*[:：]/.test(t)) { flush(); endQ(); card = t.replace(/^س\s*[:：]\s*/, ''); continue; }
+      if (card !== null && /^ج\s*[:：]/.test(t)) { out.push(`<details class="fc"><summary>${inline(card)}</summary><div>${inline(t.replace(/^ج\s*[:：]\s*/, ''))}</div></details>`); card = null; continue; }
+      if (card !== null) { out.push(`<p>${inline(card)}</p>`); card = null; }
+      // نصٌّ منقول، ويليه سطر مصدره «— المؤلّف، الكتاب، ص»
+      if (/^>\s?/.test(t)) { flush(); (q ||= []).push(inline(t.replace(/^>\s?/, ''))); continue; }
+      if (q && /^[—–]\s*\S/.test(t)) { out.push(`<blockquote class="ans-q">${q.join('<br>')}<cite class="src-chip">${inline(t.replace(/^[—–]\s*/, ''))}</cite></blockquote>`); q = null; continue; }
+      endQ();
       if (/^[-•*]\s+/.test(t)) { if (!list) { list = []; } list.push(`<li>${inline(t.replace(/^[-•*]\s+/, ''))}</li>`); continue; }
-      if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; }
+      flush();
       if (!t) continue;
-      if (/^###\s+/.test(t)) out.push(`<h5>${inline(t.replace(/^###\s+/, ''))}</h5>`);
-      else if (/^#{1,4}\s+/.test(t)) out.push(`<h4>${inline(t.replace(/^#{1,4}\s+/, ''))}</h4>`);
+      if (/^#{1,4}\s+/.test(t)) {
+        const h = t.replace(/^#{1,4}\s+/, ''), h3 = /^###\s+/.test(t);
+        if (!h3) endSum();
+        if (!h3 && /^(ال)?خلاصة/.test(h)) { sum = out.length; out.push(`<h4 class="sum-h">${inline(h)}</h4>`); continue; }
+        out.push(h3 ? `<h5>${inline(h)}</h5>` : `<h4>${inline(h)}</h4>`);
+      } else if (sum !== null && /^للتوسّع/.test(t)) { endSum(); out.push(`<p>${inline(t)}</p>`); }
       else out.push(`<p>${inline(t)}</p>`);
     }
-    if (list) out.push(`<ul>${list.join('')}</ul>`);
+    if (card !== null) out.push(`<p>${inline(card)}</p>`);
+    endSum();
     return out.join('');
   }
   // نصٌّ مقروء للنسخ: تُحوَّل الإحالات إلى صيغها المقروءة
   const plainAnswer = (text) => String(text || '')
     .replace(/\{\{ق:(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?\}\}/g, (m, s, a, b) => `﴿${surahName(+s)}: ${a}${b ? '–' + b : ''}﴾`)
-    .replace(/\{\{شاملة:([^}]{2,120})\}\}/g, '«$1»').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '');
+    .replace(/\{\{شاملة:([^}]{2,120})\}\}/g, '«$1»').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/^>\s?/gm, '');
   function bindCites(root, ps = []) {
     $$('[data-cite]', root).forEach(b => b.onclick = () => openHit(ps[+b.dataset.cite]));
     $$('a.qref[data-s]', root).forEach(a => a.onclick = (e) => { e.preventDefault(); ayahModal(+a.dataset.s, +a.dataset.a); });
@@ -404,10 +433,10 @@
   // بطاقة الجواب الموحّدة
   function answerCard(r, { mode, title, ps = [] }) {
     return `<article class="card lib-ans" data-mode="${esc(mode)}">
-      <header><div><span class="ai-tag">${icon('star')} ${esc(AI_T[mode] || 'جواب')}</span>${title ? `<h3>${esc(title)}</h3>` : ''}</div>
-        <div class="ai-acts">${r.deepen ? `<button type="button" class="btn-2 btn-s" data-deepen>${icon('book')} وثّق من كتب أهل العلم</button>` : ''}<button type="button" class="btn-2 btn-s" data-copy-ans>${icon('copy')} نسخ</button></div></header>
+      <header><div><span class="ai-tag">${icon('star')} ${esc(AI_T[mode] || 'جواب')}</span>${DEPTH_MODES.includes(mode) ? ` <span class="ai-depth ${r.web ? 'deep' : ''}">${r.web ? 'محقّق' : 'سريع'}</span>` : ''}${title ? `<h3>${esc(title)}</h3>` : ''}</div>
+        <div class="ai-acts">${r.deepen ? `<button type="button" class="btn-2 btn-s" data-deepen>${icon('book')} حقّقه من كتب أهل العلم</button>` : ''}<button type="button" class="btn-2 btn-s" data-copy-ans>${icon('copy')} نسخ</button></div></header>
       <div class="ans">${renderAnswer(r.text, ps)}</div>
-      <footer class="ai-foot">${icon('info')} ${r.web ? 'موثَّقٌ من كتب أهل العلم' : 'جوابٌ فوريّ'} — راجعه وتحقّق من نصوصه قبل اعتماده.${r.left != null ? ` <span class="muted">(بقي لك اليوم ${esc(r.left)})</span>` : ''}</footer>
+      <footer class="ai-foot">${icon('info')} ${r.web ? 'جوابٌ محقَّق موثَّقٌ من كتب أهل العلم، بمصادره في مواضعها' : 'جوابٌ فوريّ سريع'} — راجعه وتحقّق من نصوصه قبل اعتماده.${r.left != null ? ` <span class="muted">(بقي لك اليوم ${esc(r.left)})</span>` : ''}</footer>
     </article>`;
   }
   function wireAnswer(root, r, ps = []) {
@@ -429,6 +458,12 @@
     };
   }
   const waitHtml = (msg) => `<div class="card lib-wait"><span class="spin"></span><div><b>${esc(msg)}</b><small class="muted">يظهر الجواب هنا وهو يُكتب.</small></div></div>`;
+  // خطوات العمل المعلنة في الوضع المحقّق (الأولى تمّت فعلًا قبل الإرسال)
+  const stepsHtml = (n) => `<div class="card lib-wait lib-steps"><span class="spin"></span><div><b>أعمل على جوابٍ محقَّق</b><ol>
+      <li class="done">بحثتُ في مكتبة مُرتقى${n ? ` (${n} موضعًا قريبًا)` : ''}</li>
+      <li class="now">أبحث في كتب التفسير والحديث والفقه المالكيّ</li>
+      <li>أراجع الأدلّة والإحالات، وأميّز المتّفق عليه من المختلف فيه</li>
+      <li>أصوغ الجواب وخلاصته</li></ol><small class="muted">يظهر الجواب هنا وهو يُكتب.</small></div></div>`;
   // التحقّق من نصٍّ داخل التطبيق
   function verifyModal(q) {
     modal({ title: 'تحقّق من نصّ', wide: true, body: `<blockquote class="pq">${esc(q)}</blockquote><div id="vq-out">${waitHtml('أبحث عن النصّ في كتب الحديث والتراث…')}</div>`,
@@ -682,7 +717,11 @@
 
   /* --- المساعد الذكيّ --- */
   let askQ = '', askMode = 'ask', askLv = '', askSurah = '', askRun = false, lastAns = null;
-  const askKey = () => [askMode, askQ, askLv, askSurah].join('|');
+  let askDepth = (() => { try { return localStorage.getItem('mq_depth') === 'quick' ? 'quick' : 'deep'; } catch { return 'deep'; } })();
+  const askKey = () => [askMode, askQ, askLv, askSurah, askDepth].join('|');
+  const depthSel = (on, dis) => `<div class="ai-depthsel" role="radiogroup" aria-label="وضع الإجابة">
+      <button type="button" role="radio" data-dp="quick" ${dis ? 'disabled' : ''} aria-checked="${on === 'quick'}" class="${on === 'quick' ? 'on' : ''}" title="للأسئلة اليومية: إجابةٌ أسرع تصل إلى الخلاصة مع إحالاتها">سريع</button>
+      <button type="button" role="radio" data-dp="deep" ${dis ? 'disabled' : ''} aria-checked="${on === 'deep'}" class="${on === 'deep' ? 'on' : ''}" title="الافتراضيّ: بحثٌ أوسع بخطواتٍ معلنة، ومراجعةٌ للأدلّة والإحالات، وبيانٌ لمواضع الاتفاق والاختلاف">محقّق</button></div>`;
   async function askPane(pane) {
     if (AI_SOON) {
       pane.innerHTML = `<div class="card lib-ask is-soon" aria-disabled="true">
@@ -690,7 +729,7 @@
             <small class="muted">ميزةٌ قيد الإعداد، تُضاف في إصدارٍ قادم بإذن الله.</small></div></div>
           <div class="ai-modes">${AI_MODES.map((x, i) => `<button type="button" disabled class="${i ? '' : 'on'}">${esc(x.t)}</button>`).join('')}</div>
           <textarea rows="3" disabled placeholder="${esc(AI_MODES[0].ph)}"></textarea>
-          <div class="lib-ask-f"><button disabled>${icon('spark')} أجبني</button></div>
+          <div class="lib-ask-f">${depthSel('deep', true)}<button disabled>${icon('spark')} أجبني</button></div>
         </div>
         <div class="card soon-note"><h3>ما الذي سيقدّمه؟</h3><ul>
           <li>جوابٌ فوريّ متدرّج عن أسئلة التربية، على المذهب المالكي، موثَّقٌ من كتب أهل العلم.</li>
@@ -705,19 +744,22 @@
     pane.innerHTML = `<div class="card lib-ask">
         <div class="ai-hd"><span class="ai-orb">${icon('spark')}</span><div><h3>المساعد الذكيّ</h3>
           <small class="muted">${!on ? 'المساعد الذكيّ غير مفعَّل في هذه النسخة بعد؛ وهنا تجد أقرب المواضع في المكتبة لما تكتبه.'
-            : `جوابٌ فوريّ من المكتبة ومن العلم المحرَّر، ثمّ توثيقٌ من كتب التفسير والحديث والفقه المالكيّ${web ? '' : ' (التوثيق من الكتب غير متاحٍ في هذا العرض)'}`}</small></div></div>
+            : `أجوبةٌ من المكتبة ومن كتب التفسير والحديث والفقه المالكيّ، بنصوصها ومصادرها في مواضعها${web ? '' : ' (البحث في الكتب غير متاحٍ في هذا العرض)'}`}</small></div></div>
         <div class="ai-modes" role="tablist" aria-label="نوع الطلب">${AI_MODES.map(x => `<button type="button" role="tab" data-am="${x.k}" class="${x.k === m.k ? 'on' : ''}" aria-selected="${x.k === m.k}">${esc(x.t)}</button>`).join('')}</div>
         <form id="laf">
           ${m.surah ? `<div class="row"><label>السورة<select name="surah" required>${surahSel(askSurah)}</select></label></div>` : ''}
           <label for="la-q" class="sr-only">${esc(m.t)}</label>
           <textarea id="la-q" name="q" rows="3" ${m.surah ? '' : 'required'} placeholder="${esc(m.ph)}">${esc(askQ)}</textarea>
           <div class="lib-ask-f">
+            ${DEPTH_MODES.includes(m.k) && web ? depthSel(askDepth) : ''}
             ${m.lv ? `<select name="lv" aria-label="المستوى"><option value="">المستوى…</option>${LEVELS.map(l => `<option ${l === askLv ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
             <button id="la-go">${icon('spark')} ${m.k === 'ask' ? 'أجبني' : m.k === 'verify' ? 'تحقّق' : 'اكتب المسودّة'}</button>
             <small class="muted">${esc(m.hint)} والمرجعية الفقهية: المذهب المالكي. لا تكتب في السؤال اسم راحلةٍ ولا حالةً شخصية.</small></div></form>
       </div><div id="lar">${lastAns && lastAns.key === askKey() ? lastAns.html : ''}</div>`;
     if (lastAns && lastAns.key === askKey()) { wireAnswer($('#lar', pane), lastAns.r, lastAns.ps); $('#lar [data-deepen]', pane)?.remove(); }
     $$('[data-am]', pane).forEach(b => b.onclick = () => { askMode = b.dataset.am; askPane(pane); });
+    $$('[data-dp]', pane).forEach(b => b.onclick = () => { askDepth = b.dataset.dp; try { localStorage.setItem('mq_depth', askDepth); } catch {}
+      $$('[data-dp]', pane).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); });
     const f = $('#laf', pane);
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -729,11 +771,12 @@
       out.innerHTML = waitHtml(m.k === 'verify' ? 'أبحث عن النصّ في كتب الحديث والتراث…' : 'أبحث في المكتبة وفي كتب أهل العلم وأكتب…');
       const topic = m.surah ? `سورة ${surahName(+askSurah)} ${q}` : q;
       const ps = m.k === 'verify' ? [] : search(await corpus(), topic, { mode: 'rel', forms: true }).slice(0, 12);
-      const input = m.k === 'ask' ? { q } : m.k === 'verify' ? { q } : m.surah
+      if (m.k !== 'verify' && !(DEPTH_MODES.includes(m.k) && askDepth === 'quick') && await aiWeb()) out.innerHTML = stepsHtml(ps.length);
+      const input = m.k === 'ask' || m.k === 'verify' ? { q } : m.surah
         ? { surah: `${surahName(+askSurah)} (${askSurah})`, level: askLv, note: q }
         : { title: q, level: askLv };
       const title = m.surah ? `سورة ${surahName(+askSurah)}` : q.length > 90 ? q.slice(0, 90) + '…' : q;
-      const quick = m.k === 'ask' || m.k === 'wa';
+      const quick = DEPTH_MODES.includes(m.k) && askDepth === 'quick';
       const show = (r) => {
         const html = answerCard(r, { mode: m.k, title, ps });
         lastAns = { key: askKey(), html, ps, r }; out.innerHTML = html; wireAnswer(out, r, ps);

@@ -11,7 +11,7 @@
 // - الميزانية الشهرية لـ Claude: murtaqa_private k='ask_budget_usd' (الافتراضي 20). إذا بلغها مجموعُ الشهر
 //   (أو نفد الرصيد عند المزوّد) لم يُستعمل Claude حتى أوّل الشهر، وأجاب المزوّد المجّاني إن وُضع مفتاحه.
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { ASK_SYSTEM, PREP_SYSTEM, TASKS, WEB_RULES } from './prompts.ts';
+import { ASK_SYSTEM, PREP_SYSTEM, QUICK_RULES, TASKS, WEB_RULES } from './prompts.ts';
 import { sheikhPassages, sheikhPack, type SP } from './sheikh.ts';
 // الأنماط التي تُرفق بها دروس الشيخ: السؤال والكلمة التوجيهية والمادّة التربوية وبطاقة التحضير
 const SHEIKH_MODES = ['ask', 'wa', 'mat', 'prep'];
@@ -41,7 +41,7 @@ async function rest(path: string, init: RequestInit = {}) {
 const str = (v: unknown, max: number) => String(v ?? '').slice(0, max);
 type P = { kind?: string; title?: string; where?: string; field?: string; text?: string };
 type In = Record<string, unknown>;
-const MODES = ['ask', 'prep', 'wa', 'mat', 'surah', 'tafsir', 'verify', 'athar'];
+const MODES = ['ask', 'prep', 'wa', 'mat', 'surah', 'tafsir', 'verify', 'athar', 'cards'];
 // بالترتيب نفسه الذي في js/library.js (AI_FIELDS)
 const FIELDS: [string, string][] = [['q', 'السؤال'], ['title', 'الموضوع'], ['module_name', 'المشروع'], ['audience', 'الفئة'], ['level', 'المستوى'], ['duration', 'المدّة'],
   ['lesson', 'من مقرّر'], ['ayah', 'الآية'], ['surah', 'السورة'], ['month', 'موادّ الشهر'], ['note', 'ملاحظة المربّي']];
@@ -51,7 +51,7 @@ const TAFSIR_BOOKS: [string, string][] = [['qurtubi', 'الجامع لأحكام
   ['ahkam-ibn-alarabee', 'أحكام القرآن لابن العربي'], ['muyassar', 'التفسير الميسّر'], ['siraaj-ghareeb', 'السراج في بيان غريب القرآن'],
   ['wahidi-asbab', 'أسباب النزول للواحدي'], ['m-sahabah', 'القراءات العشر']];
 const systemFor = (mode: string, web: boolean) =>
-  (mode === 'prep' ? PREP_SYSTEM : TASKS[mode] ? `${ASK_SYSTEM}\n\n${TASKS[mode]}` : ASK_SYSTEM) + (web ? `\n\n${WEB_RULES}` : '');
+  (mode === 'prep' ? PREP_SYSTEM : TASKS[mode] ? `${ASK_SYSTEM}\n\n${TASKS[mode]}` : ASK_SYSTEM) + (web ? `\n\n${WEB_RULES}` : mode === 'ask' ? `\n\n${QUICK_RULES}` : '');
 function userMsg(mode: string, input: In, ps: P[], web: boolean, sp: SP[] = []) {
   const pack = ps.map((p, i) => `[${i + 1}] (${p.kind === 'lesson' ? 'مقرّر' : 'تحضير'}: ${str(p.title, 200) || '—'} — ${str(p.where, 200)} — ${str(p.field, 80)})\n${str(p.text, 2200)}`).join('\n\n');
   const lib = mode === 'athar' ? '' : (ps.length ? `مقاطع المكتبة:\n\n${pack}` : 'مقاطع المكتبة: لا شيء في المكتبة يطابق هذا الموضوع بعد.') + '\n\n---\n';
@@ -66,7 +66,7 @@ function userMsg(mode: string, input: In, ps: P[], web: boolean, sp: SP[] = []) 
 const okInput = (mode: string, i: In) => {
   const has = (k: string, n = 1) => str(i[k], 8000).trim().length >= n;
   if (mode === 'ask' || mode === 'verify') return has('q', 4);
-  if (mode === 'prep' || mode === 'wa' || mode === 'mat') return has('title');
+  if (mode === 'prep' || mode === 'wa' || mode === 'mat' || mode === 'cards') return has('title');
   if (mode === 'surah') return has('surah');
   if (mode === 'tafsir') return has('ayah');
   if (mode === 'athar') return has('month', 3);
