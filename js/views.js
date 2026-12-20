@@ -1732,6 +1732,71 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
 
+  /* ===================== حول مُرتقى ===================== */
+  const ABOUT_URL = 'https://aminenoureddinean39-hash.github.io/murtaqa/';
+  const LADDER = [
+    { r: 'مساعد المربّي', d: 'يسجّل الحصّة والحضور في فوجه، ولا يحذف ولا يضيف رواحل.' },
+    { r: 'المربّي', d: 'فوجه كاملًا: الحصص والحضور وتصحيح بيانات رواحله، وموعد اللقاء ومكانه.' },
+    { r: 'متابع النادي', d: 'أفواج ناديه كلّها: يضيف الرواحل والمربّين وينقلهم، ويقرأ تقارير النادي.' },
+    { r: 'رئيس النادي', d: 'ما للمتابع، مع إدارة الأفواج واعتماد تقرير النادي ورفعه.' },
+    { r: 'المتابع المركزي', d: 'كلّ النوادي والأفواج، والنقل بينها، والتقارير الجامعة.' },
+    { r: 'الإدارة', d: 'المنظومة كلّها: الصفات والمقاعد والإعدادات والانضمام.' }
+  ];
+  const ABOUT_STEPS = [
+    ['افتح حسابك', 'تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، تجرّب فيها ما شئت دون أن تمسّ عمل أحد.'],
+    ['انضمّ إلى منظومتك', 'برابط الدعوة أو رمز الانضمام، أو برابط مقعدك الذي يرسله إليك المسؤول.'],
+    ['ابدأ بدورك', 'تُفتح لك أبواب دورك وحده، ويبقى اسمك الرسميّ كما سجّلته الإدارة.']
+  ];
+  const ABOUT_VALS = [
+    ['lock', 'كلٌّ يرى ما يعنيه', 'لا يطّلع أحدٌ على ما ليس من شأنه، والصفة تحدّد الأبواب.'],
+    ['users', 'منظوماتٌ مستقلّة', 'لكلّ جهةٍ منظومتها ومالكها وبياناتها، لا يطّلع بعضها على بعض.'],
+    ['moon', 'عربيٌّ أصيل', 'من اليمين إلى اليسار، بهويّةٍ لكلّ مشروع ووضعٍ ليليّ مريح.'],
+    ['menu', 'على كلّ جهاز', 'يُفتح من المتصفّح، ويُثبَّت على الهاتف والحاسوب ببياناتٍ واحدة.']
+  ];
+  M.route('about', async (view) => {
+    view.innerHTML = head('حول مُرتقى', 'منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل',
+      `<button class="btn-2" data-go="hub">${icon('back')} المشاريع</button>`) + `
+      <section class="ab">
+        <div class="card ab-hero">
+          <img class="ab-mark" src="logos/murtaqa-mark.webp" alt="شعار مُرتقى">
+          <p>من الفوج إلى النادي، ومن الحلقة إلى المخيّم: حضورٌ يُسجَّل، وأثرٌ يُتابَع، وتقريرٌ يُقرأ، وكلٌّ يرى ما يعنيه وحده.</p>
+          <video id="ab-vid" src="about/murtaqa-intro.mp4" poster="about/hub.webp" controls playsinline preload="metadata"></video>
+          <small class="muted">الفيديو التعريفي · دقيقةٌ وربع</small>
+        </div>
+
+        <div class="card"><header><h3>ما مُرتقى</h3></header>
+          <p>كثيرًا ما تتفرّق متابعة الناشئة بين دفاتر ورقيّة ومجموعات محادثة وجداول متناثرة، فيضيع الأثر وتتكرّر الجهود. مُرتقى يجمع ذلك في منظومةٍ واحدة: يسجّل المربّي حصّته في دقائق، ويرى المسؤول صورة ناديه في لمحة، وتقرأ الإدارة الأرقام شهرًا بشهر.</p>
+          <div class="ab-mods">${MODULES.map(m => `<div class="ab-mod">
+            <span class="sq" style="background:linear-gradient(145deg,${m.g})">${m.logo ? `<img src="${esc(m.logo)}" alt="">` : icon(m.ic)}</span>
+            <b>${esc(m.nm)}</b><small>${esc(m.ds)}</small></div>`).join('')}</div>
+        </div>
+
+        <div class="card"><header><h3>سلّم الصفات</h3></header>
+          <p class="muted" style="margin-top:0">كلّ درجةٍ ترى ما تحتها في نطاقها، ولا ترى ما فوقها.</p>
+          <ol class="ab-ladder">${LADDER.map((x, i) => `<li style="--w:${40 + i * 12}%"><span class="rung"><b>${esc(x.r)}</b></span><small>${esc(x.d)}</small></li>`).join('')}</ol>
+        </div>
+
+        <div class="card"><header><h3>كيف تبدأ</h3></header>
+          <ol class="ab-steps">${ABOUT_STEPS.map(([h, p]) => `<li><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('')}</ol>
+        </div>
+
+        <div class="card"><header><h3>ما يميّزه</h3></header>
+          <div class="ab-vals">${ABOUT_VALS.map(([ic, h, p]) => `<div><i>${icon(ic)}</i><b>${esc(h)}</b><small>${esc(p)}</small></div>`).join('')}</div>
+        </div>
+
+        <div class="card ab-links">
+          <a class="btn" href="${ABOUT_URL}about.html#show" target="_blank" rel="noopener">العرض التعريفيّ الكامل</a>
+          <a class="btn-2" href="${ABOUT_URL}privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a>
+        </div>
+      </section>`;
+    $$('[data-go]').forEach(b => b.onclick = () => M.go(b.dataset.go));
+    // إن رفضت البيئة تشغيل الملفّ مباشرة يُحمَّل ثمّ يُشغَّل من الذاكرة
+    const v = $('#ab-vid');
+    const viaBlob = () => { if (v.dataset.blob) return; v.dataset.blob = 1;
+      fetch(v.getAttribute('src')).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { v.src = URL.createObjectURL(b); }).catch(() => {}); };
+    v.addEventListener('error', viaBlob, { once: true }); if (v.error) viaBlob();
+  });
+
   M.route('hub', async (view) => {
     let t = { groups: 0, members: 0, sessions: 0, marks: 0, presents: 0 };
     let counts = {};
