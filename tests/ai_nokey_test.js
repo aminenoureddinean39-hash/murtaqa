@@ -65,9 +65,9 @@ const MOCK = `
 
   await M(() => localStorage.setItem('cloud', '1')); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(300);
   await go('library', 'ask');
-  ok(await M(() => /يعمل المساعد الذكيّ في نسخة Claude/.test(document.querySelector('.ai-hd').textContent)), 'no key: notice');
+  ok(await M(() => /المساعد الذكيّ غير مفعَّل في هذه النسخة/.test(document.querySelector('.ai-hd').textContent)), 'no key: notice');
   await pg.fill('#la-q', 'ما فضل الصبر؟'); await pg.click('#la-go'); await pg.waitForSelector('#lar .msg');
-  ok(await M(() => !window.__cloudAsk && /نسخة Claude/.test(document.querySelector('#lar .msg').textContent) && document.querySelector('#lar .msg').classList.contains('info')), 'no key: no server call, library fallback');
+  ok(await M(() => !window.__cloudAsk && /غير مفعَّل/.test(document.querySelector('#lar .msg').textContent) && document.querySelector('#lar .msg').classList.contains('info')), 'no key: no server call, library fallback');
   await go('library', 'quran'); await pg.waitForSelector('#lqt .ayt-more'); await pg.waitForTimeout(200);
   ok(await M(() => document.querySelector('#lqt .ayt-ai').hidden && document.querySelector('#lqt .ayt-more').open), 'no key: ayah books shown, ai button hidden');
   const s5 = await M(async (g) => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date: '2027-01-05', month_label: 'م', session_no: 1 }); await Murtaqa.api.put('/sessions/' + r.id, { material_1: 'الإخلاص' });

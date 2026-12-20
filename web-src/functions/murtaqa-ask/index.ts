@@ -45,7 +45,7 @@ const systemFor = (mode: string, web: boolean) =>
   (mode === 'prep' ? PREP_SYSTEM : TASKS[mode] ? `${ASK_SYSTEM}\n\n${TASKS[mode]}` : ASK_SYSTEM) + (web ? `\n\n${WEB_RULES}` : '');
 function userMsg(mode: string, input: In, ps: P[], web: boolean) {
   const pack = ps.map((p, i) => `[${i + 1}] (${p.kind === 'lesson' ? 'مقرّر' : 'تحضير'}: ${str(p.title, 200) || '—'} — ${str(p.where, 200)} — ${str(p.field, 80)})\n${str(p.text, 2200)}`).join('\n\n');
-  const lib = mode === 'athar' ? '' : (ps.length ? `مقاطع المكتبة:\n\n${pack}` : 'مقاطع المكتبة: لا شيء في مكتبة الجمعية يطابق هذا الموضوع بعد.') + '\n\n---\n';
+  const lib = mode === 'athar' ? '' : (ps.length ? `مقاطع المكتبة:\n\n${pack}` : 'مقاطع المكتبة: لا شيء في المكتبة يطابق هذا الموضوع بعد.') + '\n\n---\n';
   const lines = FIELDS.filter(([k]) => input[k] != null && String(input[k]).trim())
     .map(([k, t]) => `${k === 'q' && mode !== 'ask' ? (mode === 'verify' ? 'النصّ' : 'الطلب') : t}: ${str(input[k], k === 'month' ? 8000 : 1500)}`);
   let msg = lib + lines.join('\n');
