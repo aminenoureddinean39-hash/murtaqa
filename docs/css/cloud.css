@@ -36,3 +36,13 @@
 @media (min-width:1100px){ .who .mq-acts{flex-wrap:wrap} .who .mq-acts [data-mq-bell]{flex-basis:100%;justify-content:center} }
 /* الشاشات الضيّقة (٣٦٠ نقطة): «تسجيل الخروج» داخل «حسابي» فلا يفيض الشريط العلويّ */
 @media (max-width:400px){ .mq-acts [data-mq-out]{display:none} }
+/* المنظومات */
+.mq-orgbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;max-width:1180px;margin:.6rem auto 0;padding:.45rem .8rem;border-radius:12px;font-size:.84rem;background:var(--card,#fff);border:1px solid var(--line,#e5e0d4)}
+.mq-orgbar.trial{background:rgba(212,169,79,.12);border-color:rgba(212,169,79,.45)}
+.mq-orgbar .btn-s{white-space:nowrap}
+@media (max-width:720px){ .mq-orgbar{margin:.5rem .6rem 0} }
+.mq-orgs{list-style:none;margin:.2rem 0 .4rem;padding:0;display:grid;gap:.35rem}
+.mq-orgs li{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.mq-row{display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap}
+.mq-row label{margin:0}
+.mq-req{padding:.5rem 0;border-top:1px solid var(--line,#e5e0d4)}

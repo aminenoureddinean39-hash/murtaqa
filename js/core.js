@@ -2405,7 +2405,7 @@ const Murtaqa = (() => {
     const colArr = 'array[' + cols.map(c => "'" + c + "'").join(',') + ']::text[]';
     let last = '';
     for (;;) {
-      const rows = await sbSql(`select path, md5(data::text) h from public.docs where (col = any(${colArr}) or path = 'config/ward') and path > ${"'" + last.replace(/'/g, "''") + "'"} order by path limit 2000`);
+      const rows = await sbSql(`select path, md5(data::text) h from public.docs where org = 'main' and (col = any(${colArr}) or path = 'config/ward') and path > ${"'" + last.replace(/'/g, "''") + "'"} order by path limit 2000`);
       for (const x of rows) if (x?.path) R.set(x.path, x.h);
       if (rows.length < 2000) break;
       last = rows[rows.length - 1].path;
@@ -2434,7 +2434,7 @@ const Murtaqa = (() => {
     for (let i = 0; i < need.length;) {
       let n = 60, rows;
       for (;;) {
-        try { rows = await sbSql(`select path, data, md5(data::text) h from public.docs where path = any(${sqlList(need.slice(i, i + n))})`); break; }
+        try { rows = await sbSql(`select path, data, md5(data::text) h from public.docs where org = 'main' and path = any(${sqlList(need.slice(i, i + n))})`); break; }
         catch (e) { if (e.code === 'response_too_large' && n > 1) { n = Math.max(1, n >> 2); continue; } throw e; }
       }
       for (const x of rows) fetched.set(x.path, x);
@@ -2469,14 +2469,14 @@ const Murtaqa = (() => {
       while (i < items.length && (batch.length === 0 || size + items[i].n < 900000)) { batch.push(items[i]); size += items[i].n; i++; }
       const json = JSON.stringify(batch.map(x => ({ p: x.p, d: x.d })));
       const rows = await sbSql(`with q as (${QUIET}), x as (select e->>'p' path, e->'d' data from jsonb_array_elements(${dollar(json)}::jsonb) e)
-insert into public.docs(path, data) select x.path, x.data from x, q on conflict (path) do update set data = excluded.data returning path, md5(data::text) h`);
+insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q on conflict (org, path) do update set data = excluded.data returning path, md5(data::text) h`);
       const hs = new Map(rows.map(x => [x.path, x.h]));
       for (const x of batch) if (hs.has(x.p)) { next.set(x.p, [lh.get(x.p), hs.get(x.p)]); st.pushed++; }
       onStep(`رفع إلى السحابة… ${st.pushed} / ${items.length}`);
     }
     for (let i = 0; i < pushDel.length; i += 300) {
       const part = pushDel.slice(i, i + 300);
-      await sbSql(`with q as (${QUIET}) delete from public.docs d using q where d.path = any(${sqlList(part)})`);
+      await sbSql(`with q as (${QUIET}) delete from public.docs d using q where d.org = 'main' and d.path = any(${sqlList(part)})`);
       for (const p of part) { next.delete(p); st.deletedThere++; }
     }
     // 8) حفظ السجلّ

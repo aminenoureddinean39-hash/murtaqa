@@ -65,9 +65,13 @@ async function sendTo(uids: string[], payload: Record<string, unknown>) {
   return { sent, devices: subs.length };
 }
 
-async function admins() {
-  const owners = (await rest('app_owner?select=uid')) as { uid: string }[];
-  const acc = (await rest('docs?col=eq.access&data->>role=eq.admin&select=path,data')) as { path: string; data: { status?: string } }[];
+// إدارة منظومةٍ بعينها: مالكها، ومن أُسندت إليه «الإدارة العامة» فيها
+const ORG = /^[a-z0-9_]{3,40}$/;
+const orgOf = (b: { org?: string }) => ORG.test(String(b.org || '')) ? String(b.org) : 'main';
+async function admins(org: string) {
+  const own = (await rest(`orgs?id=eq.${org}&select=owner`)) as { owner: string }[];
+  const owners = own?.length ? own.map(o => ({ uid: o.owner })) : org === 'main' ? (await rest('app_owner?select=uid')) as { uid: string }[] : [];
+  const acc = (await rest(`docs?org=eq.${org}&col=eq.access&data->>role=eq.admin&select=path,data`)) as { path: string; data: { status?: string } }[];
   const ids = new Set(owners.map(o => o.uid));
   for (const a of acc) if (a.data?.status !== 'suspended') ids.add(a.path.split('/')[1]);
   return [...ids].filter(x => /^[0-9a-f-]{36}$/.test(x));
@@ -79,14 +83,14 @@ const ROLES: Record<string, string> = {
   mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة'
 };
 const UUID = /^[0-9a-f-]{36}$/;
-async function nameOf(col: string, id?: string) {
+async function nameOf(org: string, col: string, id?: string) {
   if (!id) return '';
-  const d = (await rest(`docs?path=eq.${encodeURIComponent(col + '/' + id)}&select=data`))?.[0]?.data;
+  const d = (await rest(`docs?org=eq.${org}&path=eq.${encodeURIComponent(col + '/' + id)}&select=data`))?.[0]?.data;
   return String(d?.name || d?.full_name || '').slice(0, 80);
 }
-async function assigned(body: { type: string; path?: string; op?: string; actor?: string }) {
-  const path = String(body.path || '');
-  const doc = (await rest(`docs?path=eq.${encodeURIComponent(path)}&select=data`))?.[0]?.data;
+async function assigned(body: { type: string; path?: string; org?: string; op?: string; actor?: string }) {
+  const path = String(body.path || ''), org = orgOf(body);
+  const doc = (await rest(`docs?org=eq.${org}&path=eq.${encodeURIComponent(path)}&select=data`))?.[0]?.data;
   if (!doc) return { sent: 0, devices: 0 };
   if (body.type === 'access') {
     const uid = path.split('/')[1];
@@ -94,7 +98,7 @@ async function assigned(body: { type: string; path?: string; op?: string; actor?
     if (doc.status === 'suspended')
       return sendTo([uid], { title: 'مُرتقى', body: 'عُلّقت صلاحيتك مؤقّتًا. راجع الإدارة إن كان في الأمر خطأ.', url: SITE, tag: 'acc-' + uid });
     const roles = (Array.isArray(doc.roles) && doc.roles.length ? doc.roles : [doc.role]).map((r: string) => ROLES[r]).filter(Boolean).join(' · ');
-    const club = await nameOf('clubs', doc.club_id);
+    const club = await nameOf(org, 'clubs', doc.club_id);
     return sendTo([uid], {
       title: body.op === 'INSERT' ? 'أُسندت إليك صلاحيتك في مُرتقى' : 'عُدّلت صلاحيتك في مُرتقى',
       body: `${roles || 'عضو'}${club ? ' — ' + club : ''}. افتح التطبيق لتبدأ.`, url: SITE, tag: 'acc-' + uid
@@ -103,7 +107,7 @@ async function assigned(body: { type: string; path?: string; op?: string; actor?
   // استمارة نزول: يُشعَر مربّو الفوج ومساعدوهم، ورئيس النادي ومتابعه
   if (body.type === 'visit') {
     if (!/^visits\//.test(path) || !doc.group_id) return { sent: 0, devices: 0 };
-    const acc = (await rest('docs?col=eq.access&select=path,data')) as { path: string; data: Record<string, unknown> }[];
+    const acc = (await rest(`docs?org=eq.${org}&col=eq.access&select=path,data`)) as { path: string; data: Record<string, unknown> }[];
     const to = new Set<string>();
     for (const a of acc) {
       const d = a.data || {}; if (d.status === 'suspended') continue;
@@ -113,7 +117,7 @@ async function assigned(body: { type: string; path?: string; op?: string; actor?
       if ((rs.includes('club_manager') || rs.includes('club_followup')) && d.club_id && d.club_id === doc.club_id) to.add(a.path.split('/')[1]);
     }
     to.delete(String(body.actor || ''));
-    const g = await nameOf('groups', String(doc.group_id));
+    const g = await nameOf(org, 'groups', String(doc.group_id));
     const band = doc.total == null ? '' : doc.total >= 85 ? 'ممتاز' : doc.total >= 70 ? 'جيّد' : doc.total >= 50 ? 'مقبول' : 'يحتاج مرافقة';
     return sendTo([...to].filter(x => UUID.test(x)), {
       title: `نزول ميدانيّ إلى ${g || 'الفوج'}`,
@@ -145,10 +149,18 @@ Deno.serve(async (req) => {
       const want = await priv('hook');
       if (!want || hook !== want) return json({ error: 'forbidden' }, 403);
       if (body.type === 'access' || body.type === 'task' || body.type === 'visit') return json(await assigned(body));
+      // طلب منظومة جديدة: إلى مالك المنصّة
+      if (body.type === 'org_request') {
+        const o = (await rest(`orgs?id=eq.${orgOf(body)}&select=req_name`))?.[0];
+        const owners = ((await rest('app_owner?select=uid')) as { uid: string }[]).map(x => x.uid);
+        return json(await sendTo(owners, { title: 'طلب منظومة جديدة في مُرتقى',
+          body: `«${String(o?.req_name || 'منظومة').slice(0, 80)}» تطلب الموافقة. افتح «حسابي» لتقرّر.`, url: SITE, tag: 'org-' + orgOf(body) }));
+      }
       if (body.type !== 'request' || !/^access_requests\/[0-9a-f-]{36}$/.test(String(body.path))) return json({ error: 'bad' }, 400);
-      const doc = (await rest(`docs?path=eq.${encodeURIComponent(body.path)}&select=data`))?.[0]?.data || {};
+      const org = orgOf(body);
+      const doc = (await rest(`docs?org=eq.${org}&path=eq.${encodeURIComponent(body.path)}&select=data`))?.[0]?.data || {};
       const name = String(doc.name || 'أخ جديد').slice(0, 80);
-      const r = await sendTo(await admins(), {
+      const r = await sendTo(await admins(org), {
         title: 'طلب انضمام جديد إلى مُرتقى',
         body: `${name} سجّل وينتظر أن تُسند إليه صلاحيته.`,
         url: SITE + '?v=access', tag: 'req-' + String(body.path).split('/')[1]

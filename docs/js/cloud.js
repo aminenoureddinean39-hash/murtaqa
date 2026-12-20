@@ -86,7 +86,14 @@
       clear: () => tx('readwrite', s => s.clear()).catch(() => {}),
     };
   })();
-  const ckey = (k) => (auth?.user?.id || '') + '|' + k;
+  /* ---------- المنظومة الحاليّة ----------
+     كلّ حساب له مساحة تجريبيّة خاصّة، وقد يكون عضوًا في منظومة أو أكثر؛ والوثائق كلّها تُقرأ وتُكتب في المنظومة الحاليّة. */
+  const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join';
+  let org = localStorage.getItem(ORG_KEY) || 'main';
+  let orgs = [];
+  const setOrg = (id) => { org = id; localStorage.setItem(ORG_KEY, id); };
+  const curOrg = () => orgs.find(o => o.id === org) || null;
+  const ckey = (k) => (auth?.user?.id || '') + '|' + org + '|' + k;
 
   let offlineShown = false;
   function setOffline(on) {
@@ -141,7 +148,7 @@
   async function loadCollection(col) {
     const out = []; const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
-      const rows = await rest('GET', `docs?select=path,data&col=eq.${enc(col)}&order=path.asc&limit=${PAGE}&offset=${from}`);
+      const rows = await rest('GET', `docs?select=path,data&org=eq.${enc(org)}&col=eq.${enc(col)}&order=path.asc&limit=${PAGE}&offset=${from}`);
       out.push(...rows); if (rows.length < PAGE) break;
     }
     return out;
@@ -155,20 +162,20 @@
       const get = async () => {
         const k = 'd:' + path, m = memo.get(k);
         if (m && Date.now() - m.t < TTL) return snap(path, await m.v);
-        const v = readThrough(k, async () => (await rest('GET', `docs?select=data&path=eq.${enc(path)}`))[0]?.data ?? null);
+        const v = readThrough(k, async () => (await rest('GET', `docs?select=data&org=eq.${enc(org)}&path=eq.${enc(path)}`))[0]?.data ?? null);
         memo.set(k, { t: Date.now(), v }); v.catch(() => memo.delete(k));
         return snap(path, await v);
       };
       const set = async (data) => {
         invalidate(col); memo.delete('d:' + path);
-        await rest('POST', 'docs?on_conflict=path', { body: { path, data: JSON.parse(JSON.stringify(data ?? {})) },
+        await rest('POST', 'docs?on_conflict=org,path', { body: { org, path, data: JSON.parse(JSON.stringify(data ?? {})) },
           headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
         invalidate(col);
       };
       return {
         get, set,
         update: async (patch) => { memo.delete('d:' + path); const s = await get(); await set({ ...(s.exists ? s.data() : {}), ...patch }); },
-        delete: async () => { invalidate(col); await rest('DELETE', `docs?path=eq.${enc(path)}`, { headers: { prefer: 'return=minimal' } }); invalidate(col); },
+        delete: async () => { invalidate(col); await rest('DELETE', `docs?org=eq.${enc(org)}&path=eq.${enc(path)}`, { headers: { prefer: 'return=minimal' } }); invalidate(col); },
       };
     },
     collection(col) {
@@ -186,7 +193,7 @@
     me: async () => ({ name: auth?.user?.user_metadata?.name || auth?.user?.email || 'مستخدم', email: auth?.user?.email || null }),
     id: async () => auth?.user?.id || null,
     isOwner: async () => {
-      try { const v = await readThrough('owner', () => rest('POST', 'rpc/murtaqa_is_owner', { body: {} })); return v === true; }
+      try { const v = await readThrough('owner', () => rest('POST', 'rpc/murtaqa_is_owner', { body: { o: org } })); return v === true; }
       catch { return false; }
     },
   };
@@ -234,7 +241,7 @@
 
   async function signOut() {
     try { if (auth) await authCall('logout', null, 'POST', auth.access_token); } catch { /* نكمل */ }
-    saveAuth(null); await idb.clear(); memo.clear();
+    saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); await idb.clear(); memo.clear();
     location.reload();
   }
 
@@ -260,9 +267,10 @@
       <div class="card"><h3 style="margin:0 0 .3rem">حسابي</h3><div class="muted" dir="ltr" style="text-align:start">${mail.replace(/[<>&"]/g, '')}</div>
         <p style="margin:.6rem 0 .3rem"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
         <button type="button" class="btn-2" data-me-out style="width:100%">تسجيل الخروج</button></div>
+      <div data-orgs></div>
       <div class="card mq-del"><h3 style="margin:0;color:#B3261E">حذف الحساب نهائيًّا</h3>
         <p class="muted" style="margin:.4rem 0">يُحذف حسابك وبريدك وصلاحيّاتك واشتراكات الإشعارات وسجلّ استعمالك للمساعد، ولا يمكن التراجع.
-        أمّا السجلّات التربويّة التي أدخلتها (الحصص والرواحل والزيارات) فهي سجلّات المنظومة وتبقى فيها.</p>
+        وتُحذف مساحتك التجريبيّة بما فيها. أمّا السجلّات التربويّة التي أدخلتها في منظومةٍ أنت عضوٌ فيها فهي سجلّاتها وتبقى فيها.</p>
         <label>للتأكيد اكتب كلمة: <b>احذف</b><input data-confirm autocomplete="off"></label>
         <div class="msg err hidden" data-err></div>
         <button type="button" class="btn-2" data-del disabled style="width:100%;color:#B3261E;border-color:#B3261E">حذف حسابي نهائيًّا</button></div>
@@ -277,12 +285,13 @@
       btn.disabled = true; err.classList.add('hidden');
       try {
         const r = await rest('POST', 'rpc/murtaqa_delete_me', { body: {} });
-        if (r === 'owner') { err.textContent = 'هذا حساب مالك المنظومة؛ لا يُحذف من هنا حتى لا تبقى المنظومة بلا مالك. انقل الملكية أوّلًا.'; err.classList.remove('hidden'); return; }
-        saveAuth(null); await idb.clear(); memo.clear(); close();
+        if (r === 'owner') { err.textContent = 'أنت مالك منظومة فعليّة؛ لا يُحذف حسابك من هنا حتى لا تبقى المنظومة بلا مالك. انقل الملكية أوّلًا.'; err.classList.remove('hidden'); return; }
+        saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); await idb.clear(); memo.clear(); close();
         loginScreen('in', 'حُذف حسابك وبياناتك الشخصيّة نهائيًّا. جزاك الله خيرًا على ما قدّمت.');
       } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); btn.disabled = false; }
     };
     document.body.appendChild(d);
+    if (orgs.length) orgCards($('[data-orgs]', d));
     requestAnimationFrame(() => d.classList.add('on'));
   }
 
@@ -320,7 +329,7 @@
         <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
         <div class="msg err hidden" data-err></div>
         <button type="submit" class="mq-go">${up ? 'إنشاء الحساب' : 'دخول'}</button>
-        ${up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">بعد إنشاء الحساب يصل طلبك إلى الإدارة العامة، فتُسند إليك ناديك أو فوجك أو مشروعك.</p>'
+        ${up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، فارغةً وكلّ شيء فيها مفتوح. وإن دعتك منظومةٌ برابط أو رمز فانضمّ إليها من «حسابي».</p>'
              : '<button type="button" class="linkish" data-forgot>نسيت كلمة المرور؟</button>'}
       </form>
       <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>`);
@@ -376,11 +385,137 @@
       catch (e) { if (!auth || e.status === 401 || e.status === 403) { saveAuth(null); return loginScreen('in', 'انتهت الجلسة؛ ادخل من جديد.'); } }
     }
     $('#boot').innerHTML = '<div><div class="spin"></div><div class="muted">جارٍ فتح قاعدة البيانات…</div></div>';
+    await pickOrg();
     const app = typeof Murtaqa !== 'undefined' ? Murtaqa : null;   // معرَّف في core.js بـ const، فلا يكون على window
     await app.boot();
     decorate($('#who'));
+    orgBar();
     pushRenew();
     if (app.state.pending || !app.state.ready) decorate($('#boot .card') || $('#boot'));
+  }
+
+  /* ---------- المنظومات: المساحة التجريبيّة، والانضمام، والتبديل ---------- */
+  const rpc = (fn, body = {}) => rest('POST', 'rpc/' + fn, { body });
+  const REL = { owner: 'مالكها', member: 'عضو', suspended: 'موقوف', pending: 'بانتظار القبول' };
+  const orgLabel = (o) => o.kind === 'trial' ? 'مساحتي التجريبيّة' : o.name;
+  async function pickOrg() {
+    // رابط دعوة: ?join=الرمز (يُحفظ إلى ما بعد الدخول)
+    try {
+      const q = new URLSearchParams(location.search), j = q.get('join');
+      if (j) { sessionStorage.setItem(JOIN_KEY, j); q.delete('join'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+    } catch { /* لا شيء */ }
+    try { orgs = await readThrough('orgs', () => rpc('murtaqa_start')) || []; } catch { orgs = []; }
+    const code = sessionStorage.getItem(JOIN_KEY);
+    if (code && navigator.onLine !== false) {
+      sessionStorage.removeItem(JOIN_KEY);
+      try {
+        const r = await rpc('murtaqa_join', { code });
+        if (r?.id) { orgs = await rpc('murtaqa_my_orgs') || orgs; setOrg(r.id);
+          setTimeout(() => note(curOrg()?.rel === 'pending' ? `أُرسل طلب انضمامك إلى «${r.name}»؛ تقبله إدارتها فتُسند إليك صفتك.` : `أنت الآن في «${r.name}».`), 900); }
+        else setTimeout(() => note('رمز الدعوة غير صحيح أو انتهى؛ اطلب رابطًا جديدًا من إدارة المنظومة.', 'err'), 900);
+      } catch (e) { setTimeout(() => note(e.message, 'err'), 900); }
+    }
+    if (!orgs.length) return;   // دون اتّصال ولا نسخة محفوظة: نبقى على المحفوظ
+    // تبقى المنظومة المختارة؛ إلا مساحةً تجريبيّة لم يخترها صاحبها بنفسه وقد صار عضوًا في منظومة فعليّة (دعوة بالبريد مثلًا)
+    const c = curOrg();
+    if (!c || (c.kind === 'trial' && !localStorage.getItem(ORG_KEY + '_pick'))) {
+      const pref = orgs.find(o => o.kind !== 'trial' && (o.rel === 'member' || o.rel === 'owner'))
+        || orgs.find(o => o.kind === 'trial') || orgs[0];
+      setOrg(pref.id);
+    } else setOrg(org);
+  }
+  function switchOrg(id) { setOrg(id); localStorage.setItem(ORG_KEY + '_pick', '1'); memo.clear(); location.reload(); }
+
+  // شريط رفيع أعلى الصفحة: أين أنا؟
+  function orgBar() {
+    const o = curOrg(); $('#mq-orgbar')?.remove();
+    if (!o || (o.kind !== 'trial' && orgs.length < 2)) return;
+    const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar' + (o.kind === 'trial' ? ' trial' : '');
+    b.innerHTML = o.kind === 'trial'
+      ? `<span><b>مساحتك التجريبيّة</b> — كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
+         <button type="button" class="btn-2 btn-s" data-o>الانضمام إلى منظومة · التحويل</button>`
+      : `<span>أنت في <b>${esc(o.name)}</b></span><button type="button" class="btn-2 btn-s" data-o>تبديل المنظومة</button>`;
+    $('[data-o]', b).onclick = accountSheet;
+    const app = $('#app'), v = $('#view'); if (app && v) app.insertBefore(b, v);
+  }
+
+  // بطاقات المنظومات في «حسابي»
+  const ROLE_PICK = [['mentor', 'مربّي فوج'], ['assistant', 'مساعد مربّي'], ['club_manager', 'رئيس النادي'], ['club_followup', 'متابع النادي'],
+    ['followup', 'المتابع المركزي'], ['module_lead', 'مسؤول مشروع'], ['raheel', 'راحلة'], ['admin', 'الإدارة العامة']];
+  async function orgCards(el) {
+    const o = curOrg();
+    const list = orgs.map(x => `<li><button type="button" class="${x.id === org ? '' : 'btn-2 '}btn-s" data-sw="${esc(x.id)}" ${x.id === org ? 'disabled' : ''}>${x.id === org ? 'الحاليّة' : 'انتقل'}</button>
+        <span><b>${esc(orgLabel(x))}</b> <span class="muted">· ${x.kind === 'trial' ? 'لك وحدك' : REL[x.rel] || ''}</span></span></li>`).join('');
+    el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">منظوماتي</h3><ul class="mq-orgs">${list}</ul>
+        ${orgs.some(x => x.kind === 'trial') ? '' : '<button type="button" class="btn-2 btn-s" data-trial>افتح مساحة تجريبيّة خاصّة بي</button>'}
+        <form data-join class="mq-row" style="margin-top:.6rem"><label style="flex:1">رمز دعوة إلى منظومة<input name="code" dir="ltr" autocomplete="off" maxlength="12" placeholder="مثل: H7BF2W4K"></label><button>انضمام</button></form>
+        <div class="muted" style="font-size:.8rem">أو افتح رابط الدعوة الذي أرسلته إليك إدارة المنظومة. وإن أضافت بريدك مسبقًا دخلتَها بصفتك مباشرة.</div></div>
+      <div data-adm></div><div data-plat></div>`;
+    el.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => switchOrg(b.dataset.sw));
+    $('[data-trial]', el)?.addEventListener('click', async () => { try { switchOrg(await rpc('murtaqa_new_trial')); } catch (e) { note(e.message, 'err'); } });
+    $('[data-join]', el).onsubmit = async (e) => {
+      e.preventDefault(); const code = e.target.code.value.trim(); if (!code) return;
+      try { const r = await rpc('murtaqa_join', { code });
+        if (!r?.id) return note('رمز الدعوة غير صحيح؛ تحقّق منه أو اطلب رابطًا جديدًا.', 'err');
+        switchOrg(r.id);
+      } catch (x) { note(x.message, 'err'); }
+    };
+    if (o?.admin) adminCard($('[data-adm]', el), o).catch(() => {});
+    if (o?.id === 'main' && o.rel === 'owner') platformCard($('[data-plat]', el)).catch(() => {});
+  }
+
+  async function adminCard(el, o) {
+    const i = await rpc('murtaqa_org_info', { o: o.id });
+    if (i.kind === 'trial') {
+      el.innerHTML = `<div class="card"><h3 style="margin:0 0 .3rem">تحويل المساحة إلى منظومة فعليّة</h3>
+        ${i.req === 'pending' ? `<p class="msg info" style="margin:.3rem 0">طلبك تحويلها إلى «${esc(i.req_name)}» قيد المراجعة؛ يصلك القرار هنا.</p>`
+        : `${i.req === 'rejected' ? '<p class="msg err" style="margin:.3rem 0">لم يُقبل الطلب السابق؛ يمكنك تعديله وإعادة إرساله.</p>' : ''}
+          <p class="muted" style="margin:.2rem 0 .5rem">إذا أردت أن يعمل معك مربّون ومساعدون، فاطلب تحويلها إلى منظومة باسم جمعيّتك أو مؤسّستك.
+          تبقى بياناتك كما هي، وبعد الموافقة تحصل على رمز دعوة وتضيف أعضاءك.</p>
+          <form data-req><label>اسم المنظومة<input name="nm" maxlength="120" required value="${esc(i.req_name || '')}"></label>
+          <label>تعريف موجز (الولاية، طبيعة العمل)<textarea name="note" rows="2" maxlength="600"></textarea></label><button>إرسال الطلب</button></form>`}</div>`;
+      $('[data-req]', el)?.addEventListener('submit', async (e) => {
+        e.preventDefault(); const f = e.target;
+        try { await rpc('murtaqa_request_org', { o: o.id, nm: f.nm.value, note: f.note.value }); note('أُرسل الطلب'); orgs = await rpc('murtaqa_my_orgs'); adminCard(el, o); }
+        catch (x) { note(x.message, 'err'); }
+      });
+      return;
+    }
+    const link = location.origin + location.pathname + '?join=' + i.code;
+    el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">إدارة «${esc(i.name)}»</h3>
+      ${i.owner ? `<form data-ren class="mq-row"><label style="flex:1">اسم المنظومة<input name="nm" maxlength="120" value="${esc(i.name)}"></label><button class="btn-2">حفظ</button></form>` : ''}
+      <div style="margin:.5rem 0"><div class="muted" style="font-size:.85rem">رمز الدعوة — من أدخله أو فتح الرابط وصلك طلبه في «الصلاحيات» فتقبله وتسند إليه صفته:</div>
+        <div class="mq-row" style="align-items:center"><b dir="ltr" style="font-size:1.2rem;letter-spacing:.12em">${esc(i.code || '')}</b>
+        <button type="button" class="btn-s" data-cp>نسخ رابط الدعوة</button><button type="button" class="btn-2 btn-s" data-new>رمز جديد</button></div></div>
+      <h4 style="margin:.8rem 0 .3rem">إضافة بريد مسبقًا</h4>
+      <p class="muted" style="font-size:.82rem;margin:0 0 .4rem">حين يدخل صاحب هذا البريد (بعد تأكيده) يجد نفسه في المنظومة بالصفة التي اخترتها، دون انتظار.</p>
+      <form data-inv class="mq-row"><input name="mail" type="email" dir="ltr" required placeholder="name@example.com" style="flex:2">
+        <select name="role" style="flex:1">${ROLE_PICK.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button>إضافة</button></form>
+      <ul class="mq-orgs">${(i.invites || []).map(v => `<li><button type="button" class="btn-2 btn-s" data-rm="${esc(v.email)}">إلغاء</button>
+        <span dir="ltr">${esc(v.email)}</span> <span class="muted">· ${esc((ROLE_PICK.find(r => r[0] === v.data?.role) || [, ''])[1])} · لم يدخل بعد</span></li>`).join('')}</ul></div>`;
+    $('[data-cp]', el).onclick = async () => { try { await navigator.clipboard.writeText(link); note('نُسخ الرابط: ' + link); } catch { prompt('انسخ الرابط:', link); } };
+    $('[data-new]', el).onclick = async () => { if (!confirm('يبطل الرمز الحاليّ ورابطه. أنشئ رمزًا جديدًا؟')) return;
+      try { await rpc('murtaqa_org_code', { o: o.id }); adminCard(el, o); } catch (x) { note(x.message, 'err'); } };
+    $('[data-ren]', el)?.addEventListener('submit', async (e) => { e.preventDefault();
+      try { await rpc('murtaqa_org_rename', { o: o.id, nm: e.target.nm.value }); note('حُفظ الاسم'); orgs = await rpc('murtaqa_my_orgs'); } catch (x) { note(x.message, 'err'); } });
+    $('[data-inv]', el).onsubmit = async (e) => { e.preventDefault(); const f = e.target;
+      try { await rpc('murtaqa_invite', { o: o.id, mail: f.mail.value, roles: [f.role.value] }); note('أُضيف البريد'); adminCard(el, o); } catch (x) { note(x.message, 'err'); } };
+    el.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+      try { await rpc('murtaqa_uninvite', { o: o.id, mail: b.dataset.rm }); adminCard(el, o); } catch (x) { note(x.message, 'err'); } });
+  }
+
+  // مالك المنصّة: طلبات المنظومات الجديدة
+  async function platformCard(el) {
+    const rs = await rpc('murtaqa_org_requests');
+    if (!rs?.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">طلبات منظومات جديدة</h3>
+      <p class="muted" style="font-size:.82rem;margin:0 0 .4rem">بموافقتك تصير المساحة التجريبيّة منظومةً مستقلّة يديرها صاحبها؛ ولا تطّلع أنت على بياناتها.</p>
+      ${rs.map(r => `<div class="mq-req"><b>${esc(r.name)}</b><div class="muted" style="font-size:.82rem">${esc(r.by)} <span dir="ltr">${esc(r.email || '')}</span> · ${r.docs} سجلًّا</div>
+        ${r.note ? `<div style="font-size:.85rem;margin:.2rem 0">${esc(r.note)}</div>` : ''}
+        <button type="button" class="btn-s" data-ok="${esc(r.id)}">موافقة</button> <button type="button" class="btn-2 btn-s" data-no="${esc(r.id)}">اعتذار</button></div>`).join('')}</div>`;
+    el.querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = async () => {
+      try { await rpc('murtaqa_decide_org', { o: b.dataset.ok || b.dataset.no, ok: !!b.dataset.ok }); note(b.dataset.ok ? 'وُوفق على المنظومة' : 'سُجّل الاعتذار'); platformCard(el); }
+      catch (x) { note(x.message, 'err'); } });
   }
 
   /* ---------- الإشعارات (Web Push): تصل ولو كان التطبيق مغلقًا ---------- */
