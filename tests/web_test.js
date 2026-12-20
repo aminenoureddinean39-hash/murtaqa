@@ -215,7 +215,7 @@ const srv = http.createServer((q, r) => {
   check(await M(() => /﴿البقرة: 153﴾/.test(document.querySelector('#lar .ans').textContent) && !!document.querySelector('[data-deepen]')), 'web ask: final answer + document button');
   check(askLog.at(-1)?.stream === true && askLog.at(-1)?.web === false, 'web ask: first request streams without web search');
   await pg.click('[data-deepen]'); await pg.waitForFunction(() => /موثَّق/.test(document.querySelector('.ai-foot')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
-  check(askLog.at(-1)?.web === true && await M(() => !!document.querySelector('.lib-wsrc a[href="https://x.org/k"]')), 'web ask: documenting searches and lists sources');
+  check(askLog.at(-1)?.web === true && await M(() => !document.querySelector('.lib-wsrc, .lib-ans a[href^="http"]')), 'web ask: documenting searches, no outside links under the answer');
   await shot('w_m_ask');
   await pg.click('#who [data-mq-out]').catch(() => {});
   console.log('REST calls:', hits.rest);

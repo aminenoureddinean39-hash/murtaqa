@@ -77,8 +77,8 @@ const MOCK = `
   ok(c.opts.webSearch === true && c.opts.modelTier === 'complex' && c.opts.cache === false, 'documenting uses web search');
   ok(/المرتكزات الخمسة/.test(c.t) && /لديك الآن بحثٌ في الشبكة/.test(c.t), 'prompt has framework + Maliki + web rules');
   ok(/السؤال: كيف أعالج الفتور/.test(c.t), 'question field');
-  const src = await M(() => [...document.querySelectorAll('.lib-wsrc a')].map(a => [a.href, a.textContent, a.rel]));
-  ok(src.length === 1 && src[0][0] === 'https://example.org/qurtubi/2/153' && src[0][1] === 'تفسير القرطبي <b>x</b>' && /noopener/.test(src[0][2]), 'web sources: http only, deduped, text: ' + JSON.stringify(src));
+  // المصدر يُذكر في موضعه من الجواب: لا قائمة تحته، ولا رابط يُخرج من التطبيق، ولا اسم موقع
+  ok(await M(() => !document.querySelector('.lib-wsrc, .lib-src, .lib-srch') && !document.querySelector('.lib-ans a[target="_blank"], .lib-ans a[href^="http"]') && !/example\.org/.test(document.querySelector('.lib-ans').textContent)), 'no source list, outside links or site names under the answer');
   ok(await M(() => !document.querySelector('.lib-wsrc b') && !window.__xss && !document.querySelector('.ans img')), 'no markup from answer or sources');
   ok(await M(() => /موثَّقٌ من كتب أهل العلم/.test(document.querySelector('.ai-foot').textContent)), 'draft footer mentions sources');
   ok(await M(() => !/الشاملة|أحمد السيد|الباحث القرآني|الجمعية|Claude|tafsir\.app|shamela/i.test(document.querySelector('#lib-pane').innerText)), 'no external names in UI text');
@@ -101,7 +101,7 @@ const MOCK = `
   await pg.click('.modal [data-ayx]'); await pg.waitForSelector('.modal [data-ayout] .lib-ans');
   c = await last();
   ok(/بيان الآية المذكورة/.test(c.t) && /\{\{ق:2:153\}\}/.test(c.t) && /الآية: سورة البقرة \(2\)، الآية 153/.test(c.t) && c.opts.webSearch, 'tafsir prompt');
-  ok(await M(() => document.querySelector('.modal .lib-ans h3').textContent.includes('153') && document.querySelectorAll('.modal .lib-wsrc a').length === 1), 'tafsir card with sources');
+  ok(await M(() => document.querySelector('.modal .lib-ans h3').textContent.includes('153') && !document.querySelector('.modal .lib-wsrc, .modal .lib-ans a[href^="http"]')), 'tafsir card without outside links');
   await shot('ai_ayah');
   await M(() => document.querySelector('.modal [data-x]').click());
 
