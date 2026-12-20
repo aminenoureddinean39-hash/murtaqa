@@ -88,7 +88,7 @@
   })();
   /* ---------- المنظومة الحاليّة ----------
      كلّ حساب له مساحة تجريبيّة خاصّة، وقد يكون عضوًا في منظومة أو أكثر؛ والوثائق كلّها تُقرأ وتُكتب في المنظومة الحاليّة. */
-  const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join';
+  const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join', SEAT_KEY = 'mq_seat';
   let org = localStorage.getItem(ORG_KEY) || 'main';
   let orgs = [];
   const setOrg = (id) => { org = id; localStorage.setItem(ORG_KEY, id); };
@@ -401,10 +401,24 @@
   async function pickOrg() {
     // رابط دعوة: ?join=الرمز (يُحفظ إلى ما بعد الدخول)
     try {
-      const q = new URLSearchParams(location.search), j = q.get('join');
-      if (j) { sessionStorage.setItem(JOIN_KEY, j); q.delete('join'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+      const q = new URLSearchParams(location.search), j = q.get('join'), st = q.get('seat');
+      if (j) sessionStorage.setItem(JOIN_KEY, j);
+      if (st) sessionStorage.setItem(SEAT_KEY, st);
+      if (j || st) { q.delete('join'); q.delete('seat'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
     } catch { /* لا شيء */ }
     try { orgs = await readThrough('orgs', () => rpc('murtaqa_start')) || []; } catch { orgs = []; }
+    // رابط مقعد: ?seat=المنظومة.الرمز — يُربط الحساب بمقعده في الفوج مباشرة
+    const seat = sessionStorage.getItem(SEAT_KEY);
+    if (seat && navigator.onLine !== false) {
+      sessionStorage.removeItem(SEAT_KEY);
+      const [o, c] = seat.split('.');
+      try {
+        const r = await rpc('murtaqa_claim_seat', { o, code: c });
+        if (r?.id) { orgs = await rpc('murtaqa_my_orgs') || orgs; setOrg(r.id); localStorage.setItem(ORG_KEY + '_pick', '1');
+          setTimeout(() => note(`مرحبًا بك في «${r.name}»: رُبط حسابك بمقعد ${r.seat}${r.group ? ' في ' + r.group : ''}.`), 900); }
+        else setTimeout(() => note(r?.error === 'taken' ? 'هذا المقعد مربوط بحساب آخر؛ راجع إدارة المنظومة.' : 'رابط المقعد غير صحيح أو استُعمل؛ اطلب رابطًا جديدًا من الإدارة.', 'err'), 900);
+      } catch (e) { setTimeout(() => note(e.message, 'err'), 900); }
+    }
     const code = sessionStorage.getItem(JOIN_KEY);
     if (code && navigator.onLine !== false) {
       sessionStorage.removeItem(JOIN_KEY);
@@ -516,6 +530,15 @@
     el.querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = async () => {
       try { await rpc('murtaqa_decide_org', { o: b.dataset.ok || b.dataset.no, ok: !!b.dataset.ok }); note(b.dataset.ok ? 'وُوفق على المنظومة' : 'سُجّل الاعتذار'); platformCard(el); }
       catch (x) { note(x.message, 'err'); } });
+  }
+
+  // رابط دعوة خاصّ بمقعد مربٍّ أو مساعد (من صفحة الفوج ← الطاقم)
+  async function seatLink(staffId, name) {
+    const c = await rpc('murtaqa_seat_code', { o: org, staff: staffId });
+    const link = location.origin + location.pathname + '?seat=' + org + '.' + c;
+    const msg = `رابط دعوة ${name || 'المربّي'}: من يفتحه ويسجّل يُربط حسابه بهذا المقعد مباشرة، ويُستعمل مرّة واحدة.`;
+    try { if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ title: 'دعوة إلى مُرتقى', text: msg, url: link }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(link); note('نُسخ ' + msg); } catch { prompt(msg, link); }
   }
 
   /* ---------- الإشعارات (Web Push): تصل ولو كان التطبيق مغلقًا ---------- */
@@ -663,7 +686,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard };
+  window.MurtaqaCloud = { seatLink, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

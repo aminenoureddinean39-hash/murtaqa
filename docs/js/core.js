@@ -853,11 +853,29 @@ const Murtaqa = (() => {
     if (p[0] === 'access' && p[1] && method === 'PUT') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
       const [reqDoc, curDoc] = await Promise.all([oneOf('access_requests', p[1]).catch(() => null), oneOf('access', p[1]).catch(() => null)]);
+      // ربط الحساب بمقعده في الفوج (مربٍّ أو مساعد): الاسم الرسميّ ما سجّلته الإدارة، والفوج والصفة منه
+      let seat = null;
+      if (body.staff_id !== undefined) {
+        const staff = await rowsOf('staff');
+        seat = body.staff_id ? staff.find(x => x.id === String(body.staff_id)) : null;
+        if (body.staff_id && !seat) throw new Error('المقعد غير موجود');
+        if (seat?.account_id && seat.account_id !== p[1]) throw new Error('هذا المقعد مربوط بحساب آخر؛ افكّ ربطه أوّلًا');
+        for (const st of staff.filter(x => x.account_id === p[1] && x.id !== seat?.id)) { const { id, ...d } = st; delete d.account_id; await docOf('staff', id).set(d); }
+        if (seat && seat.account_id !== p[1]) { const { id, ...d } = seat; await docOf('staff', id).set({ ...d, account_id: p[1] }); }
+      }
+      let roles = rolesOf({ roles: Array.isArray(body.roles) ? body.roles : [], role: body.role });
+      let group_ids = Array.isArray(body.group_ids) ? body.group_ids.map(String) : [];
+      if (seat) {
+        const r = seat.role === 'مساعد المربّي' ? 'assistant' : 'mentor';
+        if (!roles.includes(r)) roles = rolesOf({ roles: [...roles.filter(x => !(x === 'mentor' && r === 'assistant')), r] });
+        if (!group_ids.includes(seat.group_id)) group_ids.push(seat.group_id);
+      }
+      const seatClub = seat ? groupOf(seat.group_id)?.club_id : null;
       await docOf('access', p[1]).set(clean({
-        name: S(body.name, 120), email: S(reqDoc?.email || curDoc?.email, 160) || undefined,
-        ...(() => { const rs = rolesOf({ roles: Array.isArray(body.roles) ? body.roles : [], role: body.role });
-          return { role: rs[0], roles: rs }; })(),
-        club_id: S(body.club_id, 60), group_ids: Array.isArray(body.group_ids) ? body.group_ids : [],
+        name: S(body.name, 120) || seat?.name, email: S(reqDoc?.email || curDoc?.email, 160) || undefined,
+        account_name: S(reqDoc?.name || curDoc?.account_name, 120) || undefined,
+        role: roles[0], roles,
+        club_id: S(body.club_id, 60) || seatClub || undefined, group_ids,
         modules: Array.isArray(body.modules) ? body.modules : ['manhal'],
         status: body.status === 'suspended' ? 'suspended' : 'active',
         updated: today()
@@ -867,6 +885,7 @@ const Murtaqa = (() => {
     }
     if (p[0] === 'access' && p[1] && method === 'DELETE') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
+      for (const st of (await rowsOf('staff')).filter(x => x.account_id === p[1])) { const { id, ...d } = st; delete d.account_id; await docOf('staff', id).set(d); }
       await docOf('access', p[1]).delete();
       return { ok: true };
     }
@@ -1324,7 +1343,7 @@ const Murtaqa = (() => {
       for (const a of live) if (rolesOf(a).includes('club_followup') && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي — له حساب');
       for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي — له حساب');
       if (state.myId) add(state.myId, state.user.full_name, 'أنت');
-      for (const st of staff.filter(x => x.group_id === g.id)) add(null, st.name, st.role + ' — بلا حساب');
+      for (const st of staff.filter(x => x.group_id === g.id && !x.account_id)) add(null, st.name, st.role + ' — بلا حساب');
       return out;
     }
     if (path === '/tasks' && method === 'GET') {
