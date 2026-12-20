@@ -42,6 +42,7 @@ const MOCK = `
 (async () => {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 1200, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.addInitScript(() => { globalThis.MURTAQA_AI_ON = true; });
   const errors = [], fails = [];
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
   await ctx.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ body: fs.readFileSync(QR), contentType: 'text/javascript' }));

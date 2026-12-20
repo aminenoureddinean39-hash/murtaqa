@@ -1094,3 +1094,12 @@ td,th{line-height:1.6}
 #imp-q{margin-top:.8rem}
 #imp-q .lib-ans{box-shadow:none}
 @media (max-width:760px){.lib-ans>header{flex-direction:column}.ai-modes button{flex:1 1 auto}}
+
+/* المساعد الذكيّ: «قريبًا» */
+.soon-b{display:inline-block;margin-inline-start:.35rem;padding:.05rem .5rem;border-radius:999px;font-size:.7rem;font-weight:700;line-height:1.5;
+  background:var(--surface-2);color:var(--ink-3);border:1px solid var(--line);vertical-align:middle;font-family:var(--ui)}
+.lib-tabs button.soon{color:var(--ink-3);opacity:.75}
+.is-soon{filter:grayscale(1);opacity:.6;cursor:not-allowed}
+.is-soon *{pointer-events:none}
+.prep-ai.is-soon{border-color:var(--line);background:var(--surface-2)}
+.soon-note ul{margin:.3rem 0 .6rem;padding-inline-start:1.3rem;line-height:1.9}
