@@ -3,7 +3,7 @@
    - بطاقة التحضير: يحضّر بها المربّي لقاءه على منهجٍ واحد متدرّج، وأدلّتها موثّقة بروابط إلى مصادرها.
    - البحث: بالكلمة (الأقرب صلة، كلّ الكلمات، أيّ كلمة، العبارة نفسها، مع مطابقة صيغ الكلمة)،
      و«اسأل سؤالًا»: إجابةٌ من محتوى المكتبة مع مصادرها، و«آيات القرآن»: التفسير والغريب وأسباب النزول والإعراب والقراءات لكلّ آية.
-   - المرجعية الفقهية للجمعية: المذهب المالكي؛ وتفاسير المالكية في أوّل القائمة. */
+   - المرجعية الفقهية للمنظومة: المذهب المالكي؛ وتفاسير المالكية في أوّل القائمة. */
 (() => {
   const M = Murtaqa;
   const { esc, $, $$, today, icon, toast, modal, confirmBox } = M;
@@ -352,7 +352,7 @@
     return (Array.isArray(arr) ? arr : []).filter(x => x && httpUrl(x.url) && !seen.has(x.url) && seen.add(x.url))
       .slice(0, 10).map(x => ({ url: String(x.url), title: String(x.title || '').slice(0, 160) }));
   };
-  // في نسخة GitHub: دالّة الخادم (بمفتاح الجمعية). وفي نسخة Claude: قدرة sample.
+  // في نسخة GitHub: دالّة الخادم (بمفتاح المنظومة). وفي نسخة Claude: قدرة sample.
   async function askAI(mode, input, ps = [], opt = {}) {
     const web = !!opt.web && await aiWeb();
     input = { ...input, module_name: input.module_name || (input.module ? modName(input.module) : undefined) };

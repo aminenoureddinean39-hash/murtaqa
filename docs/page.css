@@ -1,0 +1,12 @@
+@font-face{font-family:Naskh;src:url(fonts/naskh-arabic.woff2) format("woff2");font-display:swap}
+:root{--ink:#22203a;--brand:#352B5E;--gold:#B8862B;--bg:#FBF8F1;--line:#E6DFCF}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.85 Naskh,"Noto Naskh Arabic",Tahoma,serif}
+main{max-width:760px;margin:0 auto;padding:1.5rem 1.1rem 3rem}
+header{display:flex;align-items:center;gap:.8rem;margin-bottom:1rem}header img{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:14px;border:1px solid var(--line)}
+h1{font-size:1.6rem;margin:0;color:var(--brand)}h2{font-size:1.18rem;color:var(--brand);margin:1.6rem 0 .3rem;border-bottom:1px solid var(--line);padding-bottom:.2rem}
+.sub{color:#6b6578;font-size:.92rem}ul{padding-inline-start:1.3rem}li{margin:.15rem 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;margin:1rem 0}
+label{display:block;margin:.5rem 0}input{display:block;width:100%;font:inherit;padding:.5rem .7rem;border:1px solid #cfc6b2;border-radius:10px;margin-top:.2rem}
+button{font:inherit;padding:.55rem 1rem;border-radius:10px;border:1px solid #B3261E;background:#fff;color:#B3261E;cursor:pointer;width:100%;margin-top:.6rem}
+button:disabled{opacity:.5;cursor:default}.msg{padding:.6rem .8rem;border-radius:10px;margin:.6rem 0}.err{background:#FDECEA;color:#8C1D18}.ok{background:#EAF4EC;color:#1E5A2E}
+.hidden{display:none}a{color:var(--brand)}footer{margin-top:2rem;color:#6b6578;font-size:.85rem}

@@ -301,3 +301,23 @@ grant execute on function public.murtaqa_ask_add(uuid, date, bigint, bigint, int
 insert into public.murtaqa_private (k, v) values ('ask_daily', '10') on conflict (k) do nothing;
 -- ميزانية Claude الشهرية بالدولار (بعدها يُستعمل المجّاني حتى أوّل الشهر؛ -1 بلا حدّ)
 insert into public.murtaqa_private (k, v) values ('ask_budget_usd', '20') on conflict (k) do nothing;
+
+-- =====================================================================
+-- حذف الحساب (شرط Google Play): يحذف المستخدم حسابه بنفسه مع بياناته الشخصيّة.
+-- تبقى السجلّات التربويّة التي أدخلها (حصص، رواحل، زيارات) لأنها سجلّات المنظومة لا بياناته الشخصيّة.
+-- لا يُحذف حساب مالك المنظومة بهذا الطريق حتى لا تبقى المنظومة بلا مالك.
+-- =====================================================================
+create or replace function public.murtaqa_delete_me() returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  if exists (select 1 from public.app_owner where uid = me) then return 'owner'; end if;
+  delete from public.docs where path in ('access/' || me::text, 'access_requests/' || me::text);
+  delete from public.push_subs where uid = me;
+  delete from public.murtaqa_ask_log where uid = me;
+  delete from auth.users where id = me;
+  return 'deleted';
+end $$;
+revoke execute on function public.murtaqa_delete_me() from public, anon;
+grant execute on function public.murtaqa_delete_me() to authenticated;
