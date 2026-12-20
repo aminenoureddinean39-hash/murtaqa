@@ -174,6 +174,7 @@ img{width:34mm;height:34mm}
       `<button class="btn-2" data-go="hub">${icon('back')} المشاريع</button>`) + `
 
       <div id="mq-push"></div>
+      <div id="mq-ai-use"></div>
       ${reqs.length ? `<div class="card"><header><h3>طلبات دخول جديدة (${reqs.length})</h3></header>
         <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
         <div class="tw"><table><tbody>${reqs.map(r => `<tr>
@@ -248,6 +249,7 @@ img{width:34mm;height:34mm}
     };
 
     window.MurtaqaCloud?.pushCard?.($('#mq-push'));
+    window.MurtaqaCloud?.aiUseCard?.($('#mq-ai-use'));
     $$('[data-assign]').forEach(b => b.onclick = () => modal({ wide: true,
       title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm }),
       actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }));

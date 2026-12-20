@@ -5,7 +5,9 @@
 // - المفاتيح (أسرار الدالّة، لا تظهر في التطبيق)، ويُستعمل أوّل ما وُضع منها بهذا الترتيب:
 //   ANTHROPIC_API_KEY (Claude، مدفوع) ← GEMINI_API_KEY (Google، له طبقة مجّانية) ← GROQ_API_KEY (مجّاني، احتياط).
 //   فإن نفد حدّ مزوّدٍ أو تعذّر انتقل إلى التالي. ومع stream: يرسل الجواب وهو يُكتب (SSE).
-// - الحدّ اليوميّ لكلّ مستخدم: murtaqa_private k='ask_daily' (الافتراضي 30).
+// - الحدّ اليوميّ لكلّ مستخدم: murtaqa_private k='ask_daily' (الافتراضي 10).
+// - الاستهلاك: يُسجَّل لكلّ طلبٍ عددُ الوحدات وكلفتها التقريبية بالدولار (murtaqa_ask_add)،
+//   ويقرؤه المالك وحده: GET ?usage=1 برمز دخوله.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { ASK_SYSTEM, PREP_SYSTEM, TASKS, WEB_RULES } from './prompts.ts';
 import { sheikhPassages, sheikhPack, type SP } from './sheikh.ts';
@@ -88,7 +90,20 @@ function sourcesOf(blocks: Blk[]) {
 }
 
 /* ---------- المزوّدون: كلٌّ يعيد مولّدًا يخرج {d: نصّ} ثمّ {sources} ---------- */
-type Chunk = { d?: string; sources?: { url: string; title: string }[]; web?: boolean };
+type Use = { in: number; out: number; s: number; usd: number };
+type Chunk = { d?: string; sources?: { url: string; title: string }[]; web?: boolean; usage?: Use };
+// أسعار Anthropic بالدولار لكلّ مليون وحدة (مُدخَل، مُخرَج)؛ قراءة المخزَّن ٥٪ من المُدخَل وكتابته ١٢٥٪، والبحث ١٠ دولارات لكلّ ألف
+const PRICE: [RegExp, number, number][] = [[/haiku-5/, 0.1, 0.5], [/sonnet-5/, 2, 10], [/opus-5-5/, 4, 20], [/opus|fable|mythos/, 5, 25], [/./, 3, 15]];
+const CLAUDE_MODEL = 'claude-sonnet-5-5';
+type CU = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null;
+  server_tool_use?: { web_search_requests?: number } | null };
+export function costOf(model: string, u: CU): Use {
+  const [, pi, po] = PRICE.find(([re]) => re.test(model || CLAUDE_MODEL))!;
+  const inp = u.input_tokens || 0, cr = u.cache_read_input_tokens || 0, cw = u.cache_creation_input_tokens || 0, out = u.output_tokens || 0;
+  const s = u.server_tool_use?.web_search_requests || 0;
+  return { in: inp + cr + cw, out, s, usd: (inp * pi + cr * pi * 0.05 + cw * pi * 1.25 + out * po) / 1e6 + s * 0.01 };
+}
+const addUse = (a: Use, b: Use): Use => ({ in: a.in + b.in, out: a.out + b.out, s: a.s + b.s, usd: a.usd + b.usd });
 class Skip extends Error {} // تعذّر هذا المزوّد قبل أن يكتب شيئًا: جرّب التالي
 const T = { system: '', user: '', web: false, mode: 'ask' };
 
@@ -113,17 +128,18 @@ async function* claude(apiKey: string, t: typeof T): AsyncGenerator<Chunk> {
   ] : undefined;
   const messages: { role: string; content: unknown }[] = [{ role: 'user', content: t.user }];
   const blocks: Blk[] = [];
-  type Res = { stop_reason: string; content: Blk[]; container?: { id: string } | null };
-  let container: string | undefined, r: Res | null = null;
+  type Res = { stop_reason: string; content: Blk[]; container?: { id: string } | null; model?: string; usage?: CU };
+  let container: string | undefined, r: Res | null = null, use: Use = { in: 0, out: 0, s: 0, usd: 0 };
   try {
     // أدوات الخادم قد توقف الدور مؤقّتًا (pause_turn): يُعاد إرساله كما هو ليكمل
     for (let i = 0; i < 4; i++) {
       r = await client.beta.messages.create({
-        model: 'claude-opus-5-5', max_tokens: 12000, output_config: { effort: t.web ? 'medium' : 'low' },
+        model: CLAUDE_MODEL, max_tokens: 12000, output_config: { effort: t.web ? 'medium' : 'low' },
         betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         system: t.system, messages, ...(tools ? { tools } : {}), ...(container ? { container } : {})
       } as never) as unknown as Res;
       if (r!.container?.id) container = r!.container.id;
+      if (r!.usage) use = addUse(use, costOf(r!.model || CLAUDE_MODEL, r!.usage));
       blocks.push(...r!.content);
       if (r!.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: r!.content });
@@ -135,7 +151,7 @@ async function* claude(apiKey: string, t: typeof T): AsyncGenerator<Chunk> {
   if (r?.stop_reason === 'refusal') throw Object.assign(new Error('refusal'), { code: 'refusal' });
   const text = blocks.filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
   if (!text) throw new Skip('empty');
-  yield { d: text }; yield { sources: t.web ? sourcesOf(blocks) : [], web: t.web };
+  yield { d: text }; yield { sources: t.web ? sourcesOf(blocks) : [], web: t.web, usage: use };
 }
 
 // Gemini: يُختار أحدث نموذج Flash متاح للمفتاح، ثمّ الأخفّ إن نفد حدّه
@@ -214,18 +230,49 @@ async function* answer(t: typeof T): AsyncGenerator<Chunk> {
   throw Object.assign(new Error('busy'), { code: 'busy' });
 }
 
+// المستخدم صاحب الرمز، أو null
+async function whoIs(req: Request) {
+  const auth = req.headers.get('authorization') || '';
+  if (!/^Bearer\s+\S+/.test(auth)) return null;
+  const u = await fetch(`${BASE}/auth/v1/user`, { headers: { apikey: KEY, Authorization: auth } });
+  return u.ok ? await u.json() : null;
+}
+// استهلاك هذا الشهر والشهر الماضي، للمالك وحده
+async function usageReport(req: Request) {
+  const me = await whoIs(req); if (!me?.id) return json({ error: 'auth' }, 401);
+  const own = await rest(`app_owner?uid=eq.${me.id}&select=uid`);
+  if (!own?.length) return json({ error: 'member' }, 403);
+  const now = new Date(), m0 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), p0 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const d = (x: Date) => x.toISOString().slice(0, 10);
+  const rows: { day: string; uid: string; n: number; in_tok: number; out_tok: number; searches: number; usd: number }[] =
+    await rest(`murtaqa_ask_log?day=gte.${d(p0)}&select=day,uid,n,in_tok,out_tok,searches,usd`) || [];
+  const sum = (from: string, to: string) => {
+    const rs = rows.filter(r => r.day >= from && r.day < to);
+    return { req: rs.reduce((a, r) => a + (r.n || 0), 0), users: new Set(rs.map(r => r.uid)).size, in: rs.reduce((a, r) => a + Number(r.in_tok || 0), 0),
+      out: rs.reduce((a, r) => a + Number(r.out_tok || 0), 0), s: rs.reduce((a, r) => a + (r.searches || 0), 0),
+      usd: Math.round(rs.reduce((a, r) => a + Number(r.usd || 0), 0) * 100) / 100 };
+  };
+  const today = d(now);
+  const cap = Number((await rest(`murtaqa_private?k=eq.ask_daily&select=v`))?.[0]?.v || 10);
+  return json({ month: sum(d(m0), '9999'), prev: sum(d(p0), d(m0)), today: sum(today, today + 'z'), cap,
+    day: now.getUTCDate(), days: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate(),
+    provider: Deno.env.get('ANTHROPIC_API_KEY') ? 'claude' : ready() ? 'free' : 'none' });
+}
+const record = (uid: string, day: string, u?: Use) => u && (u.in || u.out) ? rest('rpc/murtaqa_ask_add', { method: 'POST',
+  body: JSON.stringify({ p_uid: uid, p_day: day, p_in: u.in, p_out: u.out, p_s: u.s, p_usd: Math.round(u.usd * 1e5) / 1e5 }) }).catch(e => console.error('usage', e)) : null;
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   // فحص الجاهزية: هل وُضع مفتاحٌ ما؟ (لا يكشف شيئًا غير ذلك)
-  if (req.method === 'GET') return json({ ready: ready() });
+  if (req.method === 'GET') {
+    if (!new URL(req.url).searchParams.has('usage')) return json({ ready: ready() });
+    try { return await usageReport(req); } catch (e) { console.error(e); return json({ error: 'server' }, 500); }
+  }
   if (req.method !== 'POST') return json({ error: 'bad' }, 405);
   try {
     // من السائل؟ عضوٌ غير موقوف، أو المالك
-    const auth = req.headers.get('authorization') || '';
-    if (!/^Bearer\s+\S+/.test(auth)) return json({ error: 'auth' }, 401);
-    const u = await fetch(`${BASE}/auth/v1/user`, { headers: { apikey: KEY, Authorization: auth } });
-    if (!u.ok) return json({ error: 'auth' }, 401);
-    const me = await u.json();
+    const me = await whoIs(req);
+    if (!me?.id) return json({ error: 'auth' }, 401);
     const [acc, own] = await Promise.all([
       rest(`docs?path=eq.${encodeURIComponent('access/' + me.id)}&select=data`),
       rest(`app_owner?uid=eq.${me.id}&select=uid`)
@@ -236,7 +283,7 @@ Deno.serve(async (req) => {
 
     // الحدّ اليوميّ
     const day = new Date().toISOString().slice(0, 10);
-    const cap = Number((await rest(`murtaqa_private?k=eq.ask_daily&select=v`))?.[0]?.v || 30);
+    const cap = Number((await rest(`murtaqa_private?k=eq.ask_daily&select=v`))?.[0]?.v || 10);
     const used = (await rest(`murtaqa_ask_log?uid=eq.${me.id}&day=eq.${day}&select=n`))?.[0]?.n || 0;
     if (used >= cap) return json({ error: 'limit', left: 0 }, 429);
 
@@ -261,8 +308,9 @@ Deno.serve(async (req) => {
     catch (e) { const c = (e as { code?: string }).code; return json({ error: c === 'refusal' ? 'refusal' : 'busy' }, c === 'refusal' ? 422 : 503); }
 
     if (body.stream !== true) {
-      let text = '', sources: Chunk['sources'] = [], w = false;
-      for (let c = first; !c.done; c = await it.next()) { if (c.value.d) text += c.value.d; if (c.value.sources) { sources = c.value.sources; w = !!c.value.web; } }
+      let text = '', sources: Chunk['sources'] = [], w = false, usage: Use | undefined;
+      for (let c = first; !c.done; c = await it.next()) { if (c.value.d) text += c.value.d; if (c.value.sources) { sources = c.value.sources; w = !!c.value.web; usage = c.value.usage; } }
+      await record(me.id, day, usage);
       if (!text.trim()) return json({ error: 'server' }, 502);
       return json({ text: text.trim(), sources, web: w, left });
     }
@@ -273,7 +321,7 @@ Deno.serve(async (req) => {
         try {
           for (let c = first; !c.done; c = await it.next()) {
             if (c.value.d) send({ d: c.value.d });
-            if (c.value.sources) send({ done: true, sources: c.value.sources, web: !!c.value.web, left });
+            if (c.value.sources) { send({ done: true, sources: c.value.sources, web: !!c.value.web, left }); await record(me.id, day, c.value.usage); }
           }
         } catch (e) { console.error(e); send({ error: 'server' }); }
         ctl.close();
