@@ -715,8 +715,7 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 .mod .sq::after{opacity:.28;filter:blur(30px)}
 .mod .sq::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--khatam) center/56px;opacity:.14;pointer-events:none}
 .mod .sq img{width:72%;height:72%;object-fit:contain;position:relative;z-index:1;filter:drop-shadow(0 2px 6px rgba(0,0,0,.25))}
-.mod .sq.has-logo{background:#FBF8F1!important}
-.mod .sq.has-logo::before{opacity:.06}
+.mod .sq.has-logo img{width:80%;height:80%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.22))}
 .mod .nm{font-size:1.15rem}
 .mod .lock{inset-inline-end:calc(50% - 50px)}
 
@@ -1126,3 +1125,8 @@ td,th{line-height:1.6}
 .lib-steps ol{margin:.4rem 0;padding-inline-start:1.2rem;font-size:.88rem;color:var(--ink-2)}
 .lib-steps li.done{color:var(--brand)}.lib-steps li.done::marker{content:"✓ "}
 .lib-steps li.now{font-weight:600;color:var(--ink)}
+
+/* شعار المنظومة */
+.hub .hub-logo{display:block;width:92px;height:auto;margin:0 auto .6rem;filter:drop-shadow(0 6px 18px rgba(0,0,0,.25))}
+.brand .brand-logo{width:2.1rem;height:2.1rem;padding:.18rem;border-radius:.6rem;background:#FBF8F1;vertical-align:middle;margin-inline-end:.45rem;box-shadow:0 0 0 1px rgba(212,169,79,.35)}
+@media (max-width:640px){.hub .hub-logo{width:72px}}
