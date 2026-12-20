@@ -307,8 +307,16 @@
   }
   // هل يستطيع المساعد البحث في الشبكة؟ (نسخة GitHub: دالّة الخادم دائمًا؛ نسخة Claude: بحسب حدود العرض)
   // هل المساعد متاح أصلًا؟ (نسخة GitHub: إن وُضع مفتاحه في الخادم؛ نسخة Claude: إن أُتيحت قدرة sample)
+  // المساعد الذكيّ مؤجَّل: يظهر مظلَّلًا بشارة «قريبًا» في كلّ مواضعه. اجعلها false لتفعيله.
+  const AI_SOON = !globalThis.MURTAQA_AI_ON; // MURTAQA_AI_ON: للاختبارات وحدها
+  const soonTag = '<span class="soon-b">قريبًا</span>';
+  // يظلّل كتلة ميزةٍ من ميزات المساعد ويعطّل أزرارها
+  const soonBlock = (el) => { if (!el) return; el.classList.add('is-soon'); el.setAttribute('aria-disabled', 'true');
+    $$('button', el).forEach(b => { b.disabled = true; b.title = 'قريبًا'; });
+    const h = el.querySelector('b') || el.querySelector('button'); if (h && !h.querySelector('.soon-b')) h.insertAdjacentHTML('beforeend', ' ' + soonTag); };
   let aiOk = null;
   async function aiOn() {
+    if (AI_SOON) return false;
     if (aiOk !== null) return aiOk;
     const c = window.MurtaqaCloud;
     if (c?.ask) return (aiOk = c.aiReady ? await c.aiReady() : true);
@@ -316,6 +324,7 @@
   }
   let webOk = null;
   async function aiWeb() {
+    if (AI_SOON) return false;
     if (webOk !== null) return webOk;
     if (window.MurtaqaCloud?.ask) return (webOk = await aiOn());
     const sample = await claude.use('sample').catch(() => null);
@@ -449,7 +458,8 @@
     <details class="ayt-more"><summary>تصفّح الآية في كتبها</summary><div class="ayt">${ayahTools(s, a)}</div>${ayahNote}</details>`;
   function wireAyah(b, s, a) {
     const btn = $('[data-ayx]', b);
-    aiWeb().then(ok => { if (!ok && btn.isConnected) { btn.parentElement.hidden = true; $('.ayt-more', b).open = true; } });
+    if (AI_SOON) { soonBlock(btn.parentElement); $('.ayt-more', b).open = true; }
+    else aiWeb().then(ok => { if (!ok && btn.isConnected) { btn.parentElement.hidden = true; $('.ayt-more', b).open = true; } });
     btn.onclick = async () => { btn.disabled = true; await ayahExplain($('[data-ayout]', b), s, a); btn.disabled = false; };
   }
   const ayahModal = (s, a) => modal({ title: `﴿${surahName(s)}: ${a}﴾`, wide: true, body: ayahBody(s, a), onOpen: (b) => wireAyah(b, s, a) });
@@ -466,10 +476,10 @@
     const mods = MODS();
     if (!curMod || !mods.includes(curMod)) curMod = mods[0] || 'manhal';
     view.innerHTML = `<div class="phead"><div><h1>المكتبة والتحضير</h1>
-        <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها، ومساعدٌ ذكيّ يجيب ويكتب ويتحقّق من النصوص، وبيانٌ لكلّ آية من كتب التفسير</div></div>
+        <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها، ${AI_SOON ? '' : 'ومساعدٌ ذكيّ يجيب ويكتب ويتحقّق من النصوص، '}وبيانٌ لكلّ آية من كتب التفسير</div></div>
         <div class="sp"><label class="lib-tf"><span>روابط الآيات إلى</span><select id="lib-tf" aria-label="التفسير المعتمد في روابط الآيات">${AYAH_TOOLS.filter(g => g.tafsir).map(g => `<optgroup label="${esc(g.g)}">${g.items.map(t => `<option value="${t.k}" ${t.k === tafsir() ? 'selected' : ''}>${esc(t.t)}</option>`).join('')}</optgroup>`).join('')}</select></label>
           ${st().suspended ? '' : `<button id="lib-newprep">${icon('plus')} بطاقة تحضير</button>`}</div></div>
-      <div class="lib-tabs" role="tablist">${TABS.map(t => `<button role="tab" data-lt="${t.k}" class="${t.k === libTab ? 'on' : ''}" aria-selected="${t.k === libTab}">${t.t}</button>`).join('')}</div>
+      <div class="lib-tabs" role="tablist">${TABS.map(t => `<button role="tab" data-lt="${t.k}" class="${t.k === libTab ? 'on' : ''}${AI_SOON && t.k === 'ask' ? ' soon' : ''}" aria-selected="${t.k === libTab}">${t.t}${AI_SOON && t.k === 'ask' ? ' ' + soonTag : ''}</button>`).join('')}</div>
       <div id="lib-pane"></div>`;
     $$('[data-lt]', view).forEach(b => b.onclick = () => { libTab = b.dataset.lt; M.go('library', libTab); });
     $('#lib-newprep')?.addEventListener('click', () => M.go('prep', 'new'));
@@ -616,12 +626,12 @@
       sq = { q: $('[name=q]', form).value, mode: $('[name=mode]:checked', box).value, forms: $('[name=forms]', box).checked, kind: $('[name=kind]', box).value, module: $('[name=module]', box).value };
       if (!sq.q.trim()) return;
       const hits = search(await corpus(), sq.q, sq);
-      const outside = `<div class="lib-ext"><span>خارج المكتبة:</span><button type="button" class="btn-2 btn-s" data-ls-ai>${icon('spark')} اسأل المساعد الذكيّ عنه في كتب أهل العلم</button></div>`;
+      const outside = AI_SOON ? '' : `<div class="lib-ext"><span>خارج المكتبة:</span><button type="button" class="btn-2 btn-s" data-ls-ai>${icon('spark')} اسأل المساعد الذكيّ عنه في كتب أهل العلم</button></div>`;
       $('#lsr', pane).innerHTML = `<div class="card"><header><h3>${hits.length ? `${hits.length} موضعًا` : 'لا نتائج في المكتبة'}</h3>
-          ${hits.length ? `<button class="btn-2 btn-s" id="ls-ask">اسأل عن هذا</button>` : ''}</header>
+          ${hits.length && !AI_SOON ? `<button class="btn-2 btn-s" id="ls-ask">اسأل عن هذا</button>` : ''}</header>
         ${hits.slice(0, 40).map((h, i) => `<article class="hit"><button class="btn-link" data-hit="${i}"><b>${esc(h.title || '—')}</b></button>
           <small class="muted">${esc(h.field)} · ${esc(h.where)}</small><p>${h.snip}</p></article>`).join('')}
-        ${hits.length ? '' : '<p class="muted">جرّب «أيّ كلمة»، أو فعّل «مطابقة صيغ الكلمة»، أو اسأل المساعد الذكيّ.</p>'}
+        ${hits.length ? '' : `<p class="muted">جرّب «أيّ كلمة»، أو فعّل «مطابقة صيغ الكلمة»${AI_SOON ? '' : '، أو اسأل المساعد الذكيّ'}.</p>`}
         ${outside}</div>`;
       $$('[data-hit]', pane).forEach(b => b.onclick = () => openHit(hits[+b.dataset.hit]));
       const toAsk = (run) => { askQ = sq.q; askMode = 'ask'; askRun = run; libTab = 'ask'; M.go('library', 'ask'); };
@@ -665,6 +675,22 @@
   let askQ = '', askMode = 'ask', askLv = '', askSurah = '', askRun = false, lastAns = null;
   const askKey = () => [askMode, askQ, askLv, askSurah].join('|');
   async function askPane(pane) {
+    if (AI_SOON) {
+      pane.innerHTML = `<div class="card lib-ask is-soon" aria-disabled="true">
+          <div class="ai-hd"><span class="ai-orb">${icon('spark')}</span><div><h3>المساعد الذكيّ ${soonTag}</h3>
+            <small class="muted">ميزةٌ قيد الإعداد، تُضاف في إصدارٍ قادم بإذن الله.</small></div></div>
+          <div class="ai-modes">${AI_MODES.map((x, i) => `<button type="button" disabled class="${i ? '' : 'on'}">${esc(x.t)}</button>`).join('')}</div>
+          <textarea rows="3" disabled placeholder="${esc(AI_MODES[0].ph)}"></textarea>
+          <div class="lib-ask-f"><button disabled>${icon('spark')} أجبني</button></div>
+        </div>
+        <div class="card soon-note"><h3>ما الذي سيقدّمه؟</h3><ul>
+          <li>جوابٌ فوريّ متدرّج عن أسئلة التربية، على المذهب المالكي، موثَّقٌ من كتب أهل العلم.</li>
+          <li>كلماتٌ توجيهيّة وموادّ تربويّة ومادّة «بين يدي السورة» على منوال الدليل المعياريّ.</li>
+          <li>التحقّق من الأحاديث والآثار، وبيان الآية من كتب التفسير.</li>
+          <li>مسودّة بطاقة التحضير، وأسئلة حصّة قياس الأثر.</li></ul>
+          <p class="muted">وإلى أن يُضاف: ابحث في المكتبة من تبويب «البحث»، وتصفّح كتب الآية من «آيات القرآن».</p></div>`;
+      return;
+    }
     const web = await aiWeb(), on = await aiOn();
     const m = AI_MODES.find(x => x.k === askMode) || AI_MODES[0];
     pane.innerHTML = `<div class="card lib-ask">
@@ -754,7 +780,7 @@
         $('[data-ayt]', links).onclick = () => ayahModal(sv, av);
       } else if (k.value !== 'q' && t.value.trim().length > 6) {
         links.innerHTML = `<button type="button" class="btn-link" data-vfy>تحقّق من النصّ</button>`;
-        $('[data-vfy]', links).onclick = async () => (await aiOn()) ? verifyModal(t.value.trim()) : toast('المساعد الذكيّ غير مفعَّل في هذه النسخة بعد.', 'err');
+        $('[data-vfy]', links).onclick = async () => (await aiOn()) ? verifyModal(t.value.trim()) : toast(AI_SOON ? 'التحقّق الآليّ من النصوص قادمٌ قريبًا.' : 'المساعد الذكيّ غير مفعَّل في هذه النسخة بعد.', 'err');
       }
       else links.innerHTML = '';
     };
@@ -858,7 +884,7 @@
       a: $('[name=ek]', e).value === 'q' ? (+$('[name=ea]', e).value || undefined) : undefined, text: S($('[name=et]', e).value, 2000) || undefined,
       ref: S($('[name=er]', e).value, 400) || undefined, ok: $('[name=eok]', e).checked || undefined }))
       .filter(e => e.text || (e.k === 'q' && e.s && e.a));
-    if ($('#pp-ai', view)) aiOn().then(on => { if (!on) $('#pp-ai', view)?.closest('.prep-ai')?.remove(); });
+    if ($('#pp-ai', view)) { if (AI_SOON) soonBlock($('#pp-ai', view).closest('.prep-ai')); else aiOn().then(on => { if (!on) $('#pp-ai', view)?.closest('.prep-ai')?.remove(); }); }
     $('#pp-ai', view)?.addEventListener('click', async (e) => {
       const v = M.vals(form);
       if (!S(v.title)) return toast('اكتب الموضوع أوّلًا', 'err');
@@ -918,6 +944,6 @@
   }
 
   // للاختبار والصيانة
-  M.lib = { norm, stem, search, snippet, parseDraft, draftEvidence, renderAnswer, ASK_SYSTEM, PREP_SYSTEM, WEB_RULES, TASKS, systemFor, userMsg, SHAPE, TAFASIR, tafsir, TKEY,
+  M.lib = { AI_SOON, soonBlock, norm, stem, search, snippet, parseDraft, draftEvidence, renderAnswer, ASK_SYSTEM, PREP_SYSTEM, WEB_RULES, TASKS, systemFor, userMsg, SHAPE, TAFASIR, tafsir, TKEY,
     askAI, aiWeb, aiOn, answerCard, wireAnswer, waitHtml, plainAnswer, verifyModal, ayahModal, AI_MODES, LEVELS };
 })();

@@ -88,6 +88,7 @@ const srv = http.createServer((q, r) => {
 (async () => {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 1200, height: 860 }, acceptDownloads: true });
+  await ctx.addInitScript(() => { globalThis.MURTAQA_AI_ON = true; });
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   const errors = [];
   const pg = await ctx.newPage();
