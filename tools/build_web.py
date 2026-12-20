@@ -26,6 +26,7 @@ for p in (SRC / 'icons').iterdir(): copy(p, OUT / 'icons' / p.name)
 copy(SRC / 'manifest.webmanifest', OUT / 'manifest.webmanifest')
 # صفحتان عامّتان يطلبهما متجر Google Play: سياسة الخصوصية وحذف الحساب
 for p in (SRC / 'pages').iterdir(): copy(p, OUT / p.name)
+for p in (SRC / 'about').iterdir(): copy(p, OUT / 'about' / p.name)   # صور صفحة «حول التطبيق»
 FONTS = sorted(p.name for p in (ROOT / 'fonts').iterdir())   # خطوط مستضافة (رخصة OFL)
 for n in FONTS: copy(ROOT / 'fonts' / n, OUT / 'fonts' / n)
 # شعارات المشاريع (إن وُجدت): logos/manhal.png وأخواتها

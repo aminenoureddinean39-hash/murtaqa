@@ -1219,3 +1219,7 @@ td,th{line-height:1.6}
 .club-sec{margin:0 0 1.3rem}
 .club-sec .club-h{margin:0 0 .6rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);font-size:1.05rem;color:var(--brand)}
 .club-sec .club-h .muted{font-size:.82rem;font-weight:400}
+
+/* رابط «حول مُرتقى» في قائمة المزيد */
+.more-about{display:block;text-align:center;margin:.8rem 0 .2rem;font-size:.85rem;color:var(--muted,#6b6578);text-decoration:none}
+.more-about:hover{color:var(--gold,#B8862B)}

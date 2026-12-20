@@ -2186,7 +2186,8 @@ const Murtaqa = (() => {
     d.className = 'more-sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'كلّ الصفحات');
     d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
       <div class="more-who"><span><b>${esc(state.user.full_name)}</b><small>${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button></div>
-      <nav class="more-nav">${$('#nav').innerHTML}</nav></div>`;
+      <nav class="more-nav">${$('#nav').innerHTML}</nav>
+      <a class="more-about" href="https://aminenoureddinean39-hash.github.io/murtaqa/about.html" target="_blank" rel="noopener">حول مُرتقى · العرض التعريفي</a></div>`;
     $$('.more-nav button', d).forEach(b => b.onclick = () => { closeMore(); go(b.dataset.k); });
     $('[data-theme-btn]', d).onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
     d.onclick = (e) => { if (e.target === d) closeMore(); };

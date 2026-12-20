@@ -265,7 +265,7 @@
     const mail = auth?.user?.email || '';
     d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
       <div class="card"><h3 style="margin:0 0 .3rem">حسابي</h3><div class="muted" dir="ltr" style="text-align:start">${mail.replace(/[<>&"]/g, '')}</div>
-        <p style="margin:.6rem 0 .3rem"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
+        <p style="margin:.6rem 0 .3rem"><a href="about.html" target="_blank" rel="noopener">حول التطبيق</a> · <a href="about.html#show" target="_blank" rel="noopener">العرض التعريفي</a> · <a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
         <button type="button" class="btn-2" data-me-out style="width:100%">تسجيل الخروج</button></div>
       <div data-orgs></div>
       <div class="card mq-del"><h3 style="margin:0;color:#B3261E">حذف الحساب نهائيًّا</h3>
@@ -332,7 +332,8 @@
         ${up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، فارغةً وكلّ شيء فيها مفتوح. وإن دعتك منظومةٌ برابط أو رمز فانضمّ إليها من «حسابي».</p>'
              : '<button type="button" class="linkish" data-forgot>نسيت كلمة المرور؟</button>'}
       </form>
-      <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>`);
+      <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>
+      <a href="about.html" class="linkish" style="display:block;text-align:center;margin-top:.7rem">ما مُرتقى؟ شاهد العرض التعريفي</a>`);
     b.querySelectorAll('[data-m]').forEach(x => x.onclick = () => loginScreen(x.dataset.m));
     $('[data-mq-install]', b).onclick = installHelp;
     const f = $('form', b), err = $('[data-err]', b), go = $('.mq-go', b);
