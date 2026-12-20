@@ -1,7 +1,7 @@
 /* مُرتقى — عامل الخدمة: يحفظ ملفّات التطبيق على الجهاز لفتح سريع ودون اتّصال.
    لا يمرّ عبره شيء من بيانات Supabase. */
-const CACHE = 'murtaqa-3a71189e6f';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/app.css", "css/cloud.css", "js/config.js", "js/cloud.js", "js/vendor/qrcode.min.js", "js/quran.js", "js/core.js", "js/views.js", "js/library.js", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "fonts/markazi-arabic.woff2", "fonts/markazi-latin.woff2", "fonts/naskh-arabic.woff2", "fonts/readex-latin.woff2"];
+const CACHE = 'murtaqa-490f48ece7';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/app.css", "css/cloud.css", "js/config.js", "js/cloud.js", "js/vendor/qrcode.min.js", "js/quran.js", "js/core.js", "js/views.js", "js/library.js", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "fonts/markazi-arabic.woff2", "fonts/markazi-latin.woff2", "fonts/naskh-arabic.woff2", "fonts/readex-latin.woff2", "logos/awtad-mark.svg", "logos/awtad-white.svg", "logos/awtad.svg", "logos/manhal-mark.svg", "logos/manhal-white.svg", "logos/manhal.svg", "logos/murtaqa-mark.svg", "logos/murtaqa-white.svg", "logos/murtaqa.svg", "logos/nour-mark.svg", "logos/nour-white.svg", "logos/nour.svg", "logos/rawahil-mark.svg", "logos/rawahil-white.svg", "logos/rawahil.svg", "logos/sabili-mark.svg", "logos/sabili-white.svg", "logos/sabili.svg", "logos/zad-mark.svg", "logos/zad-white.svg", "logos/zad.svg"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
