@@ -172,7 +172,7 @@ img{width:34mm;height:34mm}
       if (rs.includes('followup')) bits.push('كلّ النوادي: إضافة وتعديل واعتماد نهائيّ');
       if (p.club_id) bits.push('نادي ' + esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—'));
       if (p.group_ids?.length) bits.push(`${p.group_ids.length} فوج`);
-      if (['mentor', 'assistant'].some(r => rs.includes(r)) && !p.group_ids?.length && !p.club_id && !rs.includes('followup'))
+      if (['mentor', 'assistant'].some(r => rs.includes(r)) && !p.group_ids?.length && !['followup', 'club_manager', 'club_followup', 'module_lead'].some(r => rs.includes(r)))
         bits.push('<span class="tag bad">بلا فوج: لا يستطيع تسجيل الحصص</span>');
       const mods = (p.modules || []).filter(k => k !== 'manhal').map(k => M.MODULE_KEYS[k]);
       if (mods.length) bits.push(mods.join('، '));
@@ -258,7 +258,7 @@ img{width:34mm;height:34mm}
       const group_ids = $$('#gpick input:checked', b).map(i => i.dataset.g);
       const roles = $$('#rpick input:checked', b).map(i => i.dataset.r);
       if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
-      if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup'].includes(r)) && !group_ids.length && !v.club_id && !v.staff_id)
+      if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'].includes(r)) && !group_ids.length && !v.staff_id)
         throw new Error('اختر فوج المربّي من «الأفواج»؛ فبه يسجّل حصصه وموادّها');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
       await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, modules: modules.length ? modules : ['manhal'] });
@@ -1819,7 +1819,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const scopeNote = M.state.scope.all ? '' :
       `<div class="msg info" style="display:flex;gap:.5rem;align-items:center">
         <b>نطاقك:</b> ${esc(M.state.user.role_label)}${M.state.scope.clubs.length || M.state.scope.groups.length
-          ? ' — ' + esc([M.state.scope.clubs.length ? 'نادٍ واحد' : '',
+          ? ' — ' + esc([M.state.scope.clubLevel && M.state.scope.clubs.length ? 'نادٍ واحد' : '',
               M.state.scope.groups.length ? M.state.scope.groups.length + ' فوج' : ''].filter(Boolean).join(' · ')) : ''}</div>`;
     view.innerHTML = head('اللوحة', 'صورة العمل التربوي في لمحة',
       `${M.allowedViews().includes('cell') ? `<button class="btn-2" data-go="cell">${icon('path')} الخليّة${M.state.cellInbox && (M.state.cellInbox.review.length + M.state.cellInbox.returned.length)
@@ -2067,17 +2067,18 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <td><span class="tag">${esc(s.role)}</span> ${s.account_id ? '<span class="tag ok">له حساب</span>'
               : M.state.admin && window.MurtaqaCloud?.seatLink ? `<button class="btn-link" data-seat="${s.id}">رابط دعوته</button>` : '<span class="tag mut">بلا حساب</span>'}</td>
             <td class="muted">${esc(nz(s.phone, ''))}</td>
-            <td>${M.readOnly() ? '' : `<button class="btn-link bad" data-rmstaff="${s.id}">إزالة</button>`}</td></tr>`).join('')}
+            <td>${M.canManageGroup(g.id) ? `<button class="btn-link bad" data-rmstaff="${s.id}">إزالة</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : empty('لم يُسجَّل مربٍّ لهذا الفوج', 'مساعد المربّي يُسجَّل عند وجوده، ولا يلزم.')}
-        ${M.readOnly() ? '' : `<button class="btn-2 btn-s" id="add-staff">${icon('plus')} إضافة مربٍّ</button>`}`
+        ${M.canManageGroup(g.id) ? `<button class="btn-2 btn-s" id="add-staff">${icon('plus')} إضافة مربٍّ</button>` : ''}`
     };
 
     view.innerHTML = head(g.name, `${g.club_name} · ${g.level} · ${g.gender}${g.meeting_day ? ' · ' + g.meeting_day + ' ' + nz(g.meeting_time, '') : ''}`,
       `<button class="btn-2" data-go="groups">${icon('back')} الأفواج</button>
        <button class="btn-2" data-go="monthly" data-arg="${esc(g.id)}">${icon('chart')} التقرير الشهري</button>
        <button class="btn-2" id="cards">بطاقات الرواحل</button>
-       ${M.readOnly() ? '' : `<button class="btn-2" id="edit-group">تعديل الفوج</button>
-       <button id="new-session">${icon('plus')} تسجيل حصة</button>`}`) + `
+       ${M.canManageGroup(g.id) ? `<button class="btn-2" id="edit-group">تعديل الفوج</button>`
+         : M.canEditMeeting(g.id) ? `<button class="btn-2" id="edit-meet">موعد اللقاء ومكانه</button>` : ''}
+       ${M.readOnly() ? '' : `<button id="new-session">${icon('plus')} تسجيل حصة</button>`}`) + `
 
       <div class="grid g4" style="margin-bottom:1rem">
         ${stat('الرواحل النشطون', d.stats.members)}
@@ -2095,7 +2096,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${[['members', 'الرواحل'], ['sessions', 'الحصص'], ['month', 'الشهر التربوي'],
              ['coverage', 'المحاور المطروقة'], ['staff', 'الطاقم']]
             .map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}
-          ${M.readOnly() || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} راحلة</button>`}
+          ${M.readOnly() || M.assistantOnly() || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} راحلة</button>`}
         </div>
         <div id="pane">${(panes[tab] || panes.members)()}</div>
       </div>`;
@@ -2105,6 +2106,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     bindProfiles(view);
     $('#cards').onclick = () => memberCards(g.name, active.map(m => ({ ...m, group_name: g.name, club_name: g.club_name })));
     if ($('#edit-group')) $('#edit-group').onclick = () => modal({ title: 'تعديل الفوج', body: groupForm(g),
+      actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
+    if ($('#edit-meet')) $('#edit-meet').onclick = () => modal({ title: 'موعد اللقاء ومكانه',
+      body: `<div class="row">${field('يوم اللقاء', 'meeting_day', { value: g.meeting_day, placeholder: 'الجمعة' })}
+        ${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` + field('المكان', 'place', { value: g.place }) +
+        '<p class="muted" style="font-size:.82rem;margin:.3rem 0 0">اسم الفوج ومستواه وحالته من صلاحية رئيس النادي ومتابعه.</p>',
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
     if ($('#new-session')) $('#new-session').onclick = () => newSession(g.id);
     if ($('#add-member')) $('#add-member').onclick = () => memberForm(null, g.id);
@@ -2149,7 +2155,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const members = await api.get('/members' + (gid ? `?group_id=${gid}` : ''));
     const f = { q: '', club: '', level: '', stage: '' };
     view.innerHTML = head('الرواحل', `${members.filter(m => m.status === 'نشط').length} راحلة نشطة من ${members.length}`,
-      `${M.readOnly() ? '' : `<button id="add">${icon('plus')} إضافة راحلة</button>`}
+      `${M.readOnly() || M.assistantOnly() ? '' : `<button id="add">${icon('plus')} إضافة راحلة</button>`}
        <button class="btn-2" id="csv">${icon('download')} تصدير</button>
        <button class="btn-2" id="cards">بطاقات</button>`) + `
       <div class="toolbar">
@@ -2184,7 +2190,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <td class="muted">${esc(nz(m.phone, ''))}</td>
         <td>${m.status === 'نشط' ? '<span class="tag ok">نشط</span>' : `<span class="tag mut">${esc(m.status)}</span>`}</td>
         <td style="white-space:nowrap"><button class="btn-link" data-view="${m.id}">الملفّ</button>
-          ${M.readOnly() ? '' : `<button class="btn-link" data-ed="${m.id}">تعديل</button>`}</td>
+          ${M.readOnly() || M.assistantOnly() ? '' : `<button class="btn-link" data-ed="${m.id}">تعديل</button>`}</td>
       </tr>`).join('')}</tbody></table></div>${all.length > shown ? `<div class="more-row"><button class="btn-2" id="more">عرض المزيد (${all.length - shown} أخرى)</button></div>` : ''}`
         : empty('لا نتائج', 'جرّب تغيير التصفية أو البحث.');
       if ($('#more')) $('#more').onclick = () => { shown += PAGE * 2; draw(true); };
@@ -2426,7 +2432,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       `<button class="btn-2" data-go="group" data-arg="${s.group_id}">${icon('back')} الفوج</button>
        <button class="btn-2" id="sheet">${icon('download')} كشف للطباعة</button>
        ${ro ? '' : `<button id="save">${icon('check')} حفظ الحصة</button>`}
-       ${ro ? '' : `<button class="btn-danger" id="del">حذف</button>`}`) + `
+       ${ro || M.assistantOnly() ? '' : `<button class="btn-danger" id="del">حذف</button>`}`) + `
 
       <div class="card"><header><h3>${icon('book')} مضمون الحصة</h3><span class="tag ${kind === 'tarbawi' ? 'mut' : 'ok'}" id="kind-tag">${esc(M.SESSION_KIND_T[kind])}</span></header>
         <form id="sform">

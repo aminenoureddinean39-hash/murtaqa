@@ -1223,3 +1223,43 @@ td,th{line-height:1.6}
 /* رابط «حول مُرتقى» في قائمة المزيد */
 .more-about{display:block;text-align:center;margin:.8rem 0 .2rem;font-size:.85rem;color:var(--muted,#6b6578);text-decoration:none}
 .more-about:hover{color:var(--gold,#B8862B)}
+
+/* ===== الوضع الليليّ: لوحة واحدة هادئة لكلّ المشاريع =====
+   محايدات واحدة دافئة، وشريط علويّ واحد، وأزرار رئيسة مشبعة بقدرٍ يُقرأ عليه الأبيض،
+   وتبقى ألوان المشاريع في اللمسات (الأرقام والتبويب والشعار) لا في المساحات الكبيرة */
+:root[data-theme=dark],:root[data-theme=dark][data-proj]{
+    --bg:#111017; --surface:#18171F; --surface-2:#1F1D28; --line:#2C2A36; --line-2:#23212C;
+    --ink:#ECEAF1; --ink-2:#ABA7B7; --ink-3:#7E7A8A;
+    --night:#16141E; --night-2:#1A1823; --night-3:#14121B; --night-4:#0F0E15;
+    --chr-pattern:0; --chr-line:rgba(212,169,79,.14);
+    --hub-bg:radial-gradient(900px 380px at 50% -8%, rgba(212,169,79,.10), transparent 62%),linear-gradient(170deg,#13121A 0%,#111017 55%,#0E0D14 100%);
+    --hub-lock:#17161E; --hub-pattern:.06;
+    --btn-bg:color-mix(in srgb,var(--brand) 58%,#0E0D14); --btn-bg-2:color-mix(in srgb,var(--brand) 70%,#0E0D14);
+}
+:where(:root[data-theme=dark]) button,:where(:root[data-theme=dark]) .btn{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
+:where(:root[data-theme=dark]) button:hover,:where(:root[data-theme=dark]) .btn:hover{background:var(--btn-bg-2);border-color:var(--btn-bg-2)}
+:where(:root[data-theme=dark]) .btn-2{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+:where(:root[data-theme=dark]) .btn-2:hover{background:var(--line-2);border-color:var(--line);color:var(--ink)}
+:root[data-theme=dark] .stat::before{display:none}
+:root[data-theme=dark] .topbar::before{opacity:0}
+:root[data-theme=dark] .chip.on,:root[data-theme=dark] .wsc.on,:root[data-theme=dark] .lib-mods button.on,:root[data-theme=dark] .ai-modes button.on{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
+:root[data-theme=dark] .bar i,:root[data-theme=dark] .bar>span{filter:saturate(.8)}
+@media (prefers-color-scheme: dark){
+:root:not([data-theme=light]),:root:not([data-theme=light])[data-proj]{
+    --bg:#111017; --surface:#18171F; --surface-2:#1F1D28; --line:#2C2A36; --line-2:#23212C;
+    --ink:#ECEAF1; --ink-2:#ABA7B7; --ink-3:#7E7A8A;
+    --night:#16141E; --night-2:#1A1823; --night-3:#14121B; --night-4:#0F0E15;
+    --chr-pattern:0; --chr-line:rgba(212,169,79,.14);
+    --hub-bg:radial-gradient(900px 380px at 50% -8%, rgba(212,169,79,.10), transparent 62%),linear-gradient(170deg,#13121A 0%,#111017 55%,#0E0D14 100%);
+    --hub-lock:#17161E; --hub-pattern:.06;
+    --btn-bg:color-mix(in srgb,var(--brand) 58%,#0E0D14); --btn-bg-2:color-mix(in srgb,var(--brand) 70%,#0E0D14);
+}
+:where(:root:not([data-theme=light])) button,:where(:root:not([data-theme=light])) .btn{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
+:where(:root:not([data-theme=light])) button:hover,:where(:root:not([data-theme=light])) .btn:hover{background:var(--btn-bg-2);border-color:var(--btn-bg-2)}
+:where(:root:not([data-theme=light])) .btn-2{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+:where(:root:not([data-theme=light])) .btn-2:hover{background:var(--line-2);border-color:var(--line);color:var(--ink)}
+:root:not([data-theme=light]) .stat::before{display:none}
+:root:not([data-theme=light]) .topbar::before{opacity:0}
+:root:not([data-theme=light]) .chip.on,:root:not([data-theme=light]) .wsc.on,:root:not([data-theme=light]) .lib-mods button.on,:root:not([data-theme=light]) .ai-modes button.on{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
+:root:not([data-theme=light]) .bar i,:root:not([data-theme=light]) .bar>span{filter:saturate(.8)}
+}

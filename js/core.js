@@ -354,12 +354,22 @@ const Murtaqa = (() => {
   const sc = () => state.scope;
   const seesAll = () => sc().all;
   const okClub = (id) => seesAll() || !id || sc().clubs.includes(id);
+  /* سلّم الصفات في الأفواج التربوية: المتابع المركزي ← رئيس النادي ← متابع النادي ← المربّي ← مساعد المربّي.
+     نطاق النادي كلّه لصفات النادي وحدها؛ أمّا المربّي ومساعده فنطاقهما أفواجهما، ولو سُجّل ناديهما في حسابهما. */
+  const CLUB_LEVEL = ['club_manager', 'club_followup', 'module_lead'];
+  const okClubLead = (id) => seesAll() || (!!sc().clubLevel && !!id && sc().clubs.includes(id));
   const okGroup = (id) => {
     if (seesAll()) return true;
     if (sc().groups.includes(id)) return true;
     const g = state.groups.find(x => x.id === id);
-    return !!(g && sc().clubs.includes(g.club_id));
+    return !!(g && sc().clubLevel && sc().clubs.includes(g.club_id));
   };
+  const groupClub = (gid) => state.groups.find(x => x.id === gid)?.club_id;
+  // إدارة الفوج نفسه (بياناته وطاقمه وحذف رواحله ونقلهم بين الأفواج): لصفات النادي فما فوقها
+  const canManageGroup = (gid) => !state.suspended && state.writable && (state.admin || has('followup')
+    || (['club_manager', 'club_followup'].some(has) && okClubLead(groupClub(gid))));
+  // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف رواحل ولا يحذف حصصًا
+  const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
   const okModule = (k) => seesAll() || sc().modules.includes(k);
   const isMeeting = (r) => !r.module; // لقاء حضور في مدرسة الرواحل، لا مادّة من مقرّر المكتبة
   const needWriteIn = (fn) => { needWrite(); if (!fn) throw new Error('هذا خارج نطاق صلاحيتك'); };
@@ -390,6 +400,7 @@ const Murtaqa = (() => {
     state.scope = {
       // المتابع المركزي: يرى الكلّ ويضيف ويعدّل في الكلّ، ويعتمد التقارير نهائيًّا
       all: roles.includes('followup'), clubs, groups, modules,
+      clubLevel: roles.some(r => CLUB_LEVEL.includes(r)),
       write: true
     };
     state.writable = doc?.status !== 'suspended';
@@ -644,7 +655,7 @@ const Murtaqa = (() => {
   /* ---------- تقرير النادي الشهري ---------- */
   async function clubReport(cid, key) {
     const c = state.clubs.find(x => x.id === cid); if (!c) throw new Error('النادي غير موجود');
-    if (!okClub(cid)) throw new Error('هذا النادي خارج نطاقك');
+    if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
     const [allS, acc, tasks, note] = await Promise.all([rowsOf('sessions'), rowsOf('access'), rowsOf('tasks'),
       oneOf('monthly_notes', noteId('club_' + cid, key))]);
     const gids = state.groups.filter(g => g.club_id === cid && okGroup(g.id)).map(g => g.id);
@@ -741,13 +752,13 @@ const Murtaqa = (() => {
   const decoTask = (t) => ({ ...t, overdue: t.status === TASK_OPEN && !!t.due && t.due < today(),
     mine: !!state.myId && t.assignee_id === state.myId,
     group_name: groupOf(t.group_id)?.name || '—', club_name: clubName(t.club_id || groupOf(t.group_id)?.club_id) });
-  const cellTaskOk = (t) => okClub(t.club_id) || (t.group_id && okGroup(t.group_id)) || (state.myId && t.assignee_id === state.myId);
-  const canManageCell = (t) => !state.suspended && (state.admin || (okClub(t.club_id) && (state.writable || has('followup'))));
-  const clubsInScope = () => state.clubs.filter(c => state.admin || state.scope.all || state.scope.clubs.includes(c.id));
+  const cellTaskOk = (t) => okClubLead(t.club_id) || (t.group_id && okGroup(t.group_id)) || (state.myId && t.assignee_id === state.myId);
+  const canManageCell = (t) => !state.suspended && (state.admin || (okClubLead(t.club_id) && (state.writable || has('followup'))));
+  const clubsInScope = () => state.clubs.filter(c => state.admin || state.scope.all || (state.scope.clubLevel && state.scope.clubs.includes(c.id)));
   function inboxOf(reps, acc) {
     const out = { review: [], returned: [] };
     for (const r of reps) {
-      if (!state.clubs.some(c => c.id === r.club_id) || !okClub(r.club_id)) continue;
+      if (!state.clubs.some(c => c.id === r.club_id) || !okClubLead(r.club_id)) continue;
       const pw = cellPowers(r.club_id, r, acc);
       const item = { club_id: r.club_id, club_name: clubName(r.club_id), period: r.period, period_name: r.period_name,
         status: r.status, author_name: r.author_name, since: r.status_at || r.updated, last: (r.history || []).at(-1) || null };
@@ -1078,7 +1089,13 @@ const Murtaqa = (() => {
       const cur = await oneOf('groups', p[1]); if (!cur) throw new Error('الفوج غير موجود');
       const moveTo = body.club_id ? String(body.club_id) : cur.club_id;
       if (moveTo !== cur.club_id) { needGroupOpener(cur.club_id); needGroupOpener(moveTo); }
-      else needWriteIn(okGroup(p[1]));
+      else if (!canManageGroup(p[1])) {
+        // المربّي في فوجه: موعد اللقاء ومكانه وحدهما؛ وسائر بيانات الفوج لصفات النادي فما فوقها
+        needWriteIn(okGroup(p[1]) && has('mentor') && !assistantOnly());
+        await docOf('groups', p[1]).set(clean({ ...cur, id: undefined, club_name: undefined,
+          meeting_day: S(body.meeting_day, 40), meeting_time: S(body.meeting_time, 40), place: S(body.place, 160) }));
+        return { ok: true, limited: true };
+      }
       await docOf('groups', p[1]).set(clean({
         name: S(body.name, 120) || cur.name, club_id: moveTo,
         level: ['بنيان', 'رواسي', 'رسوخ'].includes(body.level) ? body.level : cur.level,
@@ -1096,19 +1113,22 @@ const Murtaqa = (() => {
 
     /* --- الطاقم (المربّون) --- */
     if (path === '/staff' && method === 'POST') {
-      needWriteIn(okGroup(String(body.group_id)));
+      needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
       await docOf('staff', uid()).set(clean({ name: S(body.name, 120), phone: S(body.phone, 40),
         role: body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ', group_id: String(body.group_id) }));
       return { ok: true };
     }
-    if (p[0] === 'staff' && p[1] && method === 'DELETE') { needWrite(); await docOf('staff', p[1]).delete(); return { ok: true }; }
+    if (p[0] === 'staff' && p[1] && method === 'DELETE') {
+      const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
+      await docOf('staff', p[1]).delete(); return { ok: true };
+    }
 
     /* --- الرواحل --- */
     // استمارات النزول: يملؤها كلّ من له حساب؛ ويراها صاحبها، ومن يتولّى الفوج أو ناديه، والمتابع المركزي
     if (path === '/visits' || p[0] === 'visits') {
       const mine = (v) => !!state.myId && v.by_id === state.myId;
-      const sees = (v) => seesAll() || mine(v) || okClub(v.club_id) || (v.group_id && okGroup(v.group_id));
+      const sees = (v) => seesAll() || mine(v) || okClubLead(v.club_id) || (v.group_id && okGroup(v.group_id));
       const canEdit = (v) => !state.suspended && (state.admin || mine(v));
       const deco = (v) => ({ ...v, group_name: groupOf(v.group_id)?.name || '—', club_name: clubName(v.club_id), mine: mine(v), editable: canEdit(v) });
       if (path === '/visits' && method === 'GET') {
@@ -1144,7 +1164,7 @@ const Murtaqa = (() => {
         .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar'));
     }
     if (path === '/members' && method === 'POST') {
-      needWriteIn(okGroup(String(body.group_id)));
+      needWriteIn(okGroup(String(body.group_id)) && !assistantOnly());
       if (!S(body.full_name)) throw new Error('اسم الراحلة مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
       const members = await rowsOf('members');
@@ -1161,7 +1181,9 @@ const Murtaqa = (() => {
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'PUT') {
       const cur = await oneOf('members', p[1]); if (!cur) throw new Error('الراحلة غير موجود');
-      needWriteIn(okGroup(cur.group_id));
+      needWriteIn(okGroup(cur.group_id) && !assistantOnly());
+      // نقل الراحلة إلى فوجٍ آخر: لمن يدير الفوجين معًا
+      if (body.group_id && String(body.group_id) !== cur.group_id) needWriteIn(canManageGroup(cur.group_id) && canManageGroup(String(body.group_id)));
       await docOf('members', p[1]).set(clean({
         ...cur, id: undefined, full_name: S(body.full_name, 120) || cur.full_name,
         birth_date: S(body.birth_date, 10), phone: S(body.phone, 40), guardian_name: S(body.guardian_name, 120),
@@ -1177,7 +1199,7 @@ const Murtaqa = (() => {
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'DELETE') {
       const cur0 = await oneOf('members', p[1]);
-      needWriteIn(cur0 && okGroup(cur0.group_id));
+      needWriteIn(cur0 && canManageGroup(cur0.group_id));
       await docOf('members', p[1]).delete(); return { ok: true };
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'GET') {
@@ -1300,7 +1322,7 @@ const Murtaqa = (() => {
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'DELETE') {
       const s0 = await oneOf('sessions', p[1]);
-      needWriteIn(s0 && okGroup(s0.group_id));
+      needWriteIn(s0 && okGroup(s0.group_id) && !assistantOnly());
       await docOf('sessions', p[1]).delete(); return { ok: true };
     }
     if (p[0] === 'sessions' && p[2] === 'scan' && method === 'POST') {
@@ -1474,7 +1496,7 @@ const Murtaqa = (() => {
     if (path === '/cell/report' && method === 'GET') {
       const cid = String(q.club_id || ''), key = String(q.period || '');
       if (!state.clubs.some(c => c.id === cid)) throw new Error('النادي غير موجود');
-      if (!okClub(cid)) throw new Error('هذا النادي خارج نطاقك');
+      if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
       if (!/^[lm]:.+/.test(key)) throw new Error('اختر الشهر');
       const id = crId(cid, key);
       const [rp, acc, tasks, sessions, hnote] = await Promise.all([oneOf('cell_reports', id), rowsOf('access'), rowsOf('tasks'),
@@ -1501,7 +1523,7 @@ const Murtaqa = (() => {
     if (p[0] === 'cell' && p[1] === 'report' && p[2] && (method === 'PUT' || method === 'POST')) {
       const cid = p[2], key = String(body.period || ''), action = p[3] || 'save';
       if (!state.clubs.some(c => c.id === cid)) throw new Error('النادي غير موجود');
-      if (!okClub(cid)) throw new Error('هذا النادي خارج نطاقك');
+      if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
       if (!/^[lm]:.+/.test(key)) throw new Error('الشهر مطلوب');
       const id = crId(cid, key);
       const [cur, acc] = await Promise.all([oneOf('cell_reports', id), rowsOf('access')]);
@@ -1742,7 +1764,7 @@ const Murtaqa = (() => {
       return cached(() => clubReport(String(q.club_id || ''), q.period));
     }
     if (path === '/reports/club_periods' && method === 'GET') {
-      if (!okClub(q.club_id)) throw new Error('هذا النادي خارج نطاقك');
+      if (!okClubLead(q.club_id)) throw new Error('هذا النادي خارج نطاقك');
       const gids = state.groups.filter(g => g.club_id === q.club_id && okGroup(g.id)).map(g => g.id);
       return periodsOf((await rowsOf('sessions')).filter(s => gids.includes(s.group_id)));
     }
@@ -1894,7 +1916,7 @@ const Murtaqa = (() => {
       const stages = ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية']
         .map(st => ({ label: st, count: mine.filter(m => m.status === 'نشط' && m.world_stage === st).length }));
       // النوادي، كلٌّ على حدة
-      const clubs = state.clubs.filter(c => okClub(c.id)).map(c => {
+      const clubs = state.clubs.filter(c => okClubLead(c.id)).map(c => {
         const gs = rows.filter(g => g.club_id === c.id);
         const t = gs.reduce((a, g) => ({ marks: a.marks + g.marks, presents: a.presents + g.presents,
           sessions: a.sessions + g.sessions_count, members: a.members + g.members_count }),
@@ -2128,7 +2150,7 @@ const Murtaqa = (() => {
     const v = ['hub', 'tasks', 'visits', 'visit'];
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
-    if (okModule('manhal') && (state.admin || state.scope.all || state.scope.clubs.length)) v.push('club_monthly');
+    if (okModule('manhal') && (state.admin || state.scope.all || (state.scope.clubLevel && state.scope.clubs.length))) v.push('club_monthly');
     if (okModule('manhal') && (state.admin || ['followup', 'club_followup', 'club_manager'].some(has))) v.push('cell', 'cell_report');
     if (state.admin) v.push('settings', 'access');
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
@@ -2631,5 +2653,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
 })();
