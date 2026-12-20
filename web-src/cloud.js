@@ -258,7 +258,8 @@
     const mail = auth?.user?.email || '';
     d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
       <div class="card"><h3 style="margin:0 0 .3rem">حسابي</h3><div class="muted" dir="ltr" style="text-align:start">${mail.replace(/[<>&"]/g, '')}</div>
-        <p style="margin:.6rem 0 .3rem"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p></div>
+        <p style="margin:.6rem 0 .3rem"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
+        <button type="button" class="btn-2" data-me-out style="width:100%">تسجيل الخروج</button></div>
       <div class="card mq-del"><h3 style="margin:0;color:#B3261E">حذف الحساب نهائيًّا</h3>
         <p class="muted" style="margin:.4rem 0">يُحذف حسابك وبريدك وصلاحيّاتك واشتراكات الإشعارات وسجلّ استعمالك للمساعد، ولا يمكن التراجع.
         أمّا السجلّات التربويّة التي أدخلتها (الحصص والرواحل والزيارات) فهي سجلّات المنظومة وتبقى فيها.</p>
@@ -269,6 +270,7 @@
     const close = () => d.remove();
     d.onclick = (e) => { if (e.target === d) close(); };
     $('[data-x]', d).onclick = close;
+    $('[data-me-out]', d).onclick = () => { close(); signOut(); };
     const inp = $('[data-confirm]', d), btn = $('[data-del]', d), err = $('[data-err]', d);
     inp.oninput = () => { btn.disabled = inp.value.trim() !== 'احذف'; };
     btn.onclick = async () => {
