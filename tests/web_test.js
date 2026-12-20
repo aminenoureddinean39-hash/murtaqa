@@ -26,6 +26,12 @@ const srv = http.createServer((q, r) => {
     if (u.pathname === '/test/owner') { owner = Object.values(users).find(x => x.email === B.email).id; return send(r, 200, { ok: true }); }
     if (u.pathname === '/test/bulk') { for (let i = 0; i < B.n; i++) docs.set(`members/bulk${String(i).padStart(5, '0')}`, { full_name: 'عضو ' + i, group_id: B.g }); return send(r, 200, { ok: true }); }
     if (u.pathname === '/sb/functions/v1/murtaqa-ask') {
+      if (q.method === 'GET' && u.searchParams.has('usage')) {
+        const uid = tokens[(q.headers.authorization || '').replace('Bearer ', '')];
+        if (!uid || uid !== owner) return send(r, 403, { error: 'member' });
+        const z = { req: 0, users: 0, in: 0, out: 0, s: 0, usd: 0 };
+        return send(r, 200, { today: { ...z, req: 4, users: 2, usd: 0.27 }, month: { ...z, req: 40, users: 6, usd: 3.9 }, prev: z, cap: 10, day: 10, days: 31, provider: 'claude' });
+      }
       if (q.method === 'GET') return send(r, 200, { ready: true });
       askLog.push(B);
       if (!B.stream) return send(r, 200, { text: 'جوابٌ كامل', sources: [], web: false, left: 9 });
@@ -154,6 +160,8 @@ const srv = http.createServer((q, r) => {
   await M(() => Murtaqa.go('access')); await pg.waitForTimeout(700);
   console.log('VIEW', JSON.stringify(errors.slice(-1)), (await pg.textContent('#view')).replace(/\s+/g, ' ').slice(0, 300));
   check((await pg.textContent('#view')).includes('mentor@x.org'), 'access page shows requester email');
+  { const t = (await pg.textContent('#mq-ai-use')).replace(/\s+/g, ' ');
+    check(t.includes('استهلاك المساعد الذكيّ') && t.includes('$3.90') && t.includes('$0.27') && t.includes('$12.09') && t.includes('10 طلبات'), 'owner sees assistant usage card: ' + t.slice(0, 200)); }
   await shot('w_access');
   await M(async ([id, g]) => Murtaqa.api.put('/access/' + id, { name: 'سالم المربّي', role: 'mentor', group_ids: [g], modules: ['manhal'] }), [mentorId, ids.g1]);
   check(docs.get('access/' + mentorId)?.email === 'mentor@x.org' && !docs.has('access_requests/' + mentorId), 'grant keeps email, clears request');

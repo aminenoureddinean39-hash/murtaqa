@@ -284,5 +284,18 @@ create table if not exists public.murtaqa_ask_log (
   primary key (uid, day));
 alter table public.murtaqa_ask_log enable row level security;
 revoke all on public.murtaqa_ask_log from anon, authenticated;
--- الحدّ اليوميّ (يُعدَّل من هنا): ثلاثون سؤالًا لكلّ مستخدم
-insert into public.murtaqa_private (k, v) values ('ask_daily', '30') on conflict (k) do nothing;
+-- الاستهلاك: الوحدات المُدخَلة والمُخرَجة وعمليات البحث والكلفة التقريبية بالدولار
+alter table public.murtaqa_ask_log add column if not exists in_tok bigint not null default 0;
+alter table public.murtaqa_ask_log add column if not exists out_tok bigint not null default 0;
+alter table public.murtaqa_ask_log add column if not exists searches int not null default 0;
+alter table public.murtaqa_ask_log add column if not exists usd numeric(12,5) not null default 0;
+create or replace function public.murtaqa_ask_add(p_uid uuid, p_day date, p_in bigint, p_out bigint, p_s int, p_usd numeric)
+returns void language sql security definer set search_path = public as $$
+  insert into public.murtaqa_ask_log (uid, day, n, in_tok, out_tok, searches, usd) values (p_uid, p_day, 0, p_in, p_out, p_s, p_usd)
+  on conflict (uid, day) do update set in_tok = murtaqa_ask_log.in_tok + excluded.in_tok, out_tok = murtaqa_ask_log.out_tok + excluded.out_tok,
+    searches = murtaqa_ask_log.searches + excluded.searches, usd = murtaqa_ask_log.usd + excluded.usd;
+$$;
+revoke execute on function public.murtaqa_ask_add(uuid, date, bigint, bigint, int, numeric) from public, anon, authenticated;
+grant execute on function public.murtaqa_ask_add(uuid, date, bigint, bigint, int, numeric) to service_role;
+-- الحدّ اليوميّ (يُعدَّل من هنا): عشرة طلبات لكلّ مستخدم
+insert into public.murtaqa_private (k, v) values ('ask_daily', '10') on conflict (k) do nothing;

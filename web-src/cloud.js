@@ -471,7 +471,23 @@
   // هل وُضع مفتاح المساعد في الخادم؟ (بلا مفتاح تبقى ميزات المساعد مخفيّة، ويعمل الباقي كلّه)
   let readyP = null;
   const aiReady = () => readyP ||= fetch(ASK_FN, { headers: { apikey: KEY } }).then(r => r.json()).then(j => !!j.ready).catch(() => false);
-  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady };
+  // استهلاك المساعد (للمالك وحده؛ يرفضه الخادم لغيره فلا تظهر البطاقة)
+  async function aiUseCard(el) {
+    if (!el) return;
+    let u = null;
+    try { const r = await fetch(ASK_FN + '?usage=1', { headers: { apikey: KEY, Authorization: 'Bearer ' + await token() } }); if (r.ok) u = await r.json(); } catch { /* لا شيء */ }
+    if (!u?.month || u.provider === 'none') { el.innerHTML = ''; return; }
+    const usd = (v) => (Number(v) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const n = (v) => (Number(v) || 0).toLocaleString('ar-DZ');
+    const line = (t, x) => `<tr><td>${t}</td><td>${n(x.req)} طلب${x.users ? ` · ${n(x.users)} مستخدم` : ''}</td><td dir="ltr" style="text-align:end"><b>${usd(x.usd)}</b></td></tr>`;
+    const est = u.day ? u.month.usd / u.day * u.days : 0;
+    el.innerHTML = `<div class="card"><header><h3>استهلاك المساعد الذكيّ</h3></header>
+      ${u.provider === 'free' ? '<p style="margin:.2rem 0 .6rem">يعمل المساعد الآن بالخدمة المجّانية، فلا كلفة عليه.</p>' : ''}
+      <div class="tw"><table><tbody>${line('اليوم', u.today)}${line('هذا الشهر', u.month)}${line('الشهر الماضي', u.prev)}
+        ${u.provider === 'claude' && u.month.req ? `<tr><td>المتوقّع إلى آخر الشهر</td><td class="muted">على وتيرة الأيّام الماضية</td><td dir="ltr" style="text-align:end">≈ ${usd(est)}</td></tr>` : ''}</tbody></table></div>
+      <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
+  }
+  window.MurtaqaCloud = { decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {
