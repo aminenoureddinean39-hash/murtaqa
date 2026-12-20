@@ -8,13 +8,69 @@ const sess = (u) => { const at = 'at_' + crypto.randomBytes(8).toString('hex'), 
   tokens[at] = u.id; tokens[rt] = u.id;
   return { access_token: at, refresh_token: rt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
 const pub = (u) => ({ id: u.id, email: u.email, user_metadata: u.meta });
-const isMember = (uid) => { const d = docs.get('access/' + uid); return !!d && (d.status || 'active') !== 'suspended'; };
-const isAdmin = (uid) => uid === owner || (isMember(uid) && docs.get('access/' + uid).role === 'admin');
-const canRead = (uid, p) => uid === owner || isMember(uid) || p === 'access/' + uid || p === 'access_requests/' + uid;
-const canWrite = (uid, p) => { const col = p.split('/')[0];
-  if (col === 'access') return isAdmin(uid);
-  if (col === 'access_requests') return p === 'access_requests/' + uid || isAdmin(uid);
-  return uid === owner || isMember(uid); };
+// المنظومات: الوثائق مفتاحها «المنظومة::المسار»، والسياسات نفسها التي في orgs.sql
+const orgs = { main: { name: 'المنظومة', owner: null, kind: 'org', join_code: 'MAINCODE1', at: 0 } }, invites = {};
+const K = (o, p) => o + '::' + p, D = (p, o = 'main') => docs.get(K(o, p));
+const isOwner = (uid, o) => !!uid && (orgs[o]?.owner === uid || (o === 'main' && uid === owner));
+const isMember = (uid, o) => { const d = D('access/' + uid, o); return !!d && (d.status || 'active') !== 'suspended'; };
+const isAdmin = (uid, o) => isOwner(uid, o) || (isMember(uid, o) && D('access/' + uid, o).role === 'admin');
+const inOrg = (uid, o) => isOwner(uid, o) || docs.has(K(o, 'access/' + uid)) || docs.has(K(o, 'access_requests/' + uid));
+const canRead = (uid, o, p) => isOwner(uid, o) || isMember(uid, o) || p === 'access/' + uid || p === 'access_requests/' + uid
+  || (['clubs', 'groups'].includes(p.split('/')[0]) && inOrg(uid, o));
+const canWrite = (uid, o, p) => { const col = p.split('/')[0];
+  if (col === 'access') return isAdmin(uid, o);
+  if (col === 'access_requests') return (p === 'access_requests/' + uid && o === 'main') || isAdmin(uid, o);
+  return isOwner(uid, o) || isMember(uid, o); };
+const myOrgs = (uid) => {
+  const rel = {};
+  for (const [id, o] of Object.entries(orgs)) if (isOwner(uid, id)) rel[id] = 'owner';
+  for (const k of docs.keys()) { const [o, p] = k.split('::');
+    if (p === 'access/' + uid && !rel[o]) rel[o] = (docs.get(k).status || 'active') === 'suspended' ? 'suspended' : 'member';
+    if (p === 'access_requests/' + uid && !rel[o]) rel[o] = 'pending'; }
+  return Object.entries(rel).map(([id, r]) => ({ id, rel: r, name: orgs[id]?.name || 'المنظومة', kind: orgs[id]?.kind || 'org', req: orgs[id]?.req || null,
+    req_name: r === 'owner' ? orgs[id]?.req_name || null : null, admin: isAdmin(uid, id) }))
+    .sort((a, b) => (a.kind === 'trial') - (b.kind === 'trial') || (orgs[a.id]?.at || 0) - (orgs[b.id]?.at || 0));
+};
+let seq = 0;
+const newTrial = (uid) => { const t = Object.keys(orgs).find(id => orgs[id].owner === uid && orgs[id].kind === 'trial');
+  if (t) return t; const id = 'ttest' + (++seq); orgs[id] = { name: 'مساحتي التجريبيّة', owner: uid, kind: 'trial', at: Date.now() + seq }; return id; };
+function rpcCall(uid, fn, B) {
+  const u = users[uid], deny = [403, { code: '42501', message: 'forbidden' }];
+  switch (fn) {
+    case 'murtaqa_is_owner': return [200, isOwner(uid, B.o || 'main')];
+    case 'murtaqa_my_orgs': return [200, myOrgs(uid)];
+    case 'murtaqa_start':
+      for (const [k, v] of Object.entries(invites)) { const [o, mail] = k.split('::');
+        if (mail === u.email.toLowerCase()) { if (!docs.has(K(o, 'access/' + uid))) docs.set(K(o, 'access/' + uid), { ...v, name: u.meta?.name, email: mail, status: 'active' });
+          docs.delete(K(o, 'access_requests/' + uid)); delete invites[k]; } }
+      if (!myOrgs(uid).length) newTrial(uid);
+      return [200, myOrgs(uid)];
+    case 'murtaqa_new_trial': return [200, newTrial(uid)];
+    case 'murtaqa_join': {
+      const id = Object.keys(orgs).find(i => orgs[i].kind === 'org' && orgs[i].join_code === String(B.code).trim().toUpperCase());
+      if (!id) return [200, { error: 'code' }];
+      if (!docs.has(K(id, 'access/' + uid)) && !isOwner(uid, id) && !docs.has(K(id, 'access_requests/' + uid)))
+        docs.set(K(id, 'access_requests/' + uid), { name: u.meta?.name, email: u.email, at: '2026-12-20', via: 'code' });
+      return [200, { id, name: orgs[id].name }]; }
+    case 'murtaqa_org_info': { if (!isAdmin(uid, B.o)) return deny; const o = orgs[B.o];
+      return [200, { id: B.o, name: o.name, kind: o.kind, code: o.join_code || null, owner: o.owner === uid || (B.o === 'main' && uid === owner), req: o.req || null, req_name: o.req_name || null,
+        invites: Object.entries(invites).filter(([k]) => k.startsWith(B.o + '::')).map(([k, v]) => ({ email: k.split('::')[1], data: v })) }]; }
+    case 'murtaqa_org_code': if (!isAdmin(uid, B.o)) return deny; orgs[B.o].join_code = 'NEW' + (++seq) + 'CODE'; return [200, orgs[B.o].join_code];
+    case 'murtaqa_org_rename': if (!isOwner(uid, B.o)) return deny; orgs[B.o].name = B.nm; return [200, null];
+    case 'murtaqa_invite': if (!isAdmin(uid, B.o) || orgs[B.o].kind !== 'org') return deny;
+      invites[B.o + '::' + B.mail.trim().toLowerCase()] = { role: B.roles[0], roles: B.roles }; return [200, null];
+    case 'murtaqa_uninvite': if (!isAdmin(uid, B.o)) return deny; delete invites[B.o + '::' + B.mail.toLowerCase()]; return [200, null];
+    case 'murtaqa_request_org': if (orgs[B.o]?.owner !== uid || orgs[B.o].kind !== 'trial') return deny;
+      Object.assign(orgs[B.o], { req: 'pending', req_name: B.nm, req_note: B.note }); return [200, null];
+    case 'murtaqa_org_requests': if (uid !== owner) return deny;
+      return [200, Object.entries(orgs).filter(([, o]) => o.req === 'pending').map(([id, o]) => ({ id, name: o.req_name, note: o.req_note, by: users[o.owner]?.meta?.name, email: users[o.owner]?.email,
+        docs: [...docs.keys()].filter(k => k.startsWith(id + '::')).length }))];
+    case 'murtaqa_decide_org': if (uid !== owner) return deny; { const o = orgs[B.o];
+      if (B.ok) Object.assign(o, { kind: 'org', name: o.req_name, req: null, join_code: 'ORG' + (++seq) + 'CODE' }); else o.req = 'rejected'; return [200, null]; }
+    case 'murtaqa_delete_me': return [200, 'deleted'];
+  }
+  return [404, { message: 'no rpc' }];
+}
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const send = (r, code, obj, h = {}) => { r.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', ...h }); r.end(obj === undefined ? '' : JSON.stringify(obj)); };
 
@@ -23,8 +79,8 @@ const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'); let body = ''; fileHits[u.pathname] = (fileHits[u.pathname] || 0) + 1;
   q.on('data', c => body += c); q.on('end', () => {
     const B = body ? JSON.parse(body) : {};
-    if (u.pathname === '/test/owner') { owner = Object.values(users).find(x => x.email === B.email).id; return send(r, 200, { ok: true }); }
-    if (u.pathname === '/test/bulk') { for (let i = 0; i < B.n; i++) docs.set(`members/bulk${String(i).padStart(5, '0')}`, { full_name: 'عضو ' + i, group_id: B.g }); return send(r, 200, { ok: true }); }
+    if (u.pathname === '/test/owner') { owner = Object.values(users).find(x => x.email === B.email).id; orgs.main.owner = owner; return send(r, 200, { ok: true }); }
+    if (u.pathname === '/test/bulk') { for (let i = 0; i < B.n; i++) docs.set(K('main', `members/bulk${String(i).padStart(5, '0')}`), { full_name: 'عضو ' + i, group_id: B.g }); return send(r, 200, { ok: true }); }
     if (u.pathname === '/sb/functions/v1/murtaqa-ask') {
       if (q.method === 'GET' && u.searchParams.has('usage')) {
         const uid = tokens[(q.headers.authorization || '').replace('Bearer ', '')];
@@ -62,11 +118,12 @@ const srv = http.createServer((q, r) => {
       if (a === 'auth/v1/logout') return send(r, 204);
       if (!uid) return send(r, 401, { message: 'JWT expired' });
       hits.rest++;
-      if (a === 'rest/v1/rpc/murtaqa_is_owner') return send(r, 200, uid === owner);
+      if (a.startsWith('rest/v1/rpc/')) { const [c, v] = rpcCall(uid, a.slice(12), B); return send(r, c, v); }
       if (a === 'rest/v1/docs') {
         const eq = (k) => { const v = u.searchParams.get(k); return v && v.startsWith('eq.') ? v.slice(3) : null; };
         if (q.method === 'GET') {
-          let rows = [...docs.entries()].filter(([p]) => canRead(uid, p));
+          const o = eq('org');
+          let rows = [...docs.entries()].map(([k, d]) => [k.split('::'), d]).filter(([[oo, p]]) => (!o || oo === o) && canRead(uid, oo, p)).map(([[, p], d]) => [p, d]);
           if (eq('path')) rows = rows.filter(([p]) => p === eq('path'));
           if (eq('col')) rows = rows.filter(([p]) => p.split('/')[0] === eq('col'));
           rows.sort((x, y) => x[0] < y[0] ? -1 : 1);
@@ -77,10 +134,11 @@ const srv = http.createServer((q, r) => {
         }
         if (q.method === 'POST') {
           if (!/^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/.test(B.path)) return send(r, 400, { code: '23514', message: 'check' });
-          if (!canWrite(uid, B.path)) return send(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
-          docs.set(B.path, B.data); return send(r, 201);
+          if (!B.org || u.searchParams.get('on_conflict') !== 'org,path') return send(r, 400, { code: '42P10', message: 'no unique constraint matching' });
+          if (!canWrite(uid, B.org, B.path)) return send(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
+          docs.set(K(B.org, B.path), B.data); return send(r, 201);
         }
-        if (q.method === 'DELETE') { const p = eq('path'); if (canWrite(uid, p)) docs.delete(p); return send(r, 204); }
+        if (q.method === 'DELETE') { const p = eq('path'), o = eq('org'); if (o && canWrite(uid, o, p)) docs.delete(K(o, p)); return send(r, 204); }
       }
       return send(r, 404, { message: 'nope' });
     }
@@ -117,16 +175,25 @@ const srv = http.createServer((q, r) => {
   await signin('nobody@x.org', '123'); check(/ثمانية/.test(await pg.textContent('[data-err]')), 'short password rejected client-side');
   await signin('nobody@x.org', '12345678'); await pg.waitForTimeout(300);
   check(/غير صحيحة/.test(await pg.textContent('[data-err]')), 'wrong credentials → Arabic message');
-  // المالك يسجّل: ينتظر
-  await signup('أمين المدير', 'owner@x.org', 'pass-1234'); await pg.waitForSelector('#boot .card h3');
-  check(/وصل طلبك/.test(await pg.textContent('#boot')), 'new user sees pending screen');
-  check(!!(await pg.$('#boot [data-mq-out]')), 'pending screen has sign-out');
-  await shot('w_pending');
-  check([...docs.keys()].some(k => k.startsWith('access_requests/')) && JSON.stringify([...docs.values()]).includes('owner@x.org'), 'request stored with email');
-  // ثبّت المالك (الخطوة الأخيرة في SQL) ثمّ حدّث
+  const rpcIn = (fn, b = {}) => M(async ([fn, b]) => { const r = await fetch('/sb/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(b),
+    headers: { apikey: 'sb_publishable_TESTKEY_abcdefghijklmnop', authorization: 'Bearer ' + JSON.parse(localStorage.mq_auth).access_token, 'content-type': 'application/json' } });
+    return { status: r.status, body: await r.json().catch(() => null) }; }, [fn, b]);
+  const rawWrite = (o, p) => M(async ([o, p]) => (await fetch('/sb/rest/v1/docs?on_conflict=org,path', { method: 'POST', body: JSON.stringify({ org: o, path: p, data: { name: 'x' } }),
+    headers: { apikey: 'sb_publishable_TESTKEY_abcdefghijklmnop', authorization: 'Bearer ' + JSON.parse(localStorage.mq_auth).access_token, 'content-type': 'application/json' } })).status, [o, p]);
+  // أوّل دخول: مساحة تجريبيّة خاصّة، فارغة وكلّ شيء فيها مفتوح
+  await signup('أمين المدير', 'owner@x.org', 'pass-1234'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(600);
+  check(!!(await pg.$('#mq-orgbar.trial')) && /مساحتك التجريبيّة/.test(await pg.textContent('#mq-orgbar')), 'new user lands in a private trial space');
+  check(await M(() => Murtaqa.state.admin && Murtaqa.allowedViews().includes('settings')), 'trial space: everything open');
+  await M(async () => { await Murtaqa.api.post('/clubs', { name: 'نادي التجربة' }); });
+  const trialId = Object.keys(orgs).find(k => orgs[k].kind === 'trial');
+  check([...docs.keys()].some(k => k.startsWith(trialId + '::clubs/')) && ![...docs.keys()].some(k => k.startsWith('main::')), 'trial writes stay in the trial space');
+  await shot('w_trial');
+  // ثبّت مالك المنصّة (الخطوة الأخيرة في SQL) ثمّ حدّث: يدخل المنظومة الأصليّة
   await post('/test/owner', { email: 'owner@x.org' });
-  await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');
+  await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/أمين المدير/.test(await pg.textContent('#who')) && !!(await pg.$('#who [data-mq-out]')), 'owner enters, header has sign-out');
+  check(await M(() => JSON.parse(localStorage.mq_org_pick || '0') === 0 && localStorage.mq_org === 'main') && /أنت في/.test(await pg.textContent('#mq-orgbar')), 'owner opens the main system by default');
+  check(await M(async () => (await Murtaqa.api.get('/clubs')).length) === 0, 'main system does not show trial data');
   const ids = await M(async () => {
     const api = Murtaqa.api;
     await api.post('/clubs', { name: 'حي 19 مارس' }); await Murtaqa.loadRefs();
@@ -145,14 +212,44 @@ const srv = http.createServer((q, r) => {
   await post('/test/bulk', { n: 1200, g: ids.g1 }); await pg.waitForTimeout(4200);
   const n = await M(async () => (await Murtaqa.api.get('/members')).length);
   check(n === 1202, `pagination beyond 1000 rows (${n})`);
-  for (const k of [...docs.keys()]) if (k.startsWith('members/bulk')) docs.delete(k);
-  // المربّي يسجّل
-  await out(); await signup('سالم المربّي', 'mentor@x.org', 'pass-5678'); await pg.waitForSelector('#boot .card h3');
-  const mentorId = [...docs.keys()].find(k => k.startsWith('access_requests/') && docs.get(k).email === 'mentor@x.org').split('/')[1];
-  const forged = await M(async () => { try { await (await claude.use('db')).doc('clubs/evil').set({ name: 'x' }); return 'ALLOWED'; } catch (e) { return e.message; } });
-  check(forged !== 'ALLOWED' && !docs.has('clubs/evil'), 'pending user cannot write data: ' + forged);
-  // المالك يرى الطلب ببريده ويسند النطاق
+  for (const k of [...docs.keys()]) if (k.startsWith('main::members/bulk')) docs.delete(k);
+  // إدارة المنظومة: رمز الدعوة ودعوة بريدٍ مسبقًا من «حسابي»
+  await pg.click('#who [data-mq-me]'); await pg.waitForSelector('[data-adm] [data-inv]', { timeout: 5000 }).catch(() => {});
+  check(/MAINCODE1/.test(await pg.textContent('.mq-me')), 'admin sees the join code');
+  await pg.fill('[data-inv] input[name=mail]', 'Helper@x.org'); await pg.selectOption('[data-inv] select', 'assistant'); await pg.click('[data-inv] button');
+  await pg.waitForTimeout(500);
+  check(!!invites['main::helper@x.org'] && /helper@x\.org/.test(await pg.textContent('.mq-me')), 'admin invites an email in advance');
+  await shot('w_account_admin');
+  await pg.click('.mq-me [data-x]');
+  // المربّي يسجّل: مساحته التجريبيّة، ولا يكتب في المنظومة
+  await out(); await signup('سالم المربّي', 'mentor@x.org', 'pass-5678'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
+  const forged = await rawWrite('main', 'clubs/evil');
+  check(forged === 403 && !docs.has('main::clubs/evil'), 'trial user cannot write in another system: ' + forged);
+  check(await rawWrite('main', 'access_requests/evil') === 403, 'no forged join requests');
+  // يطلب تحويل مساحته إلى منظومة
+  const mentorTrial = await M(() => localStorage.mq_org);
+  await pg.click('#mq-orgbar [data-o]'); await pg.waitForSelector('[data-adm] [data-req]', { timeout: 5000 }).catch(() => {});
+  await pg.fill('[data-req] input[name=nm]', 'جمعية النور'); await pg.click('[data-req] button'); await pg.waitForTimeout(500);
+  check(orgs[mentorTrial]?.req === 'pending', 'trial owner requests a real system');
+  await pg.click('.mq-me [data-x]');
+  // ينضمّ برابط الدعوة إلى المنظومة الأصليّة: طلبٌ تقبله إدارتها
+  await pg.goto('http://localhost:8780/?join=MAINCODE1'); await pg.waitForSelector('#boot .card h3');
+  check(/وصل طلبك/.test(await pg.textContent('#boot')), 'join link → pending in that system');
+  check(!!(await pg.$('#boot [data-mq-out]')) && !!(await pg.$('#boot [data-mq-me]')), 'pending screen has account + sign-out');
+  await shot('w_pending');
+  const mentorId = [...docs.keys()].find(k => k.startsWith('main::access_requests/') && docs.get(k).email === 'mentor@x.org').split('/')[1];
+  // الدعوة بالبريد: يدخل مباشرة بصفته
+  await out(); await signup('هشام المساعد', 'helper@x.org', 'pass-9999'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
+  check(/مساعد مربّي/.test(await pg.textContent('#who')) && !invites['main::helper@x.org'], 'email invite → enters the system with the chosen role');
+  // المالك يرى الطلب ببريده ويسند النطاق، ويوافق على المنظومة الجديدة
   await out(); await signin('owner@x.org', 'pass-1234'); await pg.waitForSelector('#app:not(.hidden)');
+  await pg.click('#who [data-mq-me]'); await pg.waitForSelector('[data-plat] [data-ok]', { timeout: 5000 }).catch(() => {});
+  check(/جمعية النور/.test(await pg.textContent('.mq-me')), 'platform owner sees the new-system request');
+  await shot('w_account_owner');
+  await pg.click('[data-plat] [data-ok]'); await pg.waitForTimeout(400);
+  check(orgs[mentorTrial].kind === 'org' && orgs[mentorTrial].name === 'جمعية النور' && !!orgs[mentorTrial].join_code, 'approval turns the trial into a real system');
+  check((await rpcIn('murtaqa_org_info', { o: mentorTrial })).status === 403, 'platform owner cannot manage another system');
+  await pg.click('.mq-me [data-x]');
   console.log('DBG', await M(async () => { const db = await claude.use('db'); const out = {};
     for (const c of ['access', 'access_requests', 'groups']) { try { out[c] = (await db.collection(c).get()).docs.length; } catch (e) { out[c] = 'ERR ' + e.message; } }
     const r = await fetch('/sb/rest/v1/docs?select=path,data&col=eq.access_requests&order=path.asc&limit=1000&offset=0', { headers: { apikey: 'sb_publishable_TESTKEY_abcdefghijklmnop', authorization: 'Bearer ' + JSON.parse(localStorage.mq_auth).access_token } });
@@ -164,7 +261,7 @@ const srv = http.createServer((q, r) => {
     check(t.includes('استهلاك المساعد الذكيّ') && t.includes('$3.90') && t.includes('$0.27') && t.includes('$12.09') && t.includes('10 طلبات') && t.includes('الميزانية الشهرية: $20.00'), 'owner sees assistant usage card: ' + t.slice(0, 200)); }
   await shot('w_access');
   await M(async ([id, g]) => Murtaqa.api.put('/access/' + id, { name: 'سالم المربّي', role: 'mentor', group_ids: [g], modules: ['manhal'] }), [mentorId, ids.g1]);
-  check(docs.get('access/' + mentorId)?.email === 'mentor@x.org' && !docs.has('access_requests/' + mentorId), 'grant keeps email, clears request');
+  check(D('access/' + mentorId)?.email === 'mentor@x.org' && !docs.has('main::access_requests/' + mentorId), 'grant keeps email, clears request');
   // نسخة احتياطية: تصدير واسترجاع
   const bk = await M(async () => { const b = await Murtaqa.api.get('/backup'); const r = await Murtaqa.api.post('/backup', b); return r.count; });
   check(bk >= 4, 'backup export + restore through REST (' + bk + ')');
@@ -187,8 +284,9 @@ const srv = http.createServer((q, r) => {
   // المربّي يدخل
   await out(); await signin('mentor@x.org', 'pass-5678'); await pg.waitForSelector('#app:not(.hidden)');
   check(/مربّي فوج/.test(await pg.textContent('#who')), 'mentor enters with his scope');
+  check(await M(() => localStorage.mq_org) === 'main', 'after approval the mentor opens the system they asked to join');
   const esc = await M(async (id) => { try { await (await claude.use('db')).doc('access/' + id).set({ role: 'admin', status: 'active' }); return 'ALLOWED'; } catch (e) { return e.message; } }, mentorId);
-  check(esc !== 'ALLOWED' && docs.get('access/' + mentorId).role === 'mentor', 'mentor cannot raise own role: ' + esc);
+  check(esc !== 'ALLOWED' && D('access/' + mentorId).role === 'mentor', 'mentor cannot raise own role: ' + esc);
   // دون اتّصال: عامل الخدمة + ذاكرة الجهاز
   await pg.evaluate(() => navigator.serviceWorker.ready);
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');
