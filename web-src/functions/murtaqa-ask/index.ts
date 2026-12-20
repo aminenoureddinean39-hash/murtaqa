@@ -2,7 +2,9 @@
 // - POST {mode, web, input, passages} برمز دخول المستخدم؛ mode: ask|prep|wa|mat|surah|tafsir|verify|athar
 // - يجيب من «مقاطع المكتبة» التي يرسلها التطبيق (وهي ما يحقّ للمستخدم قراءته)، على منهج ASK_SYSTEM،
 //   ومع web: يبحث في الشبكة ويجلب الصفحات (أدوات الخادم)، ويعيد المصادر مع الجواب.
-// - المفتاح: سرّ ANTHROPIC_API_KEY في إعدادات الدالّة (لا يظهر في التطبيق).
+// - المفاتيح (أسرار الدالّة، لا تظهر في التطبيق)، ويُستعمل أوّل ما وُضع منها بهذا الترتيب:
+//   ANTHROPIC_API_KEY (Claude، مدفوع) ← GEMINI_API_KEY (Google، له طبقة مجّانية) ← GROQ_API_KEY (مجّاني، احتياط).
+//   فإن نفد حدّ مزوّدٍ أو تعذّر انتقل إلى التالي. ومع stream: يرسل الجواب وهو يُكتب (SSE).
 // - الحدّ اليوميّ لكلّ مستخدم: murtaqa_private k='ask_daily' (الافتراضي 30).
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { ASK_SYSTEM, PREP_SYSTEM, TASKS, WEB_RULES } from './prompts.ts';
@@ -82,10 +84,137 @@ function sourcesOf(blocks: Blk[]) {
   return out.slice(0, 10);
 }
 
+/* ---------- المزوّدون: كلٌّ يعيد مولّدًا يخرج {d: نصّ} ثمّ {sources} ---------- */
+type Chunk = { d?: string; sources?: { url: string; title: string }[]; web?: boolean };
+class Skip extends Error {} // تعذّر هذا المزوّد قبل أن يكتب شيئًا: جرّب التالي
+const T = { system: '', user: '', web: false, mode: 'ask' };
+
+async function* sse(r: Response) {
+  const rd = r.body!.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+  for (;;) {
+    const { value, done } = await rd.read(); if (done) break; buf += value;
+    let i; while ((i = buf.indexOf('\n')) >= 0) {
+      const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!ln.startsWith('data:')) continue; const d = ln.slice(5).trim();
+      if (d === '[DONE]') return; try { yield JSON.parse(d); } catch { /* سطر ناقص */ }
+    }
+  }
+}
+
+// Claude: جوابٌ كامل دفعةً واحدة (مع البحث في الشبكة عند الطلب)
+async function* claude(apiKey: string, t: typeof T): AsyncGenerator<Chunk> {
+  const client = new Anthropic({ apiKey });
+  const tools = t.web ? [
+    { type: 'web_search_20260318', name: 'web_search', max_uses: 5 },
+    { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 5, max_content_tokens: 12000, citations: { enabled: true } }
+  ] : undefined;
+  const messages: { role: string; content: unknown }[] = [{ role: 'user', content: t.user }];
+  const blocks: Blk[] = [];
+  type Res = { stop_reason: string; content: Blk[]; container?: { id: string } | null };
+  let container: string | undefined, r: Res | null = null;
+  try {
+    // أدوات الخادم قد توقف الدور مؤقّتًا (pause_turn): يُعاد إرساله كما هو ليكمل
+    for (let i = 0; i < 4; i++) {
+      r = await client.beta.messages.create({
+        model: 'claude-opus-5-5', max_tokens: 12000, output_config: { effort: t.web ? 'medium' : 'low' },
+        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        system: t.system, messages, ...(tools ? { tools } : {}), ...(container ? { container } : {})
+      } as never) as unknown as Res;
+      if (r!.container?.id) container = r!.container.id;
+      blocks.push(...r!.content);
+      if (r!.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: r!.content });
+    }
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.PermissionDeniedError) throw new Skip(String(e));
+    throw e;
+  }
+  if (r?.stop_reason === 'refusal') throw Object.assign(new Error('refusal'), { code: 'refusal' });
+  const text = blocks.filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
+  if (!text) throw new Skip('empty');
+  yield { d: text }; yield { sources: t.web ? sourcesOf(blocks) : [], web: t.web };
+}
+
+// Gemini: يُختار أحدث نموذج Flash متاح للمفتاح، ثمّ الأخفّ إن نفد حدّه
+let gemModels: string[] | null = null;
+async function geminiModels(key: string) {
+  if (gemModels) return gemModels;
+  const pin = Deno.env.get('GEMINI_MODEL');
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${key}`);
+  if (!r.ok) throw new Skip('gemini list ' + r.status);
+  const all: string[] = ((await r.json()).models || [])
+    .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes('generateContent'))
+    .map((m: { name: string }) => m.name.replace(/^models\//, ''));
+  const ver = (n: string) => Number(/gemini-(\d+(?:\.\d+)?)/.exec(n)?.[1] || 0);
+  const pick = (re: RegExp) => all.filter(n => re.test(n)).sort((a, b) => ver(b) - ver(a));
+  gemModels = [...new Set([...(pin && all.includes(pin) ? [pin] : []),
+    ...pick(/^gemini-\d+(\.\d+)?-flash$/), ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/)])].slice(0, 4);
+  if (!gemModels.length) throw new Skip('gemini none');
+  return gemModels;
+}
+async function* gemini(key: string, t: typeof T): AsyncGenerator<Chunk> {
+  const models = await geminiModels(key);
+  // مع البحث أوّلًا، فإن لم يُتح البحث مجّانًا فبدونه
+  for (const web of t.web ? [true, false] : [false]) for (const model of models) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${key}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: t.system + (web ? '' : '\n\nليس لديك الآن بحثٌ في الشبكة.') }] },
+        contents: [{ role: 'user', parts: [{ text: t.user }] }],
+        ...(web ? { tools: [{ google_search: {} }] } : {}),
+        generationConfig: { maxOutputTokens: 8192, temperature: 0.4 } }) });
+    if (!r.ok) { console.error('gemini', model, web, r.status, (await r.text()).slice(0, 200)); continue; }
+    const src: { url: string; title: string }[] = []; let any = false;
+    for await (const j of sse(r)) {
+      const c = j.candidates?.[0];
+      if (c?.finishReason === 'SAFETY' && !any) throw Object.assign(new Error('refusal'), { code: 'refusal' });
+      const d = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text || '').join('');
+      if (d) { any = true; yield { d }; }
+      for (const g of c?.groundingMetadata?.groundingChunks || []) if (g.web?.uri) src.push({ url: g.web.uri, title: g.web.title || '' });
+    }
+    if (!any) continue;
+    const seen = new Set<string>();
+    yield { sources: src.filter(x => /^https:\/\//.test(x.url) && !seen.has(x.url) && seen.add(x.url)).slice(0, 10), web };
+    return;
+  }
+  throw new Skip('gemini exhausted');
+}
+
+// Groq: احتياطٌ سريع، بلا بحث في الشبكة
+async function* groq(key: string, t: typeof T): AsyncGenerator<Chunk> {
+  const model = Deno.env.get('GROQ_MODEL') || 'openai/gpt-oss-120b';
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model, stream: true, max_tokens: 8000, temperature: 0.4,
+      ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
+      messages: [{ role: 'system', content: t.system + '\n\nليس لديك الآن بحثٌ في الشبكة.' }, { role: 'user', content: t.user }] }) });
+  if (!r.ok) { console.error('groq', r.status, (await r.text()).slice(0, 200)); throw new Skip('groq ' + r.status); }
+  let any = false;
+  for await (const j of sse(r)) { const d = j.choices?.[0]?.delta?.content; if (d) { any = true; yield { d }; } }
+  if (!any) throw new Skip('groq empty');
+  yield { sources: [], web: false };
+}
+
+const PROVIDERS: [string, (k: string, t: typeof T) => AsyncGenerator<Chunk>][] =
+  [['ANTHROPIC_API_KEY', claude], ['GEMINI_API_KEY', gemini], ['GROQ_API_KEY', groq]];
+const ready = () => PROVIDERS.some(([k]) => !!Deno.env.get(k));
+
+// يجرّب المزوّدين بالترتيب حتى يكتب أحدهم أوّل حرف، ثمّ يبقى معه
+async function* answer(t: typeof T): AsyncGenerator<Chunk> {
+  for (const [env, fn] of PROVIDERS) {
+    const key = Deno.env.get(env); if (!key) continue;
+    const it = fn(key, t);
+    let first: IteratorResult<Chunk>;
+    try { first = await it.next(); } catch (e) { if (e instanceof Skip) { console.error(env, e.message); continue; } throw e; }
+    if (first.done) continue;
+    yield first.value; yield* it; return;
+  }
+  throw Object.assign(new Error('busy'), { code: 'busy' });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  // فحص الجاهزية: هل وُضع المفتاح؟ (لا يكشف شيئًا غير ذلك)
-  if (req.method === 'GET') return json({ ready: !!Deno.env.get('ANTHROPIC_API_KEY') });
+  // فحص الجاهزية: هل وُضع مفتاحٌ ما؟ (لا يكشف شيئًا غير ذلك)
+  if (req.method === 'GET') return json({ ready: ready() });
   if (req.method !== 'POST') return json({ error: 'bad' }, 405);
   try {
     // من السائل؟ عضوٌ غير موقوف، أو المالك
@@ -100,9 +229,7 @@ Deno.serve(async (req) => {
     ]);
     const member = own?.length || (acc?.length && acc[0].data?.status !== 'suspended');
     if (!member) return json({ error: 'member' }, 403);
-
-    const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
-    if (!apiKey) return json({ error: 'no_key' }, 503);
+    if (!ready()) return json({ error: 'no_key' }, 503);
 
     // الحدّ اليوميّ
     const day = new Date().toISOString().slice(0, 10);
@@ -119,42 +246,35 @@ Deno.serve(async (req) => {
 
     await rest('murtaqa_ask_log?on_conflict=uid,day', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
       body: JSON.stringify({ uid: me.id, day, n: used + 1 }) });
+    const left = cap - used - 1;
+    const it = answer({ system: systemFor(mode, web), user: userMsg(mode, input, ps, web), web, mode });
 
-    const client = new Anthropic({ apiKey });
-    const tools = web ? [
-      { type: 'web_search_20260318', name: 'web_search', max_uses: 5 },
-      { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 5, max_content_tokens: 12000, citations: { enabled: true } }
-    ] : undefined;
-    const messages: { role: string; content: unknown }[] = [{ role: 'user', content: userMsg(mode, input, ps, web) }];
-    const blocks: Blk[] = [];
-    type Res = { stop_reason: string; content: Blk[]; container?: { id: string } | null };
-    let container: string | undefined, r: Res | null = null;
-    // أدوات الخادم قد توقف الدور مؤقّتًا (pause_turn): يُعاد إرساله كما هو ليكمل
-    for (let i = 0; i < 4; i++) {
-      r = await client.beta.messages.create({
-        model: 'claude-opus-5-5',
-        max_tokens: 12000,
-        output_config: { effort: 'medium' },
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system: systemFor(mode, web),
-        messages,
-        ...(tools ? { tools } : {}),
-        ...(container ? { container } : {})
-      } as never) as unknown as Res;
-      if (r!.container?.id) container = r!.container.id;
-      blocks.push(...r!.content);
-      if (r!.stop_reason !== 'pause_turn') break;
-      messages.push({ role: 'assistant', content: r!.content });
+    // أوّل قطعة قبل الردّ، ليصل الخطأ (لا مزوّد متاح، اعتذار) ردًّا عاديًّا
+    let first: IteratorResult<Chunk>;
+    try { first = await it.next(); }
+    catch (e) { const c = (e as { code?: string }).code; return json({ error: c === 'refusal' ? 'refusal' : 'busy' }, c === 'refusal' ? 422 : 503); }
+
+    if (body.stream !== true) {
+      let text = '', sources: Chunk['sources'] = [], w = false;
+      for (let c = first; !c.done; c = await it.next()) { if (c.value.d) text += c.value.d; if (c.value.sources) { sources = c.value.sources; w = !!c.value.web; } }
+      if (!text.trim()) return json({ error: 'server' }, 502);
+      return json({ text: text.trim(), sources, web: w, left });
     }
-    if (r?.stop_reason === 'refusal') return json({ error: 'refusal' }, 422);
-    // قطع النصّ المستشهَد بها تُوصل بلا فاصل (وما بين استعمالات الأدوات يأتي في كتل التفكير لا في النصّ)
-    const text = blocks.filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
-    if (!text) return json({ error: 'server' }, 502);
-    return json({ text, sources: web ? sourcesOf(blocks) : [], left: cap - used - 1 });
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(ctl) {
+        const send = (o: unknown) => ctl.enqueue(enc.encode(`data: ${JSON.stringify(o)}\n\n`));
+        try {
+          for (let c = first; !c.done; c = await it.next()) {
+            if (c.value.d) send({ d: c.value.d });
+            if (c.value.sources) send({ done: true, sources: c.value.sources, web: !!c.value.web, left });
+          }
+        } catch (e) { console.error(e); send({ error: 'server' }); }
+        ctl.close();
+      }
+    });
+    return new Response(stream, { headers: { ...CORS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache' } });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) { console.error('anthropic auth'); return json({ error: 'no_key' }, 503); }
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
     console.error(e);
     return json({ error: 'server' }, 500);
   }

@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', 'docs'), OUT = path.join(__dirname, 'out');
 const KEY = 'sb_publishable_TESTKEY_abcdefghijklmnop';
-const users = {}, tokens = {}, docs = new Map(); let owner = null; const hits = { refresh: 0, rest: 0 };
+const users = {}, tokens = {}, docs = new Map(), askLog = []; let owner = null; const hits = { refresh: 0, rest: 0 };
 const sess = (u) => { const at = 'at_' + crypto.randomBytes(8).toString('hex'), rt = 'rt_' + crypto.randomBytes(8).toString('hex');
   tokens[at] = u.id; tokens[rt] = u.id;
   return { access_token: at, refresh_token: rt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
@@ -24,6 +24,16 @@ const srv = http.createServer((q, r) => {
     const B = body ? JSON.parse(body) : {};
     if (u.pathname === '/test/owner') { owner = Object.values(users).find(x => x.email === B.email).id; return send(r, 200, { ok: true }); }
     if (u.pathname === '/test/bulk') { for (let i = 0; i < B.n; i++) docs.set(`members/bulk${String(i).padStart(5, '0')}`, { full_name: 'عضو ' + i, group_id: B.g }); return send(r, 200, { ok: true }); }
+    if (u.pathname === '/sb/functions/v1/murtaqa-ask') {
+      if (q.method === 'GET') return send(r, 200, { ready: true });
+      askLog.push(B);
+      if (!B.stream) return send(r, 200, { text: 'جوابٌ كامل', sources: [], web: false, left: 9 });
+      r.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+      const parts = ['## الجواب', '\nأوّلُ ', 'الكلام ', 'وآخرُه ﴿'.slice(0, 7), '{{ق:2:153}}'];
+      let i = 0; const tick = () => { if (i < parts.length) { r.write(`data: ${JSON.stringify({ d: parts[i++] })}\n\n`); setTimeout(tick, 250); }
+        else { r.write(`data: ${JSON.stringify({ done: true, sources: B.web ? [{ url: 'https://x.org/k', title: 'كتاب' }] : [], web: !!B.web, left: 8 })}\n\n`); r.end(); } };
+      return tick();
+    }
     if (u.pathname.startsWith('/sb/')) {
       if (q.headers.apikey !== KEY) return send(r, 401, { message: 'no apikey' });
       const uid = tokens[(q.headers.authorization || '').replace('Bearer ', '')];
@@ -189,6 +199,18 @@ const srv = http.createServer((q, r) => {
   await signin('owner@x.org', 'pass-1234'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
   const ov = await M(() => document.documentElement.scrollWidth - innerWidth);
   check(ov <= 1, 'phone header no overflow (' + ov + ')'); await shot('w_m_home');
+  // المساعد الذكيّ في نسخة التثبيت: كتابةٌ حيّة من الخادم، ثمّ التوثيق
+  await M(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#la-q');
+  await pg.fill('#la-q', 'كيف أعالج الفتور عند الرواحل؟'); await pg.click('#la-go');
+  await pg.waitForFunction(() => /أوّل/.test(document.querySelector('.lib-ans.live .ans')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+  const midTxt = await M(() => document.querySelector('.lib-ans.live .ans')?.textContent || '');
+  check(/أوّل/.test(midTxt) && !/﴿البقرة/.test(midTxt), 'web ask: text appears while streaming (' + midTxt.slice(0, 40) + ')');
+  await pg.waitForSelector('#lar > .lib-ans:not(.live)', { timeout: 8000 });
+  check(await M(() => /﴿البقرة: 153﴾/.test(document.querySelector('#lar .ans').textContent) && !!document.querySelector('[data-deepen]')), 'web ask: final answer + document button');
+  check(askLog.at(-1)?.stream === true && askLog.at(-1)?.web === false, 'web ask: first request streams without web search');
+  await pg.click('[data-deepen]'); await pg.waitForFunction(() => /موثَّق/.test(document.querySelector('.ai-foot')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  check(askLog.at(-1)?.web === true && await M(() => !!document.querySelector('.lib-wsrc a[href="https://x.org/k"]')), 'web ask: documenting searches and lists sources');
+  await shot('w_m_ask');
   await pg.click('#who [data-mq-out]').catch(() => {});
   console.log('REST calls:', hits.rest);
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
