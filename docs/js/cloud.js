@@ -242,11 +242,46 @@
   function decorate(root) {
     if (!root || $('.mq-acts', root)) return;
     const s = document.createElement('span'); s.className = 'mq-acts';
-    s.innerHTML = `<button type="button" class="btn-2 btn-s" data-mq-bell aria-label="الإشعارات" title="الإشعارات"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span>الإشعارات</span></button>${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
+    s.innerHTML = `<button type="button" class="btn-2 btn-s" data-mq-bell aria-label="الإشعارات" title="الإشعارات"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span>الإشعارات</span></button>${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-me>حسابي</button><button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
     root.appendChild(s);
     $('[data-mq-bell]', s)?.addEventListener('click', bellSheet);
     $('[data-mq-install]', s)?.addEventListener('click', installHelp);
     $('[data-mq-out]', s).addEventListener('click', signOut);
+    $('[data-mq-me]', s).addEventListener('click', accountSheet);
+  }
+
+  // «حسابي»: البريد، والخروج، وحذف الحساب نهائيًّا (يحذف الحساب وبياناته الشخصيّة، وتبقى سجلّات المنظومة)
+  function accountSheet() {
+    document.querySelectorAll('.more-sheet').forEach(x => x.remove());
+    const d = document.createElement('div');
+    d.className = 'more-sheet mq-me'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'حسابي');
+    const mail = auth?.user?.email || '';
+    d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
+      <div class="card"><h3 style="margin:0 0 .3rem">حسابي</h3><div class="muted" dir="ltr" style="text-align:start">${mail.replace(/[<>&"]/g, '')}</div>
+        <p style="margin:.6rem 0 .3rem"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p></div>
+      <div class="card mq-del"><h3 style="margin:0;color:#B3261E">حذف الحساب نهائيًّا</h3>
+        <p class="muted" style="margin:.4rem 0">يُحذف حسابك وبريدك وصلاحيّاتك واشتراكات الإشعارات وسجلّ استعمالك للمساعد، ولا يمكن التراجع.
+        أمّا السجلّات التربويّة التي أدخلتها (الحصص والرواحل والزيارات) فهي سجلّات المنظومة وتبقى فيها.</p>
+        <label>للتأكيد اكتب كلمة: <b>احذف</b><input data-confirm autocomplete="off"></label>
+        <div class="msg err hidden" data-err></div>
+        <button type="button" class="btn-2" data-del disabled style="width:100%;color:#B3261E;border-color:#B3261E">حذف حسابي نهائيًّا</button></div>
+      <button type="button" class="btn-2" data-x style="width:100%;margin-top:.6rem">إغلاق</button></div>`;
+    const close = () => d.remove();
+    d.onclick = (e) => { if (e.target === d) close(); };
+    $('[data-x]', d).onclick = close;
+    const inp = $('[data-confirm]', d), btn = $('[data-del]', d), err = $('[data-err]', d);
+    inp.oninput = () => { btn.disabled = inp.value.trim() !== 'احذف'; };
+    btn.onclick = async () => {
+      btn.disabled = true; err.classList.add('hidden');
+      try {
+        const r = await rest('POST', 'rpc/murtaqa_delete_me', { body: {} });
+        if (r === 'owner') { err.textContent = 'هذا حساب مالك المنظومة؛ لا يُحذف من هنا حتى لا تبقى المنظومة بلا مالك. انقل الملكية أوّلًا.'; err.classList.remove('hidden'); return; }
+        saveAuth(null); await idb.clear(); memo.clear(); close();
+        loginScreen('in', 'حُذف حسابك وبياناتك الشخصيّة نهائيًّا. جزاك الله خيرًا على ما قدّمت.');
+      } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); btn.disabled = false; }
+    };
+    document.body.appendChild(d);
+    requestAnimationFrame(() => d.classList.add('on'));
   }
 
   // ورقة الإشعارات: لكلّ مستخدم، يفعّلها على كلّ جهاز يريد أن يصله عليه الإشعار

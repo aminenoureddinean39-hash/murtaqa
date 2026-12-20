@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حذف الحساب — مُرتقى</title><link rel="stylesheet" href="page.css"><link rel="icon" href="icons/favicon-32.png"></head>
+<body><main>
+<header><img src="logos/murtaqa-mark.webp" alt=""><div><h1>حذف حساب «مُرتقى»</h1><div class="sub">منظومة العمل التربوي</div></div></header>
+
+<h2>ما الذي يُحذف</h2>
+<ul>
+<li>حسابك: الاسم والبريد الإلكتروني وكلمة المرور.</li>
+<li>صلاحيّاتك وطلب الالتحاق إن وُجد.</li>
+<li>اشتراكات الإشعارات على أجهزتك، وسجلّ استعمالك للمساعد الذكي.</li>
+</ul>
+<p>يتمّ الحذف فورًا ونهائيًّا ولا يمكن التراجع عنه. أمّا السجلّات التربويّة التي أدخلتها (الحصص والحضور والزيارات) فهي سجلّات للمنظومة وتبقى فيها؛ انظر <a href="privacy.html">سياسة الخصوصية</a>.</p>
+
+<h2>الطريقة الأولى: من داخل التطبيق</h2>
+<p>افتح «مُرتقى» ← زرّ <b>«حسابي»</b> في أعلى الشاشة ← <b>«حذف الحساب نهائيًّا»</b>، واكتب كلمة «احذف» للتأكيد.</p>
+
+<h2>الطريقة الثانية: من هذه الصفحة</h2>
+<form class="card" id="f" novalidate>
+  <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required></label>
+  <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="current-password" required></label>
+  <label>للتأكيد اكتب كلمة: <b>احذف</b><input name="confirm" autocomplete="off"></label>
+  <div class="msg err hidden" id="err"></div><div class="msg ok hidden" id="ok"></div>
+  <button type="submit" id="go">حذف حسابي نهائيًّا</button>
+</form>
+<p class="sub">نسيت كلمة المرور؟ استعدها من شاشة الدخول في التطبيق، أو اطلب الحذف من مسؤول ناديك أو من إدارة المنظومة.</p>
+<footer>مُرتقى</footer>
+</main>
+<script src="js/config.js"></script>
+<script>
+(function () {
+  var C = window.MURTAQA_CONFIG, f = document.getElementById('f'), err = document.getElementById('err'), ok = document.getElementById('ok'), go = document.getElementById('go');
+  function fail(m) { err.textContent = m; err.classList.remove('hidden'); go.disabled = false; }
+  f.onsubmit = async function (e) {
+    e.preventDefault(); err.classList.add('hidden');
+    var email = f.email.value.trim(), password = f.password.value;
+    if (f.confirm.value.trim() !== 'احذف') return fail('اكتب كلمة «احذف» في خانة التأكيد.');
+    if (!/^\S+@\S+\.\S+$/.test(email) || !password) return fail('اكتب بريدك وكلمة المرور.');
+    go.disabled = true;
+    try {
+      var r = await fetch(C.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: C.key, 'content-type': 'application/json' }, body: JSON.stringify({ email: email, password: password }) });
+      var s = await r.json();
+      if (!r.ok || !s.access_token) return fail('البريد أو كلمة المرور غير صحيحين.');
+      var d = await fetch(C.url + '/rest/v1/rpc/murtaqa_delete_me', { method: 'POST', headers: { apikey: C.key, authorization: 'Bearer ' + s.access_token, 'content-type': 'application/json' }, body: '{}' });
+      var v = await d.json().catch(function () { return null; });
+      if (!d.ok) return fail('تعذّر الحذف الآن؛ أعد المحاولة لاحقًا.');
+      if (v === 'owner') return fail('هذا حساب مالك المنظومة؛ لا يُحذف من هنا حتى لا تبقى المنظومة بلا مالك.');
+      try { localStorage.clear(); } catch (x) {}
+      f.querySelectorAll('input,button').forEach(function (x) { x.disabled = true; });
+      ok.textContent = 'حُذف حسابك وبياناتك الشخصيّة نهائيًّا.'; ok.classList.remove('hidden');
+    } catch (x) { fail('لا اتّصال بالإنترنت؛ أعد المحاولة.'); }
+  };
+})();
+</script>
+</body></html>

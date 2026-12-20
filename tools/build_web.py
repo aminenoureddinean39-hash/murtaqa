@@ -24,6 +24,8 @@ copy(SRC / 'vendor/qrcode.min.js', OUT / 'js/vendor/qrcode.min.js')   # qrcodejs
 copy(SRC / 'vendor/qrcode.LICENSE', OUT / 'js/vendor/qrcode.LICENSE')
 for p in (SRC / 'icons').iterdir(): copy(p, OUT / 'icons' / p.name)
 copy(SRC / 'manifest.webmanifest', OUT / 'manifest.webmanifest')
+# صفحتان عامّتان يطلبهما متجر Google Play: سياسة الخصوصية وحذف الحساب
+for p in (SRC / 'pages').iterdir(): copy(p, OUT / p.name)
 FONTS = sorted(p.name for p in (ROOT / 'fonts').iterdir())   # خطوط مستضافة (رخصة OFL)
 for n in FONTS: copy(ROOT / 'fonts' / n, OUT / 'fonts' / n)
 # شعارات المشاريع (إن وُجدت): logos/manhal.png وأخواتها
