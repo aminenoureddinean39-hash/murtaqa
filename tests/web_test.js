@@ -215,6 +215,7 @@ const srv = http.createServer((q, r) => {
   check(ov <= 1, 'phone header no overflow (' + ov + ')'); await shot('w_m_home');
   // المساعد الذكيّ في نسخة التثبيت: كتابةٌ حيّة من الخادم، ثمّ التوثيق
   await M(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#la-q');
+  await pg.click('[data-dp="quick"]').catch(() => {});
   await pg.fill('#la-q', 'كيف أعالج الفتور عند الرواحل؟'); await pg.click('#la-go');
   await pg.waitForFunction(() => /أوّل/.test(document.querySelector('.lib-ans.live .ans')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
   const midTxt = await M(() => document.querySelector('.lib-ans.live .ans')?.textContent || '');

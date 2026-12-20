@@ -44,6 +44,7 @@ const MOCK = `
   const errors = [], fails = [];
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
   await ctx.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ body: fs.readFileSync(QR), contentType: 'text/javascript' }));
+  await ctx.addInitScript(() => { globalThis.MURTAQA_AI_SOON = true; });
   await ctx.addInitScript(MOCK);
   const pg = await ctx.newPage();
   pg.on('pageerror', e => errors.push('PAGEERR ' + e.message));

@@ -1108,3 +1108,21 @@ td,th{line-height:1.6}
 .soon-note ul{margin:.3rem 0 .6rem;padding-inline-start:1.3rem;line-height:1.9}
 
 .more-row{display:flex;justify-content:center;padding:.8rem 0}
+
+/* المساعد: وضعا الإجابة، والنصوص المنقولة بمصادرها، والخلاصة، وبطاقات المذاكرة */
+.ai-depthsel{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.ai-depthsel button{background:none;border:0;padding:.3rem .8rem;font:inherit;font-size:.85rem;color:var(--ink-2);cursor:pointer;border-radius:0}
+.ai-depthsel button.on{background:var(--brand);color:#fff}
+.ai-depth{display:inline-block;font-size:.72rem;padding:.05rem .5rem;border-radius:999px;background:var(--line);color:var(--ink-2);vertical-align:middle}
+.ai-depth.deep{background:var(--gold-soft);color:var(--brand)}
+.ans blockquote.ans-q{margin:.6rem 0;padding:.55rem .8rem;border-inline-start:3px solid var(--gold);background:var(--gold-soft);border-radius:6px;font-weight:600;line-height:1.9}
+.ans .src-chip{display:block;margin-top:.35rem;font-style:normal;font-weight:400;font-size:.8rem;color:var(--ink-2)}
+.ans .src-chip::before{content:"📖 "}
+.ans .ans-sum{margin:.8rem 0;padding:.6rem .9rem;border:1px solid var(--gold);border-radius:10px;background:color-mix(in srgb,var(--gold-soft) 60%,transparent)}
+.ans .ans-sum h4.sum-h{margin-top:0;color:var(--gold)}
+.ans details.fc{margin:.45rem 0;border:1px solid var(--line);border-radius:10px;padding:.55rem .8rem;background:var(--card,transparent)}
+.ans details.fc summary{cursor:pointer;font-weight:600}
+.ans details.fc[open] summary{color:var(--brand);margin-bottom:.35rem}
+.lib-steps ol{margin:.4rem 0;padding-inline-start:1.2rem;font-size:.88rem;color:var(--ink-2)}
+.lib-steps li.done{color:var(--brand)}.lib-steps li.done::marker{content:"✓ "}
+.lib-steps li.now{font-weight:600;color:var(--ink)}

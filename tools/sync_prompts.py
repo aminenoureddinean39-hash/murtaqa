@@ -19,11 +19,12 @@ prep_raw = literal('PREP_SYSTEM')
 assert prep_raw.startswith('${ASK_SYSTEM}')
 prep = prep_raw[len('${ASK_SYSTEM}'):]
 web = literal('WEB_RULES')
+quick = literal('QUICK_RULES')
 tm = re.search(r'const TASKS = \{(.*?)\n  \};', block, re.S)
 assert tm, 'TASKS'
 tasks = dict(re.findall(r'\n    (\w+): `(.*?)`', tm.group(1), re.S))
-assert set(tasks) == {'wa', 'mat', 'surah', 'tafsir', 'verify', 'athar'}, tasks.keys()
-for t in [ask, prep, web, *tasks.values()]:
+assert set(tasks) == {'wa', 'mat', 'surah', 'tafsir', 'verify', 'athar', 'cards'}, tasks.keys()
+for t in [ask, prep, web, quick, *tasks.values()]:
     assert '${' not in t and '`' not in t
 out = ROOT / 'web-src/functions/murtaqa-ask/prompts.ts'
 out.parent.mkdir(parents=True, exist_ok=True)
@@ -31,5 +32,6 @@ out.write_text('// مولَّد من js/library.js بـ tools/sync_prompts.py �
                f'export const ASK_SYSTEM = {json.dumps(ask, ensure_ascii=False)};\n'
                f'export const PREP_SYSTEM = ASK_SYSTEM + {json.dumps(prep, ensure_ascii=False)};\n'
                f'export const WEB_RULES = {json.dumps(web, ensure_ascii=False)};\n'
+               f'export const QUICK_RULES = {json.dumps(quick, ensure_ascii=False)};\n'
                f'export const TASKS: Record<string, string> = {json.dumps(tasks, ensure_ascii=False, indent=1)};\n', encoding='utf-8')
 print('wrote', out.relative_to(ROOT), sorted(tasks))

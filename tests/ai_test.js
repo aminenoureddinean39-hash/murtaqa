@@ -66,10 +66,13 @@ const MOCK = `
   /* 1) لوحة المساعد */
   await go('library', 'ask');
   ok(await M(() => [...document.querySelectorAll('[data-lt]')].some(b => b.textContent === 'المساعد الذكي')), 'tab named المساعد الذكي');
-  ok(await M(() => [...document.querySelectorAll('[data-am]')].map(b => b.textContent).join('|')) === 'سؤال|كلمة توجيهية|مادّة تربوية|بين يدي السورة|تحقّق من نصّ', 'five modes');
+  ok(await M(() => [...document.querySelectorAll('[data-am]')].map(b => b.textContent).join('|')) === 'سؤال|كلمة توجيهية|مادّة تربوية|بين يدي السورة|تحقّق من نصّ|بطاقات مذاكرة', 'six modes');
+  ok(await M(() => document.querySelector('[data-dp="deep"]').classList.contains('on')), 'verified mode is the default');
+  await pg.click('[data-dp="quick"]');
+  ok(await M(() => localStorage.getItem('mq_depth') === 'quick' && document.querySelector('[data-dp="quick"]').getAttribute('aria-checked') === 'true'), 'quick mode chosen and remembered');
   await pg.fill('#la-q', 'كيف أعالج الفتور عند الرواحل؟'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans');
   let c = await last();
-  ok(!c.opts.webSearch && c.opts.cache === false && /العوالم الثلاثة/.test(c.t) && /المذهب المالكي/.test(c.t) && !/لديك الآن بحثٌ في الشبكة/.test(c.t), 'first answer is instant (no web search)');
+  ok(!c.opts.webSearch && c.opts.cache === false && /العوالم الثلاثة/.test(c.t) && /المذهب المالكي/.test(c.t) && !/لديك الآن بحثٌ في الشبكة/.test(c.t), 'quick answer: no web search'); ok(/جوابٌ «سريع»/.test(c.t) && !/جوابٌ «محقَّق»/.test(c.t), 'quick rules in prompt');
   ok(/مساعد مُرتقى الذكيّ/.test(c.t) && /لا تذكر أبدًا اسم أيّ نموذج/.test(c.t), 'prompt: independent identity');
   ok(await M(() => /جوابٌ فوريّ/.test(document.querySelector('.ai-foot').textContent) && !!document.querySelector('[data-deepen]')), 'instant footer + document button');
   await pg.click('[data-deepen]'); await pg.waitForFunction(() => !document.querySelector('[data-deepen]') || document.querySelector('[data-deepen]:not([disabled])') && /موثَّق/.test(document.querySelector('.ai-foot').textContent));
@@ -77,6 +80,13 @@ const MOCK = `
   ok(c.opts.webSearch === true && c.opts.modelTier === 'complex' && c.opts.cache === false, 'documenting uses web search');
   ok(/المرتكزات الخمسة/.test(c.t) && /لديك الآن بحثٌ في الشبكة/.test(c.t), 'prompt has framework + Maliki + web rules');
   ok(/السؤال: كيف أعالج الفتور/.test(c.t), 'question field');
+  ok(/جوابٌ «محقَّق»/.test(c.t) && /مواضع الاتفاق والاختلاف/.test(c.t) && /## الخلاصة/.test(c.t), 'verified rules: quote+source, agreement/disagreement, summary');
+  ok(await M(() => document.querySelector('.ai-depth.deep')?.textContent === 'محقّق'), 'verified chip on answer');
+  ok(await M(() => { const d = document.createElement('div');
+    d.innerHTML = Murtaqa.lib.answerCard({ text: '## تعريف العبادة\n> «اسم جامع لكل ما يحبه الله ويرضاه»\n— ابن تيمية، العبودية، ص ٤٤\n## الخلاصة\nالعبادة تشمل الظاهر والباطن.\nللتوسّع: {{شاملة:العبادة}}\nس: ما الإخلاص؟\nج: تصفية العمل لله.', web: true }, { mode: 'ask' });
+    const q = d.querySelector('blockquote.ans-q'), sum = d.querySelector('.ans-sum');
+    return q && q.querySelector('cite.src-chip').textContent === 'ابن تيمية، العبودية، ص ٤٤' && sum && /تشمل الظاهر/.test(sum.textContent) && !/للتوسّع/.test(sum.textContent)
+      && d.querySelector('details.fc summary').textContent === 'ما الإخلاص؟' && /تصفية/.test(d.querySelector('details.fc div').textContent); }), 'render: quote with source chip, summary box, flashcard');
   // المصدر يُذكر في موضعه من الجواب: لا قائمة تحته، ولا رابط يُخرج من التطبيق، ولا اسم موقع
   ok(await M(() => !document.querySelector('.lib-wsrc, .lib-src, .lib-srch') && !document.querySelector('.lib-ans a[target="_blank"], .lib-ans a[href^="http"]') && !/example\.org/.test(document.querySelector('.lib-ans').textContent)), 'no source list, outside links or site names under the answer');
   ok(await M(() => !document.querySelector('.lib-wsrc b') && !window.__xss && !document.querySelector('.ans img')), 'no markup from answer or sources');
@@ -121,8 +131,10 @@ const MOCK = `
   ok(await M(() => document.querySelector('.lib-ans h3').textContent === 'سورة الكهف'), 'surah title');
   await pg.click('[data-am="verify"]'); await pg.fill('#la-q', 'اطلبوا العلم ولو بالصين'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans');
   c = await last(); ok(/التحقّق من نصٍّ/.test(c.t) && /النصّ: اطلبوا العلم/.test(c.t), 'verify prompt');
+  await pg.click('[data-am="cards"]'); await pg.fill('#la-q', 'الإخلاص'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans');
+  c = await last(); ok(/بطاقات مذاكرة/.test(c.t) && /الموضوع: الإخلاص/.test(c.t) && !/جوابٌ «سريع»/.test(c.t), 'cards prompt');
   await pg.click('[data-am="ask"]'); await pg.waitForTimeout(200);
-  ok(await M(() => document.querySelector('#la-q').value === 'اطلبوا العلم ولو بالصين' && !document.querySelector('#lar .lib-ans')), 'switching mode clears stale answer');
+  ok(await M(() => document.querySelector('#la-q').value === 'الإخلاص' && !document.querySelector('#lar .lib-ans')), 'switching mode clears stale answer');
 
   /* 5) البحث: ما ليس في المكتبة يُسأل عنه المساعد */
   await go('library', 'search');
@@ -157,7 +169,7 @@ const MOCK = `
   /* 8) بلا بحثٍ في الشبكة */
   await M(() => localStorage.setItem('web', 'off')); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(300);
   await go('library', 'ask');
-  ok(await M(() => /التوثيق من الكتب غير متاحٍ/.test(document.querySelector('.ai-hd').textContent)), 'no-web notice');
+  ok(await M(() => /البحث في الكتب غير متاحٍ/.test(document.querySelector('.ai-hd').textContent)), 'no-web notice');
   await pg.fill('#la-q', 'ما فضل الصبر؟'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans');
   c = await last(); ok(!c.opts.webSearch && !/لديك الآن بحثٌ/.test(c.t), 'no web flag nor web rules');
   ok(await M(() => !document.querySelector('.lib-wsrc')), 'no web sources block');
