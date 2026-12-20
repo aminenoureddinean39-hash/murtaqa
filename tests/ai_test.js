@@ -68,14 +68,19 @@ const MOCK = `
   ok(await M(() => [...document.querySelectorAll('[data-am]')].map(b => b.textContent).join('|')) === 'سؤال|كلمة توجيهية|مادّة تربوية|بين يدي السورة|تحقّق من نصّ', 'five modes');
   await pg.fill('#la-q', 'كيف أعالج الفتور عند الرواحل؟'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans');
   let c = await last();
-  ok(c.opts.webSearch === true && c.opts.modelTier === 'complex' && c.opts.cache === false, 'ask uses web search');
-  ok(/العوالم الثلاثة/.test(c.t) && /المرتكزات الخمسة/.test(c.t) && /المذهب المالكي/.test(c.t) && /لديك الآن بحثٌ في الشبكة/.test(c.t), 'prompt has framework + Maliki + web rules');
+  ok(!c.opts.webSearch && c.opts.cache === false && /العوالم الثلاثة/.test(c.t) && /المذهب المالكي/.test(c.t) && !/لديك الآن بحثٌ في الشبكة/.test(c.t), 'first answer is instant (no web search)');
+  ok(/مساعد مُرتقى الذكيّ/.test(c.t) && /لا تذكر أبدًا اسم أيّ نموذج/.test(c.t), 'prompt: independent identity');
+  ok(await M(() => /جوابٌ فوريّ/.test(document.querySelector('.ai-foot').textContent) && !!document.querySelector('[data-deepen]')), 'instant footer + document button');
+  await pg.click('[data-deepen]'); await pg.waitForFunction(() => !document.querySelector('[data-deepen]') || document.querySelector('[data-deepen]:not([disabled])') && /موثَّق/.test(document.querySelector('.ai-foot').textContent));
+  c = await last();
+  ok(c.opts.webSearch === true && c.opts.modelTier === 'complex' && c.opts.cache === false, 'documenting uses web search');
+  ok(/المرتكزات الخمسة/.test(c.t) && /لديك الآن بحثٌ في الشبكة/.test(c.t), 'prompt has framework + Maliki + web rules');
   ok(/السؤال: كيف أعالج الفتور/.test(c.t), 'question field');
   const src = await M(() => [...document.querySelectorAll('.lib-wsrc a')].map(a => [a.href, a.textContent, a.rel]));
   ok(src.length === 1 && src[0][0] === 'https://example.org/qurtubi/2/153' && src[0][1] === 'تفسير القرطبي <b>x</b>' && /noopener/.test(src[0][2]), 'web sources: http only, deduped, text: ' + JSON.stringify(src));
   ok(await M(() => !document.querySelector('.lib-wsrc b') && !window.__xss && !document.querySelector('.ans img')), 'no markup from answer or sources');
-  ok(await M(() => /مستعينةٌ بكتب أهل العلم/.test(document.querySelector('.ai-foot').textContent)), 'draft footer mentions sources');
-  ok(await M(() => !/الشاملة|أحمد السيد|الباحث القرآني|tafsir\.app|shamela/i.test(document.querySelector('#lib-pane').innerText)), 'no external names in UI text');
+  ok(await M(() => /موثَّقٌ من كتب أهل العلم/.test(document.querySelector('.ai-foot').textContent)), 'draft footer mentions sources');
+  ok(await M(() => !/الشاملة|أحمد السيد|الباحث القرآني|الجمعية|Claude|tafsir\.app|shamela/i.test(document.querySelector('#lib-pane').innerText)), 'no external names in UI text');
   await pg.click('[data-copy-ans]'); await pg.waitForTimeout(200);
   const clip = await M(() => navigator.clipboard.readText());
   ok(clip.includes('﴿البقرة: 153﴾') && !clip.includes('{{') && !clip.includes('**'), 'copy gives readable text');
@@ -151,7 +156,7 @@ const MOCK = `
   /* 8) بلا بحثٍ في الشبكة */
   await M(() => localStorage.setItem('web', 'off')); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(300);
   await go('library', 'ask');
-  ok(await M(() => /البحث في الكتب غير متاحٍ/.test(document.querySelector('.ai-hd').textContent)), 'no-web notice');
+  ok(await M(() => /التوثيق من الكتب غير متاحٍ/.test(document.querySelector('.ai-hd').textContent)), 'no-web notice');
   await pg.fill('#la-q', 'ما فضل الصبر؟'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans');
   c = await last(); ok(!c.opts.webSearch && !/لديك الآن بحثٌ/.test(c.t), 'no web flag nor web rules');
   ok(await M(() => !document.querySelector('.lib-wsrc')), 'no web sources block');

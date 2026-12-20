@@ -167,9 +167,9 @@ const MOCK = `
   await go('library', 'ask');
   await pg.fill('#la-q', 'كيف أربّي الأشبال على الصبر؟'); await pg.click('#la-go'); await pg.waitForSelector('.lib-ans'); await pg.waitForTimeout(200);
   ok(await M(() => !!document.querySelector('.ans h4') && !!document.querySelector('.ans b')), 'answer renders headings/bold');
-  ok(await M(() => document.querySelector('.ans .qref')?.href) === 'https://tafsir.app/muyassar/2/153', 'quran ref link');
+  ok(await M(() => { const a = document.querySelector('.ans .qref'); return a && a.getAttribute('href') === '#' && a.dataset.s === '2' && a.dataset.a === '153'; }), 'quran ref opens inside the app');
   ok(await M(() => document.querySelector('.ans').textContent.includes('{{ق:200:1}}')), 'invalid quran ref left as text');
-  ok(await M(() => document.querySelector('.ans .sref')?.href.startsWith('https://shamela.ws/search?q=')), 'shamela ref link');
+  ok(await M(() => { const a = document.querySelector('.ans .sref'); return a && a.getAttribute('href') === '#' && !!a.dataset.vq; }), 'text ref verifies inside the app, no external link');
   ok(await M(() => !window.__xss && !document.querySelector('.ans img')), 'answer html escaped');
   ok(await M(() => window.__prompts.at(-1).includes('مقاطع المكتبة') && window.__prompts.at(-1).includes('[1]') && !window.__prompts.at(-1).includes('مسودّة سرّية')), 'prompt carries visible passages only');
   await shot('lib_ask');
