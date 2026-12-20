@@ -335,8 +335,9 @@
     const cloud = window.MurtaqaCloud;
     if (cloud?.ask && !(await aiOn())) throw Object.assign(new Error('المساعد الذكيّ غير مفعَّل في هذه النسخة بعد؛ وهذه أقرب المواضع في المكتبة.'), { code: 'off' });
     if (cloud?.ask) {
-      const r = await cloud.ask({ mode, web, input, passages: ps.map(p => ({ kind: p.kind, title: p.title, where: p.where, field: p.field, text: String(p.text).slice(0, 2200) })) });
-      return { text: r.text, sources: cleanSources(r.sources), web, left: r.left };
+      const r = await cloud.ask({ mode, web, input, passages: ps.map(p => ({ kind: p.kind, title: p.title, where: p.where, field: p.field, text: String(p.text).slice(0, 2200) })) }, opt.onText);
+      // web: ما جرى فعلًا (قد يجيب الخادم بلا بحثٍ إن لم يُتح له)
+      return { text: r.text, sources: cleanSources(r.sources), web: r.web == null ? web : !!r.web, left: r.left };
     }
     const sample = await claude.use('sample').catch(() => null);
     if (!sample) throw Object.assign(new Error('المساعد الذكيّ غير متاح في هذا العرض.'), { code: 'off' });
@@ -678,7 +679,7 @@
           <div class="lib-ask-f">
             ${m.lv ? `<select name="lv" aria-label="المستوى"><option value="">المستوى…</option>${LEVELS.map(l => `<option ${l === askLv ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
             <button id="la-go">${icon('spark')} ${m.k === 'ask' ? 'أجبني' : m.k === 'verify' ? 'تحقّق' : 'اكتب المسودّة'}</button>
-            <small class="muted">${esc(m.hint)} والمرجعية الفقهية: المذهب المالكي.</small></div></form>
+            <small class="muted">${esc(m.hint)} والمرجعية الفقهية: المذهب المالكي. لا تكتب في السؤال اسم راحلةٍ ولا حالةً شخصية.</small></div></form>
       </div><div id="lar">${lastAns && lastAns.key === askKey() ? lastAns.html : ''}</div>`;
     if (lastAns && lastAns.key === askKey()) { wireAnswer($('#lar', pane), lastAns.r, lastAns.ps); $('#lar [data-deepen]', pane)?.remove(); }
     $$('[data-am]', pane).forEach(b => b.onclick = () => { askMode = b.dataset.am; askPane(pane); });

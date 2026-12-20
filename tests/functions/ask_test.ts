@@ -1,0 +1,54 @@
+// يختبر murtaqa-ask بمحاكاة Supabase وGemini وGroq
+// التشغيل: deno run -A tests/functions/ask_test.ts ./web-src/functions/murtaqa-ask/index.ts  (من جذر المستودع، والمسار يُعطى نسبةً إلى هذا الملفّ أو مطلقًا)
+const scen = { gem429: false, gemWebFail: true, groqOk: true };
+const calls: string[] = [];
+const sseRes = (lines: unknown[]) => new Response(lines.map(l => `data: ${typeof l === 'string' ? l : JSON.stringify(l)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
+globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
+  const url = String(u); calls.push(url.replace(/key=[^&]+/, 'key=K') + (init?.body ? ' ' + String(init.body).slice(0, 0) : ''));
+  if (url.includes('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u1' }));
+  if (url.includes('/rest/v1/docs')) return new Response(JSON.stringify([{ data: { role: 'mentor' } }]));
+  if (url.includes('/rest/v1/app_owner')) return new Response('[]');
+  if (url.includes('murtaqa_private')) return new Response('[]');
+  if (url.includes('murtaqa_ask_log')) return new Response(init?.method === 'POST' ? '' : '[]');
+  if (url.includes('/v1beta/models?')) return new Response(JSON.stringify({ models: [
+    { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash-image', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/embedding-001', supportedGenerationMethods: ['embedContent'] }] }));
+  if (url.includes(':streamGenerateContent')) {
+    const b = JSON.parse(String(init!.body));
+    if (scen.gem429) return new Response('{"error":"quota"}', { status: 429 });
+    if (b.tools && scen.gemWebFail) return new Response('{"error":"no grounding on free"}', { status: 400 });
+    return sseRes([{ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '## الجواب\n' }] } }] },
+      { candidates: [{ content: { parts: [{ text: 'نصٌّ ' }] } }] },
+      { candidates: [{ content: { parts: [{ text: 'تامّ.' }] }, groundingMetadata: b.tools ? { groundingChunks: [{ web: { uri: 'https://x.org/a', title: 'تفسير' } }, { web: { uri: 'http://bad' } }] } : undefined }] }]);
+  }
+  if (url.includes('api.groq.com')) return scen.groqOk ? sseRes([{ choices: [{ delta: { content: 'من ' } }] }, { choices: [{ delta: { content: 'الاحتياط' } }] }, '[DONE]']) : new Response('x', { status: 429 });
+  return new Response('?', { status: 404 });
+}) as typeof fetch;
+let handler: (r: Request) => Promise<Response>;
+(Deno as unknown as { serve: unknown }).serve = (h: typeof handler) => { handler = h; };
+Deno.env.set('SUPABASE_URL', 'https://p.supabase.co'); Deno.env.set('SUPABASE_SECRET_KEYS', '{"default":"sb_secret_x"}');
+await import(Deno.args[0]);
+const post = (b: unknown) => handler(new Request('https://f/', { method: 'POST', headers: { authorization: 'Bearer t', 'content-type': 'application/json' }, body: JSON.stringify(b) }));
+const ok = (c: boolean, m: string) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) Deno.exitCode = 1; };
+ok((await (await handler(new Request('https://f/'))).json()).ready === false, 'not ready without keys');
+ok((await post({ mode: 'ask', input: { q: 'سؤال طويل' } })).status === 503, 'no key → 503');
+Deno.env.set('GEMINI_API_KEY', 'g'); Deno.env.set('GROQ_API_KEY', 'q');
+ok((await (await handler(new Request('https://f/'))).json()).ready === true, 'ready with free keys');
+let j = await (await post({ mode: 'ask', input: { q: 'كيف أعالج الفتور؟' } })).json();
+ok(j.text === '## الجواب\nنصٌّ تامّ.' && j.web === false, 'gemini json answer, thoughts dropped: ' + JSON.stringify(j));
+ok(calls.some(c => c.includes('gemini-3.8-flash:stream')) && !calls.some(c => c.includes('flash-image')), 'picks newest flash');
+calls.length = 0;
+let r = await post({ mode: 'ask', web: true, stream: true, input: { q: 'كيف أعالج الفتور؟' } });
+let t = await r.text();
+ok(r.headers.get('content-type')!.startsWith('text/event-stream') && t.includes('"d":"نصٌّ "') && t.includes('"done":true') && t.includes('"web":false'), 'stream; web refused on free → answers without web');
+scen.gemWebFail = false; calls.length = 0;
+t = await (await post({ mode: 'verify', web: true, stream: true, input: { q: 'حديث ما للتحقق' } })).text();
+ok(t.includes('"web":true') && t.includes('https://x.org/a') && !t.includes('http://bad'), 'grounded sources, https only');
+scen.gem429 = true; calls.length = 0;
+j = await (await post({ mode: 'ask', input: { q: 'سؤال آخر هنا' } })).json();
+ok(j.text === 'من الاحتياط' && calls.some(c => c.includes('flash-lite')) && calls.some(c => c.includes('groq')), 'gemini quota → lite → groq');
+scen.groqOk = false;
+r = await post({ mode: 'ask', input: { q: 'سؤال ثالث هنا' } });
+ok(r.status === 503 && (await r.json()).error === 'busy', 'all exhausted → busy');

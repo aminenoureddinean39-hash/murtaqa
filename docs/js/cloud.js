@@ -430,7 +430,7 @@
     try { const v = new URL(e.data.url).searchParams.get('v'); if (v) Murtaqa.go(v); } catch { /* لا شيء */ }
   });
 
-  /* ---------- المساعد الذكيّ: عبر دالّة الخادم، بمفتاح الجمعية المحفوظ فيها ---------- */
+  /* ---------- المساعد الذكيّ: عبر دالّة الخادم، بالمفتاح المحفوظ فيها ---------- */
   const ASK_FN = URL0 + '/functions/v1/murtaqa-ask';
   const ASK_ERR = {
     no_key: 'المساعد الذكيّ لم يُفعَّل بعد: تضع الإدارة مفتاحه في إعدادات Supabase.',
@@ -439,14 +439,33 @@
     member: 'المساعد الذكيّ لأصحاب الصلاحيات في المنظومة.',
     refusal: 'اعتذر النموذج عن هذا السؤال؛ أعد صياغته.',
   };
-  async function ask(payload) {
+  // onText({text}): يُستدعى بالنصّ كلّه كلّما وصلت قطعةٌ جديدة (الكتابة الحيّة)
+  async function ask(payload, onText) {
     if (navigator.onLine === false) throw Object.assign(new Error('أنت دون اتّصال؛ الإجابة الآلية تحتاج الشبكة.'), { code: 'offline' });
     const r = await fetch(ASK_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + await token() },
-      body: JSON.stringify(payload) }).catch(() => null);
+      body: JSON.stringify({ ...payload, stream: !!onText && !!window.ReadableStream }) }).catch(() => null);
     if (!r) throw Object.assign(new Error('تعذّر الوصول إلى الخادم؛ تحقّق من الاتّصال.'), { code: 'net' });
+    const fail = (code) => Object.assign(new Error(ASK_ERR[code] || 'تعذّرت الإجابة الآن؛ أعد المحاولة بعد قليل.'), { code: code || 'server' });
+    if (r.ok && (r.headers.get('content-type') || '').startsWith('text/event-stream') && r.body) {
+      const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '', text = '', end = null;
+      for (;;) {
+        const { value, done } = await rd.read(); if (done) break; buf += value;
+        let i; while ((i = buf.indexOf('\n')) >= 0) {
+          const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!ln.startsWith('data:')) continue;
+          let j; try { j = JSON.parse(ln.slice(5)); } catch { continue; }
+          if (j.d) { text += j.d; onText({ text }); }
+          if (j.done) end = j;
+          if (j.error) throw fail(j.error);
+        }
+      }
+      if (!text.trim()) throw fail('server');
+      return { text: text.trim(), sources: Array.isArray(end?.sources) ? end.sources : [], web: !!end?.web, left: end?.left };
+    }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.text) throw Object.assign(new Error(ASK_ERR[j.error] || 'تعذّرت الإجابة الآن؛ أعد المحاولة بعد قليل.'), { code: j.error || 'server' });
-    return { text: j.text, sources: Array.isArray(j.sources) ? j.sources : [], left: j.left };
+    if (!r.ok || !j.text) throw fail(j.error);
+    return { text: j.text, sources: Array.isArray(j.sources) ? j.sources : [], web: j.web, left: j.left };
   }
 
   // هل وُضع مفتاح المساعد في الخادم؟ (بلا مفتاح تبقى ميزات المساعد مخفيّة، ويعمل الباقي كلّه)

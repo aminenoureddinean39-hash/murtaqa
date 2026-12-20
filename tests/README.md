@@ -34,3 +34,11 @@ node tests/run_all.js roles_test       # اختبار واحد
 psql -U postgres -f tests/sync/setup.sql      # يُنشئ قاعدة synct (شغّله وأنت متّصل بقاعدة postgres)
 cd tests/sync && npm i pg && PGPASSWORD=... node sync_test.js
 ```
+
+## اختبار دالّة المساعد (Deno)
+
+يحاكي Supabase وGemini وGroq، ويتحقّق من ترتيب المزوّدين والانتقال بينهم والكتابة الحيّة:
+
+```sh
+deno run -A tests/functions/ask_test.ts "$PWD/web-src/functions/murtaqa-ask/index.ts"
+```
