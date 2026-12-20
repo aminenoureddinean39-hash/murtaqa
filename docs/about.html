@@ -276,6 +276,7 @@ footer a{margin:0 .5rem}
   <div class="pp">
     <button data-prev aria-label="السابق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></button>
     <button data-pause aria-label="إيقاف مؤقّت" id="pauseBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+    <button id="muteBtn" aria-label="كتم الصوت"></button>
     <button data-next aria-label="التالي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 6l-6 6 6 6"/></svg></button>
   </div>
 </div>
@@ -293,7 +294,14 @@ footer a{margin:0 .5rem}
     { k: 'الصلاحيّات', h: 'كلٌّ يرى ما يعنيه وحده', p: 'المربّي فوجه، والمسؤول ناديه، والإدارة المنظومة كلّها. ولكلّ جهةٍ منظومتها المستقلّة.', i: 'hub-dark' },
     { t: 2, k: 'ابدأ الآن', h: 'افتح حسابك وجرّب بلا قيود', p: 'مساحةٌ تجريبيّة خاصّة بك، ثمّ انضمّ إلى منظومتك برابطٍ أو رمز.' }
   ];
-  const DUR = 6200;
+  // مدّة كلّ شريحة على قدر فقرتها في التعليق الصوتيّ (تتبدّل الشريحة في منتصف الوقفة قبل جملتها)
+  const DURS = [7530, 11480, 8150, 8290, 6770, 6720, 8060, 9580, 11420];
+  const START = DURS.map((_, i) => DURS.slice(0, i).reduce((a, b) => a + b, 0));
+  const voice = window.__noAudio ? null : new Audio('about/murtaqa-voice.mp3');
+  if (voice) voice.preload = 'auto';
+  let muted = false;
+  const vPlay = () => { if (voice && !muted && !paused) voice.play().catch(() => {}); };
+  const vSync = () => { if (!voice) return; const t = (START[cur] + acc) / 1000; if (Math.abs(voice.currentTime - t) > .25) voice.currentTime = t; };
   const box = document.getElementById('slides'), bars = document.getElementById('bars'), show = document.getElementById('show');
   const L = ['manhal', 'zad', 'rawahil', 'sabili', 'nour', 'awtad'];
   box.innerHTML = S.map(s => s.t ? `<div class="slide title"><div class="txt">
@@ -306,25 +314,31 @@ footer a{margin:0 .5rem}
   const slides = [...box.children], segs = [...bars.children];
   let cur = 0, t0 = 0, acc = 0, paused = false, raf = 0;
   const go = (n) => {
-    cur = Math.max(0, Math.min(S.length - 1, n)); acc = 0; t0 = performance.now();
+    cur = Math.max(0, Math.min(S.length - 1, n)); acc = 0; t0 = performance.now(); vSync(); vPlay();
     slides.forEach((s, i) => s.classList.toggle('on', i === cur));
     segs.forEach((g, i) => { g.classList.toggle('done', i < cur); g.firstChild.style.width = i < cur ? '100%' : '0'; });
   };
   const tick = (now) => {
     if (!paused) {
-      const f = Math.min(1, (acc + now - t0) / DUR);
+      const f = Math.min(1, (acc + now - t0) / DURS[cur]);
       segs[cur].firstChild.style.width = (f * 100) + '%';
-      if (f >= 1) { if (cur < S.length - 1) go(cur + 1); else { paused = true; setPause(); } }
+      if (f >= 1) { if (cur < S.length - 1) go(cur + 1); else { paused = true; setPause(); voice?.pause(); } }
     }
     raf = requestAnimationFrame(tick);
   };
   const pb = document.getElementById('pauseBtn');
   const setPause = () => pb.innerHTML = paused ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>';
-  const toggle = () => { if (paused) { if (cur === S.length - 1 && segs[cur].firstChild.style.width === '100%') go(0); paused = false; t0 = performance.now(); }
-    else { acc += performance.now() - t0; paused = true; } setPause(); };
-  const open = () => { show.classList.add('on'); document.body.style.overflow = 'hidden'; paused = false; setPause(); go(0); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
-  const close = () => { show.classList.remove('on'); document.body.style.overflow = ''; cancelAnimationFrame(raf); };
+  const toggle = () => { if (paused) { if (cur === S.length - 1 && segs[cur].firstChild.style.width === '100%') go(0); paused = false; t0 = performance.now(); vSync(); vPlay(); }
+    else { acc += performance.now() - t0; paused = true; voice?.pause(); } setPause(); };
+  const open = () => { show.classList.add('on'); document.body.style.overflow = 'hidden'; paused = false; setPause(); if (voice) voice.currentTime = 0; go(0); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
+  const close = () => { show.classList.remove('on'); document.body.style.overflow = ''; cancelAnimationFrame(raf); voice?.pause(); };
+  const mb = document.getElementById('muteBtn');
+  const setMute = () => { mb.innerHTML = muted ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+    mb.setAttribute('aria-label', muted ? 'تشغيل الصوت' : 'كتم الصوت'); };
+  if (voice) { setMute(); mb.onclick = () => { muted = !muted; setMute(); if (muted) voice.pause(); else { acc += performance.now() - t0; t0 = performance.now(); vSync(); vPlay(); } }; }
+  else mb.remove();
   document.querySelectorAll('[data-play]').forEach(b => b.onclick = open);
   show.querySelector('[data-close]').onclick = close;
   show.querySelector('[data-next]').onclick = () => go(cur + 1);

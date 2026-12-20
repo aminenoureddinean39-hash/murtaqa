@@ -2096,7 +2096,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${[['members', 'الرواحل'], ['sessions', 'الحصص'], ['month', 'الشهر التربوي'],
              ['coverage', 'المحاور المطروقة'], ['staff', 'الطاقم']]
             .map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}
-          ${M.readOnly() || M.assistantOnly() || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} راحلة</button>`}
+          ${!M.canManageGroup(g.id) || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} راحلة</button>`}
         </div>
         <div id="pane">${(panes[tab] || panes.members)()}</div>
       </div>`;
@@ -2155,7 +2155,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const members = await api.get('/members' + (gid ? `?group_id=${gid}` : ''));
     const f = { q: '', club: '', level: '', stage: '' };
     view.innerHTML = head('الرواحل', `${members.filter(m => m.status === 'نشط').length} راحلة نشطة من ${members.length}`,
-      `${M.readOnly() || M.assistantOnly() ? '' : `<button id="add">${icon('plus')} إضافة راحلة</button>`}
+      `${M.canAddMembers() ? `<button id="add">${icon('plus')} إضافة راحلة</button>` : ''}
        <button class="btn-2" id="csv">${icon('download')} تصدير</button>
        <button class="btn-2" id="cards">بطاقات</button>`) + `
       <div class="toolbar">

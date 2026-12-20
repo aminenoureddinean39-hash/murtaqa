@@ -368,6 +368,7 @@ const Murtaqa = (() => {
   // إدارة الفوج نفسه (بياناته وطاقمه وحذف رواحله ونقلهم بين الأفواج): لصفات النادي فما فوقها
   const canManageGroup = (gid) => !state.suspended && state.writable && (state.admin || has('followup')
     || (['club_manager', 'club_followup'].some(has) && okClubLead(groupClub(gid))));
+  const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف رواحل ولا يحذف حصصًا
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
   const okModule = (k) => seesAll() || sc().modules.includes(k);
@@ -1164,7 +1165,8 @@ const Murtaqa = (() => {
         .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar'));
     }
     if (path === '/members' && method === 'POST') {
-      needWriteIn(okGroup(String(body.group_id)) && !assistantOnly());
+      // إضافة الرواحل لصفات النادي فما فوقها؛ المربّي يعدّل بيانات رواحل فوجه ولا يضيف
+      needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.full_name)) throw new Error('اسم الراحلة مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
       const members = await rowsOf('members');
@@ -2653,5 +2655,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
 })();

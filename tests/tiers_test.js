@@ -51,14 +51,15 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
   const br = await chromium.launch();
 
   console.log('مربّي فوج سُجّل ناديه في حسابه (كما بعد ربط المقعد):');
-  await as(br, { role: 'mentor', roles: ['mentor'], name: 'عمر', group_ids: ['g1'], club_id: 'c1', status: 'active' }, async (T) => {
+  await as(br, { role: 'mentor', roles: ['mentor'], name: 'عمر', group_ids: ['g1'], club_id: 'c1', status: 'active' }, async (T, pg) => {
     const gs = await T(`return (await api.get('/groups')).map(g => g.id)`);
     ok(gs.ok && gs.v.join() === 'g1', 'يرى فوجه وحده لا أفواج ناديه: ' + JSON.stringify(gs.v));
     const ms = await T(`return (await api.get('/members')).map(m => m.id)`);
     ok(ms.ok && ms.v.join() === 'm1', 'يرى رواحل فوجه وحدهم');
     ok((await T(sessOK('g1', '2026-12-01'))).ok, 'يسجّل حصّة في فوجه');
     ok(!(await T(sessOK('g2', '2026-12-01'))).ok, 'لا يسجّل حصّة في فوجٍ آخر من ناديه');
-    ok((await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g1' })`)).ok, 'يضيف راحلةً إلى فوجه');
+    ok(!(await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g1' })`)).ok, 'لا يضيف راحلة (الإضافة لمتابع النادي ورئيسه)');
+    ok((await T(`return api.put('/members/m1', { full_name: 'أنس بن علي', group_id: 'g1' })`)).ok, 'يصحّح بيانات راحلة في فوجه');
     await T(`return api.put('/groups/g1', { name: 'تغيير', level: 'رسوخ', status: 'متوقف', meeting_day: 'السبت', place: 'المسجد' })`);
     const g1 = (await T(`await M.loadRefs(); return (await api.get('/groups')).find(g => g.id === 'g1')`)).v;
     ok(g1.name === 'فوج الأنصار' && g1.level === 'بنيان' && g1.status === 'نشط', 'لا يغيّر اسم الفوج ولا مستواه ولا حالته');
@@ -71,6 +72,10 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     ok(!(await T(`return api.get('/reports/club_monthly?club_id=c1')`)).ok, 'تقرير ناديه ممنوعٌ عليه من الخادم');
     ok(!(await T(`return api.get('/reports/club_periods?club_id=c1')`)).ok, 'وأشهر تقارير النادي كذلك');
     ok((await T(`return M.allowedViews().includes('cell')`)).v === false, 'لا يدخل الخليّة');
+    await pg.evaluate(() => Murtaqa.go('group', 'g1')); await pg.waitForTimeout(600);
+    ok(!(await pg.$('#add-member')) && !!(await pg.$('#edit-meet')), 'في صفحة فوجه: لا زرّ لإضافة راحلة، وله زرّ موعد اللقاء ومكانه');
+    await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(600);
+    ok(!(await pg.$('#add')), 'ولا زرّ «إضافة راحلة» في صفحة الرواحل');
   });
 
   console.log('مساعد المربّي:');
@@ -92,6 +97,8 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     const gs = await T(`return (await api.get('/groups')).map(g => g.id).sort()`);
     ok(gs.ok && gs.v.join() === 'g1,g2', 'يرى أفواج ناديه كلّها');
     ok((await T(`return api.put('/groups/g2', { name: 'فوج البراء' })`)).ok, 'يعدّل فوجًا في ناديه');
+    ok((await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g2' })`)).ok, 'يضيف راحلةً في ناديه');
+    ok(!(await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g3' })`)).ok, 'ولا يضيف في نادٍ آخر');
     ok(!(await T(`return api.put('/groups/g3', { name: 'x' })`)).ok, 'لا يعدّل فوجًا في نادٍ آخر');
     ok((await T(`return api.post('/staff', { name: 'سعد', group_id: 'g2' })`)).ok, 'يضيف إلى طاقم فوجٍ في ناديه');
     ok((await T(`return api.put('/members/m1', { full_name: 'أنس', group_id: 'g2' })`)).ok, 'ينقل راحلةً بين أفواج ناديه');
@@ -105,6 +112,7 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
   await as(br, { role: 'club_manager', roles: ['club_manager'], name: 'رئيس', club_id: 'c1', status: 'active' }, async (T) => {
     ok((await T(`return api.put('/groups/g1', { name: 'فوج الأنصار' })`)).ok, 'يعدّل فوجًا في ناديه');
     ok(!(await T(`return api.put('/groups/g3', { name: 'x' })`)).ok, 'لا يتجاوز ناديه');
+    ok((await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g1' })`)).ok, 'يضيف راحلةً في ناديه');
     ok((await T(`return api.del('/members/m2')`)).ok, 'يحذف راحلةً في ناديه');
   });
 
