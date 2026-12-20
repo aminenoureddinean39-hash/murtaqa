@@ -155,6 +155,15 @@ img{width:34mm;height:34mm}
     const [people, reqs, groups] = await Promise.all([
       api.get('/access'), api.get('/access_requests'), api.get('/groups')
     ]);
+    // مقاعد الأفواج: المربّون والمساعدون كما سجّلتهم الإدارة في كلّ فوج
+    const seats = groups.flatMap(g => (g.staff || []).map(s => ({ ...s, group: g })));
+    const seatOf = (id) => seats.find(s => s.account_id === id);
+    const seatName = (s) => `${s.name} — ${s.role} · ${s.group.name} (${s.group.club_name || '—'})`;
+    // اقتراح: مقعدٌ غير مربوط يحمل اسمه جزءًا من اسم الحساب («ياسين» في «أحمد ياسين»)
+    const norm = (t) => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+    const guessSeat = (nm) => { const n = norm(nm); if (!n) return null;
+      const c = seats.filter(s => !s.account_id && norm(s.name) && (n.includes(norm(s.name)) || norm(s.name).includes(n)));
+      return c.length === 1 ? c[0] : null; };
     const roleTag = (r) => `<span class="tag ${r === 'admin' ? 'gold' : r === 'followup' ? 'mut' : ''}">${esc(M.ROLES[r] || r)}</span>`;
     const scopeText = (p) => {
       const rs = M.rolesOf(p);
@@ -178,7 +187,8 @@ img{width:34mm;height:34mm}
       ${reqs.length ? `<div class="card"><header><h3>طلبات دخول جديدة (${reqs.length})</h3></header>
         <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
         <div class="tw"><table><tbody>${reqs.map(r => `<tr>
-          <td><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(r.at || '')}</div></td>
+          <td><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(r.at || '')}</div>
+            ${guessSeat(r.name) ? `<div style="font-size:.76rem">لعلّه: <b>${esc(seatName(guessSeat(r.name)))}</b></div>` : ''}</td>
           <td style="white-space:nowrap">
             <button class="btn-s" data-assign="${esc(r.id)}" data-nm="${esc(r.name || '')}">إسناد نطاق</button>
             <button class="btn-danger btn-s" data-rej="${esc(r.id)}">تجاهل</button></td>
@@ -188,7 +198,8 @@ img{width:34mm;height:34mm}
         ${people.length ? `<div class="tw"><table><thead><tr>
           <th>الاسم</th><th>الصفة</th><th>النطاق</th><th>الحالة</th><th></th></tr></thead><tbody>
           ${people.map(p => `<tr>
-            <td><b>${esc(p.name || 'مستخدم')}</b>${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}</td>
+            <td><b>${esc(p.name || 'مستخدم')}</b>${p.account_name && p.account_name !== p.name ? `<div class="muted" style="font-size:.74rem">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}
+              ${seatOf(p.id) ? `<div style="font-size:.74rem"><span class="tag ok">مقعده</span> ${esc(seatOf(p.id).group.name)}</div>` : ''}</td>
             <td>${M.rolesOf(p).map(roleTag).join(' ')}</td>
             <td class="muted">${scopeText(p)}</td>
             <td>${p.status === 'suspended' ? '<span class="tag bad">موقوف</span>' : '<span class="tag ok">نشط</span>'}</td>
@@ -203,8 +214,14 @@ img{width:34mm;height:34mm}
 
     const formFor = (p = {}) => {
       const mods = p.modules || ['manhal'];
+      const cur = p.id ? seatOf(p.id) : (p.seat || null);
+      const free = seats.filter(s => !s.account_id || s.account_id === p.id);
       return `
-        ${field('الاسم كما يظهر', 'name', { value: p.name || '' })}
+        ${seats.length ? `<div class="field"><label for="f_staff_id">مقعده في الفوج (المربّي أو المساعد كما سجّلتموه)</label>
+          <select id="f_staff_id" name="staff_id"><option value="">— ليس مربّيًا ولا مساعدًا في فوج —</option>
+          ${free.map(s => `<option value="${esc(s.id)}" ${cur?.id === s.id ? 'selected' : ''}>${esc(seatName(s))}</option>`).join('')}</select>
+          <div class="muted" style="font-size:.76rem;margin-top:.25rem">بالربط يظهر باسم المقعد في المنظومة كلّها، وتُضبط صفته وفوجه تلقائيًّا؛ ويبقى اسم حسابه ظاهرًا لكم هنا.</div></div>` : ''}
+        ${field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
         <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
           <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
             <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
@@ -241,22 +258,30 @@ img{width:34mm;height:34mm}
       const group_ids = $$('#gpick input:checked', b).map(i => i.dataset.g);
       const roles = $$('#rpick input:checked', b).map(i => i.dataset.r);
       if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
-      if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup'].includes(r)) && !group_ids.length && !v.club_id)
+      if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup'].includes(r)) && !group_ids.length && !v.club_id && !v.staff_id)
         throw new Error('اختر فوج المربّي من «الأفواج»؛ فبه يسجّل حصصه وموادّها');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
-      await api.put('/access/' + id, { ...v, roles, group_ids, modules: modules.length ? modules : ['manhal'] });
+      await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, modules: modules.length ? modules : ['manhal'] });
       M.render(); toast('حُفظ النطاق');
     };
 
     window.MurtaqaCloud?.pushCard?.($('#mq-push'));
     window.MurtaqaCloud?.aiUseCard?.($('#mq-ai-use'));
-    $$('[data-assign]').forEach(b => b.onclick = () => modal({ wide: true,
-      title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm }),
-      actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }));
+    // اختيار المقعد يملأ الاسم والصفة والفوج
+    const wireSeat = () => { const sel = $('#f_staff_id'); if (!sel) return;
+      sel.onchange = () => { const st = seats.find(x => x.id === sel.value); if (!st) return;
+        const nm = $('[name=name]', sel.closest('.modal') || document); if (nm) nm.value = st.name;
+        const r = st.role === 'مساعد المربّي' ? 'assistant' : 'mentor';
+        const rb = $(`#rpick input[data-r="${r}"]`); if (rb && !rb.checked) { rb.checked = true; rb.closest('.chip')?.classList.add('on'); }
+        const cs = $('[name=club_id]', sel.closest('.modal') || document); if (cs && !cs.value && st.group.club_id) cs.value = st.group.club_id;
+        const gb = $(`#gpick input[data-g="${st.group.id}"]`); if (gb && !gb.checked) { gb.checked = true; gb.closest('.chip')?.classList.add('on'); } }; };
+    $$('[data-assign]').forEach(b => b.onclick = () => { modal({ wide: true,
+      title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm) }),
+      actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); wireSeat(); $('#f_staff_id')?.dispatchEvent(new Event('change')); });
     $$('[data-edit]').forEach(b => b.onclick = () => {
       const p = people.find(x => x.id === b.dataset.edit);
       modal({ wide: true, title: 'تعديل النطاق', body: formFor(p),
-        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] });
+        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] }); wireSeat();
     });
     $$('[data-del]').forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('إزالة هذا الشخص؟ لن يدخل بعدها إلى شيء.'))) return;
@@ -1918,14 +1943,27 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   M.route('groups', async (view) => {
     const groups = await api.get('/groups');
     const lv = sessionStorage.getItem('g_lv') || '';
-    const shown = lv ? groups.filter(g => g.level === lv) : groups;
-    view.innerHTML = head('الأفواج التربوية', `${groups.length} فوج`,
+    // كلّ نادٍ وأفواجه: لا تختلط أفواج النوادي في قائمة واحدة
+    const clubsHere = M.state.clubs.filter(c => groups.some(g => g.club_id === c.id));
+    if (groups.some(g => !clubsHere.some(c => c.id === g.club_id))) clubsHere.push({ id: '', name: 'بلا نادٍ' });
+    let cl = sessionStorage.getItem('g_club') || '';
+    if (cl && !clubsHere.some(c => c.id === cl)) cl = '';
+    const shown = groups.filter(g => (!lv || g.level === lv) && (!cl || (g.club_id || '') === cl));
+    const sections = clubsHere.filter(c => !cl || c.id === cl)
+      .map(c => ({ c, gs: shown.filter(g => (clubsHere.some(x => x.id === g.club_id) ? g.club_id : '') === c.id) })).filter(x => x.gs.length);
+    view.innerHTML = head('الأفواج التربوية', `${groups.length} فوج في ${clubsHere.length} ${clubsHere.length > 2 ? 'نوادٍ' : 'نادٍ'}`,
       M.canAddGroup() ? `<button id="add">${icon('plus')} إضافة فوج</button>` : '') + `
+      ${clubsHere.length > 1 ? `<div class="chips" style="margin-bottom:.5rem" aria-label="النادي">
+        <button class="chip ${cl ? '' : 'on'}" data-cl="">كلّ النوادي</button>
+        ${clubsHere.map(c => `<button class="chip ${cl === c.id ? 'on' : ''}" data-cl="${esc(c.id)}">${esc(c.name)}</button>`).join('')}
+      </div>` : ''}
       <div class="chips" style="margin-bottom:.9rem">
-        <button class="chip ${lv ? '' : 'on'}" data-lv="">الكلّ</button>
+        <button class="chip ${lv ? '' : 'on'}" data-lv="">كلّ المستويات</button>
         ${['بنيان', 'رواسي', 'رسوخ'].map(x => `<button class="chip ${lv === x ? 'on' : ''}" data-lv="${x}">${x}</button>`).join('')}
       </div>
-      ${shown.length ? `<div class="grid g3">${shown.map(g => `
+      ${sections.length ? sections.map(({ c, gs }) => `<section class="club-sec">
+        <h3 class="club-h">${esc(c.name)} <span class="muted">· ${gs.length} فوج</span></h3>
+        <div class="grid g3">${gs.map(g => `
         <button class="tile" data-go="group" data-arg="${g.id}">
           <h3>${esc(g.name)} ${g.status === 'متوقف' ? '<span class="tag bad">متوقف</span>' : ''}</h3>
           <div class="meta">
@@ -1939,10 +1977,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <span><b>${g.marks ? pct(g.presents, g.marks) + '٪' : '—'}</b> حضور</span>
           </div>
           ${g.staff.length ? `<div class="muted" style="font-size:.76rem;margin-top:.45rem">${esc(g.staff.map(s => s.name).join(' • '))}</div>` : ''}
-        </button>`).join('')}</div>`
+        </button>`).join('')}</div></section>`).join('')
         : empty('لا أفواج في هذا التصنيف', 'الفوج التربوي حجر الزاوية؛ أضف أوّل فوج بعد إنشاء ناديه.')}`;
 
     $$('[data-lv]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_lv', b.dataset.lv); M.render(); });
+    $$('[data-cl]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_club', b.dataset.cl); M.render(); });
     if ($('#add')) $('#add').onclick = () => {
       if (!M.state.clubs.some(c => M.canAddGroup(c.id))) return toast('أضف نادياً أوّلًا', 'err');
       modal({ title: 'إضافة فوج تربوي', body: groupForm(),
@@ -2025,7 +2064,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
       staff: () => `${d.staff.length ? `<div class="tw" style="margin-bottom:.9rem"><table><tbody>
           ${d.staff.map(s => `<tr><td><b>${esc(s.name)}</b></td>
-            <td><span class="tag">${esc(s.role)}</span></td>
+            <td><span class="tag">${esc(s.role)}</span> ${s.account_id ? '<span class="tag ok">له حساب</span>'
+              : M.state.admin && window.MurtaqaCloud?.seatLink ? `<button class="btn-link" data-seat="${s.id}">رابط دعوته</button>` : '<span class="tag mut">بلا حساب</span>'}</td>
             <td class="muted">${esc(nz(s.phone, ''))}</td>
             <td>${M.readOnly() ? '' : `<button class="btn-link bad" data-rmstaff="${s.id}">إزالة</button>`}</td></tr>`).join('')}
         </tbody></table></div>` : empty('لم يُسجَّل مربٍّ لهذا الفوج', 'مساعد المربّي يُسجَّل عند وجوده، ولا يلزم.')}
@@ -2073,6 +2113,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       body: field('الاسم', 'name', { required: true }) + field('الهاتف', 'phone') +
             select('الصفة', 'role', ['مربٍّ', 'مساعد المربّي'], 'مربٍّ'),
       actions: [{ label: 'حفظ', run: async (b) => { await api.post('/staff', { ...vals(b), group_id: g.id }); M.render(); toast('أُضيف'); } }] });
+    $$('[data-seat]').forEach(b => b.onclick = async () => {
+      try { await window.MurtaqaCloud.seatLink(b.dataset.seat, d.staff.find(x => x.id === b.dataset.seat)?.name); } catch (e) { toast(e.message, 'err'); }
+    });
     $$('[data-rmstaff]').forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('إزالة هذا المربّي من الفوج؟'))) return;
       await api.del('/staff/' + b.dataset.rmstaff); M.render();

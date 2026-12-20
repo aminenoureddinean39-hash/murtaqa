@@ -9,6 +9,7 @@ const sess = (u) => { const at = 'at_' + crypto.randomBytes(8).toString('hex'), 
   return { access_token: at, refresh_token: rt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
 const pub = (u) => ({ id: u.id, email: u.email, user_metadata: u.meta });
 // المنظومات: الوثائق مفتاحها «المنظومة::المسار»، والسياسات نفسها التي في orgs.sql
+const seatCodes = {};
 const orgs = { main: { name: 'المنظومة', owner: null, kind: 'org', join_code: 'MAINCODE1', at: 0 } }, invites = {};
 const K = (o, p) => o + '::' + p, D = (p, o = 'main') => docs.get(K(o, p));
 const isOwner = (uid, o) => !!uid && (orgs[o]?.owner === uid || (o === 'main' && uid === owner));
@@ -68,6 +69,18 @@ function rpcCall(uid, fn, B) {
     case 'murtaqa_decide_org': if (uid !== owner) return deny; { const o = orgs[B.o];
       if (B.ok) Object.assign(o, { kind: 'org', name: o.req_name, req: null, join_code: 'ORG' + (++seq) + 'CODE' }); else o.req = 'rejected'; return [200, null]; }
     case 'murtaqa_delete_me': return [200, 'deleted'];
+    case 'murtaqa_seat_code': { if (!isAdmin(uid, B.o)) return deny; const st = D('staff/' + B.staff, B.o);
+      if (!st || st.account_id) return [400, { code: '23514', message: 'seat' }];
+      for (const [k, v] of Object.entries(seatCodes)) if (v.o === B.o && v.staff === B.staff) delete seatCodes[k];
+      const c = 'SEAT' + (++seq) + 'CODEXX'; seatCodes[c] = { o: B.o, staff: B.staff }; return [200, c]; }
+    case 'murtaqa_claim_seat': { const x = seatCodes[String(B.code).toUpperCase()]; if (!x || x.o !== B.o) return [200, { error: 'code' }];
+      const st = D('staff/' + x.staff, x.o); if (st.account_id && st.account_id !== uid) return [200, { error: 'taken' }];
+      const g = D('groups/' + st.group_id, x.o) || {}, role = st.role === 'مساعد المربّي' ? 'assistant' : 'mentor';
+      const a = D('access/' + uid, x.o) || { role, roles: [role], group_ids: [st.group_id], modules: ['manhal'], status: 'active' };
+      docs.set(K(x.o, 'access/' + uid), { ...a, name: st.name, account_name: u.meta?.name, email: u.email, club_id: a.club_id || g.club_id });
+      docs.set(K(x.o, 'staff/' + x.staff), { ...st, account_id: uid }); docs.delete(K(x.o, 'access_requests/' + uid));
+      for (const k of Object.keys(seatCodes)) if (seatCodes[k] === x) delete seatCodes[k];
+      return [200, { id: x.o, name: orgs[x.o]?.name || 'المنظومة', seat: st.name, group: g.name }]; }
   }
   return [404, { message: 'no rpc' }];
 }
@@ -213,6 +226,27 @@ const srv = http.createServer((q, r) => {
   const n = await M(async () => (await Murtaqa.api.get('/members')).length);
   check(n === 1202, `pagination beyond 1000 rows (${n})`);
   for (const k of [...docs.keys()]) if (k.startsWith('main::members/bulk')) docs.delete(k);
+  // الأفواج تحت أنديتها، ومقاعد المربّين
+  const seatsIds = await M(async (g1) => {
+    const api = Murtaqa.api;
+    await api.post('/clubs', { name: 'نادي الفتح' }); await Murtaqa.loadRefs();
+    const c2 = Murtaqa.state.clubs.find(c => c.name === 'نادي الفتح').id;
+    await api.post('/groups', { name: 'فوج البراء', club_id: c2, level: 'رواسي' }); await Murtaqa.loadRefs();
+    await api.post('/staff', { name: 'سالم', role: 'مربٍّ', group_id: g1 });
+    const gb = Murtaqa.state.groups.find(g => g.name === 'فوج البراء').id;
+    await api.post('/staff', { name: 'ياسين', role: 'مساعد المربّي', group_id: gb });
+    const gs = await api.get('/groups');
+    return { salem: gs.flatMap(g => g.staff).find(s => s.name === 'سالم').id, yasin: gs.flatMap(g => g.staff).find(s => s.name === 'ياسين').id, gb };
+  }, ids.g1);
+  await M(() => Murtaqa.go('groups')); await pg.waitForTimeout(600);
+  { const secs = await M(() => [...document.querySelectorAll('.club-sec')].map(x => x.querySelector('.club-h').textContent.trim() + ' | ' + [...x.querySelectorAll('.tile h3')].map(h => h.textContent.trim()).join(',')));
+    check(secs.length === 2 && secs.some(t => /حي 19 مارس.*فوج الأنصار/.test(t) && !/البراء/.test(t)) && secs.some(t => /نادي الفتح.*فوج البراء/.test(t)), 'groups listed under their clubs: ' + secs.join(' ; ')); }
+  await pg.click('[data-cl]:not([data-cl=""])'); await pg.waitForTimeout(400);
+  check(await M(() => document.querySelectorAll('.club-sec').length) === 1, 'club filter shows one club');
+  await M(() => sessionStorage.removeItem('g_club'));
+  await shot('w_groups_clubs');
+  const seatCode = (await rpcIn('murtaqa_seat_code', { o: 'main', staff: seatsIds.yasin })).body;
+  check(/^SEAT/.test(seatCode), 'admin makes a personal seat link');
   // إدارة المنظومة: رمز الدعوة ودعوة بريدٍ مسبقًا من «حسابي»
   await pg.click('#who [data-mq-me]'); await pg.waitForSelector('[data-adm] [data-inv]', { timeout: 5000 }).catch(() => {});
   check(/MAINCODE1/.test(await pg.textContent('.mq-me')), 'admin sees the join code');
@@ -241,6 +275,14 @@ const srv = http.createServer((q, r) => {
   // الدعوة بالبريد: يدخل مباشرة بصفته
   await out(); await signup('هشام المساعد', 'helper@x.org', 'pass-9999'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/مساعد مربّي/.test(await pg.textContent('#who')) && !invites['main::helper@x.org'], 'email invite → enters the system with the chosen role');
+  // رابط المقعد: يسجّل باسم «أحمد ياسين» ويظهر في المنظومة «ياسين» مساعدًا في فوجه
+  await out(); await pg.goto('http://localhost:8780/?seat=main.' + seatCode); await pg.waitForSelector('.mq-form');
+  await signup('أحمد ياسين', 'yasin@x.org', 'pass-7777'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
+  { const yid = Object.values(users).find(x => x.email === 'yasin@x.org').id, a = D('access/' + yid);
+    check(a?.name === 'ياسين' && a.account_name === 'أحمد ياسين' && a.group_ids?.includes(seatsIds.gb) && D('staff/' + seatsIds.yasin).account_id === yid,
+      'seat link → account linked to its seat, official name kept: ' + JSON.stringify(a));
+    check(/ياسين/.test(await pg.textContent('#who')) && /مساعد مربّي/.test(await pg.textContent('#who')) && await M(() => localStorage.mq_org) === 'main', 'seat holder enters with that role only'); }
+  check(!seatCodes[seatCode], 'seat link works once');
   // المالك يرى الطلب ببريده ويسند النطاق، ويوافق على المنظومة الجديدة
   await out(); await signin('owner@x.org', 'pass-1234'); await pg.waitForSelector('#app:not(.hidden)');
   await pg.click('#who [data-mq-me]'); await pg.waitForSelector('[data-plat] [data-ok]', { timeout: 5000 }).catch(() => {});
@@ -260,7 +302,13 @@ const srv = http.createServer((q, r) => {
   { const t = (await pg.textContent('#mq-ai-use')).replace(/\s+/g, ' ');
     check(t.includes('استهلاك المساعد الذكيّ') && t.includes('$3.90') && t.includes('$0.27') && t.includes('$12.09') && t.includes('10 طلبات') && t.includes('الميزانية الشهرية: $20.00'), 'owner sees assistant usage card: ' + t.slice(0, 200)); }
   await shot('w_access');
-  await M(async ([id, g]) => Murtaqa.api.put('/access/' + id, { name: 'سالم المربّي', role: 'mentor', group_ids: [g], modules: ['manhal'] }), [mentorId, ids.g1]);
+  check((await pg.textContent('#view')).includes('لعلّه: سالم'), 'access page suggests the matching seat');
+  await pg.click(`[data-assign="${mentorId}"]`); await pg.waitForSelector('#f_staff_id');
+  check(await M(() => document.querySelector('#f_staff_id').selectedOptions[0]?.textContent.startsWith('سالم') && document.querySelector('.modal [name=name]').value === 'سالم'), 'approval form preselects the seat and its official name');
+  await shot('w_assign_seat');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(700);
+  check(D('access/' + mentorId)?.name === 'سالم' && D('access/' + mentorId)?.account_name === 'سالم المربّي' && D('staff/' + seatsIds.salem).account_id === mentorId
+    && D('access/' + mentorId).group_ids.includes(ids.g1), 'approval links the account to its seat');
   check(D('access/' + mentorId)?.email === 'mentor@x.org' && !docs.has('main::access_requests/' + mentorId), 'grant keeps email, clears request');
   // نسخة احتياطية: تصدير واسترجاع
   const bk = await M(async () => { const b = await Murtaqa.api.get('/backup'); const r = await Murtaqa.api.post('/backup', b); return r.count; });
