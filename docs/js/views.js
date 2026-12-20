@@ -1706,8 +1706,6 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحاضن والمواسم التربوية', ic: 'lamp', g: '#1F564D,#3E8F81', glow: 'rgba(62,143,129,.5)', on: true },
     { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
-  const star = (x, y, s, o) => `<svg class="spark" style="inset-inline-start:${x};top:${y};width:${s}px;height:${s}px;opacity:${o}"
-    viewBox="0 0 24 24" fill="#D4A94F"><path d="M12 0c.9 6.9 4.2 10.2 11.1 11.1C16.2 12 12.9 15.3 12 22.2 11.1 15.3 7.8 12 .9 11.1 7.8 10.2 11.1 6.9 12 0Z"/></svg>`;
 
   M.route('hub', async (view) => {
     let t = { groups: 0, members: 0, sessions: 0, marks: 0, presents: 0 };
@@ -1715,12 +1713,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     try { t = (await api.get('/reports/overview')).totals; } catch { /* قاعدة فارغة */ }
     try { counts = await api.get('/hub/counts'); } catch { /* لا شيء */ }
     counts.manhal = [[t.groups, 'فوج'], [t.members, 'راحلة']];
-    const manhal = M.okModule('manhal');
 
     view.innerHTML = `
       <section class="hub">
-        ${star('5%', '12%', 26, .5)}${star('92%', '9%', 20, .42)}${star('11%', '34%', 14, .3)}
-        ${star('88%', '36%', 16, .28)}${star('50%', '4%', 13, .3)}${star('3%', '86%', 18, .22)}
         <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="" onerror="this.remove()"><div class="chip-brand">مُــرتقــى</div>
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
         ${M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
@@ -1737,15 +1732,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               ${counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
             </button>`).join('')}
         </div>
-      </section>
-
-      ${manhal ? `<div class="card quick" role="list">
-        ${[['sessions', 'calendar', 'تسجيل حصة', 'المادّتان والحضور ووِرد المحاسبة في كشف واحد'],
-           ['groups', 'layers', 'الأفواج', `${t.groups} فوج، و${t.members} راحلة`],
-           ['reports', 'chart', 'التقارير', t.marks ? `الحضور العامّ ${pct(t.presents, t.marks)}٪ في ${t.sessions} حصة` : 'نِسب الحضور ومعدّلات الوِرد']]
-          .map(([k, ic, h, d]) => `<button role="listitem" data-go="${k}"><span class="qi">${icon(ic)}</span>
-            <span><b>${h}</b><small>${esc(d)}</small></span><span class="go">${icon('back')}</span></button>`).join('')}
-      </div>` : ''}`;
+      </section>`;
 
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
     $$('[data-locked]').forEach(b => b.onclick = () => toast(`مشروع «${b.dataset.locked}» قائم في المنظومة، لكنّه ليس ضمن صلاحيتك. إن احتجت العمل فيه فاطلبه من الإدارة.`));
