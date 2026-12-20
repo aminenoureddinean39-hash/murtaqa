@@ -321,3 +321,7 @@ begin
 end $$;
 revoke execute on function public.murtaqa_delete_me() from public, anon;
 grant execute on function public.murtaqa_delete_me() to authenticated;
+
+-- =====================================================================
+-- المنظومات المتعدّدة والمساحة التجريبيّة: نفّذ بعد هذا الملفّ web-src/orgs.sql
+-- =====================================================================
