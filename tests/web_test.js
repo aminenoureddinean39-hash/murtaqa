@@ -350,7 +350,7 @@ const srv = http.createServer((q, r) => {
   console.log('OFF', offTxt.includes('أحمد'), !!(await pg.$('#mq-offline')), offTxt.replace(/\s+/g, ' ').slice(0, 160));
   check(offTxt.includes('أحمد') && !!(await pg.$('#mq-offline')), 'offline: app shell + cached data + banner');
   await shot('w_offline');
-  const offSave = await M(async () => { try { await Murtaqa.api.post('/members', { full_name: 'جديد', group_id: Murtaqa.state.groups[0]?.id }); return 'ALLOWED'; } catch (e) { return e.message; } });
+  const offSave = await M(async () => { try { await Murtaqa.api.post('/sessions', { group_id: Murtaqa.state.groups[0]?.id, date: '2026-12-19', session_no: 1 }); return 'ALLOWED'; } catch (e) { return e.message; } });
   check(/لا اتّصال/.test(offSave), 'offline save refused with Arabic message');
   await ctx.setOffline(false);
   // هاتف
