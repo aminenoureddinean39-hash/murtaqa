@@ -14,7 +14,8 @@
   --ok:#1C7A50; --ok-soft:#E4F1EA; --warn:#9A6A12; --warn-soft:#FBF1DC;
   --bad:#95302F; --bad-soft:#FAE9E8;
   --r:16px; --r-s:10px; --r-xs:7px;
-  --gold-2:#C9A44C; --night:#0A1611; --night-2:#0F2019;
+  --gold-2:#C9A44C; --night:#0A1611; --night-2:#0F2019; --night-3:#0B1813; --night-4:#08120E;
+  --hue-rgb:47,138,105; --deep-rgb:15,76,58;
   --rail:268px; --ease:cubic-bezier(.16,1,.3,1);
   --ring:0 0 0 2px var(--surface), 0 0 0 4px #C9A44C;
   /* نقش الخاتم (نجمة ثمانية من مربّعين متراكبين) — يتّصل بجيرانه فيصير شبكة */
@@ -289,9 +290,9 @@ button svg,.btn svg{width:15px;height:15px}
   position:relative; margin:-1.1rem -1rem 1.4rem; padding:3.4rem 1.2rem 2.4rem; overflow:hidden;
   border-radius:0 0 26px 26px;
   background:
-    radial-gradient(900px 380px at 50% -8%, rgba(47,138,105,.22), transparent 62%),
+    radial-gradient(900px 380px at 50% -8%, rgba(var(--hue-rgb),.22), transparent 62%),
     radial-gradient(620px 300px at 12% 108%, rgba(166,124,46,.16), transparent 70%),
-    radial-gradient(620px 300px at 88% 104%, rgba(47,138,105,.14), transparent 70%),
+    radial-gradient(620px 300px at 88% 104%, rgba(var(--hue-rgb),.14), transparent 70%),
     linear-gradient(170deg,#0A1310 0%,#0C1714 45%,#09110E 100%);
   color:#EAF2ED; text-align:center;
 }
@@ -302,7 +303,7 @@ button svg,.btn svg{width:15px;height:15px}
 .hub .chip-brand{display:inline-block;border:1px solid rgba(212,169,79,.55);color:#D4A94F;border-radius:999px;
   padding:.26rem 1.1rem;font-size:.8rem;font-weight:700;letter-spacing:.06em;margin-bottom:1.1rem}
 .hub h1{font-family:var(--display);font-size:clamp(1.8rem,5.2vw,3rem);line-height:1.3;margin:0 0 .4rem;color:#fff;
-  text-shadow:0 2px 30px rgba(47,138,105,.35)}
+  text-shadow:0 2px 30px rgba(var(--hue-rgb),.35)}
 .hub .lede{color:#9FB3A9;font-size:.95rem;max-width:40rem;margin:0 auto 2rem}
 .hub .spark{position:absolute;pointer-events:none;opacity:.85}
 
@@ -373,7 +374,7 @@ tr.late td:first-child{box-shadow:inset -3px 0 0 var(--bad)}
 
 /* ===== التقرير الشهري على الشاشة ===== */
 .mr-screen .mr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;
-  background:linear-gradient(135deg,#0F4C3A,#1A6B4F);color:#fff;padding:1.1rem 1.3rem;border-radius:var(--r-s)}
+  background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;padding:1.1rem 1.3rem;border-radius:var(--r-s)}
 .mr-screen .mr-head h2{font-family:var(--display);font-size:2rem;margin:.1rem 0;color:#fff}
 .mr-screen .mr-kicker{color:#E8C97A;font-weight:700;font-size:.8rem}
 .mr-screen .mr-sub{opacity:.85;font-size:.84rem}
@@ -641,7 +642,7 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 
 /* ======================= الإطار: هويّة «الفخامة الأصيلة» ======================= */
 /* الشريط العلوي: سطر واحد دائمًا، والأزرار تنزلق أفقيًّا بدل أن تلتفّ */
-.topbar{background:linear-gradient(100deg,var(--night) 0%,var(--night-2) 60%,#0B1813 100%);isolation:isolate}
+.topbar{background:linear-gradient(100deg,var(--night) 0%,var(--night-2) 60%,var(--night-3) 100%);isolation:isolate}
 .topbar::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--khatam) 0 0/88px;opacity:.07}
 .topbar .in{flex-wrap:nowrap;gap:.9rem}
 .topbar nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1 1 auto;justify-content:flex-start}
@@ -661,7 +662,7 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
   #app{padding-inline-start:var(--rail)}
   .topbar{position:fixed;inset-block:0;inset-inline-start:0;width:var(--rail);border-bottom:0;
     border-inline-end:1px solid rgba(212,169,79,.16);box-shadow:none;
-    background:linear-gradient(180deg,#0B1913 0%,var(--night) 55%,#08120E 100%)}
+    background:linear-gradient(180deg,var(--night-3) 0%,var(--night) 55%,var(--night-4) 100%)}
   .topbar::before{opacity:.06;mask-image:linear-gradient(180deg,#000,transparent 70%);-webkit-mask-image:linear-gradient(180deg,#000,transparent 70%)}
   .topbar .in{height:100%;flex-direction:column;align-items:stretch;padding:1.2rem .9rem .9rem;gap:.9rem;max-width:none}
   .brand{flex-wrap:wrap;align-items:center;gap:.1rem .55rem;font-size:1.75rem;padding:0 .5rem;line-height:1.2}
@@ -788,46 +789,46 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 :root{
   --chr-bg:linear-gradient(100deg,#FFFDF8 0%,#FBF7EE 100%);
   --chr-rail:linear-gradient(180deg,#FFFDF8 0%,#F8F3E8 100%);
-  --chr-ink:#123D30; --chr-ink-2:#4A5D53; --chr-line:rgba(15,76,58,.12);
-  --chr-hover:rgba(15,76,58,.06); --chr-active:rgba(166,124,46,.13); --chr-active-ring:rgba(166,124,46,.45);
-  --chr-gold:#9A7124; --chr-btn:#FFFFFF; --chr-btn-line:rgba(15,76,58,.18); --chr-btn-hover:#F3EEE2;
-  --chr-shadow:0 1px 0 rgba(15,76,58,.04),0 6px 22px -14px rgba(15,76,58,.25); --chr-pattern:.09;
+  --chr-ink:var(--brand); --chr-ink-2:#4A5D53; --chr-line:rgba(var(--deep-rgb),.12);
+  --chr-hover:rgba(var(--deep-rgb),.06); --chr-active:rgba(166,124,46,.13); --chr-active-ring:rgba(166,124,46,.45);
+  --chr-gold:#9A7124; --chr-btn:#FFFFFF; --chr-btn-line:rgba(var(--deep-rgb),.18); --chr-btn-hover:#F3EEE2;
+  --chr-shadow:0 1px 0 rgba(var(--deep-rgb),.04),0 6px 22px -14px rgba(var(--deep-rgb),.25); --chr-pattern:.09;
   --hub-bg:
-    radial-gradient(900px 380px at 50% -8%, rgba(47,138,105,.14), transparent 62%),
+    radial-gradient(900px 380px at 50% -8%, rgba(var(--hue-rgb),.14), transparent 62%),
     radial-gradient(620px 300px at 12% 108%, rgba(166,124,46,.14), transparent 70%),
-    radial-gradient(620px 300px at 88% 104%, rgba(47,138,105,.10), transparent 70%),
+    radial-gradient(620px 300px at 88% 104%, rgba(var(--hue-rgb),.10), transparent 70%),
     linear-gradient(170deg,#FFFDF7 0%,#F8F2E4 55%,#F3ECDB 100%);
   --hub-ink:#0F3B2E; --hub-lede:#56675E; --hub-ds:#68786F; --hub-pattern:.13;
-  --hub-hover:rgba(166,124,46,.08); --hub-lock:#FFFDF8; --hub-glow:rgba(15,76,58,.18);
+  --hub-hover:rgba(166,124,46,.08); --hub-lock:#FFFDF8; --hub-glow:rgba(var(--deep-rgb),.18);
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme=light]){
-    --chr-bg:linear-gradient(100deg,var(--night) 0%,var(--night-2) 60%,#0B1813 100%);
-    --chr-rail:linear-gradient(180deg,#0B1913 0%,var(--night) 55%,#08120E 100%);
+    --chr-bg:linear-gradient(100deg,var(--night) 0%,var(--night-2) 60%,var(--night-3) 100%);
+    --chr-rail:linear-gradient(180deg,var(--night-3) 0%,var(--night) 55%,var(--night-4) 100%);
     --chr-ink:#FFFFFF; --chr-ink-2:#C9D8D0; --chr-line:rgba(212,169,79,.16);
     --chr-hover:rgba(255,255,255,.1); --chr-active:rgba(212,169,79,.16); --chr-active-ring:rgba(212,169,79,.38);
     --chr-gold:#E3C274; --chr-btn:rgba(255,255,255,.08); --chr-btn-line:rgba(255,255,255,.24); --chr-btn-hover:rgba(255,255,255,.16);
     --chr-shadow:0 4px 24px rgba(0,0,0,.22); --chr-pattern:.07;
     --hub-bg:
-      radial-gradient(900px 380px at 50% -8%, rgba(47,138,105,.22), transparent 62%),
+      radial-gradient(900px 380px at 50% -8%, rgba(var(--hue-rgb),.22), transparent 62%),
       radial-gradient(620px 300px at 12% 108%, rgba(166,124,46,.16), transparent 70%),
-      radial-gradient(620px 300px at 88% 104%, rgba(47,138,105,.14), transparent 70%),
+      radial-gradient(620px 300px at 88% 104%, rgba(var(--hue-rgb),.14), transparent 70%),
       linear-gradient(170deg,#0A1310 0%,#0C1714 45%,#09110E 100%);
     --hub-ink:#FFFFFF; --hub-lede:#A9BDB3; --hub-ds:#93A79D; --hub-pattern:.09;
     --hub-hover:rgba(212,169,79,.05); --hub-lock:#0B1F18; --hub-glow:rgba(0,0,0,.7);
   }
 }
 :root[data-theme=dark]{
-  --chr-bg:linear-gradient(100deg,var(--night) 0%,var(--night-2) 60%,#0B1813 100%);
-  --chr-rail:linear-gradient(180deg,#0B1913 0%,var(--night) 55%,#08120E 100%);
+  --chr-bg:linear-gradient(100deg,var(--night) 0%,var(--night-2) 60%,var(--night-3) 100%);
+  --chr-rail:linear-gradient(180deg,var(--night-3) 0%,var(--night) 55%,var(--night-4) 100%);
   --chr-ink:#FFFFFF; --chr-ink-2:#C9D8D0; --chr-line:rgba(212,169,79,.16);
   --chr-hover:rgba(255,255,255,.1); --chr-active:rgba(212,169,79,.16); --chr-active-ring:rgba(212,169,79,.38);
   --chr-gold:#E3C274; --chr-btn:rgba(255,255,255,.08); --chr-btn-line:rgba(255,255,255,.24); --chr-btn-hover:rgba(255,255,255,.16);
   --chr-shadow:0 4px 24px rgba(0,0,0,.22); --chr-pattern:.07;
   --hub-bg:
-    radial-gradient(900px 380px at 50% -8%, rgba(47,138,105,.22), transparent 62%),
+    radial-gradient(900px 380px at 50% -8%, rgba(var(--hue-rgb),.22), transparent 62%),
     radial-gradient(620px 300px at 12% 108%, rgba(166,124,46,.16), transparent 70%),
-    radial-gradient(620px 300px at 88% 104%, rgba(47,138,105,.14), transparent 70%),
+    radial-gradient(620px 300px at 88% 104%, rgba(var(--hue-rgb),.14), transparent 70%),
     linear-gradient(170deg,#0A1310 0%,#0C1714 45%,#09110E 100%);
   --hub-ink:#FFFFFF; --hub-lede:#A9BDB3; --hub-ds:#93A79D; --hub-pattern:.09;
   --hub-hover:rgba(212,169,79,.05); --hub-lock:#0B1F18; --hub-glow:rgba(0,0,0,.7);
@@ -1126,3 +1127,34 @@ td,th{line-height:1.6}
 .lib-steps ol{margin:.4rem 0;padding-inline-start:1.2rem;font-size:.88rem;color:var(--ink-2)}
 .lib-steps li.done{color:var(--brand)}.lib-steps li.done::marker{content:"✓ "}
 .lib-steps li.now{font-weight:600;color:var(--ink)}
+
+/* ===== الهويّة البصريّة لكلّ مشروع: ألوان شعاره داخل صفحاته (data-proj على html) ===== */
+:root[data-proj=murtaqa]{--brand:#352B5E;--brand-2:#463A7A;--brand-3:#6456A0;--brand-soft:#ECE9F4;--brand-tint:#F5F3F9;--night:#120F22;--night-2:#1B1631;--night-3:#140F26;--night-4:#0C0A18;--hue-rgb:100,86,160;--deep-rgb:53,43,94}
+:root[data-theme=dark][data-proj=murtaqa]{--brand:#8274C4;--brand-2:#988BD4;--brand-3:#AEA3E0;--brand-soft:#211C35;--brand-tint:#1A1629;--night:#120F22;--night-2:#1B1631;--night-3:#140F26;--night-4:#0C0A18;--hue-rgb:100,86,160;--deep-rgb:53,43,94}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=murtaqa]{--brand:#8274C4;--brand-2:#988BD4;--brand-3:#AEA3E0;--brand-soft:#211C35;--brand-tint:#1A1629;--night:#120F22;--night-2:#1B1631;--night-3:#140F26;--night-4:#0C0A18;--hue-rgb:100,86,160;--deep-rgb:53,43,94}}
+:root[data-proj=manhal]{--brand:#183F66;--brand-2:#1E4E7E;--brand-3:#3570A8;--brand-soft:#E6EDF5;--brand-tint:#F2F6FA;--night:#0A1522;--night-2:#0F1F33;--night-3:#0B1828;--night-4:#070F19;--hue-rgb:53,112,168;--deep-rgb:24,63,102}
+:root[data-theme=dark][data-proj=manhal]{--brand:#5A93CC;--brand-2:#73A6DA;--brand-3:#8DB9E5;--brand-soft:#16212F;--brand-tint:#121B27;--night:#0A1522;--night-2:#0F1F33;--night-3:#0B1828;--night-4:#070F19;--hue-rgb:53,112,168;--deep-rgb:24,63,102}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=manhal]{--brand:#5A93CC;--brand-2:#73A6DA;--brand-3:#8DB9E5;--brand-soft:#16212F;--brand-tint:#121B27;--night:#0A1522;--night-2:#0F1F33;--night-3:#0B1828;--night-4:#070F19;--hue-rgb:53,112,168;--deep-rgb:24,63,102}}
+:root[data-proj=zad]{--brand:#14605F;--brand-2:#1E8A8A;--brand-3:#33A3A1;--brand-soft:#E2F1F1;--brand-tint:#F0F8F8;--night:#071717;--night-2:#0B2222;--night-3:#081A1A;--night-4:#051010;--hue-rgb:51,163,161;--deep-rgb:20,96,95}
+:root[data-theme=dark][data-proj=zad]{--brand:#3BB5B2;--brand-2:#55C5C2;--brand-3:#74D3D0;--brand-soft:#132C2C;--brand-tint:#102424;--night:#071717;--night-2:#0B2222;--night-3:#081A1A;--night-4:#051010;--hue-rgb:51,163,161;--deep-rgb:20,96,95}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=zad]{--brand:#3BB5B2;--brand-2:#55C5C2;--brand-3:#74D3D0;--brand-soft:#132C2C;--brand-tint:#102424;--night:#071717;--night-2:#0B2222;--night-3:#081A1A;--night-4:#051010;--hue-rgb:51,163,161;--deep-rgb:20,96,95}}
+:root[data-proj=rawahil]{--brand:#5E2A2C;--brand-2:#723636;--brand-3:#93504F;--brand-soft:#F4E9E8;--brand-tint:#FAF4F3;--night:#1A0C0C;--night-2:#261212;--night-3:#1D0D0E;--night-4:#120808;--hue-rgb:147,80,79;--deep-rgb:94,42,44}
+:root[data-theme=dark][data-proj=rawahil]{--brand:#C77B78;--brand-2:#D3918E;--brand-3:#DEA7A4;--brand-soft:#311C1C;--brand-tint:#291818;--night:#1A0C0C;--night-2:#261212;--night-3:#1D0D0E;--night-4:#120808;--hue-rgb:147,80,79;--deep-rgb:94,42,44}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=rawahil]{--brand:#C77B78;--brand-2:#D3918E;--brand-3:#DEA7A4;--brand-soft:#311C1C;--brand-tint:#291818;--night:#1A0C0C;--night-2:#261212;--night-3:#1D0D0E;--night-4:#120808;--hue-rgb:147,80,79;--deep-rgb:94,42,44}}
+:root[data-proj=sabili]{--brand:#7E5E12;--brand-2:#9C7518;--brand-3:#B98A22;--brand-soft:#F7F0DE;--brand-tint:#FBF8EE;--night:#1A1406;--night-2:#251C09;--night-3:#1D1607;--night-4:#110D04;--hue-rgb:185,138,34;--deep-rgb:126,94,18}
+:root[data-theme=dark][data-proj=sabili]{--brand:#D6AA45;--brand-2:#E0BA62;--brand-3:#E8C981;--brand-soft:#2D2614;--brand-tint:#252011;--night:#1A1406;--night-2:#251C09;--night-3:#1D1607;--night-4:#110D04;--hue-rgb:185,138,34;--deep-rgb:126,94,18}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=sabili]{--brand:#D6AA45;--brand-2:#E0BA62;--brand-3:#E8C981;--brand-soft:#2D2614;--brand-tint:#252011;--night:#1A1406;--night-2:#251C09;--night-3:#1D1607;--night-4:#110D04;--hue-rgb:185,138,34;--deep-rgb:126,94,18}}
+:root[data-proj=nour]{--brand:#1F564D;--brand-2:#2A7266;--brand-3:#3E8F81;--brand-soft:#E4F0EE;--brand-tint:#F2F8F7;--night:#081714;--night-2:#0D211D;--night-3:#091A16;--night-4:#05100D;--hue-rgb:62,143,129;--deep-rgb:31,86,77}
+:root[data-theme=dark][data-proj=nour]{--brand:#4FB3A1;--brand-2:#68C3B2;--brand-3:#85D1C3;--brand-soft:#152B27;--brand-tint:#112420;--night:#081714;--night-2:#0D211D;--night-3:#091A16;--night-4:#05100D;--hue-rgb:62,143,129;--deep-rgb:31,86,77}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=nour]{--brand:#4FB3A1;--brand-2:#68C3B2;--brand-3:#85D1C3;--brand-soft:#152B27;--brand-tint:#112420;--night:#081714;--night-2:#0D211D;--night-3:#091A16;--night-4:#05100D;--hue-rgb:62,143,129;--deep-rgb:31,86,77}}
+:root[data-proj=awtad]{--brand:#5A3E34;--brand-2:#724E42;--brand-3:#92695A;--brand-soft:#F2ECE9;--brand-tint:#F9F6F4;--night:#170F0C;--night-2:#221713;--night-3:#1A110E;--night-4:#0F0A08;--hue-rgb:146,105,90;--deep-rgb:90,62,52}
+:root[data-theme=dark][data-proj=awtad]{--brand:#C0917F;--brand-2:#CDA594;--brand-3:#D8B8AA;--brand-soft:#2D221E;--brand-tint:#251C19;--night:#170F0C;--night-2:#221713;--night-3:#1A110E;--night-4:#0F0A08;--hue-rgb:146,105,90;--deep-rgb:90,62,52}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light])[data-proj=awtad]{--brand:#C0917F;--brand-2:#CDA594;--brand-3:#D8B8AA;--brand-soft:#2D221E;--brand-tint:#251C19;--night:#170F0C;--night-2:#221713;--night-3:#1A110E;--night-4:#0F0A08;--hue-rgb:146,105,90;--deep-rgb:90,62,52}}
+.brand .logo{width:34px;height:34px;padding:2px;border-radius:9px;background:#FBF8F1;object-fit:contain;box-shadow:0 0 0 1px rgba(212,169,79,.35)}
+@media (min-width:900px){.brand .logo{width:40px;height:40px}}
+.brand .brand-of{font-family:var(--ui);font-size:.68rem;font-weight:400;opacity:.7;color:#D4A94F}
+.hub .hub-logo{display:block;width:96px;height:96px;margin:0 auto .7rem;padding:6px;border-radius:26px;background:#FBF8F1;object-fit:contain;
+  box-shadow:0 0 0 1px rgba(212,169,79,.45),0 12px 30px -12px rgba(0,0,0,.35)}
+@media (max-width:640px){.hub .hub-logo{width:76px;height:76px;border-radius:22px}}
+.mod-hero{display:flex;align-items:center;gap:.8rem;margin:0 0 .9rem}
+.mod-hero img{width:56px;height:56px;border-radius:16px;background:#FBF8F1;padding:3px;object-fit:contain;box-shadow:0 0 0 1px var(--line)}
