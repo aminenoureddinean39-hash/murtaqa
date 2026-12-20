@@ -2067,11 +2067,25 @@ const Murtaqa = (() => {
   /* ---------- التوجيه ---------- */
   const routes = {};
   const defRoute = (n, fn) => { routes[n] = fn; };
-  const LOGO = `<svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
-    <rect x="9" y="30" width="8" height="9" rx="2" fill="currentColor" opacity=".6"/>
-    <rect x="20" y="24" width="8" height="15" rx="2" fill="currentColor" opacity=".8"/>
-    <rect x="31" y="18" width="8" height="21" rx="2" fill="currentColor"/>
-    <path d="M34.5 6 36 10.2 40.2 11.7 36 13.2 34.5 17.4 33 13.2 28.8 11.7 33 10.2 34.5 6Z" fill="#D4A94F"/></svg>`;
+  // الهويّة البصريّة: لكلّ صفحةٍ مشروعها، فتأخذ ألوانه وشعاره
+  const MOD_ID = { murtaqa: ['مُرتقى', 'منظومة العمل التربوي'], manhal: ['مَنهل', 'العملية التربوية'], zad: ['الزاد', 'لتحفيظ القرآن الكريم'],
+    rawahil: ['مدرسة الرواحل', 'تكوين المربّين'], sabili: ['هذه سبيلي', ''], nour: ['مركز النور التربوي', 'المحاضن والمواسم التربوية'],
+    awtad: ['أوتاد', 'للرحلات والمخيّمات'] };
+  const VIEW_MOD = { dashboard: 'manhal', sessions: 'manhal', members: 'manhal', groups: 'manhal', reports: 'manhal', session: 'manhal',
+    group: 'manhal', monthly: 'manhal', parents: 'manhal', club_monthly: 'manhal', cell: 'manhal', cell_report: 'manhal',
+    zad: 'zad', zad_session: 'zad', zad_student: 'zad', rawahil: 'rawahil', sabili: 'sabili', nour: 'nour', awtad: 'awtad' };
+  const modOf = (view, arg) => view === 'rowdoc' ? (String(arg || '').startsWith('circle_sessions:') ? 'zad' : 'rawahil') : (VIEW_MOD[view] || 'murtaqa');
+  const modLogo = (k, cls = 'logo') => `<img class="${cls}" src="logos/${k}-mark.webp" alt="" onerror="this.remove()">`;
+  function paintMod(view, arg) {
+    const k = modOf(view, arg), [nm, sub] = MOD_ID[k];
+    document.documentElement.dataset.proj = k;
+    const br = $('.brand');
+    if (br && br.dataset.proj !== k) {
+      br.dataset.proj = k;
+      br.innerHTML = `${modLogo(k)}<span>${nm}</span> <small>${k === 'murtaqa' ? sub : `${sub ? sub + ' · ' : ''}ضمن منظومة مُرتقى`}</small>`;
+    }
+  }
+  const LOGO = modLogo('murtaqa');
   const NAV = [
     { k: 'hub', t: 'الرئيسية', i: 'home' },
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
@@ -2124,7 +2138,7 @@ const Murtaqa = (() => {
     paintTheme();
     window.MurtaqaCloud?.decorate?.($('#who'));
     const br = $('.brand');
-    if (br) { br.innerHTML = `${LOGO}<span>مُرتقى</span> <small>منظومة العمل التربوي</small>`; br.onclick = () => go('hub'); }
+    if (br) { br.dataset.proj = ''; br.onclick = () => go('hub'); paintMod(state.view, state.arg); }
   }
 
   /* الوضعان: النهاري والليلي. يتبع الجهاز حتى يختار المستخدم، ثم يُحفظ اختياره */
@@ -2220,6 +2234,7 @@ const Murtaqa = (() => {
     const my = ++renderSeq;
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
+    paintMod(key, state.arg);
     $$('#nav button').forEach(a => a.classList.toggle('active', a.dataset.k === key));
     $$('#tabbar button[data-k]').forEach(a => a.classList.toggle('active', a.dataset.k === key));
     $('#tabbar [data-more]')?.classList.toggle('active', !TABS.includes(key));

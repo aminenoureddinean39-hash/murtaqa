@@ -1697,14 +1697,14 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
   /* ===================== الواجهة الرئيسية ===================== */
   // شعار كلّ مشروع: ضع ملفّه في مجلّد logos/ واكتب اسمه هنا، فيحلّ محلّ الأيقونة (مثال: manhal: 'logos/manhal.png')
-  const LOGOS = {};
+  const LOGOS = Object.fromEntries(['manhal', 'zad', 'rawahil', 'sabili', 'nour', 'awtad'].map(k => [k, `logos/${k}-mark.webp`]));
   const MODULES = [
-    { k: 'manhal', nm: 'مَنهل', ds: 'الأفواج التربوية', ic: 'drop', g: '#0C3F30,#1F7A5A', glow: 'rgba(47,138,105,.55)', on: true },
-    { k: 'zad', nm: 'الزاد', ds: 'تحفيظ القرآن', ic: 'mushaf', g: '#0A3F49,#177C80', glow: 'rgba(23,124,128,.5)', on: true },
-    { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#16294F,#2F5B95', glow: 'rgba(47,91,149,.5)', on: true },
-    { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#5E3A0C,#B07F25', glow: 'rgba(176,127,37,.5)', on: true },
-    { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحاضن والمواسم التربوية', ic: 'lamp', g: '#3D1F3A,#7A3E6E', glow: 'rgba(122,62,110,.5)', on: true },
-    { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#4E1420,#97303F', glow: 'rgba(151,48,63,.5)', on: true }
+    { k: 'manhal', nm: 'مَنهل', ds: 'الأفواج التربوية', ic: 'drop', g: '#183F66,#3570A8', glow: 'rgba(53,112,168,.5)', on: true },
+    { k: 'zad', nm: 'الزاد', ds: 'تحفيظ القرآن', ic: 'mushaf', g: '#14605F,#33A3A1', glow: 'rgba(51,163,161,.5)', on: true },
+    { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#5E2A2C,#93504F', glow: 'rgba(147,80,79,.5)', on: true },
+    { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#7E5E12,#B98A22', glow: 'rgba(185,138,34,.5)', on: true },
+    { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحاضن والمواسم التربوية', ic: 'lamp', g: '#1F564D,#3E8F81', glow: 'rgba(62,143,129,.5)', on: true },
+    { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
   const star = (x, y, s, o) => `<svg class="spark" style="inset-inline-start:${x};top:${y};width:${s}px;height:${s}px;opacity:${o}"
     viewBox="0 0 24 24" fill="#D4A94F"><path d="M12 0c.9 6.9 4.2 10.2 11.1 11.1C16.2 12 12.9 15.3 12 22.2 11.1 15.3 7.8 12 .9 11.1 7.8 10.2 11.1 6.9 12 0Z"/></svg>`;
@@ -1721,7 +1721,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <section class="hub">
         ${star('5%', '12%', 26, .5)}${star('92%', '9%', 20, .42)}${star('11%', '34%', 14, .3)}
         ${star('88%', '36%', 16, .28)}${star('50%', '4%', 13, .3)}${star('3%', '86%', 18, .22)}
-        <div class="chip-brand">مُــرتقــى</div>
+        <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="" onerror="this.remove()"><div class="chip-brand">مُــرتقــى</div>
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
         ${M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
