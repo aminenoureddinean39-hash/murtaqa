@@ -1750,8 +1750,53 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   });
 
   /* ===================== اللوحة ===================== */
+  const printable = (title, body) => `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+    <title>${esc(title)}</title><style>
+      body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#16201c;margin:24px;line-height:1.6}
+      h1{font-size:19px;margin:0 0 4px;color:#0F4C3A} p{margin:2px 0;font-size:13px;color:#55605a}
+      table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+      th,td{border:1px solid #cfcabd;padding:6px 8px;text-align:right}
+      th{background:#eef3f0;font-size:12px} td.b{width:30px;text-align:center}
+      @media print{body{margin:10mm}}
+    </style></head><body><h1>${esc(title)}</h1>${body}
+    <p style="margin-top:18px;font-size:11px;color:#8b948e">مُرتقى — منظومة العمل التربوي</p></body></html>`;
+
+  /* ===================== البحث الشامل ===================== */
+  M.hooks.search = () => {
+    let timer = null;
+    modal({
+      title: 'بحث شامل',
+      body: `${field('اكتب اسمًا أو رمزًا', 'q', { placeholder: 'راحلة، فوج، نادٍ، حلقة، متكوّن، ثغر…' })}
+        <div id="sres"><p class="muted">حرفان فأكثر.</p></div>`,
+      onOpen: (b) => {
+        const inp = $('#f_q', b); inp.focus();
+        const run = async () => {
+          const q = inp.value.trim();
+          if (q.length < 2) { $('#sres', b).innerHTML = '<p class="muted">حرفان فأكثر.</p>'; return; }
+          let rows = [];
+          try { rows = await api.get('/search?q=' + encodeURIComponent(q)); }
+          catch (e) { $('#sres', b).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+          $('#sres', b).innerHTML = rows.length ? `<div class="tw"><table><tbody>
+            ${rows.map((r, i) => `<tr><td><b>${esc(r.label)}</b>
+                <div class="muted" style="font-size:.76rem">${esc(r.sub || '')}</div></td>
+              <td><span class="tag mut">${esc(r.kind)}</span></td>
+              <td><button class="btn-link" data-hit="${i}">فتح</button></td></tr>`).join('')}
+            </tbody></table></div>` : '<p class="muted">لا نتائج.</p>';
+          $$('[data-hit]', b).forEach(btn => btn.onclick = () => {
+            const r = rows[Number(btn.dataset.hit)];
+            document.querySelector('#modal-root').innerHTML = '';
+            M.go(r.view, r.arg || null);
+          });
+        };
+        inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 220); };
+      }
+    });
+  };
+
   M.route('dashboard', async (view) => {
-    const [r, alerts] = await Promise.all([api.get('/reports/overview'), api.get('/alerts').catch(() => [])]);
+    const [r, alerts, agenda] = await Promise.all([
+      api.get('/reports/overview'), api.get('/alerts').catch(() => []), api.get('/agenda').catch(() => [])
+    ]);
     const t = r.totals;
     const canClubs = M.allowedViews().includes('clubs');
     const late = r.groups.filter(g => g.status === 'نشط')
@@ -1782,6 +1827,15 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <div class="sp"><span class="tag ${alerts.length ? 'bad' : 'ok'}">${alerts.length || 'لا أحد'}</span></div></header>
         ${alerts.length ? alertsTable(alerts, { limit: 8 })
           : `<p class="muted" style="margin:0">لا راحلة غاب حصّتين متتاليتين أو نزل حضوره عن النصف في آخر حصصه. ستظهر الأسماء هنا تلقائيًّا حين يقع ذلك.</p>`}
+      </div>
+
+      <div class="card"><header><h3>المواعيد القادمة</h3></header>
+        ${agenda.length ? `<div class="tw"><table><tbody>${agenda.map((a, i) => `
+          <tr><td style="width:6.5rem"><b>${esc(a.date)}</b>
+            <div class="muted" style="font-size:.74rem">${esc(M.dayOf(a.date))}</div></td>
+            <td>${esc(a.t)}<div class="muted" style="font-size:.76rem">${esc(a.s || '')}</div></td>
+            <td><button class="btn-link" data-ag="${i}">فتح</button></td></tr>`).join('')}
+          </tbody></table></div>` : empty('لا مواعيد مسجَّلة', 'حدّد يوم اللقاء لكلّ فوج لتظهر مواعيده هنا.')}
       </div>
 
       <div class="grid g2">
@@ -1826,6 +1880,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               <span><b>${c.marks ? pct(c.presents, c.marks) + '٪' : '—'}</b> حضور</span>
             </div></button>`).join('')}</div>`
           : empty('لا نوادي بعد', 'النادي هو الحاضن للأفواج؛ ابدأ به.')}</div>`}`;
+    $$('[data-ag]', view).forEach(b => b.onclick = () => {
+      const a = agenda[Number(b.dataset.ag)];
+      if (a && a.view) M.go(a.view, a.arg || null);
+    });
     bindProfiles(view);
   });
 
@@ -2334,6 +2392,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     view.innerHTML = head(`${s.group_name} — ${s.date}`,
       `${s.club_name} · ${M.dayOf(s.date)}${s.session_no ? ' · ' + M.sessionTitle(s.session_no) : ''}${s.month_label ? ' من ' + s.month_label : ''}`,
       `<button class="btn-2" data-go="group" data-arg="${s.group_id}">${icon('back')} الفوج</button>
+       <button class="btn-2" id="sheet">${icon('download')} كشف للطباعة</button>
        ${ro ? '' : `<button id="save">${icon('check')} حفظ الحصة</button>`}
        ${ro ? '' : `<button class="btn-danger" id="del">حذف</button>`}`) + `
 
@@ -2472,6 +2531,17 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     };
     const collectImpact = () => { const o = {}; $$('[data-imp]').forEach(x => { if (x.value !== '') (o[x.dataset.imp] ||= {})[x.dataset.mk] = +x.value; }); return o; };
 
+    if ($('#sheet')) $('#sheet').onclick = () => {
+      const states = ['حاضر', 'متأخر', 'غائب بعذر', 'غائب'];
+      const body = `<p>${esc(s.club_name || '')} · ${esc(s.date)} (${esc(M.dayOf(s.date))})${s.session_no ? ' · الحصة ' + s.session_no : ''}</p>
+        <p>المادّتان: ${esc(nz(s.material_1, '—'))} — ${esc(nz(s.material_2, '—'))}</p>
+        <table><thead><tr><th>الراحلة</th>${states.map(x => `<th>${x}</th>`).join('')}
+          ${items.map(it => `<th>${esc(it.label)}</th>`).join('')}<th>ملاحظة</th></tr></thead>
+        <tbody>${d.rows.map(r => `<tr><td>${esc(r.full_name)}</td>
+          ${states.map(() => '<td class="b"></td>').join('')}
+          ${items.map(() => '<td class="b"></td>').join('')}<td></td></tr>`).join('')}</tbody></table>`;
+      M.saveFile(`كشف-${s.group_name}-${s.date}.html`, printable(`كشف حضور — ${s.group_name}`, body));
+    };
     if ($('#save')) $('#save').onclick = async (e) => {
       e.target.disabled = true;
       try {
