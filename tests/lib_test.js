@@ -83,6 +83,22 @@ const MOCK = `
   await M(async () => { await Murtaqa.docOf('lessons', 'draft1').set({ module: 'manhal', track: 'البنيان', unit: 'الوحدة الأولى: الأخلاق', title: 'مسودّة سرّية', status: 'draft' }); });
   await go('library', 'cur'); await shot('lib_cur_owner');
   ok(await M(() => document.body.innerText.includes('مسودّة سرّية')), 'owner sees draft');
+  // موادّ المكتبة لا تظهر لقاءاتٍ في مدرسة الرواحل، ولقاءات الحضور لا تظهر في المكتبة
+  const sep = await M(async () => {
+    await Murtaqa.docOf('lessons', 'meet1').set({ date: '2026-12-10', track: 'البناء التزكوي', title: 'لقاء حضور', rows: {} });
+    const meets = await Murtaqa.api.get('/lessons');
+    return meets.some(x => x.id === 'meet1') && !meets.some(x => x.module);
+  });
+  ok(sep, 'rawahil meetings exclude library materials');
+  await go('library', 'cur');
+  ok(await M(() => !document.body.innerText.includes('لقاء حضور')), 'library hides attendance meetings');
+  // «## » و«### » في النصوص الطويلة تصير عناوين، وملاحظات التحرير تظهر للمحرّر
+  await M(async () => { await Murtaqa.docOf('lessons', 'hd1').set({ module: 'rawahil', track: 'البناء التزكوي', unit: 'تزكية', order: 1, title: 'درس معنون', status: 'draft',
+    texts: '## الباب الأول\nفقرة أولى\n### فرع\n- أ\n- ب\n## الباب الثاني\nفقرة ثانية', edit_note: 'صُحّح عزو حديث' }); });
+  await go('lesson', 'hd1');
+  ok(await M(() => { const h4 = [...document.querySelectorAll('.lib-blk h4.lib-sub')].map(x => x.textContent), h5 = [...document.querySelectorAll('.lib-blk h5.lib-sub2')].map(x => x.textContent);
+    return h4.includes('الباب الأول') && h4.includes('الباب الثاني') && h5.includes('فرع') && !document.body.innerText.includes('##'); }), 'headings render in long texts');
+  ok(await M(() => document.body.innerText.includes('ملاحظات التحرير') && document.body.innerText.includes('صُحّح عزو حديث')), 'editor sees edit note');
 
   /* ---- 2) المربّي: الحصة والموادّ ---- */
   await as('mentor');

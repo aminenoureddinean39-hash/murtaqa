@@ -361,6 +361,7 @@ const Murtaqa = (() => {
     return !!(g && sc().clubs.includes(g.club_id));
   };
   const okModule = (k) => seesAll() || sc().modules.includes(k);
+  const isMeeting = (r) => !r.module; // لقاء حضور في مدرسة الرواحل، لا مادّة من مقرّر المكتبة
   const needWriteIn = (fn) => { needWrite(); if (!fn) throw new Error('هذا خارج نطاق صلاحيتك'); };
   // فتح الأفواج: للإدارة والمتابع المركزي، ولمتابع النادي ورئيسه في ناديهما؛ لا للمربّي ولا لغيره
   const GROUP_OPENERS = ['followup', 'club_followup', 'club_manager'];
@@ -920,6 +921,8 @@ const Murtaqa = (() => {
       if (cfg.module && !okModule(cfg.module)) throw new Error('هذا المشروع خارج نطاقك');
       if (p.length === 1 && method === 'GET') {
         let rows = await rowsOf(name);
+        // مجموعة «lessons» تحمل لقاءات المدرسة وموادّ المكتبة معًا؛ مادّة المكتبة لها «module»
+        if (name === 'lessons') rows = rows.filter(isMeeting);
         for (const k in q) if (q[k]) rows = rows.filter(r => String(r[k] || '') === q[k]);
         return rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       }
@@ -1537,7 +1540,7 @@ const Murtaqa = (() => {
       };
       const t = today();
       if (okModule('zad')) out.zad = [[await cnt('circles', r => r.status !== 'متوقّفة'), 'حلقة'], [await cnt('students', r => r.status !== 'منقطع'), 'ملتحق']];
-      if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons'), 'لقاء']];
+      if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
       if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], [await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']];
       if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'ملتحق']];
       if (okModule('awtad')) out.awtad = [[await cnt('trips', r => (r.end || r.start || '') >= t), 'نشاط قادم'], [await cnt('trip_members'), 'مشارك']];
@@ -1661,7 +1664,8 @@ const Murtaqa = (() => {
     /* --- سجلّ متكوّني مدرسة الرواحل --- */
     if (path === '/rawahil/progress' && method === 'GET') {
       if (!okModule('rawahil')) throw new Error('هذا المشروع خارج نطاقك');
-      const [trainees, lessons] = await Promise.all([rowsOf('trainees'), rowsOf('lessons')]);
+      const [trainees, all] = await Promise.all([rowsOf('trainees'), rowsOf('lessons')]);
+      const lessons = all.filter(isMeeting);
       lessons.sort((a, b) => String(b.date).localeCompare(String(a.date)));
       return trainees.filter(t => seesAll() || okClub(t.club_id)).map(t => {
         const rows = lessons.filter(l => !l.cohort || !t.cohort || l.cohort === t.cohort)

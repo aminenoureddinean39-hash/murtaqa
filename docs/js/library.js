@@ -32,7 +32,7 @@
   const canEditLesson = (l) => canCurate(l.module) || (canAdd(l.module) && mine(l));
   const seesPrep = (r) => mine(r) || st().admin || M.seesAll() || (r.shared && M.okModule(r.module || 'manhal'))
     || (r.group_id && M.okGroup(r.group_id) && ['club_manager', 'club_followup', 'followup'].some(M.has));
-  const seesLesson = (r) => M.okModule(r.module) && (r.status !== 'draft' || canCurate(r.module));
+  const seesLesson = (r) => !!r.module && M.okModule(r.module) && (r.status !== 'draft' || canCurate(r.module));
 
   /* ---------- التفسير والمصادر ---------- */
   // أدوات الآية: كتبٌ يُفتح كلٌّ منها على الآية نفسها (روابط فقط، لا يُنسخ من نصوصها شيء)
@@ -539,7 +539,8 @@
         if (!S(v.title) || !S(v.track)) throw new Error(`اكتب ${sh.track} وعنوان ${sh.item}`);
         const id = l.id || M.uid();
         const doc = M.clean({ module: l.module, track: S(v.track, 120), unit: S(v.unit, 120), order: v.order ? Math.max(1, Math.round(+v.order)) : undefined,
-          title: S(v.title, 200), goals: S(v.goals), outline: S(v.outline), texts: S(v.texts), activities: S(v.activities), assess: S(v.assess), refs: S(v.refs),
+          title: S(v.title, 200), goals: S(v.goals), outline: S(v.outline, 20000), texts: S(v.texts, 60000), activities: S(v.activities, 20000), assess: S(v.assess), refs: S(v.refs),
+          edit_note: l.edit_note || undefined,
           status: curator ? (v.status === 'draft' ? 'draft' : 'approved') : (l.status || 'approved'),
           source: l.source || (curator ? undefined : 'mentor'), by_id: l.by_id || st().myId || undefined, by_name: l.by_name || st().user.full_name,
           at: l.at || today(), edited: l.id ? today() : undefined });
@@ -564,6 +565,7 @@
       ${block('النصوص والأدلّة', l.texts)}
       <div class="grid g2">${block('الأنشطة والوسائل', l.activities)}${block('التقويم', l.assess)}</div>
       ${block('المراجع', l.refs)}
+      ${canEditLesson(l) && S(l.edit_note) ? `<div class="card lib-blk"><header><h3>ملاحظات التحرير</h3><span class="muted" style="font-size:.8rem">تظهر لمن يحرّر المقرّر وحده</span></header>${linesHtml(l.edit_note)}</div>` : ''}
       <div class="card"><header><h3>تحضيرات هذا ${esc(sh.item)}</h3></header>
         ${preps.length ? `<ul class="lib-list">${preps.map(p => `<li><button class="btn-link" data-prep="${esc(p.id)}"><b>${esc(p.title)}</b></button>
           <small class="muted">${esc(p.by_name || '')} · ${esc(p.date || p.at || '')}</small></li>`).join('')}</ul>`
@@ -579,7 +581,18 @@
   // نصّ متعدّد الأسطر: قائمةٌ إن بدأت أسطره بشرطة أو رقم، وإلّا فقرات؛ والروابط الآمنة وحدها تُفعَّل
   function linesHtml(v) {
     const link = (s) => esc(s).replace(/https:\/\/[^\s<>"']+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 60 ? u.slice(0, 57) + '…' : u}</a>`);
-    const ls = String(v).split('\n').map(x => x.trim()).filter(Boolean);
+    const all = String(v).split('\n').map(x => x.trim()).filter(Boolean);
+    // «## عنوان» يقسم النصّ الطويل إلى فقرات معنونة، وكلّ قسم يُعرض قائمةً أو فقرات
+    // و«### عنوان» عنوانٌ فرعيّ تحته
+    const hd = (x) => /^#{2,3} /.test(x);
+    if (all.some(hd)) {
+      const parts = []; let cur = [];
+      for (const x of all) if (hd(x)) { if (cur.length) parts.push(linesHtml(cur.join('\n'))); cur = [];
+        parts.push(x.startsWith('### ') ? `<h5 class="lib-sub lib-sub2">${link(x.slice(4))}</h5>` : `<h4 class="lib-sub">${link(x.slice(3))}</h4>`); } else cur.push(x);
+      if (cur.length) parts.push(linesHtml(cur.join('\n')));
+      return parts.join('');
+    }
+    const ls = all;
     const isList = ls.length > 1 && ls.filter(x => /^([-•*]|\d+[.)-])\s*/.test(x)).length >= ls.length / 2;
     return isList ? `<ul class="lib-lines">${ls.map(x => `<li>${link(x.replace(/^([-•*]|\d+[.)-])\s*/, ''))}</li>`).join('')}</ul>`
       : ls.map(x => `<p>${link(x)}</p>`).join('');
