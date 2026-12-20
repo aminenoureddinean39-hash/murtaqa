@@ -1158,3 +1158,47 @@ td,th{line-height:1.6}
 @media (max-width:640px){.hub .hub-logo{width:76px;height:76px;border-radius:22px}}
 .mod-hero{display:flex;align-items:center;gap:.8rem;margin:0 0 .9rem}
 .mod-hero img{width:56px;height:56px;border-radius:16px;background:#FBF8F1;padding:3px;object-fit:contain;box-shadow:0 0 0 1px var(--line)}
+
+/* ===== حركة الدخول: الرحل، ثمّ ترتقي الحروف منه كالشعلة، ويسري فيها نور، ثمّ تنزل الحركات الذهبيّة ===== */
+#mq-intro{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;
+  background:radial-gradient(ellipse at 50% 42%,#FFFDF8 0%,#FBF8F1 55%,#F1EBDD 100%);cursor:pointer;transition:opacity .5s ease,transform .5s ease}
+#mq-intro.out{opacity:0;transform:scale(1.035);pointer-events:none}
+#mq-intro .mi-stage{position:relative;width:min(56vw,250px);aspect-ratio:1}
+#mq-intro .mi-stage>*{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#mq-intro .mi-halo{inset:8% 12% 22%;width:auto;height:auto;border-radius:50%;background:radial-gradient(circle,rgba(232,163,48,.42) 0%,rgba(232,163,48,.12) 45%,transparent 70%);filter:blur(6px)}
+#mq-intro .mi-shine{-webkit-mask:url(../logos/intro-ink.webp) center/100% 100% no-repeat;mask:url(../logos/intro-ink.webp) center/100% 100% no-repeat;
+  background:linear-gradient(to top,transparent 38%,rgba(255,226,150,.95) 50%,transparent 62%);background-size:100% 300%;background-position:0 100%}
+#mq-intro .mi-name{font-family:var(--display);font-weight:700;font-size:clamp(2rem,9vw,2.7rem);color:#352B5E;line-height:1.1;opacity:0}
+#mq-intro .mi-sub{font-size:.9rem;color:#8A6A2A;letter-spacing:.02em;opacity:0}
+#mq-intro.go .mi-rahl{animation:mi-rahl .6s cubic-bezier(.2,.8,.2,1) .05s both}
+#mq-intro.go .mi-ink{animation:mi-rise 1.1s cubic-bezier(.65,.05,.2,1) .45s both}
+#mq-intro.go .mi-shine{animation:mi-shine 1.05s ease-in-out 1.1s both}
+#mq-intro.go .mi-halo{animation:mi-halo 1.3s ease-out 1.25s both}
+#mq-intro.go .mi-gold{animation:mi-gold .65s cubic-bezier(.3,1.4,.5,1) 1.5s both}
+#mq-intro.go .mi-name{animation:mi-up .6s ease-out 1.75s both}
+#mq-intro.go .mi-sub{animation:mi-up .6s ease-out 1.95s both}
+@keyframes mi-rahl{from{opacity:0;transform:translateY(24px) scaleX(.72)}to{opacity:1;transform:none}}
+@keyframes mi-rise{from{opacity:1;clip-path:inset(100% 0 0 0);transform:translateY(14px);filter:blur(3px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none;filter:none}}
+@keyframes mi-shine{from{opacity:1;background-position:0 100%}to{opacity:1;background-position:0 0}}
+@keyframes mi-halo{0%{opacity:0;transform:scale(.55)}55%{opacity:1}100%{opacity:.6;transform:scale(1)}}
+@keyframes mi-gold{0%{opacity:0;transform:translateY(-20px) scale(.55)}100%{opacity:1;transform:none}}
+@keyframes mi-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+:root[data-theme=dark] #mq-intro{background:radial-gradient(ellipse at 50% 42%,#221C3E 0%,#120F22 60%,#0C0A18 100%)}
+:root[data-theme=dark] #mq-intro .mi-ink{filter:brightness(2.3) saturate(.85)}
+:root[data-theme=dark] #mq-intro .mi-rahl{filter:brightness(1.45)}
+:root[data-theme=dark] #mq-intro .mi-name{color:#D8D0F5}
+:root[data-theme=dark] #mq-intro .mi-sub{color:#D4A94F}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]) #mq-intro{background:radial-gradient(ellipse at 50% 42%,#221C3E 0%,#120F22 60%,#0C0A18 100%)}
+  :root:not([data-theme=light]) #mq-intro .mi-ink{filter:brightness(2.3) saturate(.85)}
+  :root:not([data-theme=light]) #mq-intro .mi-rahl{filter:brightness(1.45)}
+  :root:not([data-theme=light]) #mq-intro .mi-name{color:#D8D0F5}
+  :root:not([data-theme=light]) #mq-intro .mi-sub{color:#D4A94F}}
+:root[data-theme=dark] #mq-intro.go .mi-ink{animation-name:mi-rise-d}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) #mq-intro.go .mi-ink{animation-name:mi-rise-d}}
+@keyframes mi-rise-d{from{opacity:1;clip-path:inset(100% 0 0 0);transform:translateY(14px);filter:brightness(2.3) saturate(.85) blur(3px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none;filter:brightness(2.3) saturate(.85)}}
+@media (prefers-reduced-motion:reduce){
+  #mq-intro.go .mi-stage>*,#mq-intro.go .mi-name,#mq-intro.go .mi-sub{animation:mi-fade .4s ease-out both}
+  #mq-intro.go .mi-shine{animation:none;opacity:0}
+  #mq-intro.go .mi-halo{animation:mi-fade .4s ease-out both;opacity:.6}}
+@keyframes mi-fade{from{opacity:0}to{opacity:1}}

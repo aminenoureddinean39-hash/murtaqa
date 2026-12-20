@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>مُرتقى — متابعة الأفواج التربوية</title>
-<meta name="theme-color" content="#0F4C3A">
+<meta name="theme-color" content="#352B5E">
 <script>try{var t=localStorage.getItem('mq-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta name="description" content="مُرتقى: منظومة متابعة العمل التربوي — الأفواج والرواحل والحصص والمشاريع وخليّة المتابعة.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -20,9 +20,17 @@
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<script>(function(){try{if(navigator.webdriver||sessionStorage.getItem('mq-intro'))return;sessionStorage.setItem('mq-intro','1')}catch(e){return}
+var d=document.createElement('div');d.id='mq-intro';d.setAttribute('aria-hidden','true');
+d.innerHTML='<div class="mi-stage"><div class="mi-halo"></div><img class="mi-ink" src="logos/intro-ink.webp" alt=""><div class="mi-shine"></div><img class="mi-gold" src="logos/intro-gold.webp" alt=""><img class="mi-rahl" src="logos/intro-rahl.webp" alt=""></div><div class="mi-name">مُرتقى</div><div class="mi-sub">منظومة العمل التربوي</div>';
+document.body.appendChild(d);var rm=matchMedia('(prefers-reduced-motion: reduce)').matches,started=0;
+function done(){if(!d.parentNode||d.classList.contains('out'))return;d.classList.add('out');setTimeout(function(){d.remove()},550)}
+function go(){if(started)return;started=1;d.classList.add('go');setTimeout(done,rm?1100:3000)}
+var imgs=d.querySelectorAll('img'),left=imgs.length;imgs.forEach(function(i){if(i.complete)--left;else i.onload=i.onerror=function(){if(--left<=0)go()}});
+if(left<=0)go();setTimeout(go,1500);d.addEventListener('click',done)})();</script>
   <div id="boot" class="boot">
     <div>
-      <div class="display" style="font-size:2.2rem;font-weight:700;color:#0F4C3A">مُرتقى</div>
+      <div class="display" style="font-size:2.2rem;font-weight:700;color:#352B5E">مُرتقى</div>
       <div style="color:#55605A;font-size:.9rem">متابعة الأفواج التربوية</div>
       <div class="spin"></div>
       <div style="color:#8B948E;font-size:.82rem">جارٍ فتح قاعدة البيانات…</div>
