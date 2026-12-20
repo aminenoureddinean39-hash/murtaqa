@@ -1103,3 +1103,5 @@ td,th{line-height:1.6}
 .is-soon *{pointer-events:none}
 .prep-ai.is-soon{border-color:var(--line);background:var(--surface-2)}
 .soon-note ul{margin:.3rem 0 .6rem;padding-inline-start:1.3rem;line-height:1.9}
+
+.more-row{display:flex;justify-content:center;padding:.8rem 0}

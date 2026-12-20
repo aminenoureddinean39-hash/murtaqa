@@ -21,7 +21,15 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== location.origin) return;
   // لا يُحفظ أبدًا ما يحمل هويّة المستخدم أو بياناته
   if (req.headers.has('authorization') || /\/(rest|auth|storage|functions)\/v1\//.test(u.pathname)) return;
-  // ملفّات التطبيق: من الشبكة أوّلًا (لتصل التحديثات)، ومن الذاكرة عند الانقطاع
+  // ملفّات التطبيق المحفوظة مع هذه النسخة: من الجهاز فورًا، فيُفتح التطبيق دون انتظار الشبكة.
+  // والتحديث يصل بعامل خدمةٍ جديد (رقم نسخته من بصمة الملفّات) فيعرض التطبيق «تحديث الآن».
+  const rel = u.pathname.slice(new URL(self.registration.scope).pathname.length) || './';
+  if (req.mode === 'navigate' || SHELL.includes(rel)) {
+    e.respondWith(caches.open(CACHE).then(async c => (await c.match(req.mode === 'navigate' ? './index.html' : req, { ignoreSearch: true })) ||
+      fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; })));
+    return;
+  }
+  // سائر الملفّات: من الشبكة أوّلًا، ومن الذاكرة عند الانقطاع
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     try {
