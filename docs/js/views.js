@@ -2082,7 +2082,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const months = [...new Set(d.sessions.map(s => s.month_label).filter(Boolean))];
 
     const panes = {
-      members: () => active.length || d.members.length ? `<div class="tw"><table><thead><tr>
+      members: () => active.length || d.members.length ? `<div class="tw"><table class="stack st1"><thead><tr>
           <th>الراحلة</th><th>الرمز</th><th>المرحلة</th><th>التكليف</th><th>الهاتف</th><th>الحالة</th><th></th>
         </tr></thead><tbody>${d.members.map(m => `<tr>
           <td><b>${esc(m.full_name)}</b></td>
@@ -2094,7 +2094,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <td><button class="btn-link" data-view="${m.id}">الملفّ</button></td></tr>`).join('')}</tbody></table></div>`
         : empty('لا رواحل في هذا الفوج', 'أضف أوّل راحلة من زرّ الإضافة أعلاه.'),
 
-      sessions: () => d.sessions.length ? `<div class="tw"><table><thead><tr>
+      sessions: () => d.sessions.length ? `<div class="tw"><table class="stack st1"><thead><tr>
           <th>التاريخ</th><th>اليوم</th><th class="num">الحصة</th><th>المادّتان</th><th class="num">الحضور</th><th></th>
         </tr></thead><tbody>${d.sessions.map(s => {
           const v = Object.values(s.rows || {});
@@ -2244,7 +2244,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const draw = (keep) => {
       if (!keep) shown = PAGE;
       const all = filtered(), rows = all.slice(0, shown);
-      $('#list').innerHTML = rows.length ? `<div class="tw"><table><thead><tr>
+      $('#list').innerHTML = rows.length ? `<div class="tw"><table class="stack st1"><thead><tr>
         <th>الاسم</th><th>الرمز</th><th>الفوج</th><th>المستوى</th><th>المرحلة</th><th>الهاتف</th><th>الحالة</th><th></th>
       </tr></thead><tbody>${rows.map(m => `<tr>
         <td><b>${esc(m.full_name)}</b></td>
@@ -2408,7 +2408,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const rows = await api.get('/sessions');
     view.innerHTML = head('الحصص التربوية', `${rows.length} حصة مسجَّلة`,
       M.readOnly() ? '' : `<button id="new">${icon('plus')} تسجيل حصة</button>`) +
-      (rows.length ? `<div class="card"><div class="tw"><table><thead><tr>
+      (rows.length ? `<div class="card"><div class="tw"><table class="stack st1"><thead><tr>
         <th>التاريخ</th><th>اليوم</th><th>الفوج</th><th>النادي</th><th class="num">#</th>
         <th>المادّتان</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
         ${rows.map(s => `<tr>
