@@ -186,16 +186,16 @@ img{width:34mm;height:34mm}
       <div id="mq-ai-use"></div>
       ${reqs.length ? `<div class="card"><header><h3>طلبات دخول جديدة (${reqs.length})</h3></header>
         <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
-        <div class="tw"><table><tbody>${reqs.map(r => `<tr>
-          <td><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(r.at || '')}</div>
+        <div class="tw"><table class="stack st1"><tbody>${reqs.map(r => `<tr>
+          <td data-l=""><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(r.at || '')}</div>
             ${guessSeat(r.name) ? `<div style="font-size:.76rem">لعلّه: <b>${esc(seatName(guessSeat(r.name)))}</b></div>` : ''}</td>
-          <td style="white-space:nowrap">
+          <td data-l="" style="white-space:nowrap">
             <button class="btn-s" data-assign="${esc(r.id)}" data-nm="${esc(r.name || '')}">إسناد نطاق</button>
             <button class="btn-danger btn-s" data-rej="${esc(r.id)}">تجاهل</button></td>
         </tr>`).join('')}</tbody></table></div></div>` : ''}
 
       <div class="card"><header><h3>المُسنَد إليهم (${people.length})</h3></header>
-        ${people.length ? `<div class="tw"><table><thead><tr>
+        ${people.length ? `<div class="tw"><table class="stack st1"><thead><tr>
           <th>الاسم</th><th>الصفة</th><th>النطاق</th><th>الحالة</th><th></th></tr></thead><tbody>
           ${people.map(p => `<tr>
             <td><b>${esc(p.name || 'مستخدم')}</b>${p.account_name && p.account_name !== p.name ? `<div class="muted" style="font-size:.74rem">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}

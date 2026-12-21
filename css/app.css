@@ -371,6 +371,10 @@ button svg,.btn svg{width:15px;height:15px}
   .stack.st1 td[data-l=""]::before{display:none}
   .stack.st1 td[data-l=""] .btn-link{padding-inline:0;margin-inline-end:1rem}
   .stack .btn-link,.stack td a{white-space:nowrap}
+  .stack.st1 td:not([data-l]){padding-inline-start:0}
+  .stack.st1 td:not([data-l])::before{display:none}
+  .stack [dir=ltr]{overflow-wrap:anywhere;text-align:end}
+  .stack.st1 td .tag{white-space:nowrap}
   /* كشف الحضور: الاسم، ثمّ الحالات، ثمّ الوِرد والملاحظة */
   #att thead{display:none}
   #att tr.att-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.45rem .6rem;padding:.7rem .75rem;border-bottom:1px solid var(--line-2)}
