@@ -64,7 +64,8 @@
   ];
   const TAFASIR = AYAH_TOOLS.filter(g => g.tafsir).flatMap(g => g.items);
   const TKEY = 'mq-tafsir';
-  const tafsir = () => { try { const t = localStorage.getItem(TKEY); return TAFASIR.some(x => x.k === t) ? t : 'muyassar'; } catch { return 'muyassar'; } };
+  // التفسير المعلَّم في أدوات الآية: التسهيل لعلوم التنزيل لابن جُزَيّ، تفسيرٌ مالكيّ مختصر يناسب المربّين
+  const tafsir = () => 'altasheel';
   const surahName = (s) => QN()?.names?.[s - 1] || `سورة ${s}`;
   const surahLen = (s) => QN()?.hafs?.surahs?.[s - 1]?.[1] || 286;
   const quranUrl = (s, a, book = tafsir()) => `https://tafsir.app/${book}/${s}/${a}`;
@@ -508,13 +509,12 @@
     if (!curMod || !mods.includes(curMod)) curMod = mods[0] || 'manhal';
     view.innerHTML = `<div class="phead"><div><h1>المكتبة والتحضير</h1>
         <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها، ${AI_SOON ? '' : 'ومساعدٌ ذكيّ يجيب ويكتب ويتحقّق من النصوص، '}وبيانٌ لكلّ آية من كتب التفسير</div></div>
-        <div class="sp"><label class="lib-tf"><span>روابط الآيات إلى</span><select id="lib-tf" aria-label="التفسير المعتمد في روابط الآيات">${AYAH_TOOLS.filter(g => g.tafsir).map(g => `<optgroup label="${esc(g.g)}">${g.items.map(t => `<option value="${t.k}" ${t.k === tafsir() ? 'selected' : ''}>${esc(t.t)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <div class="sp">
           ${st().suspended ? '' : `<button id="lib-newprep">${icon('plus')} بطاقة تحضير</button>`}</div></div>
       <div class="lib-tabs" role="tablist">${TABS.map(t => `<button role="tab" data-lt="${t.k}" class="${t.k === libTab ? 'on' : ''}${AI_SOON && t.k === 'ask' ? ' soon' : ''}" aria-selected="${t.k === libTab}">${t.t}${AI_SOON && t.k === 'ask' ? ' ' + soonTag : ''}</button>`).join('')}</div>
       <div id="lib-pane"></div>`;
     $$('[data-lt]', view).forEach(b => b.onclick = () => { libTab = b.dataset.lt; M.go('library', libTab); });
     $('#lib-newprep')?.addEventListener('click', () => M.go('prep', 'new'));
-    $('#lib-tf', view).onchange = (e) => { try { localStorage.setItem(TKEY, e.target.value); } catch { /* لا تخزين */ } toast('صارت روابط الآيات إلى ' + TAFASIR.find(t => t.k === e.target.value).t); };
     const pane = $('#lib-pane', view);
     if (libTab === 'cur') return curPane(pane, mods);
     if (libTab === 'preps') return prepsPane(pane);
