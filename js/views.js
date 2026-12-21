@@ -213,6 +213,23 @@ img{width:34mm;height:34mm}
           الإدارة العامة وحدها تملك تعديل هذه الصفحة، ولا يستطيع أحد سواها تغيير نطاقه بنفسه.</p>
       </div>`;
 
+    // قوالب الصفات الشائعة: ما يُختار عادةً لكلّ صاحب عمل، وما يبقى على الإدارة ضبطه
+    const PRESETS = [
+      { t: 'مربّي فوج', roles: ['mentor'], mods: ['manhal'], need: 'اختر النادي والفوج (أو اربطه بمقعده في الفوج من أعلى).' },
+      { t: 'مساعد مربّي', roles: ['assistant'], mods: ['manhal'], need: 'اختر النادي والفوج.' },
+      { t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'اختر النادي.' },
+      { t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'اختر النادي.' },
+      ...['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].map(r => ({ t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'اختر النادي.' })),
+      { t: 'مسؤول أوتاد المركزي', roles: ['awtad_lead'], mods: ['awtad'], club: false, need: 'لا نادي له: يرى الأندية كلّها في أوتاد.' },
+      { t: 'المتابع المركزي', roles: ['followup'], mods: Object.keys(M.MODULE_KEYS), club: false, need: 'يرى النوادي كلّها؛ لا يُختار له نادٍ.' },
+      { t: 'راحلة (استمارة النزول وحدها)', roles: ['raheel'], mods: [], club: false, need: '' }];
+    const wirePreset = () => { const sel = $('#f_preset'); if (!sel) return;
+      sel.onchange = () => { const x = PRESETS[+sel.value]; if (!x || sel.value === '') return;
+        const box = sel.closest('.modal') || document;
+        const setChips = (id, on) => $$(`#${id} input`, box).forEach(i => { const k = i.dataset.r || i.dataset.m; i.checked = on.includes(k); i.closest('.chip')?.classList.toggle('on', i.checked); });
+        setChips('rpick', x.roles); setChips('mpick', x.mods.length ? x.mods : ['manhal']);
+        if (x.club === false) { const cs = $('[name=club_id]', box); if (cs) cs.value = ''; }
+        $('#preset-hint', box).textContent = x.need; }; };
     const formFor = (p = {}) => {
       const mods = p.modules || ['manhal'];
       const cur = p.id ? seatOf(p.id) : (p.seat || null);
@@ -223,8 +240,11 @@ img{width:34mm;height:34mm}
           ${free.map(s => `<option value="${esc(s.id)}" ${cur?.id === s.id ? 'selected' : ''}>${esc(seatName(s))}</option>`).join('')}</select>
           <div class="muted" style="font-size:.76rem;margin-top:.25rem">بالربط يظهر باسم المقعد في المنظومة كلّها، وتُضبط صفته وفوجه تلقائيًّا؛ ويبقى اسم حسابه ظاهرًا لكم هنا.</div></div>` : ''}
         ${field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
+        <div class="field"><label for="f_preset">قالب جاهز (يملأ الخانات، ويبقى التعديل اليدويّ ممكنًا)</label>
+          <select id="f_preset"><option value="">— اختر قالبًا أو اضبط يدويًّا —</option>${PRESETS.map((x, i) => `<option value="${i}">${esc(x.t)}</option>`).join('')}</select>
+          <div class="muted" id="preset-hint" style="font-size:.78rem;margin-top:.25rem"></div></div>
         <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
-          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا.<br><b>مسؤول أوتاد المركزي:</b> صفة «مسؤول مشروع» مع مشروع أوتاد، <b>دون اختيار نادٍ</b>؛ فيرى نشاطات كلّ الأندية الميدانية ويعتمد المبيت والمخيّم. وإن اخترت له ناديًا صار مسؤولًا عن أوتاد في ذلك النادي وحده.</div>
+          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا. و<b>مسؤول أوتاد المركزي</b> يرى نشاطات الأندية الميدانية كلّها ويعتمد المبيت والمخيّم، بلا نادٍ.</div>
           <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
             <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
               <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''}
@@ -281,11 +301,11 @@ img{width:34mm;height:34mm}
         const gb = $(`#gpick input[data-g="${st.group.id}"]`); if (gb && !gb.checked) { gb.checked = true; gb.closest('.chip')?.classList.add('on'); } }; };
     $$('[data-assign]').forEach(b => b.onclick = () => { modal({ wide: true,
       title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm) }),
-      actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); wireSeat(); $('#f_staff_id')?.dispatchEvent(new Event('change')); });
+      actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); wireSeat(); wirePreset(); $('#f_staff_id')?.dispatchEvent(new Event('change')); });
     $$('[data-edit]').forEach(b => b.onclick = () => {
       const p = people.find(x => x.id === b.dataset.edit);
       modal({ wide: true, title: 'تعديل النطاق', body: formFor(p),
-        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] }); wireSeat();
+        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] }); wireSeat(); wirePreset();
     });
     $$('[data-del]').forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('إزالة هذا الشخص؟ لن يدخل بعدها إلى شيء.'))) return;

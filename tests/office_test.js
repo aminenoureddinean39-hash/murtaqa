@@ -23,7 +23,7 @@ const MOCK = `
       delete: async () => { delete store[p]; persist(); } }),
     collection: (c) => ({ get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(c + '/') && k.split('/').length === 2).map(snap) }) })
   };
-  const names = { owner: 'المدير', head: 'الرئيس كريم', sec: 'الكاتب سمير', act: 'منشّط الأنشطة', media: 'الإعلامي مراد', duty: 'المداوم نبيل', mentor: 'المربّي سالم', other: 'رئيس آخر' };
+  const names = { owner: 'المدير', head: 'الرئيس كريم', sec: 'الكاتب سمير', act: 'منشّط الأنشطة', media: 'الإعلامي مراد', duty: 'المداوم نبيل', mentor: 'المربّي سالم', other: 'رئيس آخر', awl: 'مسؤول أوتاد المركزي' };
   const user = { me: async () => ({ name: names[role] }), isOwner: async () => role === 'owner', id: async () => role };
   window.__saved = [];
   const dl = { save: async (o) => { window.__saved.push(o); } };
@@ -67,6 +67,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
     acc('duty', { name: 'المداوم نبيل', role: 'duty', roles: ['duty'], club_id: club });
     acc('mentor', { name: 'المربّي سالم', role: 'mentor', roles: ['mentor'], group_ids: [g1], club_id: club });
     acc('other', { name: 'رئيس آخر', role: 'club_manager', roles: ['club_manager'], club_id: other });
+    acc('awl', { name: 'مسؤول أوتاد المركزي', role: 'awtad_lead', roles: ['awtad_lead'], modules: [] });
     localStorage.setItem('st', JSON.stringify(window.__store));
     return { club, other, g1 };
   });
@@ -323,6 +324,45 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('eval approved by central', ev2.status === 'معتمد' && ev2.central.ratings.org === 'ممتاز' && ev2.central.ratings.edu === 'جيّد');
   await as('head'); await go('ceval'); await pg.click('[data-ceplan]'); await pg.waitForTimeout(600);
   check('plan became tasks', (await M(async () => (await Murtaqa.rowsOf('tasks')).filter(t => t.source === 'eval').length)) === 2);
+
+  // ---------- 9د) التبسيط: «الخطوة التالية»، وما ينتظرني، وصفة أوتاد المركزي، والقوالب، والسلّم الموحّد ----------
+  await M(async (c) => {
+    await Murtaqa.docOf('meetings', 'mheld').set({ club_id: c, kind: 'اجتماع دوري', title: 'اجتماع منعقد', date: Murtaqa.daysAgo(1), status: 'منعقد', invitees: [], agenda: [], decisions: [] });
+    await Murtaqa.docOf('activities', 'anight').set({ club_id: c, project: 'awtad', kind: 'مخيّم', title: 'مخيّم الربيع', start: Murtaqa.daysAgo(-20), status: 'مقترح', club_ok: { by: 'الرئيس كريم', at: Murtaqa.today() } });
+  }, ids.club);
+  await as('head'); await go('meeting', 'mheld');
+  check('flow: head is asked to approve minutes', (await pg.$eval('.flow-next', e => e.className + ' ' + e.textContent).catch(() => '')).includes('me'));
+  await go('inbox');
+  const hin = await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '));
+  check('inbox (head): minutes + club eval', hin.includes('اعتمد محضر الاجتماع') && hin.includes('التقرير العامّ'), hin);
+  await go('hub'); await pg.waitForTimeout(500);
+  check('hub shows inbox count', !!(await pg.$('#hub-office [data-go="inbox"] .n')));
+  await as('sec'); await go('inbox');
+  check('inbox (secretary): monthly report', (await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '))).includes('تقرير'));
+  check('nav: office section open for office member', !(await pg.$('#nav .nav-sec.folded[data-sec="مكتب النادي"]')));
+  await as('awl');
+  const av = await M(() => Murtaqa.allowedViews());
+  check('awtad lead: awtad + inbox', av.includes('awtad') && av.includes('inbox') && !av.includes('meetings'));
+  await go('inbox');
+  check('inbox (awtad lead): second-stage approval', (await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '))).includes('المرحلة الثانية'));
+  await shot('inbox-awtad-lead');
+  await go('activity', 'anight');
+  check('flow on activity: awtad lead asked', (await pg.$eval('.flow-next', e => e.textContent).catch(() => '')).includes('مطلوب منك'));
+  await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  check('awtad lead approves overnight', (await M(async () => (await Murtaqa.oneOf('activities', 'anight')).status)) === 'معتمد');
+  await as('owner'); await go('access');
+  await pg.click('[data-edit]'); await pg.waitForSelector('.modal #f_preset');
+  const pidx = await pg.$$eval('.modal #f_preset option', o => o.findIndex(x => x.textContent === 'مسؤول أوتاد المركزي') - 1);
+  await pg.selectOption('.modal #f_preset', String(pidx)); await pg.waitForTimeout(200);
+  check('preset fills roles and clears club', await M(() => document.querySelector('.modal #rpick input[data-r="awtad_lead"]').checked
+    && [...document.querySelectorAll('.modal #rpick input:checked')].length === 1 && document.querySelector('.modal [name=club_id]').value === ''
+    && document.querySelector('.modal #mpick input[data-m="awtad"]').checked));
+  await pg.keyboard.press('Escape');
+  await as('act'); await go('roles');
+  check('roles page: own sheet first + flow map', (await pg.$$eval('.role-sheet h2', e => e[0]?.textContent)) === 'مسؤول الأنشطة' && (await pg.$$eval('.fmap', e => e.length)) === 5);
+  await shot('roles-page');
+  await go('awtad'); check('page help on awtad', !!(await pg.$('.pg-help summary')));
+  check('visit scale unified', (await M(() => Murtaqa.VISIT_SCALE.map(x => x.t).join(','))) === 'ممتاز,جيّد,مقبول,يحتاج معالجة');
 
   // ---------- 10) مكتبي للرئيس، والهاتف ----------
   await as('head'); await go('office'); await shot('office-mine-head');

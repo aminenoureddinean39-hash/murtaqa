@@ -257,7 +257,13 @@
   };
   const WEEKLY = ['مراجعة جدول الحصص والأنشطة', 'التأكّد من جاهزية المربّين والوسائل', 'متابعة المهامّ المستعجلة', 'معالجة حالات الغياب والتعثّر', 'التنسيق بين المسؤولين قبل تنفيذ البرامج'];
 
-  M.office = { POSTS, POST_KEYS, myPosts, curClub, clubsMine, clubPicker, bindClubPicker, officeOf, peopleOf, postsTxt, addTask, guideLoad, postItems, pledgeState, signCharter,
+  /* شريط المراحل وسطر «الخطوة التالية»: لغة واحدة في كلّ مسارات الاعتماد.
+     steps: أسماء المراحل بالترتيب، idx: المرحلة الحاليّة، next: ما بعدها ومن صاحبه، mine: أهو صاحب الحساب نفسه */
+  const flow = (steps, idx, { next = '', mine = false, done = false, extra = '' } = {}) => `<div class="flow">
+    <div class="a-status">${steps.map((s, i) => `<span class="${i <= idx ? 'on' : ''}${i === idx ? ' cur' : ''}">${esc(s)}</span>`).join('<i aria-hidden="true">‹</i>')}${extra}</div>
+    ${next ? `<p class="flow-next ${mine ? 'me' : done ? 'done' : ''}">${mine ? '<b>مطلوب منك:</b> ' : done ? '' : '<b>الخطوة التالية:</b> '}${next}</p>` : ''}</div>`;
+
+  M.office = { flow, POSTS, POST_KEYS, myPosts, curClub, clubsMine, clubPicker, bindClubPicker, officeOf, peopleOf, postsTxt, addTask, guideLoad, postItems, pledgeState, signCharter,
     isHead, canMeet, canTg, canDutyRead, canDutyWrite, live, S, D, T, lines, nowHM, ym, dLong, dayName, head, empty, stat, card, chip, copyText, openPrint, numList, isoWeek, WEEKLY, me, myId, isTop, mine, dt };
 })();
 
@@ -268,14 +274,19 @@
   const st = () => M.state;
 
   async function hubOffice(el) {
-    if (!el || !M.inOffice() || M.state.admin) return;
+    if (!el || M.onlyRaheel()) return;
+    // «ما ينتظرني» في الرئيسية لكلّ أحد: عدد ما يخصّه، وأوّل ما فيه
+    const pend = O.pending ? await O.pending().catch(() => []) : [];
+    const inb = pend.length ? `<button class="ops-hub" data-go="inbox"><span class="ops-hub-k hub-inbox">${icon('bell')} ما ينتظرني <span class="n">${pend.length}</span></span><b>${esc(pend[0].t)}</b><span class="muted">${esc(pend[0].s || '')}${pend.length > 1 ? ` · و${pend.length - 1} غيره` : ''}</span></button>` : '';
+    if (!M.inOffice() || M.state.admin) { el.innerHTML = inb; const b = $('[data-go]', el); if (b) b.onclick = () => M.go('inbox'); return; }
     const cid = O.curClub();
     const [ps, meets] = await Promise.all([O.pledgeState(), M.rowsOf('meetings')]);
     const next = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
     const bits = [];
     if (!ps.none && !ps.ok) bits.push(`<button class="ops-hub" data-hsign><span class="ops-hub-k">${icon('clip')} ميثاق العضو</span><b>${ps.mine ? 'عُدّل الميثاق: وقّعه من جديد' : 'لم توقّع ميثاق عضو الإدارة بعد'}</b><span class="muted">اقرأ بنوده العشرة ووقّعه</span></button>`);
     if (next) bits.push(`<button class="ops-hub" data-hmeet="${esc(next.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(next.title || next.kind)} — ${esc(O.dLong(next.date))}${next.time ? ' · ' + esc(next.time) : ''}</b><span class="muted">${esc(next.place || '')}</span></button>`);
-    el.innerHTML = bits.join('');
+    el.innerHTML = inb + bits.join('');
+    const ib = $('[data-go="inbox"]', el); if (ib) ib.onclick = () => M.go('inbox');
     const s = $('[data-hsign]', el); if (s) s.onclick = () => O.signCharter(ps);
     const m = $('[data-hmeet]', el); if (m) m.onclick = () => M.go('meeting', m.dataset.hmeet);
   }
@@ -460,6 +471,10 @@
     view.innerHTML = O.head(m.title || m.kind, `${m.kind} · ${O.dLong(m.date)}${m.time ? ' · ' + m.time : ''}${m.place ? ' · ' + m.place : ''} · ${M.clubName(cid)}`,
       `${stTag(m.status)}<button class="btn-2" data-mprint>${icon('print')} المحضر</button><button class="btn-2" data-mcopy>${icon('copy')} نسخ الخلاصة</button>
        ${edit ? `<button class="btn-2" data-minfo>بيانات الاجتماع</button>` : ''}${can && m.status === STATUS.PLAN ? `<button class="btn-link bad" data-mdel>حذف</button>` : ''}`) + `
+      ${O.flow([STATUS.PLAN, STATUS.HELD, STATUS.OK], [STATUS.PLAN, STATUS.HELD, STATUS.OK].indexOf(m.status),
+        m.status === STATUS.PLAN ? { mine: can, next: 'يُعقد الاجتماع، ثمّ يُسجَّل الحضور وما دار في كلّ بند والقرارات، ويُضغط «حفظ وتسجيل انعقاد الاجتماع» (رئيس النادي أو متابعه أو مسؤول الإدارة).' }
+        : m.status === STATUS.HELD ? { mine: O.isHead(cid), next: 'يعتمد رئيس النادي المحضر، فيُقفل ولا يُعدَّل بعده.' }
+        : { done: true, next: 'اكتمل مسار الاجتماع. قراراته مهامّ تُتابَع في «المتابعة»، وتُعرض حصيلتها في الاجتماع القادم.' })}
       ${prev ? O.card('متابعة قرارات الاجتماع السابق', (prev.decisions || []).length ? `<p class="muted" style="margin-top:0;font-size:.82rem">${esc(prev.title || prev.kind)} — ${esc(prev.date)}</p>
         <div class="tw"><table class="stack st1"><thead><tr><th>القرار</th><th>المسؤول</th><th>الحال</th></tr></thead><tbody>
         ${prev.decisions.map(d => `<tr><td>${esc(d.t)}</td><td>${esc(nz(d.owner_name))}</td><td>${tStatus(taskOf(d))}</td></tr>`).join('')}</tbody></table></div>`
@@ -577,6 +592,9 @@
   const KINDS = [...GEN_KINDS, ...AW_KINDS];
   const kindOpts = (only) => (only === 'awtad' ? AW_KINDS : KINDS).map(k => ({ v: k, t: AW_KINDS.includes(k) && only !== 'awtad' ? `${k} ← أوتاد` : k }));
   const STATUS = ['مقترح', 'معتمد', 'منفّذ', 'مقيَّم', 'ملغى'];
+  // سلّم التقدير الموحّد في المنظومة؛ و«ضعيف» القديمة تُقرأ «يحتاج معالجة»
+  const RATING = ['ممتاز', 'جيّد', 'مقبول', 'يحتاج معالجة'];
+  const rateOf = (r) => r === 'ضعيف' ? 'يحتاج معالجة' : (r || '');
   const stCls = { 'مقترح': 'mut', 'معتمد': 'gold', 'منفّذ': 'warn', 'مقيَّم': 'ok', 'ملغى': 'bad' };
   const SAFETY = [['consent', 'موافقة الأولياء مكتوبة'], ['ratio', 'عدد كافٍ من المرافقين المؤطّرين'], ['aid', 'حقيبة إسعافات أوّلية ومن يُحسن استعمالها'],
     ['transport', 'وسيلة نقل آمنة ومرخّصة'], ['site', 'معاينة المكان مسبقًا'], ['phones', 'أرقام الطوارئ والأولياء في يد المسؤول'], ['plan', 'خطّة للطوارئ والعودة']];
@@ -589,10 +607,11 @@
   const isAw = (a) => a.project === 'awtad';
   const overnight = (a) => isAw(a) && OVERNIGHT.includes(a.kind);
   // مسؤول أوتاد المركزي: الإدارة والمتابع المركزي، ومسؤول مشروع أوتاد غير المقيَّد بنادٍ
-  const awCentral = () => O.isTop() || (M.has('module_lead') && M.okModule('awtad') && !st().user?.club_id);
+  // مسؤول أوتاد المركزي: صفة صريحة؛ وتبقى الطريقة القديمة (مسؤول مشروع مع أوتاد بلا نادٍ) سارية لمن ضُبط بها
+  const awCentral = () => O.isTop() || M.has('awtad_lead') || (M.has('module_lead') && M.okModule('awtad') && !st().user?.club_id);
   const projOk = (k) => k === 'club' || M.okModule(k);
   const visible = (a) => O.isTop() || (a.club_id && a.club_id === st().user?.club_id) || a.by_id === O.myId() || (!a.club_id && projOk(a.project)) || (isAw(a) && awCentral());
-  const canPropose = () => O.live() && (M.inOffice() || ['module_lead', 'mentor'].some(M.has));
+  const canPropose = () => O.live() && (M.inOffice() || ['awtad_lead', 'module_lead', 'mentor'].some(M.has));
   const canEdit = (a) => O.live() && (O.isHead(a.club_id) || (M.has('activities') && O.mine(a.club_id)) || a.by_id === O.myId()
     || (M.has('module_lead') && M.okModule(a.project)) || (isAw(a) && awCentral()));
   const going = (a) => (a.participants || []).filter(p => p.state !== 'معتذر');
@@ -764,10 +783,24 @@
     const g = going(a), consents = g.filter(p => p.consent).length;
     const ratio = staff.length ? Math.ceil(g.length / staff.length) : null;
     const nDays = Math.max(1, Math.min(15, a.end && a.end > a.start ? Math.round((new Date(a.end) - new Date(a.start)) / 864e5) + 1 : 1));
+    // سطر «الخطوة التالية» في بطاقة النشاط
+    const actNext = () => {
+      const past = (a.end || a.start || '9') < today();
+      if (a.status === 'ملغى') return { done: true, next: 'أُلغي النشاط.' };
+      if (a.status === 'مقترح') return { mine: canAppr, next: night ? (a.club_ok ? 'يعتمده مسؤول أوتاد المركزي (المرحلة الثانية للمبيت والمخيّم).' : 'يعتمده رئيس النادي أوّلًا، ثمّ مسؤول أوتاد المركزي.')
+        : a.club_id ? 'يعتمده رئيس النادي.' : aw ? 'يعتمده مسؤول أوتاد المركزي.' : 'تعتمده الإدارة.' };
+      if (a.status === 'معتمد' && !past) {
+        const miss = attention(a).filter(x => !x.startsWith('ينتظر'));
+        return { mine: ed, next: `يُستكمل التحضير${miss.length ? ` (${esc(miss.join('، '))})` : ''}، ثمّ يُنفَّذ النشاط ويُضغط «حفظ: نُفّذ النشاط».` };
+      }
+      if (a.status === 'معتمد' || a.status === 'منفّذ') return { mine: ed, next: 'يُكتب التقييم: الحضور الفعلي، وتحقّق الأهداف، وما نجح وما يُحسَّن، ثمّ «حفظ واعتماد التقييم».' };
+      return { done: true, next: 'اكتمل مسار النشاط. يمكن صياغة تغطيته «إلى الإعلام»، وتدخل حصيلته في تقرير الأنشطة الشهري.' };
+    };
     const approvalMsg = () => {
       if (a.status !== 'مقترح') return '';
-      const steps = night ? `<span class="${a.club_ok ? 'ok' : ''}">${a.club_ok ? '✓' : '١'} اعتماد رئيس النادي${a.club_ok ? ` (${esc(a.club_ok.by)})` : ''}</span> ← <span>٢ اعتماد أوتاد المركزي</span>`
-        : a.club_id ? 'ينتظر اعتماد رئيس النادي.' : 'ينتظر اعتماد ' + (aw ? 'مسؤول أوتاد المركزي.' : 'الإدارة.');
+      // سطر «الخطوة التالية» يقول من يعتمد؛ وهنا تفصيل المرحلتين للمبيت، وزرّ الاعتماد لصاحبه
+      if (!night && !canAppr) return '';
+      const steps = night ? `<span class="${a.club_ok ? 'ok' : ''}">${a.club_ok ? '✓' : '١'} اعتماد رئيس النادي${a.club_ok ? ` (${esc(a.club_ok.by)})` : ''}</span> ← <span>٢ اعتماد أوتاد المركزي</span>` : '';
       return `<div class="msg info">${night ? '<b>مبيت أو مخيّم:</b> يُعتمد على مرحلتين: ' : ''}${steps}${canAppr ? ' <button class="btn-s" data-aappr>اعتماد</button>' : ''}</div>`;
     };
 
@@ -821,8 +854,7 @@
        ${aw && ed ? `<button class="btn-2" data-aplist>${icon('print')} قائمة المؤطّر</button>` : ''}
        ${ed ? '<button class="btn-2" data-ainfo>التعريف</button>' : ''}${O.live() && (O.canTg(a.club_id) || canEdit(a)) ? '<button class="btn-2" data-atg>' + icon('send') + ' إلى الإعلام</button>' : ''}`) + `
       ${aw ? `<p class="muted" style="font-size:.8rem;margin:-.4rem 0 .6rem"><span class="tag">أوتاد</span> نشاط ميدانيّ — يظهر أيضًا في رزنامة النادي لرئيسه.</p>` : ''}
-      <div class="a-status">${STATUS.filter(s => s !== 'ملغى').map((s, i) => `<span class="${STATUS.indexOf(a.status) >= i && a.status !== 'ملغى' ? 'on' : ''}">${esc(s)}</span>`).join('')}
-        <span class="a-ready">الجاهزية ${ready(a)}٪</span></div>
+      ${O.flow(STATUS.filter(s => s !== 'ملغى'), a.status === 'ملغى' ? -1 : STATUS.indexOf(a.status), { ...actNext(), extra: a.status === 'ملغى' ? '<span class="a-ready" style="background:var(--bad-soft);color:var(--bad)">ملغى</span>' : `<span class="a-ready">الجاهزية ${ready(a)}٪</span>` })}
       ${approvalMsg()}
       ${a.project === 'rawahil' ? `<div class="msg info">هذه البطاقة لتنظيم الدورة وتقييمها. أمّا لقاءات التكوين وحضور المتكوّنين وواجباتهم فتُسجَّل في مدرسة الرواحل${M.allowedViews().includes('rawahil') ? ' <button class="btn-s" data-go="rawahil">فتح الرواحل</button>' : ''}.</div>` : ''}
       ${a.approved_by ? `<p class="muted" style="font-size:.8rem">اعتمده ${a.club_ok && a.central_ok ? `رئيس النادي (${esc(a.club_ok.by)}) ثمّ أوتاد المركزي (${esc(a.central_ok.by)})` : esc(a.approved_by)} في ${esc(O.dt(a.approved_at))}.</p>` : ''}
@@ -845,8 +877,8 @@
         ${txt('safety_note', a.safety_note, 'ملاحظات السلامة والانضباط')}`)}
       ${sec('التوثيق الإعلامي', `${txt('media_brief', a.media_brief, 'ما الذي يُوثَّق، ومن يصوّر، وما الذي لا يُنشر (الوجوه، الأسماء…)')}
         <p class="muted" style="font-size:.8rem;margin:.3rem 0 0">زرّ «إلى الإعلام» يصوغ إعلانًا أو تغطية في سجلّ الإعلام، مرتبطًا بهذا النشاط.</p>`)}
-      ${evalOn ? sec('التقييم والتقرير', `<div class="row">${ed ? field('عدد الحاضرين فعلًا', 'ev_actual', { type: 'number', value: ev.actual || (aw && roll.out.length ? roll.out.length : '') }) + select('التقدير العامّ', 'ev_rating', ['', 'ممتاز', 'جيّد', 'مقبول', 'ضعيف'], ev.rating || '')
-          : `<p><b>الحضور الفعلي:</b> ${esc(nz(ev.actual))}${a.expected ? ' من ' + esc(a.expected) + ' متوقّعين' : ''}</p><p><b>التقدير:</b> ${esc(nz(ev.rating))}</p>`}</div>
+      ${evalOn ? sec('التقييم والتقرير', `<div class="row">${ed ? field('عدد الحاضرين فعلًا', 'ev_actual', { type: 'number', value: ev.actual || (aw && roll.out.length ? roll.out.length : '') }) + select('التقدير العامّ', 'ev_rating', ['', ...RATING], rateOf(ev.rating))
+          : `<p><b>الحضور الفعلي:</b> ${esc(nz(ev.actual))}${a.expected ? ' من ' + esc(a.expected) + ' متوقّعين' : ''}</p><p><b>التقدير:</b> ${esc(nz(rateOf(ev.rating)))}</p>`}</div>
         ${goals.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>الهدف</th><th>تحقّقه</th></tr></thead><tbody>${goals.map((gl, i) => `<tr><td>${esc(gl)}</td><td>${ed ? `<select name="ev_g${i}"><option value="">—</option>${GOALS.map(x => `<option ${ev.goals?.[i] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>` : esc(nz(ev.goals?.[i]))}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <h3 class="a-h3">ما الذي نجح؟</h3>${txt('ev_good', ev.good)}<h3 class="a-h3">ما الذي يُحسَّن؟</h3>${txt('ev_bad', ev.bad)}<h3 class="a-h3">التوصيات</h3>${txt('ev_rec', ev.rec)}`) : ''}
       </form>
@@ -984,7 +1016,27 @@
       ${[...g].sort((x, y) => String(x.team || '').localeCompare(String(y.team || ''), 'ar') || String(x.name).localeCompare(String(y.name), 'ar')).map((p, i) => `<tr><td class="b">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.team || '')}</td><td>${esc(p.gphone || '')}</td><td style="min-width:9rem"></td><td class="b">${p.consent ? '✓' : '✗'}</td><td class="b"></td><td class="b"></td></tr>`).join('')}</tbody></table>
       <p style="font-size:.8rem">وثيقة خاصّة بالمؤطّرين: فيها هواتف الأولياء، وتُكتب فيها الحالة الصحّية باليد؛ لا تُنشر ولا تُترك، وتُتلف بعد النشاط.</p>`);
   });
-  Object.assign(M.office, { PROJ, AW_KINDS, awCentral, attention });
+  // ما ينتظر صاحب الحساب في الأنشطة: الاعتماد لمن يعتمد، والتحضير والتقييم لمن يدير البطاقة
+  const actPending = (acts) => {
+    const out = [];
+    for (const a of acts.filter(visible)) {
+      if (a.status === 'ملغى' || a.status === 'مقيَّم') continue;
+      const night = overnight(a), nm = `${a.kind || 'نشاط'}: ${a.title}${a.club_id ? ' · ' + M.clubName(a.club_id) : ''}`;
+      if (a.status === 'مقترح') {
+        const headCan = O.live() && !!a.club_id && O.isHead(a.club_id) && !a.club_ok;
+        const centralCan = O.live() && isAw(a) && awCentral() && (night ? (!!a.club_ok || !a.club_id) : !a.club_id);
+        if (headCan || centralCan) out.push({ g: 'appr', t: night && a.club_ok ? 'اعتمد المبيت أو المخيّم (المرحلة الثانية)' : 'اعتمد النشاط', s: nm,
+          urg: a.start && a.start <= M.daysAgo(-7) ? 'bad' : 'warn', view: 'activity', arg: a.id });
+        continue;
+      }
+      if (!canEdit(a)) continue;
+      const items = attention(a).filter(x => !x.startsWith('ينتظر'));
+      if (items.length) out.push({ g: 'act', t: items.join('، '), s: nm + (a.start ? ' · ' + O.dt(a.start) : ''),
+        urg: items.some(x => x.includes('رجوع') || x.includes('لم يُقيَّم')) ? 'bad' : 'warn', view: 'activity', arg: a.id });
+    }
+    return out;
+  };
+  Object.assign(M.office, { PROJ, AW_KINDS, awCentral, attention, actPending });
 })();
 
 /* ===================== تقارير المكتب: تقرير كلّ صفة، ثمّ التقرير العامّ ===================== */
@@ -1083,6 +1135,11 @@
     const headRev = !gen && r.status === RS.UP && O.isHead(cid);
     view.innerHTML = O.head(gen ? 'التقرير العامّ' : FORMS[post].t, `${M.clubName(cid)} · ${M.monthName(mo)}${r.author ? ' · ' + r.author : ''}`,
       `${tag(r.status)}<button class="btn-2" data-crprint>${icon('print')} طباعة</button>`) + `
+      ${O.flow(gen ? [RS.DRAFT, RS.CENTRAL, RS.OK] : [RS.DRAFT, RS.UP, RS.OK], r.status === RS.OK ? 2 : [RS.UP, RS.CENTRAL].includes(r.status) ? 1 : 0,
+        r.status === RS.OK ? { done: true, next: gen ? 'اعتُمد التقرير العامّ نهائيًّا.' : 'استلمه رئيس النادي واعتمده، ويدخل في التقرير العامّ.' }
+        : r.status === RS.UP ? { mine: headRev, next: 'يستلمه رئيس النادي فيعتمده، أو يعيده بملاحظة.' }
+        : r.status === RS.CENTRAL ? { mine: central, next: 'يعتمده المتابع المركزي اعتمادًا نهائيًّا، أو يعيده بملاحظة.' }
+        : { mine: editable, next: (r.status === RS.RET ? 'يعدّله صاحبه وفق ملاحظة الإعادة، ثمّ ' : 'يكتبه ' + (gen ? 'رئيس النادي من تقارير المسؤولين' : 'صاحب الصفة') + '، ثمّ ') + (gen ? 'يرفعه إلى المتابع المركزي.' : 'يرفعه إلى رئيس النادي.') })}
       ${r.status === RS.RET && r.returned ? `<div class="msg err">أعاده ${esc(r.returned.by)}: ${esc(r.returned.note || '')}</div>` : ''}
       <div class="card" id="crform">${body}</div>
       <div class="m-actions">
@@ -1118,6 +1175,34 @@
         <p style="margin-top:14px">${esc(r.author || O.me())} · ${esc(r.status || RS.DRAFT)}</p>`);
     };
   });
+
+  // ما ينتظر صاحب الحساب في تقارير المكتب: تقرير الشهر الماضي لصاحب الصفة، والاستلام للرئيس، والاعتماد النهائيّ للمتابع المركزي
+  async function repPending() {
+    const out = [], reps = await M.rowsOf('office_reports');
+    const d = new Date(); const pm = `${new Date(d.getFullYear(), d.getMonth() - 1, 1).getFullYear()}-${String(new Date(d.getFullYear(), d.getMonth() - 1, 1).getMonth() + 1).padStart(2, '0')}`;
+    const late = d.getDate() > 7 ? 'bad' : 'warn';
+    const cid = st().user?.club_id;
+    const nameOf = (post) => post === 'general' ? 'التقرير العامّ' : FORMS[post]?.t || post;
+    if (cid && O.live() && !st().admin) {
+      for (const post of O.myPosts().filter(k => FORMS[k])) {
+        const r = reps.find(x => x.id === rid(cid, pm, post));
+        if (!r || r.status === RS.DRAFT) out.push({ g: 'rep', t: `اكتب ${nameOf(post)} وارفعه`, s: M.monthName(pm), urg: late, view: 'creport', arg: `${cid}|${pm}|${post}` });
+        else if (r.status === RS.RET) out.push({ g: 'rep', t: `أُعيد إليك ${nameOf(post)} للتعديل`, s: `${M.monthName(pm)}${r.returned?.note ? ' · ' + r.returned.note : ''}`, urg: 'bad', view: 'creport', arg: `${cid}|${pm}|${post}` });
+      }
+      if (O.isHead(cid)) {
+        const g = reps.find(x => x.id === rid(cid, pm, 'general'));
+        if (!g || [RS.DRAFT, RS.RET].includes(g.status)) out.push({ g: 'rep', t: g?.status === RS.RET ? 'أُعيد إليك التقرير العامّ للتعديل' : 'حرّر التقرير العامّ وارفعه إلى المتابع المركزي', s: M.monthName(pm), urg: g?.status === RS.RET ? 'bad' : late, view: 'creport', arg: `${cid}|${pm}|general` });
+      }
+    }
+    for (const r of reps) {
+      if (r.status === RS.UP && r.post !== 'general' && r.club_id && O.isHead(r.club_id))
+        out.push({ g: 'appr', t: `استلم ${nameOf(r.post)} واعتمده`, s: `${M.clubName(r.club_id)} · ${M.monthName(r.month)}${r.author ? ' · ' + r.author : ''}`, urg: 'warn', view: 'creport', arg: `${r.club_id}|${r.month}|${r.post}` });
+      if (r.status === RS.CENTRAL && O.live() && O.isTop())
+        out.push({ g: 'appr', t: 'اعتمد التقرير العامّ اعتمادًا نهائيًّا', s: `${M.clubName(r.club_id)} · ${M.monthName(r.month)}`, urg: 'warn', view: 'creport', arg: `${r.club_id}|${r.month}|general` });
+    }
+    return out;
+  }
+  Object.assign(M.office, { repPending });
 })();
 
 /* ===================== الإعلام: قناة تلغرام ===================== */
@@ -1359,7 +1444,7 @@
     const wk = weekly.filter(w => w.club_id === cid && inR(w.at));
     const as = acts.filter(a => a.club_id === cid && inR(a.start) && a.status !== 'ملغى');
     const done = as.filter(a => ['منفّذ', 'مقيَّم'].includes(a.status)), evald = as.filter(a => a.status === 'مقيَّم');
-    const rat = evald.map(a => ({ 'ممتاز': 4, 'جيّد': 3, 'مقبول': 2, 'ضعيف': 1 })[a.eval?.rating]).filter(Boolean);
+    const rat = evald.map(a => ({ 'ممتاز': 4, 'جيّد': 3, 'مقبول': 2, 'يحتاج معالجة': 1, 'ضعيف': 1 })[a.eval?.rating]).filter(Boolean);
     const part = done.reduce((n, a) => n + (+a.eval?.actual || (a.participants || []).filter(p => p.state === 'مؤكَّد').length || 0), 0);
     const mis = missions.filter(x => x.club_id === cid);
     const months = [0, 1, 2].map(i => { const d = new Date(from); d.setMonth(d.getMonth() + i); return d.toISOString().slice(0, 7); }).filter(m => m <= today().slice(0, 7));
@@ -1414,6 +1499,10 @@
       `<span class="tag ${esCls[e.status] || 'mut'}">${esc(e.status)}</span><button class="btn-2" data-ceprint>${icon('print')} طباعة</button>`) + O.clubPicker() + `
       <div class="chips" style="margin-bottom:.8rem">${quarters.map(x => O.chip('cq', x, q, esc(qName(x).split(' (')[0]))).join('')}</div>
       <div class="msg info">يُقيَّم النادي كلّ ثلاثة أشهر في المجالات الخمسة من الدليل. الأرقام تُحسب ممّا سُجّل في مُرتقى؛ ويقدّر رئيس النادي كلّ مجال ويعلّل، ثمّ يعتمد المتابع المركزي التقدير. «ولا يكفي قياس عدد الأنشطة أو المشاركين؛ بل ينبغي النظر في أثر العمل».</div>
+      ${O.flow([ES.DRAFT, ES.UP, ES.OK], e.status === ES.OK ? 2 : e.status === ES.UP ? 1 : 0,
+        e.status === ES.OK ? { done: true, next: (e.plan_tasks ? 'اعتُمد التقييم، وصارت خطّة التحسين مهامّ في «المتابعة».' : 'اعتُمد التقييم. حوِّل خطّة التحسين إلى مهامّ من أسفل الصفحة.'), mine: !e.plan_tasks && (e.plan || []).length > 0 && canHead(cid) }
+        : e.status === ES.UP ? { mine: central, next: 'يراجعه المتابع المركزي فيعتمد التقديرات (وله تعديلها) أو يعيده بملاحظة.' }
+        : { mine: ed, next: (e.status === ES.RET ? 'يعدّله رئيس النادي وفق الملاحظة، ثمّ يرفعه.' : 'يقدّر رئيس النادي المجالات الخمسة ويعلّل كلّ تقدير، ويكتب الأثر والخطّة، ثمّ يرفعه إلى المتابع المركزي.') })}
       ${e.status === ES.RET && e.returned ? `<div class="msg err">أعاده ${esc(e.returned.by)}: ${esc(e.returned.note || '')}</div>` : ''}
       <div class="grid g4" style="margin-bottom:1rem">
         ${O.stat('تقدير الرئيس', pcTxt(selfScore))}${O.stat('التقدير المعتمد', pcTxt(finScore), fin ? '' : 'بعد الاعتماد', finScore != null ? 'gold' : '')}
@@ -1488,4 +1577,188 @@
       <h3>الخلاصة</h3><p><b>القوّة:</b> ${esc(nz(e.strengths, '—'))}</p><p><b>الخلل:</b> ${esc(nz(e.gaps, '—'))}</p>
       <p><b>خطّة التحسين:</b></p><ol>${(e.plan || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${fin?.note ? `<p><b>ملاحظة المتابع المركزي:</b> ${esc(fin.note)}</p>` : ''}`);
   });
+
+  // ما ينتظر في تقييم النادي: تقييم الثلاثي المنقضي لرئيس النادي، واعتماده للمتابع المركزي
+  async function evalPending() {
+    const out = [], cid = st().user?.club_id, q = qPrev(qOf());
+    if (cid && canHead(cid) && !st().admin) {
+      const e = await M.oneOf('club_evals', rid(cid, q));
+      if (!e || e.status === ES.DRAFT) out.push({ g: 'rep', t: 'قيّم ناديك وارفع التقييم', s: qName(q), urg: 'warn', view: 'ceval', arg: q });
+      else if (e.status === ES.RET) out.push({ g: 'rep', t: 'أُعيد إليك تقييم النادي للتعديل', s: qName(q), urg: 'bad', view: 'ceval', arg: q });
+    }
+    if (canCentral()) for (const e of (await M.rowsOf('club_evals')).filter(x => x.status === ES.UP))
+      out.push({ g: 'appr', t: 'اعتمد تقييم النادي', s: `${M.clubName(e.club_id)} · ${qName(e.period || e.id.slice(-7))}`, urg: 'warn', view: 'ceval', arg: e.period || e.id.slice(-7), club: e.club_id });
+    return out;
+  }
+  Object.assign(M.office, { evalPending });
+})();
+
+/* ===================== ما ينتظرني =====================
+   قائمة واحدة لكلّ مستخدم تجمع ما يخصّه من الصفحات كلّها: ما ينتظر اعتماده، وتقاريره، ومهامّه، وأنشطته، وحصصه.
+   لا تحفظ شيئًا: تُحسب ممّا سُجّل، فإذا أُنجز الأمر في صفحته سقط من القائمة. */
+(() => {
+  const M = Murtaqa, O = M.office;
+  const { esc, $, $$, today, icon } = M;
+  const st = () => M.state;
+  const G = { appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
+    act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
+  const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
+  const safe = (p) => Promise.resolve().then(p).catch(() => []);
+
+  async function collect() {
+    if (M.onlyRaheel()) return [];
+    const out = [], t0 = today(), allow = M.allowedViews();
+    const [tasks, meets, acts, ps, reps, evs, cells, posts, sessions] = await Promise.all([
+      safe(() => M.api.get('/tasks')), safe(() => M.rowsOf('meetings')), safe(() => M.rowsOf('activities')),
+      M.inOffice() ? O.pledgeState().catch(() => ({ none: true })) : { none: true },
+      M.inOffice() ? safe(() => O.repPending()) : [], allow.includes('ceval') ? safe(() => O.evalPending()) : [],
+      allow.includes('cell') ? safe(() => M.rowsOf('cell_reports')) : [], allow.includes('tg') ? safe(() => M.rowsOf('tg_posts')) : [],
+      allow.includes('sessions') && (st().scope?.groups || []).length ? safe(() => M.rowsOf('sessions')) : []]);
+    // الميثاق
+    if (!ps.none && !ps.ok && !st().admin) out.push({ g: 'me', t: ps.mine ? 'عُدّل ميثاق العضو: وقّعه من جديد' : 'وقّع ميثاق عضو إدارة النادي', s: 'من دليل النادي', urg: 'warn', run: () => O.signCharter(ps) });
+    // المهامّ المسندة إليّ
+    for (const t of tasks.filter(x => x.mine && x.status === M.TASK_OPEN)) {
+      const soon = t.due && t.due <= M.daysAgo(-7);
+      out.push({ g: 'task', t: t.title || (t.member_name ? 'متابعة ' + t.member_name : 'مهمّة'), s: `${t.due ? (t.overdue ? 'متأخّرة · كان أجلها ' : 'أجلها ') + O.dt(t.due) : 'بلا أجل'}${t.club_name && t.club_name !== '—' ? ' · ' + t.club_name : ''}`,
+        urg: t.overdue ? 'bad' : soon ? 'warn' : '', view: 'tasks' });
+    }
+    // الاجتماعات
+    for (const m of meets.filter(x => O.mine(x.club_id))) {
+      if (m.status === 'منعقد' && O.isHead(m.club_id)) out.push({ g: 'appr', t: 'اعتمد محضر الاجتماع', s: `${m.title || m.kind} · ${O.dt(m.date)}`, urg: 'warn', view: 'meeting', arg: m.id });
+      if (m.status === 'مبرمج' && m.date && m.date < t0 && O.canMeet(m.club_id)) out.push({ g: 'appr', t: 'مضى موعد الاجتماع: سجّل انعقاده أو احذفه', s: `${m.title || m.kind} · ${O.dt(m.date)}`, urg: 'bad', view: 'meeting', arg: m.id });
+    }
+    // الأنشطة
+    out.push(...O.actPending(acts));
+    // التقارير والتقييم
+    out.push(...reps, ...evs);
+    // تقرير المتابعة (الخليّة)
+    for (const r of cells) {
+      const mineClub = st().admin || st().user?.club_id === r.club_id;
+      const per = r.period_name || String(r.period || '').replace(/^[lm]:/, '');
+      if (r.status === 'عند رئيس النادي' && mineClub && (st().admin || M.has('club_manager'))) out.push({ g: 'appr', t: 'راجع تقرير المتابعة واعتمده', s: `${M.clubName(r.club_id)} · ${per}`, urg: 'warn', view: 'cell_report', arg: `${r.club_id}|${r.period || ''}` });
+      if (r.status === 'عند المتابع المركزي' && (st().admin || M.has('followup'))) out.push({ g: 'appr', t: 'اعتمد تقرير المتابعة اعتمادًا نهائيًّا', s: `${M.clubName(r.club_id)} · ${per}`, urg: 'warn', view: 'cell_report', arg: `${r.club_id}|${r.period || ''}` });
+      if (r.status === 'مُعاد للتعديل' && mineClub && M.has('club_followup')) out.push({ g: 'rep', t: 'أُعيد إليك تقرير المتابعة للتعديل', s: per, urg: 'bad', view: 'cell_report', arg: `${r.club_id}|${r.period || ''}` });
+    }
+    // الإعلام: منشور جاهز حان موعده
+    for (const p of posts.filter(x => x.status === 'جاهز' && (x.date || t0) <= t0 && O.canTg(x.club_id)))
+      out.push({ g: 'act', t: 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
+    // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
+    const mineG = new Set(st().scope?.groups || []);
+    if (sessions.length || mineG.size) {
+      const now = new Date(); now.setHours(0, 0, 0, 0);
+      for (const g of st().groups.filter(x => mineG.has(x.id) && x.status !== 'متوقف')) {
+        const target = DAYS[(g.meeting_day || '').trim()]; if (target === undefined) continue;
+        const diff = (now.getDay() - target + 7) % 7, d = new Date(now); d.setDate(d.getDate() - diff);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (sessions.some(x => x.group_id === g.id && x.date >= iso)) continue;
+        out.push({ g: 'ses', t: diff ? `لم تُسجَّل حصّة ${g.meeting_day}` : 'سجّل حصّة اليوم', s: `${g.name}${g.meeting_time ? ' · ' + g.meeting_time : ''} · ${O.dt(iso)}`, urg: diff ? 'bad' : 'warn', view: 'group', arg: g.id });
+      }
+    }
+    const rank = { bad: 0, warn: 1, '': 2 };
+    return out.sort((a, b) => rank[a.urg || ''] - rank[b.urg || '']);
+  }
+  M.office.pending = collect;
+
+  M.route('inbox', async (view) => {
+    const xs = await collect();
+    const groups = Object.keys(G).map(k => [k, xs.filter(x => x.g === k)]).filter(([, l]) => l.length);
+    view.innerHTML = O.head('ما ينتظرني', 'ما يخصّك من كلّ الصفحات في مكان واحد؛ فإذا أنجزته في صفحته سقط من هنا') + (xs.length ? `
+      <div class="grid g4" style="margin-bottom:1rem">${O.stat('المطلوب منك', xs.length)}${O.stat('متأخّر', xs.filter(x => x.urg === 'bad').length, '', xs.some(x => x.urg === 'bad') ? 'gold' : '')}
+        ${O.stat('ينتظر اعتمادك', xs.filter(x => x.g === 'appr').length)}${O.stat('مهامّك', xs.filter(x => x.g === 'task').length)}</div>
+      ${groups.map(([k, l]) => `<section class="card inbox-g"><h2>${icon(G[k][1])}${esc(G[k][0])} <span class="muted">(${l.length})</span></h2>
+        ${l.map(x => `<button class="inbox-i ${x.urg || ''}" data-ib="${xs.indexOf(x)}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')}</section>`).join('')}
+      <p class="muted" style="font-size:.78rem">الأحمر: متأخّر أو مُعاد إليك. الذهبيّ: حان وقته. وما سواهما: مفتوح بلا استعجال.</p>`
+      : `<div class="card">${O.empty('لا شيء ينتظرك الآن', 'كلّ ما يخصّك من اعتماد أو تقرير أو مهمّة أو حصّة يظهر هنا حين يحين.')}</div>`);
+    $$('[data-ib]', view).forEach(b => b.onclick = () => { const x = xs[+b.dataset.ib];
+      if (x.run) return x.run();
+      if (x.club) sessionStorage.setItem('mq-oclub', x.club);
+      M.go(x.view, x.arg); });
+  });
+})();
+
+/* ===================== الأدوار والمسارات، و«ما هذه الصفحة؟» =====================
+   ورقة لكلّ صفة (ماذا يرى، وماذا يفعل كلّ أسبوع وكلّ شهر، وممّن يستلم وإلى من يرفع)، وخريطة مسارات الاعتماد.
+   تُولَّد من التطبيق نفسه، فتصلح للتكوين وللّقاء التعريفيّ بالمكاتب الجديدة. */
+(() => {
+  const M = Murtaqa, O = M.office;
+  const { esc, $, $$, icon } = M;
+  const R = [
+    { k: 'mentor', sees: 'فوجه ورواحله وحصصه، والمكتبة والتحضير.',
+      week: ['يسجّل الحصّة: الحضور والموادّ والمحاور', 'يتابع الغائبين والمتعثّرين من «المتابعة»'],
+      month: ['يكتب ملاحظات الشهر في تقرير الفوج'], from: 'توجيهات متابع النادي', to: 'متابع النادي (بما يسجّله من حصص)' },
+    { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
+    { k: 'club_followup', sees: 'أفواج ناديه كلّها.',
+      week: ['يتابع انتظام تسجيل الحصص', 'ينزل إلى الأفواج ويملأ استمارة النزول'],
+      month: ['يكتب تقرير المتابعة في «الخليّة» ويرفعه'], from: 'المربّين: حصصهم وملاحظاتهم', to: 'رئيس النادي' },
+    { k: 'club_manager', sees: 'ناديه كلّه: الأفواج والمكتب والأنشطة.',
+      week: ['يعقد الاجتماع الدوري ويعتمد محضره', 'يعتمد الأنشطة المقترحة', 'يراجع الجدول الأسبوعيّ في «مكتبي»'],
+      month: ['يستلم تقارير المسؤولين ويعتمدها أو يعيدها', 'يحرّر التقرير العامّ ويرفعه'], quarter: ['يقيّم النادي في المجالات الخمسة ويرفع التقييم'],
+      from: 'متابع النادي وأعضاء المكتب', to: 'المتابع المركزي' },
+    { k: 'secretary', sees: 'اجتماعات ناديه ومحاضرها، وجدول المداومة.', week: ['يحضّر جدول أعمال الاجتماع ويحرّر محضره', 'يضبط جدول المداومة'],
+      month: ['يكتب التقرير الإداريّ ويرفعه'], from: 'المداومين وأعضاء المكتب', to: 'رئيس النادي' },
+    { k: 'activities', sees: 'رزنامة أنشطة ناديه، ونشاطاته الميدانية في أوتاد.',
+      week: ['يُعدّ بطاقة كلّ نشاط: الأهداف والمشاركين والأذونات والمؤطّرين', 'يسجّل التعداد في الذهاب والرجوع', 'يقيّم النشاط بعد تنفيذه'],
+      month: ['يكتب تقرير الأنشطة ويرفعه'], from: 'مقترحات المكتب والمربّين', to: 'رئيس النادي، ثمّ مسؤول أوتاد المركزي في المبيت والمخيّم' },
+    { k: 'media', sees: 'سجلّ الإعلام وقناة النادي.', week: ['يصوغ المنشورات وينشرها في موعدها', 'لا ينشر صور الأشخاص قبل موافقة الأولياء'],
+      month: ['يكتب الحصيلة الإعلامية ويرفعها'], from: 'بطاقات الأنشطة وموادّ هذه سبيلي', to: 'رئيس النادي' },
+    { k: 'sabili_lead', sees: 'مشروع هذه سبيلي: الثغور والموادّ.', week: ['يتابع الثغور المسندة ومواعيدها'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
+    { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
+    { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار', 'يبلّغ عن الأعطال فتصير مهامّ'], month: [], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
+    { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد المبيت والمخيّم في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
+      month: [], from: 'رؤساء الأندية ومسؤولي الأنشطة', to: 'الإدارة العامة' },
+    { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «ما ينتظرني»'],
+      month: ['يعتمد التقارير العامّة وتقارير المتابعة اعتمادًا نهائيًّا أو يعيدها'], quarter: ['يعتمد تقييم الأندية ويقارن بينها'], from: 'رؤساء الأندية', to: 'الإدارة العامة' },
+    { k: 'raheel', sees: 'المشاريع، واستمارة النزول وحدها.', week: ['يملأ استمارة النزول حين يُكلَّف'], month: [], from: '—', to: 'من كلّفه بالنزول' }];
+  const FLOWS = [
+    ['الحصص وتقرير المتابعة', ['المربّي يسجّل الحصص', 'متابع النادي يكتب التقرير', 'رئيس النادي يعتمده', 'المتابع المركزي يعتمده نهائيًّا']],
+    ['تقارير المكتب', ['صاحب الصفة يكتب تقريره', 'رئيس النادي يستلمه', 'رئيس النادي يحرّر التقرير العامّ', 'المتابع المركزي يعتمده نهائيًّا']],
+    ['النشاط', ['يُقترح', 'يعتمده رئيس النادي', 'المبيت والمخيّم: مسؤول أوتاد المركزي', 'يُنفَّذ', 'يُقيَّم']],
+    ['الاجتماع', ['يُبرمج', 'يُعقد وتُسجَّل قراراته', 'يعتمد رئيس النادي المحضر', 'القرارات مهامّ في «المتابعة»']],
+    ['تقييم النادي (كلّ ثلاثة أشهر)', ['رئيس النادي يقدّر ويعلّل', 'المتابع المركزي يعتمد', 'خطّة التحسين مهامّ']]];
+
+  const sheet = (r) => `<section class="card role-sheet"><header><h2>${esc(M.ROLES[r.k])}</h2></header>
+    <p><b>يرى:</b> ${esc(r.sees)}</p>
+    ${r.week.length ? `<p><b>كلّ أسبوع:</b></p><ul>${r.week.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${r.month.length ? `<p><b>كلّ شهر:</b></p><ul>${r.month.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${(r.quarter || []).length ? `<p><b>كلّ ثلاثة أشهر:</b></p><ul>${r.quarter.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <p class="role-io"><span><b>يستلم من:</b> ${esc(r.from)}</span><span><b>يرفع إلى:</b> ${esc(r.to)}</span></p>
+    <p class="muted" style="font-size:.78rem;margin:.3rem 0 0">وكلّ ما ينتظره يجده في «ما ينتظرني».</p></section>`;
+  const flowMap = () => `<div class="card"><header><h2>${icon('path')}مسارات الاعتماد</h2></header>
+    ${FLOWS.map(([t, steps]) => `<div class="fmap"><b>${esc(t)}</b><div class="a-status">${steps.map(s => `<span>${esc(s)}</span>`).join('<i aria-hidden="true">‹</i>')}</div></div>`).join('')}</div>`;
+
+  M.route('roles', async (view) => {
+    const mine = R.filter(r => M.has(r.k));
+    const rest = R.filter(r => !M.has(r.k));
+    view.innerHTML = O.head('الأدوار والمسارات', 'ورقة لكلّ صفة، وخريطة طريق التقارير والاعتمادات',
+      `<button class="btn-2" data-rprint>${icon('print')} طباعة الكلّ</button>`) + `
+      ${flowMap()}
+      ${mine.length ? `<h2 class="a-h3" style="margin:1rem 0 .5rem">صفتك</h2>${mine.map(sheet).join('')}` : ''}
+      <h2 class="a-h3" style="margin:1rem 0 .5rem">${mine.length ? 'سائر الصفات' : 'الصفات'}</h2>
+      <div class="grid g2">${rest.map(sheet).join('')}</div>`;
+    $('[data-rprint]', view).onclick = () => O.openPrint('الأدوار والمسارات', `${FLOWS.map(([t, s]) => `<p><b>${esc(t)}:</b> ${s.map(esc).join(' ← ')}</p>`).join('')}
+      ${R.map(r => `<h3 style="font-size:15px;margin:14px 0 2px;page-break-inside:avoid">${esc(M.ROLES[r.k])}</h3><p><b>يرى:</b> ${esc(r.sees)}</p>
+        ${[['كلّ أسبوع', r.week], ['كلّ شهر', r.month], ['كلّ ثلاثة أشهر', r.quarter || []]].filter(([, l]) => l.length).map(([t, l]) => `<p><b>${t}:</b> ${l.map(esc).join('؛ ')}</p>`).join('')}
+        <p><b>يستلم من:</b> ${esc(r.from)} · <b>يرفع إلى:</b> ${esc(r.to)}</p>`).join('')}`);
+  });
+
+  // سطران مطويّان في أعلى كلّ صفحة عمل
+  const HELP = {
+    inbox: 'كلّ ما يخصّك من الصفحات كلّها: ما ينتظر اعتمادك، وتقاريرك، ومهامّك، وأنشطتك، وحصصك. لا يُكتب فيها شيء؛ تفتح الأمر في صفحته فإذا أنجزته سقط من هنا.',
+    office: 'صفحة عضو المكتب: صفته ومهامّه من الدليل، وقراراته المفتوحة، واجتماعات ناديه وأنشطته القريبة، والجدول الأسبوعيّ للرئيس.',
+    meetings: 'اجتماعات النادي بأنواعها. يُبرمج الاجتماع بجدول أعماله ومدعوّيه، ثمّ يُسجَّل انعقاده وحضوره وقراراته، ثمّ يعتمد الرئيس المحضر.',
+    meeting: 'محضر الاجتماع: جدول الأعمال وما دار فيه، والحضور والنصاب، والقرارات. كلّ قرار يصير مهمّة لمسؤوله بأجلها في «المتابعة».',
+    activities: 'رزنامة أنشطة النادي كلّها، بما فيها الميدانية (أوتاد). منها يعتمد الرئيس ما اقتُرح، ويرى ما يحتاج انتباهه.',
+    activity: 'بطاقة النشاط: طريقة واحدة لكلّ المشاريع. تمرّ بمراحلها (مقترح، معتمد، منفّذ، مقيَّم)، وسطر «الخطوة التالية» يقول ما بقي ومن صاحبه.',
+    awtad: 'النشاطات الميدانية والرحلات: المشاركون وأذونات الأولياء، والمؤطّرون، والبرنامج، والتعداد. والمبيت والمخيّم يُعتمدان على مرحلتين.',
+    creports: 'تقارير المكتب الشهرية: كلّ مسؤول يرفع تقريره إلى رئيس النادي، فيجمعها الرئيس في التقرير العامّ إلى المتابع المركزي.',
+    creport: 'التقرير الشهريّ: أرقامه تُحسب ممّا سُجّل في مُرتقى، ويكتب صاحبه الباقي، ثمّ يرفعه.',
+    ceval: 'تقييم النادي كلّ ثلاثة أشهر في خمسة مجالات بسلّم واحد: ممتاز، جيّد، مقبول، يحتاج معالجة. يقدّر الرئيس ويعلّل، ويعتمد المتابع المركزي.',
+    tg: 'سجلّ الإعلام: المنشورات من الفكرة إلى النشر في القناة، مرتبطة بالأنشطة. ولا تُنشر صور الأشخاص قبل موافقة الأولياء.',
+    duty: 'المداومة: جدولها، وفتحها وإغلاقها، والزوّار، والأعطال التي تصير مهامّ.',
+    guide: 'دليل النادي: مرجع الصفات والمهامّ والمعايير. تحرّره الإدارة ويُحفظ سجلّ تعديلاته.',
+    tasks: 'المهامّ المسندة: متابعة الرواحل، وقرارات الاجتماعات، وتوجيهات الخليّة، وخطط التحسين. تُغلق بنتيجتها.',
+    cell: 'الخليّة: متابعة الأفواج وتقرير المتابعة الشهريّ بدورته من متابع النادي إلى الرئيس إلى المتابع المركزي.',
+    visits: 'النزول الميدانيّ: استمارة تقيس اللقاء والمربّي والمتربّين بسلّم واحد من أربع درجات.',
+    access: 'الصلاحيات: لكلّ شخص صفته ونطاقه. ابدأ بقالب جاهز ثمّ عدّل ما يلزم.' };
+  M.hooks.pageHelp = (k) => HELP[k] || null;
 })();

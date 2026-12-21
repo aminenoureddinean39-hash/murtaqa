@@ -329,12 +329,14 @@ const Murtaqa = (() => {
   const ROLES = {
     admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
     mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة',
+    // مسؤول أوتاد المركزي: يرى نشاطات الأندية الميدانية كلّها، ويعتمد المبيت والمخيّم في مرحلته الثانية
+    awtad_lead: 'مسؤول أوتاد المركزي',
     // مكتب النادي (دليل إدارة النادي التربوي): كلّ صفة مربوطة بنادي صاحبها
     secretary: 'مسؤول الإدارة', activities: 'مسؤول الأنشطة', media: 'مسؤول الإعلام', sabili_lead: 'مسؤول هذه سبيلي',
     training: 'مسؤول التكوين', duty: 'المداوم'
   };
   const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
-    'module_lead', 'mentor', 'assistant', 'raheel'];
+    'awtad_lead', 'module_lead', 'mentor', 'assistant', 'raheel'];
   // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل
   const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
   const CLUB_HEADS = ['club_manager', 'club_followup'];
@@ -404,7 +406,7 @@ const Murtaqa = (() => {
     if (roles.includes('training') && !modules.includes('rawahil')) modules.push('rawahil');
     if (roles.includes('sabili_lead') && !modules.includes('sabili')) modules.push('sabili');
     // مسؤول الأنشطة هو ممثّل أوتاد في ناديه: يرى نشاطات ناديه الميدانية فيها
-    if (roles.includes('activities') && !modules.includes('awtad')) modules.push('awtad');
+    if (roles.some(r => r === 'activities' || r === 'awtad_lead') && !modules.includes('awtad')) modules.push('awtad');
     state.scope = {
       // المتابع المركزي: يرى الكلّ ويضيف ويعدّل في الكلّ، ويعتمد التقارير نهائيًّا
       all: roles.includes('followup'), clubs, groups, modules,
@@ -426,7 +428,7 @@ const Murtaqa = (() => {
     { v: 4, t: 'ممتاز', d: 'متحقّق تمامًا وباستمرار' },
     { v: 3, t: 'جيّد', d: 'متحقّق مع ملاحظات يسيرة' },
     { v: 2, t: 'مقبول', d: 'متحقّق جزئيًّا، يحتاج تحسينًا' },
-    { v: 1, t: 'ضعيف', d: 'غير متحقّق' }
+    { v: 1, t: 'يحتاج معالجة', d: 'غير متحقّق' }
   ];
   const VISIT_SECTIONS = [
     { k: 'place', t: 'المكان والزمان للقاء', w: 20, items: [
@@ -2156,7 +2158,7 @@ const Murtaqa = (() => {
   }
   const LOGO = modLogo('murtaqa');
   const NAV = [
-    { k: 'hub', t: 'الرئيسية', i: 'home' },
+    { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'ما ينتظرني', i: 'bell' },
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'members', t: 'الرواحل', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
@@ -2164,12 +2166,12 @@ const Murtaqa = (() => {
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
     { k: 'office', t: 'مكتبي', i: 'brief', sec: 'مكتب النادي' }, { k: 'meetings', t: 'الاجتماعات', i: 'users' },
     { k: 'activities', t: 'رزنامة الأنشطة', i: 'flag' }, { k: 'creports', t: 'تقارير المكتب', i: 'clip' }, { k: 'ceval', t: 'تقييم النادي', i: 'chart' },
-    { k: 'tg', t: 'الإعلام', i: 'send' }, { k: 'duty', t: 'المداومة', i: 'key' }, { k: 'guide', t: 'دليل النادي', i: 'book' },
+    { k: 'tg', t: 'الإعلام', i: 'send' }, { k: 'duty', t: 'المداومة', i: 'key' }, { k: 'guide', t: 'دليل النادي', i: 'book' }, { k: 'roles', t: 'الأدوار والمسارات', i: 'path' },
     { k: 'library', t: 'المكتبة والتحضير', i: 'book', sec: 'العلم والتحضير' },
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
-  const TABS = ['hub', 'dashboard', 'tasks', 'sessions'];   // والباقي كلّه في «المزيد»
+  const TABS = ['hub', 'inbox', 'dashboard', 'sessions'];   // والباقي كلّه في «المزيد»
 
   function go(view, arg) {
     if (!allowedViews().includes(view)) { toast('هذا خارج نطاق صلاحيتك', 'err'); view = 'hub'; arg = null; }
@@ -2182,12 +2184,12 @@ const Murtaqa = (() => {
     const tg = state.admin || ['followup', 'club_manager', 'media'].some(has);
     const duty = state.admin || ['followup', 'club_manager', 'secretary', 'duty'].some(has);
     if (officeOnly()) {
-      const v = ['hub', 'tasks', ...OFF, 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
+      const v = ['hub', 'inbox', 'tasks', ...OFF, 'roles', 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
       if (tg) v.push('tg'); if (duty) v.push('duty');
       for (const k of ['rawahil', 'sabili', 'awtad']) if (okModule(k)) v.push(k);
       return v;
     }
-    const v = ['hub', 'tasks', 'visits', 'visit', 'guide', 'activities', 'activity'];
+    const v = ['hub', 'inbox', 'tasks', 'visits', 'visit', 'guide', 'activities', 'activity'];
     if (inOffice()) v.push(...OFF.filter(x => !v.includes(x)));
     if (tg) v.push('tg'); if (duty) v.push('duty');
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
@@ -2197,17 +2199,48 @@ const Murtaqa = (() => {
     if (state.admin) v.push('settings', 'access');
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
     if (okModule('zad')) v.push('zad_session', 'zad_student');
-    v.push('rowdoc', 'library', 'lesson', 'prep', 'about', 'ops');
+    v.push('rowdoc', 'library', 'lesson', 'prep', 'roles', 'about', 'ops');
     return v;
   }
 
   const hooks = {};
 
+  // الأقسام المطويّة افتراضيًّا: ما بعُد عن صفة صاحب الحساب. الإدارة والمتابع المركزي يرون الأقسام كلّها مفتوحة.
+  function navFold(items) {
+    const secs = [...new Set(items.map(n => n.s).filter(Boolean))];
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); } catch { /* لا تخزين */ }
+    const main = new Set();
+    if (state.admin || has('followup')) secs.forEach(x => main.add(x));
+    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead'].some(has)) { main.add('العمل التربوي'); main.add('المتابعة والتقويم'); }
+    if (inOffice()) main.add('مكتب النادي');
+    if (['mentor', 'assistant', 'module_lead'].some(has)) main.add('العلم والتحضير');
+    const cur = (() => { let s0 = ''; for (const n of NAV) { if (n.sec) s0 = n.sec; if (n.k === state.view) return s0; } return ''; })();
+    const out = {};
+    for (const x of secs) out[x] = x === cur ? false : (x in saved ? !!saved[x] : !main.has(x) && items.filter(n => n.s === x).length > 1);
+    return out;
+  }
+
   function renderShell() {
     const allow = allowedViews();
-    $('#nav').innerHTML = NAV.filter(n => allow.includes(n.k))
-      .map(n => `${n.sec ? `<div class="nav-sec" aria-hidden="true">${n.sec}</div>` : ''}<button data-k="${n.k}">${icon(n.i)}<span>${n.t}</span></button>`).join('');
+    // كلّ صفحة تتبع قسمها ولو لم يظهر أوّل القسم لصاحب الحساب؛ وتُطوى الأقسام البعيدة عن عمله، ويبقى فتحها بنقرة
+    let secNow = '';
+    const items = NAV.map(n => { if (n.sec) secNow = n.sec; return { ...n, s: secNow }; }).filter(n => allow.includes(n.k));
+    const fold = navFold(items);
+    let last = null;
+    $('#nav').innerHTML = items.map(n => {
+      const h = n.s && n.s !== last ? `<div class="nav-sec${fold[n.s] ? ' folded' : ''}" data-sec="${esc(n.s)}" role="button" tabindex="0" aria-expanded="${fold[n.s] ? 'false' : 'true'}">${n.s}<i aria-hidden="true"></i></div>` : '';
+      last = n.s;
+      return `${h}<button data-k="${n.k}" ${n.s ? `data-in="${esc(n.s)}"` : ''} class="${n.s && fold[n.s] ? 'nav-hid' : ''}">${icon(n.i)}<span>${n.t}</span></button>`;
+    }).join('');
     $$('#nav button').forEach(b => b.onclick = () => go(b.dataset.k));
+    $$('#nav [data-sec]').forEach(h => h.onclick = h.onkeydown = (e) => {
+      if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      const k = h.dataset.sec, open = h.classList.toggle('folded');
+      h.setAttribute('aria-expanded', open ? 'false' : 'true');
+      $$(`#nav button[data-in="${k}"]`).forEach(b => b.classList.toggle('nav-hid', open));
+      try { const m = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); m[k] = open; localStorage.setItem('mq-navfold', JSON.stringify(m)); } catch { /* لا تخزين */ }
+    });
     $('#tabbar').innerHTML = TABS.filter(k => allow.includes(k)).map(k => {
       const n = NAV.find(x => x.k === k);
       return `<button data-k="${k}">${icon(n.i)}<span>${n.t}</span></button>`;
@@ -2347,6 +2380,12 @@ const Murtaqa = (() => {
   function polish(view, key) {
     const h = $('.phead > div:first-child', view);
     if (h && !$('.kicker', h)) h.insertAdjacentHTML('afterbegin', `<div class="kicker" aria-hidden="true"><i></i>${esc(sectionOf(key))}</div>`);
+    // «ما هذه الصفحة؟»: سطران مطويّان، ورابط إلى الأدوار والمسارات
+    const help = hooks.pageHelp && hooks.pageHelp(key);
+    if (help && h && !$('.pg-help', view)) {
+      $('.phead', view).insertAdjacentHTML('afterend', `<details class="pg-help"><summary>ما هذه الصفحة؟</summary><p>${esc(help)}${allowedViews().includes('roles') ? ' <button class="btn-link" data-go="roles">الأدوار والمسارات</button>' : ''}</p></details>`);
+      const b = $('.pg-help [data-go]', view); if (b) b.onclick = () => go('roles');
+    }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     $$('.stat .v', view).forEach(el => {
       const m = /^(\D*)(\d{1,6})(\D*)$/.exec(el.textContent.trim()); if (!m) return;
