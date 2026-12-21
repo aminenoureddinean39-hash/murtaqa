@@ -739,7 +739,7 @@ img{width:34mm;height:34mm}
   /* ===================== أوتاد ===================== */
   M.route('awtad', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'awtad', title: 'أوتاد',
-      sub: 'المخيّمات والرحلات والدورات',
+      sub: 'للنشاطات والرحلات',
       tabs: [{ k: 'trips', t: 'الأنشطة' }, { k: 'trip_members', t: 'المشاركون' }] });
     if (tab.k === 'trips') return entityPane(pane, 'trips', { emptyHint: 'مخيّم أو رحلة أو دورة، بتاريخها ومكانها ومسؤولها.' });
     return entityPane(pane, 'trip_members', { emptyHint: 'أضف الأنشطة أوّلًا ثمّ وزّع عليها المشاركين.' });
@@ -1735,7 +1735,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#5E2A2C,#93504F', glow: 'rgba(147,80,79,.5)', on: true },
     { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#7E5E12,#B98A22', glow: 'rgba(185,138,34,.5)', on: true },
     { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحاضن والمواسم التربوية', ic: 'lamp', g: '#1F564D,#3E8F81', glow: 'rgba(62,143,129,.5)', on: true },
-    { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
+    { k: 'awtad', nm: 'أوتاد', ds: 'للنشاطات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
 
   /* ===================== جداول التشغيل (لمنظومة لها برنامج) ===================== */

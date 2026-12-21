@@ -2142,7 +2142,7 @@ const Murtaqa = (() => {
   // الهويّة البصريّة: لكلّ صفحةٍ مشروعها، فتأخذ ألوانه وشعاره
   const MOD_ID = { murtaqa: ['مُرتقى', 'منظومة العمل التربوي'], manhal: ['مَنهل', 'العملية التربوية'], zad: ['الزاد', 'لتحفيظ القرآن الكريم'],
     rawahil: ['مدرسة الرواحل', 'تكوين المربّين'], sabili: ['هذه سبيلي', ''], nour: ['مركز النور التربوي', 'المحاضن والمواسم التربوية'],
-    awtad: ['أوتاد', 'للرحلات والمخيّمات'] };
+    awtad: ['أوتاد', 'للنشاطات والرحلات'] };
   const VIEW_MOD = { dashboard: 'manhal', sessions: 'manhal', members: 'manhal', groups: 'manhal', reports: 'manhal', session: 'manhal',
     group: 'manhal', monthly: 'manhal', parents: 'manhal', club_monthly: 'manhal', cell: 'manhal', cell_report: 'manhal',
     zad: 'zad', zad_session: 'zad', zad_student: 'zad', rawahil: 'rawahil', sabili: 'sabili', nour: 'nour', awtad: 'awtad' };
