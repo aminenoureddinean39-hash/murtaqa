@@ -224,7 +224,7 @@ img{width:34mm;height:34mm}
           <div class="muted" style="font-size:.76rem;margin-top:.25rem">بالربط يظهر باسم المقعد في المنظومة كلّها، وتُضبط صفته وفوجه تلقائيًّا؛ ويبقى اسم حسابه ظاهرًا لكم هنا.</div></div>` : ''}
         ${field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
         <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
-          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل.</div>
+          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا.<br><b>مسؤول أوتاد المركزي:</b> صفة «مسؤول مشروع» مع مشروع أوتاد، <b>دون اختيار نادٍ</b>؛ فيرى نشاطات كلّ الأندية الميدانية ويعتمد المبيت والمخيّم. وإن اخترت له ناديًا صار مسؤولًا عن أوتاد في ذلك النادي وحده.</div>
           <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
             <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
               <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''}
@@ -719,15 +719,15 @@ img{width:34mm;height:34mm}
       sub: 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين',
       tabs: [{ k: 'missions', t: 'الثغور' }, { k: 'media', t: 'المادّة الإعلامية' }] });
     if (tab.k === 'missions') return entityPane(pane, 'missions',
-      { emptyHint: 'الثغر يُسنَد إلى راحلة بموعدٍ وحالة، فالتدريب على العطاء عملٌ لا كلام.' });
+      { emptyHint: 'الثغر تكليفٌ مستمرّ يُسنَد إلى راحلة بموعدٍ وحالة، فالتدريب على العطاء عملٌ لا كلام. أمّا الفعاليات (محاضرة، مبادرة، خرجة) فتُسجَّل بطاقةَ نشاط في رزنامة الأنشطة أو في أوتاد.' });
     return entityPane(pane, 'media',
-      { emptyHint: 'السلاسل الثلاث: فتية عظماء (القدوات)، أنوار الفتح (ميادين العزّ)، مكارم (الآداب).' });
+      { emptyHint: 'السلاسل الثلاث: فتية عظماء (القدوات)، أنوار الفتح (ميادين العزّ)، مكارم (الآداب). وتُنشر المادّة في قناة النادي من صفحة «الإعلام»، فتصير هنا «نُشرت» تلقائيًّا.' });
   });
 
   /* ===================== مركز النور ===================== */
   M.route('nour', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'nour', title: 'مركز النور التربوي',
-      sub: 'محضنٌ تربويّ في العُطَل والمواسم وعلى مدار العام، ولكلّ نادٍ مركزه وإدارته',
+      sub: 'محضنٌ تربويّ موسميّ يمتدّ أسابيع بملتحقين وإدارة ثابتين، ولكلّ نادٍ مركزه؛ أمّا النشاط الميداني لأيّام (خرجة، مبيت، مخيّم) فمكانه أوتاد',
       tabs: [{ k: 'centers', t: 'المراكز' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'campers', t: 'الملتحقون' }] });
     if (tab.k === 'centers') return entityPane(pane, 'centers',
       { emptyHint: 'مركزٌ في كلّ نادٍ، ولو كان فيه فوج واحد.' });
@@ -844,7 +844,7 @@ img{width:34mm;height:34mm}
           <th>السبب</th><th>${st === M.TASK_OPEN ? 'الموعد' : 'الحال'}</th><th></th></tr></thead><tbody>
           ${shown.map(t => `<tr${t.overdue ? ' class="late"' : ''}>
             <td>${t.kind === 'office'
-                ? `<span class="tag">${esc(t.source === 'duty' ? 'من المداومة' : 'قرار')}</span> <b>${esc(t.title)}</b>${t.meeting_id ? `<div><button class="btn-link" style="font-size:.76rem" data-tmeet="${esc(t.meeting_id)}">من ${esc(t.meeting_title || 'الاجتماع')}</button></div>` : ''}`
+                ? `<span class="tag">${esc(t.source === 'duty' ? 'من المداومة' : t.source === 'eval' ? 'من تقييم النادي' : 'قرار')}</span> <b>${esc(t.title)}</b>${t.meeting_id ? `<div><button class="btn-link" style="font-size:.76rem" data-tmeet="${esc(t.meeting_id)}">من ${esc(t.meeting_title || 'الاجتماع')}</button></div>` : ''}`
                 : t.kind === 'cell'
                 ? `<span class="tag gold">توجيه</span> <b>${esc(t.title)}</b>${t.report_id ? `<div><button class="btn-link" style="font-size:.76rem" data-cellrep="${esc(t.club_id)}|${esc(t.period || '')}">من تقرير ${esc(t.period ? t.period.replace(/^[lm]:/, '') : '')}</button></div>` : ''}`
                 : `<button class="btn-link" data-tprof="${esc(t.member_id)}"><b>${esc(t.member_name)}</b></button>`}

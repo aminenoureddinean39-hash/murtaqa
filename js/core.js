@@ -261,7 +261,7 @@ const Murtaqa = (() => {
     // ----- هذه سبيلي -----
     missions: { module: 'sabili', label: 'الثغر', fields: [
       { k: 'title', t: 'الثغر / المهمّة', type: 'text', req: 1, col: 1 },
-      { k: 'kind', t: 'النوع', type: 'select', opts: ['متابعة مدرسة قرآنية', 'نشاط كشفي', 'اتّفاق مع إدارة', 'مهمّة إعلامية', 'أخرى'], col: 1 },
+      { k: 'kind', t: 'النوع', type: 'select', opts: ['متابعة مدرسة قرآنية', 'اتّفاق مع إدارة', 'شراكة مع مسجد أو جمعية', 'مبادرة مستمرّة', 'أخرى'], col: 1 },
       { k: 'owner', t: 'الراحلة المكلَّف', type: 'text', col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
       { k: 'due', t: 'الموعد', type: 'date', col: 1 },
@@ -727,7 +727,7 @@ const Murtaqa = (() => {
   const BACKUP_COLS = ['clubs', 'groups', 'members', 'sessions', 'staff', 'followups', 'axes',
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
     'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
-    'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg'];
+    'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg', 'club_evals'];
 
   /* ---------- الخليّة: متابع النادي ← رئيس النادي ← المتابع المركزي ---------- */
   const CR = { DRAFT: 'مسوّدة', HEAD: 'عند رئيس النادي', CENTRAL: 'عند المتابع المركزي', RET: 'مُعاد للتعديل', OK: 'معتمد' };
@@ -1873,6 +1873,12 @@ const Murtaqa = (() => {
           out.push({ date: m.due, t: `ثغر: ${m.title}`, s: m.owner || 'هذه سبيلي', view: 'sabili' });
       if (okModule('awtad')) for (const a of (await rowsOf('activities')).filter(x => x.project === 'awtad' && x.status !== 'ملغى' && okClub(x.club_id)))
         if (a.start && a.start >= iso(now)) out.push({ date: a.start, t: `${a.kind || 'نشاط'}: ${a.title}`, s: a.place || 'أوتاد', view: 'activity', arg: a.id });
+      // أنشطة النادي غير الميدانية، والاجتماعات المبرمجة لأعضاء المكتب ومن دُعي إليها
+      for (const a of (await rowsOf('activities')).filter(x => x.project !== 'awtad' && x.status !== 'ملغى' && (seesAll() || !x.club_id || sc().clubs.includes(x.club_id))))
+        if (a.start && a.start >= iso(now)) out.push({ date: a.start, t: `نشاط: ${a.title}`, s: a.club_id ? clubName(a.club_id) : (a.place || 'نشاط'), view: 'activity', arg: a.id });
+      if (allowedViews().includes('meeting')) for (const m of (await rowsOf('meetings')).filter(x => x.status === 'مبرمج' && myClub(x.club_id)
+          && (inOffice() || (x.invitees || []).some(i => i.key === state.myId))))
+        if (m.date && m.date >= iso(now)) out.push({ date: m.date, t: m.title || m.kind || 'اجتماع', s: `${clubName(m.club_id)}${m.time ? ' · ' + m.time : ''}`, view: 'meeting', arg: m.id });
       if (okModule('nour')) for (const c of (await rowsOf('centers')).filter(x => okClub(x.club_id)))
         if (c.start && c.start >= iso(now)) out.push({ date: c.start, t: `انطلاق مركز النور — ${c.season}`, s: clubName(c.club_id), view: 'nour' });
       return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12);
@@ -2157,7 +2163,7 @@ const Murtaqa = (() => {
     { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' },
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
     { k: 'office', t: 'مكتبي', i: 'brief', sec: 'مكتب النادي' }, { k: 'meetings', t: 'الاجتماعات', i: 'users' },
-    { k: 'activities', t: 'الأنشطة', i: 'flag' }, { k: 'creports', t: 'تقارير المكتب', i: 'clip' },
+    { k: 'activities', t: 'رزنامة الأنشطة', i: 'flag' }, { k: 'creports', t: 'تقارير المكتب', i: 'clip' }, { k: 'ceval', t: 'تقييم النادي', i: 'chart' },
     { k: 'tg', t: 'الإعلام', i: 'send' }, { k: 'duty', t: 'المداومة', i: 'key' }, { k: 'guide', t: 'دليل النادي', i: 'book' },
     { k: 'library', t: 'المكتبة والتحضير', i: 'book', sec: 'العلم والتحضير' },
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
@@ -2172,7 +2178,7 @@ const Murtaqa = (() => {
 
   function allowedViews() {
     if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about', 'ops'];
-    const OFF = ['office', 'meetings', 'meeting', 'activities', 'activity', 'creports', 'creport', 'guide'];
+    const OFF = ['office', 'meetings', 'meeting', 'activities', 'activity', 'creports', 'creport', 'ceval', 'guide'];
     const tg = state.admin || ['followup', 'club_manager', 'media'].some(has);
     const duty = state.admin || ['followup', 'club_manager', 'secretary', 'duty'].some(has);
     if (officeOnly()) {

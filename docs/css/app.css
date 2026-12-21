@@ -1432,3 +1432,6 @@ tr.cr-gen td{background:var(--brand-tint)}
 .a-rolltb td, .a-rolltb th { padding: .45rem .4rem; }
 .a-rolltb td:nth-child(3), .a-rolltb td:nth-child(4), .a-rolltb th:nth-child(3), .a-rolltb th:nth-child(4) { text-align: center; width: 3.6rem; }
 .a-rolltb input[type=checkbox] { width: 1.35rem !important; height: 1.35rem; }
+/* ===== تقييم النادي ===== */
+#ceform .field > p { white-space: pre-line; }
+.ce-row select { max-width: 16rem; }

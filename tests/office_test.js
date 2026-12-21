@@ -247,7 +247,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.fill('[data-pt]:nth-child(3) [name=pt_n]', 'ضيف من الحيّ');
   for (const i of [1, 2]) await pg.selectOption(`[data-pt]:nth-child(${i}) [name=pt_s]`, 'مؤكَّد');
   await pg.check('[data-pt]:nth-child(1) [name=pt_c]');
-  await pg.fill('[data-pt]:nth-child(1) [name=pt_h]', 'حساسية من الفول السوداني');
+  await pg.fill('[data-pt]:nth-child(1) [name=pt_ph]', '0550000000');
   await pg.fill('[data-pt]:nth-child(1) [name=pt_t]', 'مجموعة الصدّيق');
   await pg.selectOption('[data-pt]:nth-child(3) [name=pt_s]', 'معتذر');
   await pg.click('[data-sfadd]'); await pg.waitForTimeout(400);
@@ -266,13 +266,13 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   const w2 = await M(async (id) => await Murtaqa.oneOf('activities', id), wid);
   check('overnight: club approved, waits central', w2.status === 'مقترح' && !!w2.club_ok && !w2.central_ok);
   await go('activity', wid); check('head cannot approve twice', !(await pg.$('[data-aappr]')));
-  check('head: health note hidden? (editor sees it)', !!(await pg.$('[name=pt_h]')));
+  check('health notes are never stored', !(await pg.$('[name=pt_h]')) && !JSON.stringify(w2.participants).includes('health'));
   await go('activities');
   check('head follows awtad in club calendar', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('ينتظر اعتماد أوتاد المركزي'));
   await shot('awtad-head-calendar');
   // المربّي لا يرى أوتاد، ورئيس نادٍ آخر لا يفتح البطاقة
   await as('mentor'); check('mentor: no awtad', !(await M(() => Murtaqa.allowedViews())).includes('awtad'));
-  await go('activity', wid); check('mentor (same club) sees card without guardian data', !(await pg.$('[name=pt_h]')) && !(await pg.content()).includes('حساسية'));
+  await go('activity', wid); check('mentor (same club) sees card without guardian phone', !(await pg.$('[name=pt_ph]')) && !(await pg.content()).includes('0550000000'));
   await as('other'); await go('activity', wid); check('other club blocked', !!(await pg.$('.msg.err')));
   await as('owner'); await go('awtad');
   check('central sees attention', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('ينتظر اعتماد أوتاد المركزي'));
@@ -292,6 +292,37 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.setViewportSize({ width: 390, height: 844 }); await go('activity', wid); await shot('awtad-roll-phone'); await pg.setViewportSize({ width: 1200, height: 900 });
   const hc = await M(async () => await Murtaqa.api.get('/hub/counts'));
   check('hub counts awtad', hc.awtad && hc.awtad[1][0] === 2, JSON.stringify(hc.awtad));
+
+  // ---------- 9ج) المواعيد القادمة، وربط الإعلام بمادّة هذه سبيلي، وتقييم النادي ----------
+  await M(async (c) => {
+    await Murtaqa.docOf('meetings', 'mfut').set({ club_id: c, kind: 'اجتماع دوري', title: 'اجتماع الأسبوع القادم', date: Murtaqa.daysAgo(-3), status: 'مبرمج', invitees: [] });
+    await Murtaqa.docOf('activities', 'afut').set({ club_id: c, project: 'club', kind: 'ثقافي', title: 'مسابقة ثقافية', start: Murtaqa.daysAgo(-4), status: 'معتمد' });
+    await Murtaqa.docOf('media', 'md1').set({ title: 'فتية عظماء: مصعب بن عمير', series: 'فتية عظماء', status: 'جاهزة' });
+  }, ids.club);
+  await as('head');
+  const ag = await M(async () => (await Murtaqa.api.get('/agenda')).map(x => x.t).join(' | '));
+  check('agenda: meeting + club activity', ag.includes('اجتماع الأسبوع القادم') && ag.includes('نشاط: مسابقة ثقافية'), ag);
+  await as('media'); await go('tg'); await pg.click('[data-tnew]'); await pg.waitForSelector('.modal [name=media_id]');
+  await pg.fill('.modal [name=title]', 'نشر حلقة مصعب'); await pg.selectOption('.modal [name=media_id]', 'md1'); await pg.selectOption('.modal [name=status]', 'منشور');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
+  check('sabili media marked published', (await M(async () => (await Murtaqa.oneOf('media', 'md1')).status)) === 'نُشرت', await err());
+  await as('head'); await go('ceval'); await pg.waitForSelector('#ceform');
+  check('eval: five domains with figures', (await pg.$$eval('.ce-dom .cr-auto', e => e.length)) === 5);
+  for (const k of ['edu', 'mentors', 'org', 'act']) await pg.selectOption(`[name=r_${k}]`, 'جيّد');
+  await pg.click('[data-ceup]'); await pg.waitForTimeout(300);
+  check('eval: needs all five', !(await M(async (c) => (await Murtaqa.rowsOf('club_evals')).length, ids.club)));
+  await pg.selectOption('[name=r_admin]', 'مقبول'); await pg.fill('[name=n_edu]', 'انتظام جيّد في فوج الأنصار');
+  await pg.fill('[name=i_give]', 'تطوّع رواحل في تنظيم الخرجة'); await pg.fill('[name=plan]', 'رفع نسبة الحضور\nنزول ميداني لكلّ فوج');
+  await pg.click('[data-ceup]'); await pg.waitForTimeout(500);
+  const ev1 = await M(async () => (await Murtaqa.rowsOf('club_evals'))[0]);
+  check('eval submitted', ev1 && ev1.status === 'عند المتابع المركزي' && ev1.self.admin === 'مقبول' && ev1.plan.length === 2, JSON.stringify(ev1 && ev1.status));
+  await shot('office-eval');
+  await as('owner'); await M((c) => sessionStorage.setItem('mq-oclub', c), ids.club); await go('ceval');
+  await pg.selectOption('[name=c_org]', 'ممتاز'); await pg.click('[data-ceok]'); await pg.waitForTimeout(500);
+  const ev2 = await M(async () => (await Murtaqa.rowsOf('club_evals'))[0]);
+  check('eval approved by central', ev2.status === 'معتمد' && ev2.central.ratings.org === 'ممتاز' && ev2.central.ratings.edu === 'جيّد');
+  await as('head'); await go('ceval'); await pg.click('[data-ceplan]'); await pg.waitForTimeout(600);
+  check('plan became tasks', (await M(async () => (await Murtaqa.rowsOf('tasks')).filter(t => t.source === 'eval').length)) === 2);
 
   // ---------- 10) مكتبي للرئيس، والهاتف ----------
   await as('head'); await go('office'); await shot('office-mine-head');

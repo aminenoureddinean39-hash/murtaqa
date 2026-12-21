@@ -41,7 +41,7 @@
 
   /* ---------- الصفات ---------- */
   const POSTS = {
-    club_manager: { t: 'رئيس النادي', ic: 'building', links: [['meetings', 'الاجتماعات'], ['activities', 'رزنامة الأنشطة واعتمادها'], ['awtad', 'أوتاد'], ['creports', 'التقرير العام'], ['cell', 'الخليّة']] },
+    club_manager: { t: 'رئيس النادي', ic: 'building', links: [['meetings', 'الاجتماعات'], ['activities', 'رزنامة الأنشطة واعتمادها'], ['awtad', 'أوتاد'], ['creports', 'التقرير العام'], ['ceval', 'تقييم النادي'], ['cell', 'الخليّة']] },
     club_followup: { t: 'مسؤول المتابعة', ic: 'path', links: [['cell', 'تقرير المتابعة'], ['dashboard', 'لوحة الأفواج'], ['visits', 'النزول الميداني'], ['tasks', 'المتابعة']] },
     secretary: { t: 'مسؤول الإدارة', ic: 'clip', links: [['meetings', 'الاجتماعات والمحاضر'], ['creports', 'التقرير الإداري'], ['duty', 'جدول المداومة']] },
     activities: { t: 'مسؤول الأنشطة', sub: 'ممثّل أوتاد في النادي', ic: 'flag', links: [['awtad', 'أوتاد: النشاطات والرحلات'], ['activities', 'رزنامة الأنشطة'], ['creports', 'تقرير الأنشطة']] },
@@ -645,7 +645,7 @@
     const projs = Object.keys(PROJ).filter(projOk);
     modal({ title: only === 'awtad' ? 'نشاط ميداني جديد — أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title')}
       <div class="row">${only === 'awtad' ? '' : select('المشروع', 'project', projs.map(k => ({ v: k, t: PROJ[k] })), 'club')}${select('النوع', 'kind', kindOpts(only), only === 'awtad' ? 'خرجة' : 'تربوي')}</div>
-      ${only === 'awtad' ? '' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات.</p>'}
+      ${only === 'awtad' ? '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بملتحقين ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
       <div class="row">${field('من', 'start', { type: 'date', value: today() })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>
       ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: '— نشاط مركزي —' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
       actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
@@ -774,18 +774,18 @@
     const awSections = () => !aw ? '' : `
       ${sec('المشاركون وأذونات الأولياء', `
         <div class="cr-auto"><span>المسجَّلون: ${parts.length}</span><span>المؤكَّدون: ${sure(a).length}</span><span class="${g.length && consents < g.length ? 'warn' : ''}">الأذونات: ${consents} من ${g.length}</span>${ratio ? `<span>مؤطّر لكلّ ${ratio}${ratio > ratioMax(a) ? ' (أقلّ من المقترح)' : ''}</span>` : ''}</div>
-        ${parts.length ? `<div class="tw"><table class="stack st1 a-pt"><thead><tr><th>المشارك</th><th>الحالة</th><th>إذن الوليّ</th>${ed ? '<th>هاتف الوليّ</th>' : ''}<th>المجموعة</th>${ed ? '<th>ملاحظة صحّية</th><th></th>' : ''}</tr></thead><tbody>
+        ${parts.length ? `<div class="tw"><table class="stack st1 a-pt"><thead><tr><th>المشارك</th><th>الحالة</th><th>إذن الوليّ</th>${ed ? '<th>هاتف الوليّ</th>' : ''}<th>المجموعة</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
           ${parts.map((p, i) => `<tr data-pt data-k="${esc(p.k)}" data-pid="${esc(p.pid || '')}">
             <td>${ed && !p.pid ? `<input name="pt_n" value="${esc(p.name)}" placeholder="الاسم">` : `<b>${esc(p.name)}</b>`}<div class="muted" style="font-size:.72rem">${esc(p.group || (p.pid ? '' : 'من خارج الأفواج'))}</div></td>
             <td>${ed ? `<select name="pt_s">${PSTATE.map(s => `<option ${p.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : `<span class="tag ${p.state === 'مؤكَّد' ? 'ok' : p.state === 'معتذر' ? 'mut' : ''}">${esc(p.state)}</span>`}</td>
             <td><input type="checkbox" name="pt_c" ${p.consent ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td>
             ${ed ? `<td><input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem"></td>` : ''}
             <td>${ed ? `<input name="pt_t" value="${esc(p.team || '')}" style="max-width:7rem">` : esc(nz(p.team, '—'))}</td>
-            ${ed ? `<td><input name="pt_h" value="${esc(p.health || '')}" placeholder="—"></td><td><button type="button" class="btn-link bad" data-ptdel="${i}">×</button></td>` : ''}</tr>`).join('')}
+            ${ed ? `<td><button type="button" class="btn-link bad" data-ptdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لم يُسجَّل مشاركون بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-ptpick>${icon('users')} من الأفواج</button>
           <button type="button" class="btn-link" data-ptadd>${icon('plus')} مشارك من خارج الأفواج</button></div>
-          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف الوليّ والملاحظة الصحّية لا يظهران إلّا لمن يدير النشاط، ولا يُطبعان إلّا في «قائمة المؤطّر».</p>` : ''}`)}
+          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف الوليّ لا يظهر إلّا لمن يدير النشاط. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`)}
       ${sec('المؤطّرون والمجموعات', `
         ${staff.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>المؤطّر</th><th>دوره</th>${ed ? '<th>الهاتف</th><th></th>' : ''}</tr></thead><tbody>
           ${staff.map((s, i) => `<tr data-sf><td>${ed ? `<input name="sf_n" value="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
@@ -824,6 +824,7 @@
       <div class="a-status">${STATUS.filter(s => s !== 'ملغى').map((s, i) => `<span class="${STATUS.indexOf(a.status) >= i && a.status !== 'ملغى' ? 'on' : ''}">${esc(s)}</span>`).join('')}
         <span class="a-ready">الجاهزية ${ready(a)}٪</span></div>
       ${approvalMsg()}
+      ${a.project === 'rawahil' ? `<div class="msg info">هذه البطاقة لتنظيم الدورة وتقييمها. أمّا لقاءات التكوين وحضور المتكوّنين وواجباتهم فتُسجَّل في مدرسة الرواحل${M.allowedViews().includes('rawahil') ? ' <button class="btn-s" data-go="rawahil">فتح الرواحل</button>' : ''}.</div>` : ''}
       ${a.approved_by ? `<p class="muted" style="font-size:.8rem">اعتمده ${a.club_ok && a.central_ok ? `رئيس النادي (${esc(a.club_ok.by)}) ثمّ أوتاد المركزي (${esc(a.central_ok.by)})` : esc(a.approved_by)} في ${esc(O.dt(a.approved_at))}.</p>` : ''}
       ${rollSec()}
       <form id="aform">
@@ -867,7 +868,7 @@
           const old = parts.find(p => p.k === tr.dataset.k) || {};
           return M.clean({ k: tr.dataset.k, pid: tr.dataset.pid || null, name: tr.dataset.pid ? old.name : (O.S($('[name=pt_n]', tr)?.value, 120) || old.name), group: old.group || null,
             state: PSTATE.includes($('[name=pt_s]', tr)?.value) ? $('[name=pt_s]', tr).value : 'مسجَّل', consent: $('[name=pt_c]', tr).checked ? 1 : 0,
-            gphone: O.S($('[name=pt_ph]', tr)?.value, 40), team: O.S($('[name=pt_t]', tr)?.value, 60), health: O.S($('[name=pt_h]', tr)?.value, 300) });
+            gphone: O.S($('[name=pt_ph]', tr)?.value, 40), team: O.S($('[name=pt_t]', tr)?.value, 60) });
         }).filter(p => p.name);
         out.staff = $$('[data-sf]', f).map(tr => M.clean({ name: O.S($('[name=sf_n]', tr)?.value, 120), role: O.S($('[name=sf_r]', tr)?.value, 60), phone: O.S($('[name=sf_p]', tr)?.value, 40) })).filter(x => x.name);
         out.program = $$('[data-pg]', f).map(tr => M.clean({ day: +($('[name=pg_d]', tr)?.value || 1), time: O.T($('[name=pg_h]', tr)?.value) || O.S($('[name=pg_h]', tr)?.value, 12), t: O.S($('[name=pg_t]', tr)?.value, 200), who: O.S($('[name=pg_w]', tr)?.value, 120) })).filter(x => x.t);
@@ -979,9 +980,9 @@
     const pl = $('[data-aplist]', view);
     if (pl) pl.onclick = () => O.openPrint('قائمة المؤطّر — ' + a.title, `<p>${esc(a.kind || '')} · ${esc(O.dLong(a.start))}${a.end ? ' ← ' + esc(a.end) : ''} · ${esc(a.place || '')} · التجمّع: ${esc(a.gather_place || '—')} ${esc(a.gather_time || '')}</p>
       <p><b>المؤطّرون:</b> ${staff.map(s => `${esc(s.name)}${s.role ? ' (' + esc(s.role) + ')' : ''}${s.phone ? ' ' + esc(s.phone) : ''}`).join(' · ') || '—'}</p>
-      <table><thead><tr><th class="b">#</th><th>المشارك</th><th>المجموعة</th><th>هاتف الوليّ</th><th>ملاحظة صحّية</th><th class="b">إذن</th><th class="b">انطلق</th><th class="b">عاد</th></tr></thead><tbody>
-      ${[...g].sort((x, y) => String(x.team || '').localeCompare(String(y.team || ''), 'ar') || String(x.name).localeCompare(String(y.name), 'ar')).map((p, i) => `<tr><td class="b">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.team || '')}</td><td>${esc(p.gphone || '')}</td><td>${esc(p.health || '')}</td><td class="b">${p.consent ? '✓' : '✗'}</td><td class="b"></td><td class="b"></td></tr>`).join('')}</tbody></table>
-      <p style="font-size:.8rem">وثيقة خاصّة بالمؤطّرين: فيها بيانات الأولياء والحالة الصحّية؛ لا تُنشر ولا تُترك.</p>`);
+      <table><thead><tr><th class="b">#</th><th>المشارك</th><th>المجموعة</th><th>هاتف الوليّ</th><th>الحالة الصحّية (باليد)</th><th class="b">إذن</th><th class="b">انطلق</th><th class="b">عاد</th></tr></thead><tbody>
+      ${[...g].sort((x, y) => String(x.team || '').localeCompare(String(y.team || ''), 'ar') || String(x.name).localeCompare(String(y.name), 'ar')).map((p, i) => `<tr><td class="b">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.team || '')}</td><td>${esc(p.gphone || '')}</td><td style="min-width:9rem"></td><td class="b">${p.consent ? '✓' : '✗'}</td><td class="b"></td><td class="b"></td></tr>`).join('')}</tbody></table>
+      <p style="font-size:.8rem">وثيقة خاصّة بالمؤطّرين: فيها هواتف الأولياء، وتُكتب فيها الحالة الصحّية باليد؛ لا تُنشر ولا تُترك، وتُتلف بعد النشاط.</p>`);
   });
   Object.assign(M.office, { PROJ, AW_KINDS, awCentral, attention });
 })();
@@ -1136,11 +1137,12 @@
       ...(a.goals || []).slice(0, 3).map(g => '▫️ ' + g)].join('\n');
     return [`📣 ${a.title}`, '', `🗓 ${O.dLong(a.start)}${a.time ? ' · ' + a.time : ''}`, a.place ? `📍 ${a.place}` : '', a.target ? `👥 ${a.target}` : '', P[a.project] ? `🏷 ${P[a.project]}` : ''].filter(Boolean).join('\n');
   }
-  function postModal(p, cid, acts, cfg) {
+  function postModal(p, cid, acts, cfg, media = []) {
     const isNew = !p.id;
     modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '' })}
       <div class="row">${select('النوع', 'kind', KINDS, p.kind || 'إعلان')}${field('تاريخ النشر', 'date', { type: 'date', value: p.date || today() })}${select('الحال', 'status', STATUS, p.status || 'فكرة')}</div>
-      ${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: `${a.title} (${a.start || ''})` }))], p.activity_id || '')}
+      <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: `${a.title} (${a.start || ''})` }))], p.activity_id || '')}
+      ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.status !== 'نُشرت' || x.id === p.media_id).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' — ' + x.series : ''}` }))], p.media_id || '') : ''}</div>
       <div class="field"><label for="f_text">نصّ المنشور</label><textarea id="f_text" name="text" style="min-height:10rem">${esc(p.text || '')}</textarea></div>
       <label class="chip"><input type="checkbox" name="photos" ${p.photos ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">فيه صور أو مقاطع لأشخاص</label>
       <label class="chip"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">تأكّدتُ من موافقة أولياء من يظهرون، ومن أنّ النشر وفق الضوابط</label>
@@ -1153,9 +1155,16 @@
           if (v.status === 'منشور' && v.photos && !v.consent) throw new Error('في المنشور صور لأشخاص: أكّد موافقة الأولياء قبل النشر');
           const id = p.id || M.uid(), cur = { ...p }; delete cur.id;
           await M.docOf('tg_posts', id).set(M.clean({ ...cur, club_id: cid, title: O.S(v.title, 200), kind: v.kind, date: O.D(v.date) || today(), status: STATUS.includes(v.status) ? v.status : 'فكرة',
-            activity_id: v.activity_id || null, text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: v.consent ? 1 : 0, link: O.S(v.link, 300),
+            activity_id: v.activity_id || null, media_id: v.media_id || null, text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: v.consent ? 1 : 0, link: O.S(v.link, 300),
             by: cur.by || O.me(), by_id: cur.by_id || O.myId(), updated: today(), published_at: v.status === 'منشور' ? (cur.published_at || today()) : null }));
-          toast('حُفظ'); M.render();
+          // المادّة المنتَجة في «هذه سبيلي» تصير «نُشرت» حين يُنشر منشورها في القناة
+          let note = 'حُفظ';
+          const md = v.media_id && media.find(x => x.id === v.media_id);
+          if (md && v.status === 'منشور' && md.status !== 'نُشرت') {
+            const cur2 = { ...md }; delete cur2.id;
+            try { await M.docOf('media', md.id).set(M.clean({ ...cur2, status: 'نُشرت', date: md.date || O.D(v.date) || today() })); note = 'حُفظ، وصارت المادّة في «هذه سبيلي»: نُشرت'; } catch { /* يبقى المنشور محفوظًا */ }
+          }
+          toast(note); M.render();
         } }] });
   }
   M.hooks.tgFromActivity = async (a) => {
@@ -1172,7 +1181,8 @@
   M.route('tg', async (view) => {
     const cid = O.curClub();
     if (!cid) { view.innerHTML = O.head('الإعلام', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
-    const [posts, cfg0, acts] = await Promise.all([M.rowsOf('tg_posts'), M.oneOf('office_cfg', cid), M.rowsOf('activities')]);
+    const [posts, cfg0, acts, mediaAll] = await Promise.all([M.rowsOf('tg_posts'), M.oneOf('office_cfg', cid), M.rowsOf('activities'), M.rowsOf('media')]);
+    const media = mediaAll.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const cfg = cfg0 || {}, can = O.canTg(cid), mo = O.ym();
     const mine = posts.filter(p => p.club_id === cid);
     const plan = mine.filter(p => p.status !== 'منشور').sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -1199,8 +1209,8 @@
     O.bindClubPicker(view);
     const find = (id) => mine.find(p => p.id === id);
     $$('[data-tcopy]', view).forEach(b => b.onclick = () => O.copyText(withTags(find(b.dataset.tcopy), cfg)));
-    $$('[data-tedit]', view).forEach(b => b.onclick = () => postModal(find(b.dataset.tedit), cid, clubActs, cfg));
-    const nb = $('[data-tnew]', view); if (nb) nb.onclick = () => postModal({}, cid, clubActs, cfg);
+    $$('[data-tedit]', view).forEach(b => b.onclick = () => postModal(find(b.dataset.tedit), cid, clubActs, cfg, media));
+    const nb = $('[data-tnew]', view); if (nb) nb.onclick = () => postModal({}, cid, clubActs, cfg, media);
     const sm = $('[data-tsum]', view);
     if (sm) sm.onclick = () => O.copyText([`الحصيلة الإعلامية — ${M.clubName(cid)} — ${M.monthName(mo)}`, ...done.filter(p => String(p.date).startsWith(mo)).map((p, i) => `${i + 1}. ${p.title} (${p.kind}، ${p.date})`)].join('\n'));
     const cf = $('[data-tcfg]', view);
@@ -1296,4 +1306,186 @@
     $('[data-dclose]', c).onclick = async () => { const r = read(); if (!r.safe) return toast('أكّد سلامة المقرّ قبل الإغلاق', 'err');
       await put({ status: 'مُغلق', close: O.nowHM(), closed_safe: 1 }); toast('أُغلق المقرّ وسُجّلت المداومة'); M.render(); };
   }
+})();
+
+/* ===================== تقييم النادي: مؤشّرات المجالات الخمسة من الدليل، كلّ ثلاثة أشهر ===================== */
+(() => {
+  const M = Murtaqa, O = M.office;
+  const { esc, $, $$, today, icon, toast, modal, vals, nz } = M;
+  const st = () => M.state;
+  // سلّم التقدير: أربع درجات، تُحوَّل إلى نسبة للمقارنة
+  const SCALE = [['ممتاز', 4], ['جيّد', 3], ['مقبول', 2], ['يحتاج معالجة', 1]];
+  const sv = (r) => (SCALE.find(x => x[0] === r) || [])[1] || 0;
+  const DOMAINS = [
+    ['edu', 'المجال التربوي', 'انتظام الأفواج، جودة الحصص، تطوّر المتربّين واستمرارهم'],
+    ['mentors', 'مجال المربّين', 'الالتزام، والكفاءة، والتكوين، والقدرة على معالجة المشكلات'],
+    ['org', 'المجال التنظيمي', 'تنفيذ الخطط، وانتظام الاجتماعات، وإنجاز المهامّ في آجالها'],
+    ['act', 'مجال الأنشطة وهذه سبيلي', 'جودة البرامج، والمشاركة، واتّساع دائرة التأثير'],
+    ['admin', 'المجال الإداري', 'دقّة الوثائق، ووضوح التقارير، وحسن إدارة الموارد']];
+  const IMPACT = [['iman', 'الإيمان'], ['samt', 'السمت'], ['know', 'المعرفة'], ['skills', 'المهارات'], ['give', 'الاستعداد للعطاء']];
+  const ES = { DRAFT: 'مسوّدة', UP: 'عند المتابع المركزي', RET: 'مُعاد', OK: 'معتمد' };
+  const esCls = { 'مسوّدة': 'mut', 'عند المتابع المركزي': 'gold', 'مُعاد': 'bad', 'معتمد': 'ok' };
+  const QN = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
+  const qOf = (d = today()) => `${d.slice(0, 4)}-Q${Math.floor((+d.slice(5, 7) - 1) / 3) + 1}`;
+  const qRange = (q) => { const y = +q.slice(0, 4), n = +q.slice(-1), m0 = (n - 1) * 3 + 1, m1 = m0 + 2;
+    const last = new Date(y, m1, 0).getDate();
+    return [`${y}-${String(m0).padStart(2, '0')}-01`, `${y}-${String(m1).padStart(2, '0')}-${String(last).padStart(2, '0')}`]; };
+  const qName = (q) => { const [a, b] = qRange(q); return `الثلاثي ${QN[+q.slice(-1) - 1]} ${q.slice(0, 4)} (${M.monthName(a.slice(0, 7)).split(' ')[0]} – ${M.monthName(b.slice(0, 7)).split(' ')[0]})`; };
+  const qPrev = (q) => { let y = +q.slice(0, 4), n = +q.slice(-1) - 1; if (!n) { n = 4; y--; } return `${y}-Q${n}`; };
+  const rid = (cid, q) => `${cid}_${q}`;
+  const pc = (a, b) => b ? Math.round(a / b * 100) : null;
+  const pcTxt = (v) => v == null ? '—' : `${v}٪`;
+  const scoreOf = (ratings) => { const xs = DOMAINS.map(([k]) => sv(ratings?.[k])).filter(Boolean); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length / 4 * 100) : null; };
+
+  // المؤشّرات تُحسب ممّا سُجّل في مُرتقى خلال الفترة
+  async function figures(cid, q) {
+    const [from, to0] = qRange(q), to = to0 < today() ? to0 : today();
+    const inR = (d) => d && d >= from && d <= to0;
+    const groups = st().groups.filter(g => g.club_id === cid && g.status !== 'متوقف'), gids = new Set(groups.map(g => g.id));
+    const [sessions, members, visits, acc, meetings, tasks, weekly, acts, missions, reps, duty, pledges, trainees] = await Promise.all(
+      ['sessions', 'members', 'visits', 'access', 'meetings', 'tasks', 'weekly', 'activities', 'missions', 'office_reports', 'duty_log', 'pledges', 'trainees'].map(c => M.rowsOf(c).catch(() => [])));
+    const ss = sessions.filter(s => gids.has(s.group_id) && inR(s.date));
+    let marks = 0, pres = 0;
+    for (const s of ss) { const v = Object.values(s.rows || {}); marks += v.length; pres += v.filter(r => ['حاضر', 'متأخر'].includes(r.state)).length; }
+    const weeks = Math.max(0, Math.round((new Date(to) - new Date(from)) / 6048e5));
+    const mem = members.filter(m => gids.has(m.group_id));
+    const mentorsAcc = acc.filter(a => a.status !== 'suspended' && M.rolesOf(a).some(r => ['mentor', 'assistant'].includes(r)) && (a.club_id === cid || (a.group_ids || []).some(g => gids.has(g))));
+    const vs = visits.filter(v => gids.has(v.group_id) && inR(v.date));
+    const vAvg = vs.filter(v => v.total != null).length ? Math.round(vs.reduce((n, v) => n + (+v.total || 0), 0) / vs.filter(v => v.total != null).length) : null;
+    const ms = meetings.filter(m => m.club_id === cid && inR(m.date));
+    const held = ms.filter(m => m.status !== 'مبرمج');
+    const ts = tasks.filter(t => t.kind === 'office' && t.club_id === cid && inR(t.due));
+    const tDone = ts.filter(t => t.status === M.TASK_DONE), tLate = ts.filter(t => t.status === M.TASK_OPEN && t.due < today());
+    const wk = weekly.filter(w => w.club_id === cid && inR(w.at));
+    const as = acts.filter(a => a.club_id === cid && inR(a.start) && a.status !== 'ملغى');
+    const done = as.filter(a => ['منفّذ', 'مقيَّم'].includes(a.status)), evald = as.filter(a => a.status === 'مقيَّم');
+    const rat = evald.map(a => ({ 'ممتاز': 4, 'جيّد': 3, 'مقبول': 2, 'ضعيف': 1 })[a.eval?.rating]).filter(Boolean);
+    const part = done.reduce((n, a) => n + (+a.eval?.actual || (a.participants || []).filter(p => p.state === 'مؤكَّد').length || 0), 0);
+    const mis = missions.filter(x => x.club_id === cid);
+    const months = [0, 1, 2].map(i => { const d = new Date(from); d.setMonth(d.getMonth() + i); return d.toISOString().slice(0, 7); }).filter(m => m <= today().slice(0, 7));
+    const rp = reps.filter(r => r.club_id === cid && months.includes(r.month));
+    const off = await O.officeOf(cid), people = O.peopleOf(off);
+    const signed = people.filter(p => pledges.some(x => x.id === p.id)).length;
+    const dl = duty.filter(x => x.club_id === cid && inR(x.date));
+    const tr = trainees.filter(t => t.club_id === cid && t.status !== 'منقطع');
+    return {
+      edu: [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length + (weeks && groups.length ? ` من ${weeks * groups.length} متوقّعة` : '')],
+        ['انتظام الحصص', pcTxt(pc(ss.length, weeks * groups.length))], ['نسبة الحضور', pcTxt(pc(pres, marks))],
+        ['الرواحل النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length]],
+      mentors: [['المربّون ومساعدوهم', mentorsAcc.length], ['النزول الميداني', vs.length], ['متوسّط تقييم النزول', pcTxt(vAvg)], ['متكوّنو النادي في الرواحل', tr.length]],
+      org: [['الاجتماعات المنعقدة', held.length], ['المحاضر المعتمدة', held.filter(m => m.status === 'معتمد').length],
+        ['القرارات المستحقّة', ts.length], ['أُنجز منها', `${tDone.length} (${pcTxt(pc(tDone.length, ts.length))})`], ['متأخّرة', tLate.length], ['أسابيع التخطيط المسجّلة', wk.length]],
+      act: [['الأنشطة المبرمجة', as.length], ['نُفّذ', done.length], ['قُيّم', evald.length], ['منها في أوتاد', as.filter(a => a.project === 'awtad').length],
+        ['المشاركون', part], ['متوسّط التقدير', rat.length ? pcTxt(Math.round(rat.reduce((a, b) => a + b, 0) / rat.length / 4 * 100)) : '—'], ['ثغور هذه سبيلي المنجزة', mis.filter(x => x.status === 'أُنجز').length]],
+      admin: [['تقارير المسؤولين المرفوعة', rp.filter(r => r.post !== 'general' && r.status !== 'مسوّدة').length], ['التقارير العامّة المعتمدة', `${rp.filter(r => r.post === 'general' && r.status === 'معتمد').length} من ${months.length}`],
+        ['أعضاء المكتب', people.length], ['وقّعوا الميثاق', `${signed} من ${people.length}`], ['المداومات', dl.length]]
+    };
+  }
+
+  const canHead = (cid) => O.isHead(cid);
+  const canCentral = () => O.live() && O.isTop();
+
+  M.route('ceval', async (view, arg) => {
+    const cid = O.curClub();
+    if (!cid) { view.innerHTML = O.head('تقييم النادي', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
+    const quarters = [qOf()]; for (let i = 0; i < 5; i++) quarters.push(qPrev(quarters[quarters.length - 1]));
+    let q = arg && /^\d{4}-Q[1-4]$/.test(arg) ? arg : (sessionStorage.getItem('mq-cq') || qOf());
+    if (!quarters.includes(q)) q = qOf();
+    const id = rid(cid, q);
+    const [e0, fig, prev] = await Promise.all([M.oneOf('club_evals', id), figures(cid, q), M.oneOf('club_evals', rid(cid, qPrev(q)))]);
+    const e = e0 || { status: ES.DRAFT, self: {}, notes: {}, impact: {}, history: [] };
+    const ed = canHead(cid) && [ES.DRAFT, ES.RET].includes(e.status);
+    const central = canCentral() && e.status === ES.UP;
+    const fin = e.status === ES.OK ? e.central || {} : null;
+    const selfScore = scoreOf(e.self), finScore = fin ? scoreOf(fin.ratings) : null, prevScore = prev?.status === ES.OK ? scoreOf(prev.central?.ratings) : null;
+    const ratingSel = (name, v, dis) => `<select name="${name}" ${dis ? 'disabled' : ''}><option value="">—</option>${SCALE.map(([t]) => `<option ${v === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const ta = (name, v, ph = '', on = ed) => on ? `<textarea name="${name}" placeholder="${esc(ph)}">${esc(v || '')}</textarea>` : `<p>${esc(nz(v, '—'))}</p>`;
+
+    // مقارنة الأندية للمتابع المركزي
+    let compare = '';
+    if (O.isTop() && st().clubs.length > 1) {
+      const all = await Promise.all(st().clubs.map(async c => ({ c, x: await M.oneOf('club_evals', rid(c.id, q)) })));
+      compare = O.card('الأندية في هذه الفترة', `<div class="tw"><table class="stack st1"><thead><tr><th>النادي</th><th>الحال</th><th>تقدير الرئيس</th><th>التقدير المعتمد</th></tr></thead><tbody>
+        ${all.map(({ c, x }) => `<tr><td><button class="btn-link" data-ceclub="${esc(c.id)}"><b>${esc(c.name)}</b></button></td><td><span class="tag ${esCls[x?.status] || 'mut'}">${esc(x?.status || 'لم يبدأ')}</span></td>
+          <td>${pcTxt(x ? scoreOf(x.self) : null)}</td><td>${x?.status === ES.OK ? `<b>${pcTxt(scoreOf(x.central?.ratings))}</b>` : '—'}</td></tr>`).join('')}</tbody></table></div>`, { ic: 'chart' });
+    }
+
+    view.innerHTML = O.head('تقييم النادي', `${M.clubName(cid)} · ${qName(q)}`,
+      `<span class="tag ${esCls[e.status] || 'mut'}">${esc(e.status)}</span><button class="btn-2" data-ceprint>${icon('print')} طباعة</button>`) + O.clubPicker() + `
+      <div class="chips" style="margin-bottom:.8rem">${quarters.map(x => O.chip('cq', x, q, esc(qName(x).split(' (')[0]))).join('')}</div>
+      <div class="msg info">يُقيَّم النادي كلّ ثلاثة أشهر في المجالات الخمسة من الدليل. الأرقام تُحسب ممّا سُجّل في مُرتقى؛ ويقدّر رئيس النادي كلّ مجال ويعلّل، ثمّ يعتمد المتابع المركزي التقدير. «ولا يكفي قياس عدد الأنشطة أو المشاركين؛ بل ينبغي النظر في أثر العمل».</div>
+      ${e.status === ES.RET && e.returned ? `<div class="msg err">أعاده ${esc(e.returned.by)}: ${esc(e.returned.note || '')}</div>` : ''}
+      <div class="grid g4" style="margin-bottom:1rem">
+        ${O.stat('تقدير الرئيس', pcTxt(selfScore))}${O.stat('التقدير المعتمد', pcTxt(finScore), fin ? '' : 'بعد الاعتماد', finScore != null ? 'gold' : '')}
+        ${O.stat('الفترة السابقة', pcTxt(prevScore), prevScore != null && finScore != null ? (finScore >= prevScore ? `تقدّم ${finScore - prevScore}` : `تراجع ${prevScore - finScore}`) : '')}
+        ${O.stat('المجالات المقدَّرة', `${DOMAINS.filter(([k]) => e.self?.[k]).length} من ${DOMAINS.length}`)}
+      </div>
+      ${compare}
+      <form id="ceform">
+      ${DOMAINS.map(([k, t, d], i) => `<section class="card ce-dom"><header><h2><span class="a-n">${i + 1}</span>${esc(t)}</h2>
+          <div class="sp">${fin?.ratings?.[k] ? `<span class="tag ok">المعتمد: ${esc(fin.ratings[k])}</span>` : ''}</div></header>
+        <p class="muted" style="font-size:.8rem;margin:0 0 .5rem">${esc(d)}</p>
+        <div class="cr-auto">${fig[k].map(([n, v]) => `<span>${esc(n)}: <b>${esc(String(v))}</b></span>`).join('')}</div>
+        <div class="row ce-row"><div class="field"><label>تقدير رئيس النادي</label>${ratingSel('r_' + k, e.self?.[k], !ed)}</div>
+          ${central ? `<div class="field"><label>تقدير المتابع المركزي</label>${ratingSel('c_' + k, e.central?.ratings?.[k] || e.self?.[k], false)}</div>` : ''}</div>
+        <div class="field"><label>التعليل والشواهد</label>${ta('n_' + k, e.notes?.[k], 'لماذا هذا التقدير؟ ما الذي يشهد له من الواقع؟')}</div></section>`).join('')}
+      <section class="card"><header><h2>${icon('spark')}الأثر في المتربّين</h2></header>
+        <p class="muted" style="font-size:.8rem;margin:0 0 .5rem">ما الذي ظهر من أثر العمل في إيمان المتربّي وسمته ومعرفته ومهاراته واستعداده للعطاء؟ شواهد قليلة صادقة خيرٌ من أرقام كثيرة.</p>
+        ${IMPACT.map(([k, t]) => `<div class="field"><label>${esc(t)}</label>${ta('i_' + k, e.impact?.[k], '')}</div>`).join('')}</section>
+      <section class="card"><header><h2>الخلاصة وخطّة التحسين</h2></header>
+        <div class="field"><label>أبرز نقاط القوّة</label>${ta('strengths', e.strengths)}</div>
+        <div class="field"><label>مواطن الخلل</label>${ta('gaps', e.gaps)}</div>
+        <div class="field"><label>خطّة التحسين للفترة القادمة (كلّ سطر إجراء)</label>${ta('plan', (e.plan || []).join('\n'), 'إجراءٌ محدّد في كلّ سطر')}</div>
+        ${central || fin ? `<div class="field"><label>ملاحظة المتابع المركزي</label>${ta('c_note', e.central?.note, '', central)}</div>` : ''}
+        ${(e.plan || []).length && e.status === ES.OK && canHead(cid) && !e.plan_tasks ? `<button type="button" class="btn-2" data-ceplan>${icon('check')} تحويل خطّة التحسين إلى مهامّ</button>` : ''}
+        ${e.plan_tasks ? `<p class="muted" style="font-size:.8rem">حُوّلت الخطّة إلى ${e.plan_tasks} مهامّ في «المتابعة».</p>` : ''}</section>
+      </form>
+      <div class="m-actions">
+        ${ed ? `<button data-cesave>${icon('check')} حفظ</button><button class="btn-2" data-ceup>رفع إلى المتابع المركزي</button>` : ''}
+        ${central ? '<button data-ceok>اعتماد التقييم</button><button class="btn-link bad" data-ceret>إعادة للتعديل</button>' : ''}
+      </div>
+      ${(e.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقييم</summary><ul>${e.history.map(h => `<li><b>${esc(h.at)}</b> — ${esc(h.by)}: ${esc(h.action)}${h.note ? ' — ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
+
+    O.bindClubPicker(view);
+    $$('[data-cq]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-cq', b.dataset.cq); M.go('ceval', b.dataset.cq); });
+    $$('[data-ceclub]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-oclub', b.dataset.ceclub); M.render(); });
+    const stamp = (action, note) => ({ at: today(), by: O.me(), action, note: note || null });
+    const read = () => {
+      const v = vals($('#ceform', view));
+      return { self: Object.fromEntries(DOMAINS.map(([k]) => [k, SCALE.some(x => x[0] === v['r_' + k]) ? v['r_' + k] : null])),
+        notes: Object.fromEntries(DOMAINS.map(([k]) => [k, O.S(v['n_' + k], 2000)])), impact: Object.fromEntries(IMPACT.map(([k]) => [k, O.S(v['i_' + k], 2000)])),
+        strengths: O.S(v.strengths, 3000), gaps: O.S(v.gaps, 3000), plan: O.lines(v.plan, 15) };
+    };
+    const persist = async (patch) => { const n = { ...e, club_id: cid, period: q, ...patch, updated: today() }; delete n.id; await M.docOf('club_evals', id).set(M.clean(n)); };
+    const sb = $('[data-cesave]', view);
+    if (sb) sb.onclick = async () => { await persist({ ...read(), author: e.author || O.me() }); toast('حُفظ التقييم'); M.render(); };
+    const ub = $('[data-ceup]', view);
+    if (ub) ub.onclick = async () => {
+      const r = read(); if (DOMAINS.some(([k]) => !r.self[k])) return toast('قدّر المجالات الخمسة قبل الرفع', 'err');
+      await persist({ ...r, author: e.author || O.me(), status: ES.UP, returned: null, history: [...(e.history || []), stamp('رفعه إلى المتابع المركزي')] }); toast('رُفع التقييم'); M.render();
+    };
+    const ok = $('[data-ceok]', view);
+    if (ok) ok.onclick = async () => {
+      const v = vals($('#ceform', view));
+      const ratings = Object.fromEntries(DOMAINS.map(([k]) => [k, SCALE.some(x => x[0] === v['c_' + k]) ? v['c_' + k] : e.self?.[k]]));
+      await persist({ status: ES.OK, central: { ratings, note: O.S(v.c_note, 2000), by: O.me(), at: today() }, history: [...(e.history || []), stamp('اعتمده', `التقدير ${scoreOf(ratings)}٪`)] });
+      toast('اعتُمد التقييم'); M.render();
+    };
+    const rb = $('[data-ceret]', view);
+    if (rb) rb.onclick = () => modal({ title: 'إعادة التقييم للتعديل', body: M.area('ما الذي يحتاج مراجعة؟', 'note', ''), actions: [{ label: 'إعادة', run: async (b) => {
+      const note = O.S(vals(b).note, 1000); if (!note) throw new Error('اكتب سبب الإعادة');
+      await persist({ status: ES.RET, returned: { by: O.me(), at: today(), note }, history: [...(e.history || []), stamp('أعاده للتعديل', note)] }); M.render(); } }] });
+    const pb = $('[data-ceplan]', view);
+    if (pb) pb.onclick = async () => {
+      const off = await O.officeOf(cid), h = off.club_manager[0];
+      for (const t of e.plan) await O.addTask({ club_id: cid, title: t, assignee_id: h?.id || null, assignee_name: h?.name || 'رئيس النادي', due: M.daysAgo(-30), source: 'eval', reason: 'خطّة تحسين ' + qName(q) });
+      await persist({ plan_tasks: e.plan.length }); toast(`أُنشئت ${e.plan.length} مهامّ`); M.render();
+    };
+    $('[data-ceprint]', view).onclick = () => O.openPrint(`تقييم ${M.clubName(cid)} — ${qName(q)}`, `<p>الحال: ${esc(e.status)} · تقدير الرئيس: ${pcTxt(selfScore)}${fin ? ' · التقدير المعتمد: ' + pcTxt(finScore) : ''}</p>
+      ${DOMAINS.map(([k, t]) => `<h3>${esc(t)}</h3><p>${fig[k].map(([n, v]) => `${esc(n)}: ${esc(String(v))}`).join(' · ')}</p>
+        <p><b>تقدير الرئيس:</b> ${esc(nz(e.self?.[k], '—'))}${fin?.ratings?.[k] ? ` · <b>المعتمد:</b> ${esc(fin.ratings[k])}` : ''}</p><p>${esc(nz(e.notes?.[k], ''))}</p>`).join('')}
+      <h3>الأثر في المتربّين</h3>${IMPACT.map(([k, t]) => `<p><b>${esc(t)}:</b> ${esc(nz(e.impact?.[k], '—'))}</p>`).join('')}
+      <h3>الخلاصة</h3><p><b>القوّة:</b> ${esc(nz(e.strengths, '—'))}</p><p><b>الخلل:</b> ${esc(nz(e.gaps, '—'))}</p>
+      <p><b>خطّة التحسين:</b></p><ol>${(e.plan || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${fin?.note ? `<p><b>ملاحظة المتابع المركزي:</b> ${esc(fin.note)}</p>` : ''}`);
+  });
 })();
