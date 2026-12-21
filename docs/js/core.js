@@ -719,7 +719,7 @@ const Murtaqa = (() => {
   /* ---------- النسخ الاحتياطي ---------- */
   const BACKUP_COLS = ['clubs', 'groups', 'members', 'sessions', 'staff', 'followups', 'axes',
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
-    'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports'];
+    'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops'];
 
   /* ---------- الخليّة: متابع النادي ← رئيس النادي ← المتابع المركزي ---------- */
   const CR = { DRAFT: 'مسوّدة', HEAD: 'عند رئيس النادي', CENTRAL: 'عند المتابع المركزي', RET: 'مُعاد للتعديل', OK: 'معتمد' };
@@ -2148,7 +2148,7 @@ const Murtaqa = (() => {
   }
 
   function allowedViews() {
-    if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about'];
+    if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about', 'ops'];
     const v = ['hub', 'tasks', 'visits', 'visit'];
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
@@ -2157,7 +2157,7 @@ const Murtaqa = (() => {
     if (state.admin) v.push('settings', 'access');
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
     if (okModule('zad')) v.push('zad_session', 'zad_student');
-    v.push('rowdoc', 'library', 'lesson', 'prep', 'about');
+    v.push('rowdoc', 'library', 'lesson', 'prep', 'about', 'ops');
     return v;
   }
 

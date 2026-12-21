@@ -1732,6 +1732,102 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     { k: 'awtad', nm: 'أوتاد', ds: 'المخيّمات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));
 
+  /* ===================== جداول التشغيل (لمنظومة لها برنامج) ===================== */
+  const OPS_MO = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const opsDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${OPS_MO[m - 1]} ${y}`; };
+  const opsToday = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  const opsNorm = (x) => String(x || '').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+  let opsMemo = null;
+  const opsLoad = async () => {
+    if (opsMemo && Date.now() - opsMemo.t < 60000) return opsMemo.v;
+    let v = null; try { v = await M.oneOf('ops', 'program'); } catch { v = null; }
+    if (!v || !Array.isArray(v.sessions)) v = null;
+    opsMemo = v ? { t: Date.now(), v } : null; return v;
+  };
+  M.opsLoad = opsLoad;
+
+  const opsAxis = (P, k) => P.axes.find(a => a.k === k) || { k, nm: k, c: '#555' };
+  const opsByDate = (P) => { const m = new Map(); for (const s of [...P.sessions].sort((a, b) => a.d.localeCompare(b.d) || P.axes.findIndex(x => x.k === a.ax) - P.axes.findIndex(x => x.k === b.ax))) { if (!m.has(s.d)) m.set(s.d, []); m.get(s.d).push(s); } return m; };
+  const opsMine = (P) => { const me = opsNorm(M.state.user?.name || ''); return me.length > 3 ? P.sessions.filter(s => s.by.some(b => opsNorm(b) === me)) : []; };
+
+  const opsCard = (P, s, open = false) => { const a = opsAxis(P, s.ax); return `
+    <details class="ops-s" style="--ax:${esc(a.c)}" ${open ? 'open' : ''}>
+      <summary><span class="ops-ax">${esc(a.nm)} · ${s.n}</span><b class="ops-t">${esc(s.t)}</b>
+        ${s.sub ? `<span class="muted ops-sub">${esc(s.sub)}</span>` : ''}
+        <span class="ops-by">${s.by.map(b => `<span class="tag${(P.guests || []).includes(b) ? ' mut' : ''}">${esc(b)}</span>`).join(' ')}</span></summary>
+      <div class="ops-body">
+        ${s.src.length ? `<h4>المصادر</h4><ul>${s.src.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${s.ideas.length ? `<h4>الأفكار الأساسية</h4><ul>${s.ideas.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${s.goal ? `<h4>الكفاءة المستهدفة</h4><p>${esc(s.goal)}</p>` : ''}
+        ${!s.src.length && !s.ideas.length && !s.goal ? '<p class="muted">لا تفاصيل أخرى في البرنامج.</p>' : ''}
+      </div></details>`; };
+
+  const opsMeet = (P, d, list, open) => `<section class="ops-meet"><header><b>الخميس ${esc(opsDay(d))}</b>
+      <span class="muted">${list.map(s => esc(opsAxis(P, s.ax).nm)).join(' + ')}</span></header>
+      ${list.map(s => opsCard(P, s, open)).join('')}</section>`;
+
+  M.route('ops', async (view, tab) => {
+    const P = await opsLoad();
+    if (!P) { view.innerHTML = `<div class="card">${empty('لا جداول تشغيل لهذه المنظومة', 'تظهر هنا حين تُضاف إليها جداول برنامجها.')}</div>`; return; }
+    tab = ['next', 'cal', 'axes', 'people', 'rules'].includes(tab) ? tab : 'next';
+    const by = opsByDate(P), dates = [...by.keys()], today = opsToday();
+    const TABS = [['next', 'القادم'], ['cal', 'التقويم'], ['axes', 'المحاور'], ['people', 'المؤطّرون'], ['rules', 'القواعد']];
+    let body = '';
+    if (tab === 'next') {
+      const up = dates.filter(d => d >= today);
+      const mine = opsMine(P).filter(s => s.d >= today);
+      const days = up.length ? Math.round((new Date(up[0]) - new Date(today)) / 864e5) : 0;
+      body = up.length ? `
+        ${mine.length ? `<div class="msg info"><b>حصّتك القادمة:</b> ${esc(mine[0].t)} — ${esc(opsAxis(P, mine[0].ax).nm)}، الخميس ${esc(opsDay(mine[0].d))}</div>` : ''}
+        <p class="ops-count">${days === 0 ? 'اللقاء <b>اليوم</b>' : days === 1 ? 'اللقاء <b>غدًا</b>' : `اللقاء القادم بعد <b>${days}</b> يومًا`}</p>
+        ${opsMeet(P, up[0], by.get(up[0]), true)}
+        ${up.length > 1 ? `<h3 class="ops-h">بعده</h3>${up.slice(1, 4).map(d => opsMeet(P, d, by.get(d), false)).join('')}` : ''}`
+        : `<div class="card">${empty('انتهت مواعيد البرنامج', 'آخر لقاء فيه كان الخميس ' + opsDay(dates[dates.length - 1]) + '.')}</div>`;
+    } else if (tab === 'cal') {
+      const months = new Map(); for (const d of dates) { const k = d.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(d); }
+      body = `<div class="row" style="justify-content:flex-end;margin-bottom:.6rem"><button class="btn-2 btn-s" data-ops-print>طباعة الجدول</button></div>
+        ${[...months].map(([k, ds]) => `<div class="card ops-month${k < today.slice(0, 7) ? ' past' : ''}"><h3>${OPS_MO[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}</h3>
+          ${ds.map(d => `<div class="ops-row${d === dates.find(x => x >= today) ? ' now' : ''}"><span class="ops-d">${Number(d.slice(8))}</span><div>
+            ${by.get(d).map(s => `<div class="ops-li" style="--ax:${esc(opsAxis(P, s.ax).c)}"><span class="ops-ax">${esc(opsAxis(P, s.ax).nm)}</span> <b>${esc(s.t)}</b> <span class="muted">— ${s.by.map(esc).join('، ')}</span></div>`).join('')}
+          </div></div>`).join('')}</div>`).join('')}`;
+    } else if (tab === 'axes') {
+      const cur = sessionStorage.getItem('mq-ops-ax') || P.axes[0].k;
+      const list = P.sessions.filter(s => s.ax === cur).sort((a, b) => a.n - b.n);
+      body = `<div class="ops-chips">${P.axes.map(a => `<button class="${a.k === cur ? '' : 'btn-2 '}btn-s" data-ops-ax="${esc(a.k)}" style="--ax:${esc(a.c)}">${esc(a.nm)} <span class="muted">${P.sessions.filter(s => s.ax === a.k).length}</span></button>`).join('')}</div>
+        ${list.map(s => `<div class="ops-dated"><span class="muted">الخميس ${esc(opsDay(s.d))}${s.d < today ? ' · مضى' : ''}</span>${opsCard(P, s)}</div>`).join('')}`;
+    } else if (tab === 'people') {
+      const cnt = new Map(); for (const s of P.sessions) for (const b of s.by) cnt.set(b, (cnt.get(b) || 0) + 1);
+      const people = [...cnt].sort((a, b) => a[0].localeCompare(b[0], 'ar'));
+      const pick = sessionStorage.getItem('mq-ops-p') || '';
+      const own = people.filter(([n]) => !(P.guests || []).includes(n)), guests = people.filter(([n]) => (P.guests || []).includes(n));
+      const chip = ([n, c]) => `<button class="${n === pick ? '' : 'btn-2 '}btn-s" data-ops-p="${esc(n)}">${esc(n)} <span class="muted">${c}</span></button>`;
+      const ps = pick ? P.sessions.filter(s => s.by.includes(pick)).sort((a, b) => a.d.localeCompare(b.d)) : [];
+      body = `<div class="card"><h3 style="margin-top:0">المؤطّرون (${own.length})</h3><div class="ops-chips">${own.map(chip).join('')}</div>
+          ${guests.length ? `<h3>الضيوف (${guests.length})</h3><div class="ops-chips">${guests.map(chip).join('')}</div>` : ''}</div>
+        ${pick ? `<h3 class="ops-h">حصص ${esc(pick)} (${ps.length})</h3>${ps.map(s => `<div class="ops-dated"><span class="muted">الخميس ${esc(opsDay(s.d))}${s.d < today ? ' · مضى' : ''}</span>${opsCard(P, s)}</div>`).join('')}`
+          : '<p class="muted">اختر اسمًا لترى حصصه وتواريخها.</p>'}`;
+    } else {
+      body = `<div class="card"><h3 style="margin-top:0">قواعد البرنامج</h3><dl class="ops-rules">${(P.rules || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+        ${P.plan ? `<div class="card"><h3 style="margin-top:0">توزيع المحاور على اللقاءات</h3><div class="tw"><table class="stack st1"><thead><tr><th>اللقاء</th><th>الشهر الأوّل</th><th>الشهر الثاني</th></tr></thead>
+          <tbody>${P.plan.map(r => `<tr>${r.map((c, i) => i ? `<td>${esc(c)}</td>` : `<td><b>${esc(c)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+          <p class="muted" style="font-size:.8rem;margin:.6rem 0 0">الشهر الأوّل: الأشهر 1 و3 و5 و7…؛ الشهر الثاني: الأشهر 2 و4 و6 و8…</p></div>` : ''}
+        ${(P.final || []).length ? `<div class="card"><h3 style="margin-top:0">الكفاءات الختامية</h3>${P.final.map(f => `<p>${esc(f)}</p>`).join('')}</div>` : ''}`;
+    }
+    view.innerHTML = `<div class="page-head"><div><h2>${esc(P.title || 'جداول التشغيل')}</h2>
+        <p class="muted" style="margin:0">${P.sessions.length} حصّة في ${P.axes.length} محاور · لقاء كلّ خميس</p></div></div>
+      <div class="ops-tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? '' : 'btn-2 '}btn-s" data-ops-tab="${k}">${t}</button>`).join('')}</div>
+      ${body}`;
+    $$('[data-ops-tab]', view).forEach(b => b.onclick = () => M.go('ops', b.dataset.opsTab));
+    $$('[data-ops-ax]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-ops-ax', b.dataset.opsAx); M.go('ops', 'axes'); });
+    $$('[data-ops-p]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-ops-p', b.dataset.opsP === sessionStorage.getItem('mq-ops-p') ? '' : b.dataset.opsP); M.go('ops', 'people'); });
+    $('[data-ops-print]', view)?.addEventListener('click', () => {
+      const rows = dates.map(d => `<tr><td style="white-space:nowrap">${esc(opsDay(d))}</td><td>${by.get(d).map(s => `${esc(opsAxis(P, s.ax).nm)}: <b>${esc(s.t)}</b>`).join('<br>')}</td><td>${by.get(d).map(s => s.by.map(esc).join('، ')).join('<br>')}</td></tr>`).join('');
+      const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', 'err');
+      w.document.write(printable(P.title || 'جداول التشغيل', `<table><thead><tr><th>الخميس</th><th>المحور والموضوع</th><th>المؤطّر</th></tr></thead><tbody>${rows}</tbody></table>`));
+      w.document.close(); setTimeout(() => w.print(), 300);
+    });
+  });
+
   /* ===================== حول مُرتقى ===================== */
   const ABOUT_URL = 'https://aminenoureddinean39-hash.github.io/murtaqa/';
   const LADDER = [
@@ -1810,6 +1906,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
         ${M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
+        <div id="hub-ops"></div>
         <div class="mods">
           ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
@@ -1825,6 +1922,13 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </section>`;
 
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
+    opsLoad().then(P => {
+      const el = $('#hub-ops', view); if (!P || !el) return;
+      const t = opsToday(), by = opsByDate(P), d = [...by.keys()].find(x => x >= t);
+      el.innerHTML = `<button class="ops-hub" data-go-ops><span class="ops-hub-k">${icon('calendar')} ${esc(P.title || 'جداول التشغيل')}</span>
+        ${d ? `<b>اللقاء القادم: الخميس ${esc(opsDay(d))}</b><span class="muted">${by.get(d).map(s => esc(s.t) + ' — ' + s.by.map(esc).join('، ')).join(' · ')}</span>` : '<b>انتهت مواعيد البرنامج</b>'}</button>`;
+      $('[data-go-ops]', el).onclick = () => M.go('ops');
+    });
     $$('[data-locked]').forEach(b => b.onclick = () => toast(`مشروع «${b.dataset.locked}» قائم في المنظومة، لكنّه ليس ضمن صلاحيتك. إن احتجت العمل فيه فاطلبه من الإدارة.`));
   });
 
