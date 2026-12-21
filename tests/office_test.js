@@ -230,6 +230,69 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.click('[data-crok]'); await pg.waitForTimeout(400);
   check('central approved general', (await M(async (a) => (await Murtaqa.rowsOf('office_reports')).find(r => r.post === 'general').status, null)) === 'معتمد');
 
+  // ---------- 9ب) أوتاد للنشاطات والرحلات: سجلّ واحد، واعتماد على مرحلتين للمبيت ----------
+  check('field kind went to awtad', (await M(async (id) => (await Murtaqa.oneOf('activities', id)).project, aid)) === 'awtad');
+  await as('act');
+  check('act: awtad allowed', (await M(() => Murtaqa.allowedViews())).includes('awtad'));
+  await go('awtad'); await pg.click('[data-awnew]'); await pg.waitForSelector('.modal [name=title]');
+  const fut = await M(() => [Murtaqa.daysAgo(-10), Murtaqa.daysAgo(-11)]);
+  await pg.fill('.modal [name=title]', 'مبيت الأخوّة'); await pg.selectOption('.modal [name=kind]', 'مبيت');
+  await pg.fill('.modal [name=start]', fut[0]); await pg.fill('.modal [name=end]', fut[1]);
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#aform');
+  const wid = await M(() => Murtaqa.state.arg);
+  await pg.click('[data-ptpick]'); await pg.waitForSelector('.modal [data-pall]');
+  await pg.click('.modal [data-pall]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
+  check('participants from groups', (await pg.$$eval('[data-pt]', e => e.length)) === 2);
+  await pg.click('[data-ptadd]'); await pg.waitForTimeout(400);
+  await pg.fill('[data-pt]:nth-child(3) [name=pt_n]', 'ضيف من الحيّ');
+  for (const i of [1, 2]) await pg.selectOption(`[data-pt]:nth-child(${i}) [name=pt_s]`, 'مؤكَّد');
+  await pg.check('[data-pt]:nth-child(1) [name=pt_c]');
+  await pg.fill('[data-pt]:nth-child(1) [name=pt_h]', 'حساسية من الفول السوداني');
+  await pg.fill('[data-pt]:nth-child(1) [name=pt_t]', 'مجموعة الصدّيق');
+  await pg.selectOption('[data-pt]:nth-child(3) [name=pt_s]', 'معتذر');
+  await pg.click('[data-sfadd]'); await pg.waitForTimeout(400);
+  await pg.fill('[data-sf] [name=sf_n]', 'المربّي سالم');
+  await pg.click('[data-pgadd]'); await pg.waitForTimeout(400);
+  await pg.selectOption('[data-pg] [name=pg_d]', '2'); await pg.fill('[data-pg] [name=pg_h]', '05:30'); await pg.fill('[data-pg] [name=pg_t]', 'صلاة الفجر وأذكار الصباح');
+  await pg.fill('[name=gather_place]', 'مقرّ النادي'); await pg.fill('[name=packing]', 'غطاء\nمصحف');
+  await pg.click('[data-asave]'); await pg.waitForTimeout(500);
+  const w1 = await M(async (id) => await Murtaqa.oneOf('activities', id), wid);
+  check('awtad card saved', w1.project === 'awtad' && w1.participants.length === 3 && w1.participants[0].consent === 1 && w1.participants[0].group === 'فوج الأنصار'
+    && w1.participants[2].name === 'ضيف من الحيّ' && w1.staff.length === 1 && w1.program[0].day === 2 && w1.packing.length === 2, JSON.stringify(w1.participants));
+  await shot('awtad-activity');
+  // الرئيس يعتمد، فيبقى ينتظر أوتاد المركزي
+  await as('head'); await go('activity', wid);
+  await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  const w2 = await M(async (id) => await Murtaqa.oneOf('activities', id), wid);
+  check('overnight: club approved, waits central', w2.status === 'مقترح' && !!w2.club_ok && !w2.central_ok);
+  await go('activity', wid); check('head cannot approve twice', !(await pg.$('[data-aappr]')));
+  check('head: health note hidden? (editor sees it)', !!(await pg.$('[name=pt_h]')));
+  await go('activities');
+  check('head follows awtad in club calendar', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('ينتظر اعتماد أوتاد المركزي'));
+  await shot('awtad-head-calendar');
+  // المربّي لا يرى أوتاد، ورئيس نادٍ آخر لا يفتح البطاقة
+  await as('mentor'); check('mentor: no awtad', !(await M(() => Murtaqa.allowedViews())).includes('awtad'));
+  await go('activity', wid); check('mentor (same club) sees card without guardian data', !(await pg.$('[name=pt_h]')) && !(await pg.content()).includes('حساسية'));
+  await as('other'); await go('activity', wid); check('other club blocked', !!(await pg.$('.msg.err')));
+  await as('owner'); await go('awtad');
+  check('central sees attention', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('ينتظر اعتماد أوتاد المركزي'));
+  await go('activity', wid); await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  check('central approved', (await M(async (id) => (await Murtaqa.oneOf('activities', id)).status, wid)) === 'معتمد');
+  await go('awtad');
+  check('attention: consent missing', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('أذونات أولياء ناقصة: 1'));
+  await shot('awtad-page');
+  // التعداد
+  await as('act'); await go('activity', wid);
+  for (const n of [1, 2]) { await pg.check(`.a-roll tbody tr:nth-child(${n}) [name=ro]`); await pg.waitForTimeout(250); }
+  await pg.check('.a-roll tbody tr:nth-child(1) [name=rb]'); await pg.waitForTimeout(400);
+  const w3 = await M(async (id) => await Murtaqa.oneOf('activities', id), wid);
+  check('roll saved', Object.keys(w3.roll.out).length === 2 && Object.keys(w3.roll.back).length === 1 && w3.participants.length === 3);
+  await go('awtad');
+  check('attention: missing return', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('لم يُسجَّل رجوع 1'));
+  await pg.setViewportSize({ width: 390, height: 844 }); await go('activity', wid); await shot('awtad-roll-phone'); await pg.setViewportSize({ width: 1200, height: 900 });
+  const hc = await M(async () => await Murtaqa.api.get('/hub/counts'));
+  check('hub counts awtad', hc.awtad && hc.awtad[1][0] === 2, JSON.stringify(hc.awtad));
+
   // ---------- 10) مكتبي للرئيس، والهاتف ----------
   await as('head'); await go('office'); await shot('office-mine-head');
   check('head: weekly + composition', !!(await pg.$('[data-wksave]')) && (await pg.$$eval('.card h2', e => e.some(x => x.textContent.includes('تشكيلة المكتب')))));

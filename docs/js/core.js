@@ -294,21 +294,6 @@ const Murtaqa = (() => {
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers' },
       { k: 'age', t: 'السنّ', type: 'number', col: 1 },
       { k: 'phone', t: 'الهاتف', type: 'text', col: 1 },
-      { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
-    // ----- أوتاد -----
-    trips: { module: 'awtad', label: 'النشاط', fields: [
-      { k: 'name', t: 'الاسم', type: 'text', req: 1, col: 1 },
-      { k: 'kind', t: 'النوع', type: 'select', opts: ['مخيّم', 'رحلة', 'دورة'], col: 1 },
-      { k: 'start', t: 'من', type: 'date', col: 1 },
-      { k: 'end', t: 'إلى', type: 'date', col: 1 },
-      { k: 'place', t: 'المكان', type: 'text', col: 1 },
-      { k: 'owner', t: 'المسؤول', type: 'text', col: 1 },
-      { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
-    trip_members: { module: 'awtad', label: 'المشارك', fields: [
-      { k: 'name', t: 'الاسم', type: 'text', req: 1, col: 1 },
-      { k: 'trip_id', t: 'النشاط', type: 'ref', ref: 'trips' },
-      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
-      { k: 'phone', t: 'الهاتف', type: 'text', col: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] }
   };
   // وثائق تحمل صفوفًا لكلّ شخص (تسميع الزاد، حضور مدرسة الرواحل)
@@ -418,6 +403,8 @@ const Murtaqa = (() => {
     // مسؤول التكوين يعمل في مدرسة الرواحل، ومسؤول «هذه سبيلي» في مشروعها
     if (roles.includes('training') && !modules.includes('rawahil')) modules.push('rawahil');
     if (roles.includes('sabili_lead') && !modules.includes('sabili')) modules.push('sabili');
+    // مسؤول الأنشطة هو ممثّل أوتاد في ناديه: يرى نشاطات ناديه الميدانية فيها
+    if (roles.includes('activities') && !modules.includes('awtad')) modules.push('awtad');
     state.scope = {
       // المتابع المركزي: يرى الكلّ ويضيف ويعدّل في الكلّ، ويعتمد التقارير نهائيًّا
       all: roles.includes('followup'), clubs, groups, modules,
@@ -1615,7 +1602,11 @@ const Murtaqa = (() => {
       if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
       if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], [await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']];
       if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'ملتحق']];
-      if (okModule('awtad')) out.awtad = [[await cnt('trips', r => (r.end || r.start || '') >= t), 'نشاط قادم'], [await cnt('trip_members'), 'مشارك']];
+      if (okModule('awtad')) {
+        const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && okClub(a.club_id));
+        out.awtad = [[aw.filter(a => (a.end || a.start || '') >= t).length, 'نشاط قادم'],
+          [aw.reduce((n, a) => n + (a.participants || []).filter(p => p.state === 'مؤكَّد').length, 0), 'مشارك مؤكَّد']];
+      }
       return out;
     }
 
@@ -1880,8 +1871,8 @@ const Murtaqa = (() => {
       if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
         if (m.due && m.due >= iso(now) && ['مسنَد', 'جارٍ'].includes(m.status))
           out.push({ date: m.due, t: `ثغر: ${m.title}`, s: m.owner || 'هذه سبيلي', view: 'sabili' });
-      if (okModule('awtad')) for (const t of await rowsOf('trips'))
-        if (t.start && t.start >= iso(now)) out.push({ date: t.start, t: `${t.kind || 'نشاط'}: ${t.name}`, s: t.place || 'أوتاد', view: 'awtad' });
+      if (okModule('awtad')) for (const a of (await rowsOf('activities')).filter(x => x.project === 'awtad' && x.status !== 'ملغى' && okClub(x.club_id)))
+        if (a.start && a.start >= iso(now)) out.push({ date: a.start, t: `${a.kind || 'نشاط'}: ${a.title}`, s: a.place || 'أوتاد', view: 'activity', arg: a.id });
       if (okModule('nour')) for (const c of (await rowsOf('centers')).filter(x => okClub(x.club_id)))
         if (c.start && c.start >= iso(now)) out.push({ date: c.start, t: `انطلاق مركز النور — ${c.season}`, s: clubName(c.club_id), view: 'nour' });
       return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12);
@@ -1911,7 +1902,7 @@ const Murtaqa = (() => {
         if (hit(t.full_name)) push('متكوّن', t.full_name, 'مدرسة الرواحل', 'rawahil');
       if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
         if (hit(m.title) || hit(m.owner)) push('ثغر', m.title, m.owner || 'هذه سبيلي', 'sabili');
-      if (okModule('awtad')) for (const t of await rowsOf('trips')) if (hit(t.name)) push('نشاط', t.name, 'أوتاد', 'awtad');
+      if (okModule('awtad')) for (const a of (await rowsOf('activities')).filter(x => x.project === 'awtad' && okClub(x.club_id))) if (hit(a.title)) push('نشاط', a.title, 'أوتاد', 'activity', a.id);
       if (okModule('nour')) for (const c of await rowsOf('campers')) if (hit(c.full_name)) push('ملتحق بالنور', c.full_name, 'مركز النور', 'nour');
       return res;
     }
@@ -2187,7 +2178,7 @@ const Murtaqa = (() => {
     if (officeOnly()) {
       const v = ['hub', 'tasks', ...OFF, 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
       if (tg) v.push('tg'); if (duty) v.push('duty');
-      for (const k of ['rawahil', 'sabili']) if (okModule(k)) v.push(k);
+      for (const k of ['rawahil', 'sabili', 'awtad']) if (okModule(k)) v.push(k);
       return v;
     }
     const v = ['hub', 'tasks', 'visits', 'visit', 'guide', 'activities', 'activity'];
