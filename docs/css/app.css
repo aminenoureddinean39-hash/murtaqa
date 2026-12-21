@@ -950,8 +950,6 @@ td,th{line-height:1.6}
 .lib-tabs{display:flex;gap:.25rem;margin:0 0 1rem;padding:.25rem;background:var(--surface-2);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
 .lib-tabs button{flex:1;min-width:max-content;background:transparent;color:var(--ink-2);border:0;box-shadow:none;border-radius:10px;font-weight:600}
 .lib-tabs button.on{background:var(--surface);color:var(--brand);box-shadow:var(--sh)}
-.lib-tf{display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--ink-3)}
-.lib-tf select{width:auto;padding:.35rem .5rem;font-size:.85rem}
 .lib-mods{margin-bottom:1rem}
 .lib-mods button{background:var(--surface);color:var(--ink-2);border:1px solid var(--line);box-shadow:none;border-radius:999px;padding:.4rem .9rem}
 .lib-mods button small{margin-inline-start:.35rem;color:var(--ink-3);font-weight:400}
