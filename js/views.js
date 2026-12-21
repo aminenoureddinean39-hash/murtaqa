@@ -737,13 +737,7 @@ img{width:34mm;height:34mm}
   });
 
   /* ===================== أوتاد ===================== */
-  M.route('awtad', async (view) => {
-    const { tab, pane } = modulePage(view, { key: 'awtad', title: 'أوتاد',
-      sub: 'للنشاطات والرحلات',
-      tabs: [{ k: 'trips', t: 'الأنشطة' }, { k: 'trip_members', t: 'المشاركون' }] });
-    if (tab.k === 'trips') return entityPane(pane, 'trips', { emptyHint: 'مخيّم أو رحلة أو دورة، بتاريخها ومكانها ومسؤولها.' });
-    return entityPane(pane, 'trip_members', { emptyHint: 'أضف الأنشطة أوّلًا ثمّ وزّع عليها المشاركين.' });
-  });
+  // أوتاد للنشاطات والرحلات: في js/office.js (بطاقة النشاط نفسها، بطبقتها الميدانية)
 
   /* ===================== محرّر جلسة (تسميع / لقاء) ===================== */
   M.route('rowdoc', async (view, arg) => {
