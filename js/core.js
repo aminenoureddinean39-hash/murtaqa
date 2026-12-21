@@ -2210,11 +2210,13 @@ const Murtaqa = (() => {
     d.className = 'more-sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'كلّ الصفحات');
     d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
       <div class="more-who"><span><b>${esc(state.user.full_name)}</b><small>${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button></div>
+      ${window.MurtaqaCloud?.moreLine?.() || ''}
       <nav class="more-nav">${$('#nav').innerHTML}</nav>
       <button type="button" class="more-about" data-about>حول مُرتقى · الفيديو التعريفي</button></div>`;
     $$('.more-nav button', d).forEach(b => b.onclick = () => { closeMore(); go(b.dataset.k); });
     $('[data-theme-btn]', d).onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
     $('[data-about]', d).onclick = () => { closeMore(); go('about'); };
+    $('[data-mq-org]', d)?.addEventListener('click', () => { closeMore(); window.MurtaqaCloud?.accountSheet?.(); });
     d.onclick = (e) => { if (e.target === d) closeMore(); };
     document.body.appendChild(d);
     document.addEventListener('keydown', escMore);
@@ -2280,6 +2282,7 @@ const Murtaqa = (() => {
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
     paintMod(key, state.arg);
+    document.documentElement.dataset.page = key;
     $$('#nav button').forEach(a => a.classList.toggle('active', a.dataset.k === key));
     $$('#tabbar button[data-k]').forEach(a => a.classList.toggle('active', a.dataset.k === key));
     $('#tabbar [data-more]')?.classList.toggle('active', !TABS.includes(key));

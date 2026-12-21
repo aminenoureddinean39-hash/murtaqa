@@ -251,6 +251,16 @@
     const s = document.createElement('span'); s.className = 'mq-acts';
     s.innerHTML = `<button type="button" class="btn-2 btn-s" data-mq-bell aria-label="الإشعارات" title="الإشعارات"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span>الإشعارات</span></button>${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-me>حسابي</button><button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
     root.appendChild(s);
+    // اسم المنظومة الحاليّة شارةً صغيرة في الشريط العلويّ؛ لمسها يفتح «حسابي» وفيه التبديل
+    const o = root.id === 'who' ? curOrg() : null;
+    if (o && (o.kind === 'trial' || orgs.length > 1)) {
+      const c = document.createElement('button'); c.type = 'button'; c.dataset.mqOrg = '';
+      c.className = 'btn-2 btn-s mq-orgchip' + (o.kind === 'trial' ? ' trial' : '');
+      c.title = 'المنظومة الحاليّة — اضغط للتبديل'; c.setAttribute('aria-label', 'المنظومة الحاليّة: ' + (o.kind === 'trial' ? 'مساحتك التجريبيّة' : o.name) + '. اضغط للتبديل');
+      c.innerHTML = `<i aria-hidden="true"></i><span>${o.kind === 'trial' ? 'مساحتك التجريبيّة' : esc(o.name)}</span>`;
+      c.addEventListener('click', accountSheet);
+      s.prepend(c);
+    }
     $('[data-mq-bell]', s)?.addEventListener('click', bellSheet);
     $('[data-mq-install]', s)?.addEventListener('click', installHelp);
     $('[data-mq-out]', s).addEventListener('click', signOut);
@@ -441,17 +451,24 @@
   }
   function switchOrg(id) { setOrg(id); localStorage.setItem(ORG_KEY + '_pick', '1'); memo.clear(); location.reload(); }
 
-  // شريط رفيع أعلى الصفحة: أين أنا؟
+  // المساحة التجريبيّة وحدها لها شريط تعريف، في الصفحة الرئيسة فقط (css)، ويُغلق
+  const BAR_X = () => 'mq_trialbar_x|' + org;
   function orgBar() {
     const o = curOrg(); $('#mq-orgbar')?.remove();
-    if (!o || (o.kind !== 'trial' && orgs.length < 2)) return;
-    const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar' + (o.kind === 'trial' ? ' trial' : '');
-    b.innerHTML = o.kind === 'trial'
-      ? `<span><b>مساحتك التجريبيّة</b> — كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
-         <button type="button" class="btn-2 btn-s" data-o>الانضمام إلى منظومة · التحويل</button>`
-      : `<span>أنت في <b>${esc(o.name)}</b></span><button type="button" class="btn-2 btn-s" data-o>تبديل المنظومة</button>`;
+    if (!o || o.kind !== 'trial') return;
+    try { if (localStorage.getItem(BAR_X()) && o.req !== 'pending') return; } catch { /* لا تخزين */ }
+    const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
+    b.innerHTML = `<span><b>مساحتك التجريبيّة</b> — كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
+       <span class="mq-orgbar-a"><button type="button" class="btn-2 btn-s" data-o>الانضمام إلى منظومة · التحويل</button><button type="button" class="mq-x" data-ox aria-label="إخفاء هذا التنبيه" title="إخفاء">×</button></span>`;
     $('[data-o]', b).onclick = accountSheet;
+    $('[data-ox]', b).onclick = () => { try { localStorage.setItem(BAR_X(), '1'); } catch { /* لا تخزين */ } b.remove(); };
     const app = $('#app'), v = $('#view'); if (app && v) app.insertBefore(b, v);
+  }
+  // سطر في «المزيد»: أين أنا، وزرّ التبديل
+  function moreLine() {
+    const o = curOrg();
+    if (!o || (o.kind !== 'trial' && orgs.length < 2)) return '';
+    return `<div class="mq-more-org"><span>${o.kind === 'trial' ? '<b>مساحتك التجريبيّة</b>' : `أنت في <b>${esc(o.name)}</b>`}</span><button type="button" class="btn-2 btn-s" data-mq-org>${o.kind === 'trial' ? 'الانضمام · التحويل' : 'تبديل المنظومة'}</button></div>`;
   }
 
   // بطاقات المنظومات في «حسابي»
@@ -687,7 +704,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { seatLink, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard };
+  window.MurtaqaCloud = { seatLink, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

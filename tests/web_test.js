@@ -205,7 +205,7 @@ const srv = http.createServer((q, r) => {
   await post('/test/owner', { email: 'owner@x.org' });
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/أمين المدير/.test(await pg.textContent('#who')) && !!(await pg.$('#who [data-mq-out]')), 'owner enters, header has sign-out');
-  check(await M(() => JSON.parse(localStorage.mq_org_pick || '0') === 0 && localStorage.mq_org === 'main') && /أنت في/.test(await pg.textContent('#mq-orgbar')), 'owner opens the main system by default');
+  check(await M(() => JSON.parse(localStorage.mq_org_pick || '0') === 0 && localStorage.mq_org === 'main') && !!(await pg.$('#who .mq-orgchip')) && !(await pg.$('#mq-orgbar')), 'owner opens the main system by default; org name sits in the header, no bar');
   check(await M(async () => (await Murtaqa.api.get('/clubs')).length) === 0, 'main system does not show trial data');
   const ids = await M(async () => {
     const api = Murtaqa.api;
@@ -262,7 +262,7 @@ const srv = http.createServer((q, r) => {
   check(await rawWrite('main', 'access_requests/evil') === 403, 'no forged join requests');
   // يطلب تحويل مساحته إلى منظومة
   const mentorTrial = await M(() => localStorage.mq_org);
-  await pg.click('#mq-orgbar [data-o]'); await pg.waitForSelector('[data-adm] [data-req]', { timeout: 5000 }).catch(() => {});
+  await pg.click('#who [data-mq-org]'); await pg.waitForSelector('[data-adm] [data-req]', { timeout: 5000 }).catch(() => {});
   await pg.fill('[data-req] input[name=nm]', 'جمعية النور'); await pg.click('[data-req] button'); await pg.waitForTimeout(500);
   check(orgs[mentorTrial]?.req === 'pending', 'trial owner requests a real system');
   await pg.click('.mq-me [data-x]');

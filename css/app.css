@@ -1231,8 +1231,9 @@ td,th{line-height:1.6}
 .ab-hero video{display:block;margin:0 auto .5rem;width:min(320px,100%);aspect-ratio:9/16;border-radius:24px;background:#111;box-shadow:var(--sh-2)}
 .ab-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.7rem;margin-top:1rem}
 .ab-mod{display:flex;flex-direction:column;align-items:center;gap:.25rem;text-align:center;padding:.8rem .4rem;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2)}
-.ab-mod .sq{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;color:#fff;overflow:hidden}
-.ab-mod .sq img{width:100%;height:100%;object-fit:contain}
+.ab-mod .sq{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;color:#fff;overflow:hidden}
+.ab-mod .sq.has-logo{background:#FBF8F1;box-shadow:0 0 0 1px rgba(212,169,79,.45),0 6px 16px -8px rgba(0,0,0,.35)}
+.ab-mod .sq img{width:80%;height:80%;object-fit:contain}
 .ab-mod small{color:var(--ink-3)}
 .ab-ladder{list-style:none;margin:.4rem 0 0;padding:0;display:grid;gap:.55rem}
 .ab-ladder li{display:grid;gap:.2rem}
@@ -1288,4 +1289,17 @@ td,th{line-height:1.6}
 :root:not([data-theme=light]) .topbar::before{opacity:0}
 :root:not([data-theme=light]) .chip.on,:root:not([data-theme=light]) .wsc.on,:root:not([data-theme=light]) .lib-mods button.on,:root:not([data-theme=light]) .ai-modes button.on{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
 :root:not([data-theme=light]) .bar i,:root:not([data-theme=light]) .bar>span{filter:saturate(.8)}
+}
+
+/* الوضع الليليّ (٢): المساحات الكبيرة بلون المشروع تُطفأ قليلًا فلا تبهر،
+   والاختيارات المفعّلة تأخذ لون الأزرار نفسه، والتنبيه الإعلاميّ يصير هادئًا */
+:where(:root[data-theme=dark]) .states input:checked+label,:root[data-theme=dark] .chip:has(input:checked),:root[data-theme=dark] .ai-depthsel button.on,:root[data-theme=dark] .prep-n{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
+:root[data-theme=dark] .cs-step.done,:root[data-theme=dark] .mr-screen .mr-head{background:linear-gradient(135deg,color-mix(in srgb,var(--brand) 34%,#13121A),color-mix(in srgb,var(--brand) 16%,#13121A));border-color:color-mix(in srgb,var(--brand) 45%,transparent)}
+:root[data-theme=dark] .msg.info{background:color-mix(in srgb,var(--gold) 9%,var(--surface));color:var(--ink-2);border:1px solid color-mix(in srgb,var(--gold) 32%,transparent)}
+:root[data-theme=dark] .msg.info b{color:var(--gold)}
+@media (prefers-color-scheme: dark){
+:where(:root:not([data-theme=light])) .states input:checked+label,:root:not([data-theme=light]) .chip:has(input:checked),:root:not([data-theme=light]) .ai-depthsel button.on,:root:not([data-theme=light]) .prep-n{background:var(--btn-bg);border-color:var(--btn-bg);color:#fff}
+:root:not([data-theme=light]) .cs-step.done,:root:not([data-theme=light]) .mr-screen .mr-head{background:linear-gradient(135deg,color-mix(in srgb,var(--brand) 34%,#13121A),color-mix(in srgb,var(--brand) 16%,#13121A));border-color:color-mix(in srgb,var(--brand) 45%,transparent)}
+:root:not([data-theme=light]) .msg.info{background:color-mix(in srgb,var(--gold) 9%,var(--surface));color:var(--ink-2);border:1px solid color-mix(in srgb,var(--gold) 32%,transparent)}
+:root:not([data-theme=light]) .msg.info b{color:var(--gold)}
 }

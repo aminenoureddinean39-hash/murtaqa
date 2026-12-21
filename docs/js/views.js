@@ -1767,7 +1767,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <div class="card"><header><h3>ما مُرتقى</h3></header>
           <p>كثيرًا ما تتفرّق متابعة الناشئة بين دفاتر ورقيّة ومجموعات محادثة وجداول متناثرة، فيضيع الأثر وتتكرّر الجهود. مُرتقى يجمع ذلك في منظومةٍ واحدة: يسجّل المربّي حصّته في دقائق، ويرى المسؤول صورة ناديه في لمحة، وتقرأ الإدارة الأرقام شهرًا بشهر.</p>
           <div class="ab-mods">${MODULES.map(m => `<div class="ab-mod">
-            <span class="sq" style="background:linear-gradient(145deg,${m.g})">${m.logo ? `<img src="${esc(m.logo)}" alt="">` : icon(m.ic)}</span>
+            ${m.logo ? `<span class="sq has-logo"><img src="${esc(m.logo)}" alt=""></span>` : `<span class="sq" style="background:linear-gradient(145deg,${m.g})">${icon(m.ic)}</span>`}
             <b>${esc(m.nm)}</b><small>${esc(m.ds)}</small></div>`).join('')}</div>
         </div>
 
