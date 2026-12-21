@@ -1363,3 +1363,59 @@ td,th{line-height:1.6}
 .ops-rules{display:grid;grid-template-columns:max-content 1fr;gap:.5rem 1rem;margin:0}
 .ops-rules dt{font-weight:700}.ops-rules dd{margin:0;color:var(--ink-2);line-height:1.7}
 @media(max-width:600px){.ops-rules{grid-template-columns:1fr}.ops-rules dd{margin-bottom:.4rem}}
+
+/* ===== مكتب النادي ===== */
+.og-intro p,.og-p p{margin:.2rem 0 .5rem;line-height:1.85}
+.og-toc{margin:0 0 1rem}
+.og-toc a{text-decoration:none;color:var(--ink-2)}
+.og-sec h2{color:var(--brand)}
+.og-part{margin-top:.9rem}
+.og-part h3{font-size:1rem;margin:0 0 .45rem;color:var(--brand-2);display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.og-list{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}
+.og-list li{display:flex;gap:.65rem;align-items:baseline;line-height:1.75}
+.og-list li b{color:var(--gold);font-variant-numeric:tabular-nums;font-size:.86rem;flex:0 0 auto}
+.og-note{margin:.5rem 0 0;color:var(--ink-2);font-size:.9rem}
+.og-hist summary{cursor:pointer;font-weight:600}
+.og-hist ul{margin:.5rem 0 0;padding-inline-start:1.1rem;font-size:.84rem;color:var(--ink-2)}
+.og-ed{border:1px solid var(--line);border-radius:var(--r-s);padding:.6rem .8rem;margin:0 0 .8rem}
+.og-ed legend{font-weight:700;font-size:.82rem;color:var(--brand-2);padding:0 .3rem}
+.of-pledge{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.of-pledge svg{width:16px;height:16px}
+.of-h{font-family:var(--display);font-size:1.15rem;margin:1.3rem 0 .7rem}
+.of-posts{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-bottom:1rem}
+.of-post .chips{margin-bottom:.4rem}
+.of-duties{margin-top:.5rem}
+.of-duties summary{cursor:pointer;font-weight:600;font-size:.86rem;color:var(--brand-2)}
+.of-duties .og-list{margin-top:.5rem;font-size:.88rem}
+.of-week{display:flex;flex-wrap:wrap;gap:.35rem}
+.of-row,.a-row{display:flex;gap:.7rem;align-items:center;width:100%;text-align:start;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--line-2);border-radius:0;padding:.55rem .2rem}
+.of-row{flex-direction:column;align-items:flex-start;gap:.1rem}
+.of-row:hover,.a-row:hover{background:var(--brand-tint);color:var(--ink)}
+.of-row .muted,.a-row .muted{font-size:.78rem;font-weight:500}
+.m-agenda input,.m-agenda textarea{min-width:6rem}
+.m-agenda [name=ag_t]{min-width:15rem}.m-agenda [name=ag_m]{width:4.5rem;min-width:0}.m-agenda textarea{min-height:2.7rem}
+.m-agenda td:first-child{width:2rem;color:var(--gold);font-weight:700}
+.m-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.2rem 0 1.2rem}
+.a-month h3{font-size:.95rem;margin:1rem 0 .3rem;color:var(--brand-2)}
+.a-month:first-child h3{margin-top:0}
+.a-d{display:grid;place-items:center;min-width:3.4rem;padding:.2rem;border-radius:10px;background:var(--brand-tint);font-size:.72rem;color:var(--ink-2)}
+.a-d b{font-size:1.15rem;color:var(--brand);line-height:1.1}
+.a-b{display:grid;flex:1;gap:.05rem}
+.a-row.past{opacity:.72}
+.a-status{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:0 0 .9rem}
+.a-status span{font-size:.76rem;font-weight:600;padding:.18rem .65rem;border-radius:999px;background:var(--surface-2);color:var(--ink-3);border:1px solid var(--line)}
+.a-status span.on{background:var(--brand-soft);color:var(--brand-2);border-color:var(--brand-soft)}
+.a-status .a-ready{margin-inline-start:auto;background:var(--gold-soft);color:var(--gold);border-color:var(--gold-soft)}
+.a-n{display:inline-grid;place-items:center;width:1.55rem;height:1.55rem;border-radius:50%;background:var(--brand);color:#fff;font-size:.8rem;font-family:inherit}
+.a-h3{font-size:.9rem;margin:.9rem 0 .35rem;color:var(--brand-2)}
+.a-safe{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.6rem}
+.a-sec textarea{min-height:4.5rem}
+.cr-auto{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .8rem}
+.cr-auto span{font-size:.78rem;font-weight:600;padding:.2rem .6rem;border-radius:999px;background:var(--brand-tint);color:var(--brand-2);border:1px solid var(--brand-soft)}
+.cr-parts{display:grid;gap:.5rem;margin-bottom:1rem}
+.cr-part{border:1px solid var(--line);border-radius:var(--r-s);padding:.55rem .8rem}
+.cr-part summary{cursor:pointer;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.cr-part p{margin:.3rem 0;font-size:.9rem}
+tr.cr-gen td{background:var(--brand-tint)}
+.d-open{border-color:var(--brand-soft);box-shadow:inset 0 3px 0 var(--brand)}
+@media (max-width:600px){.a-d{min-width:2.9rem}.m-actions button{flex:1}}

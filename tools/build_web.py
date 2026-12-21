@@ -16,7 +16,7 @@ def copy(a, b):
 OUT.mkdir(exist_ok=True)
 copy(ROOT / 'css/app.css', OUT / 'css/app.css')
 copy(SRC / 'cloud.css', OUT / 'css/cloud.css')
-for f in ('core.js', 'views.js', 'library.js', 'quran.js'):
+for f in ('core.js', 'views.js', 'library.js', 'office.js', 'quran.js'):
     copy(ROOT / 'js' / f, OUT / 'js' / f)
 copy(SRC / 'cloud.js', OUT / 'js/cloud.js')
 copy(SRC / 'config.js', OUT / 'js/config.js')          # رابط المشروع ومفتاحه العامّ
@@ -58,7 +58,7 @@ assert 'js/cloud.js' in html and 'Murtaqa.boot()' not in html and 'manifest.webm
 
 # عامل الخدمة: رقم نسخة من بصمة الملفّات، فيتحدّث التطبيق عند كلّ بناء جديد
 shell = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/cloud.css', 'js/config.js', 'js/cloud.js',
-         'js/vendor/qrcode.min.js', 'js/quran.js', 'js/core.js', 'js/views.js', 'js/library.js',
+         'js/vendor/qrcode.min.js', 'js/quran.js', 'js/core.js', 'js/views.js', 'js/library.js', 'js/office.js',
          'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'] + \
         ['fonts/' + n for n in FONTS if n.endswith('.woff2')] + ['logos/' + n for n in LOGOS]
 h = hashlib.sha256()

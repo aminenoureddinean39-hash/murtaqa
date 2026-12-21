@@ -1,0 +1,246 @@
+// اختبار مكتب النادي: الصفات الجديدة ونطاقها، الدليل والميثاق، الاجتماعات وقراراتها، بطاقة النشاط، الإعلام، المداومة، تقارير المكتب
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..'), OUT = path.join(__dirname, 'out');
+const QR = path.resolve(__dirname, '..', 'web-src', 'vendor', 'qrcode.min.js');
+const srv = http.createServer((q, r) => {
+  const u = decodeURIComponent(q.url.split('?')[0]);
+  const f = path.join(ROOT, u === '/' ? 'index.html' : u);
+  try { const b = fs.readFileSync(f); r.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8' }); r.end(b); }
+  catch { r.writeHead(404); r.end(); }
+}).listen(8771);
+
+const MOCK = `
+(() => {
+  const role = localStorage.getItem('role') || 'owner';
+  const store = window.__store = JSON.parse(localStorage.getItem('st') || '{}');
+  const persist = () => localStorage.setItem('st', JSON.stringify(store));
+  const snap = (p) => { const id = p.split('/').pop(); const d = store[p];
+    return { exists: !!d, id, data: () => JSON.parse(JSON.stringify(d || {})) }; };
+  const db = {
+    doc: (p) => ({ get: async () => snap(p), set: async (v) => { store[p] = JSON.parse(JSON.stringify(v)); persist(); },
+      update: async (v) => { store[p] = { ...(store[p] || {}), ...JSON.parse(JSON.stringify(v)) }; persist(); },
+      delete: async () => { delete store[p]; persist(); } }),
+    collection: (c) => ({ get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(c + '/') && k.split('/').length === 2).map(snap) }) })
+  };
+  const names = { owner: 'المدير', head: 'الرئيس كريم', sec: 'الكاتب سمير', act: 'منشّط الأنشطة', media: 'الإعلامي مراد', duty: 'المداوم نبيل', mentor: 'المربّي سالم', other: 'رئيس آخر' };
+  const user = { me: async () => ({ name: names[role] }), isOwner: async () => role === 'owner', id: async () => role };
+  window.__saved = [];
+  const dl = { save: async (o) => { window.__saved.push(o); } };
+  window.claude = { use: async (n) => n === 'db' ? db : n === 'user' ? user : n === 'downloads' ? dl : null };
+  window.open = () => null;
+})();`;
+
+const log = (...a) => console.log(...a);
+let fails = 0;
+const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  — ' + extra : '')); };
+
+(async () => {
+  const br = await chromium.launch();
+  const ctx = await br.newContext({ viewport: { width: 1200, height: 900 } });
+  const errors = [];
+  await ctx.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ body: fs.readFileSync(QR), contentType: 'text/javascript' }));
+  await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
+  await ctx.addInitScript(MOCK);
+  const pg = await ctx.newPage();
+  pg.on('pageerror', e => errors.push('PAGEERR ' + e.message));
+  pg.on('console', m => m.type() === 'error' && errors.push('CONSOLE ' + m.text()));
+  const M = (fn, ...a) => pg.evaluate(fn, ...a);
+  const shot = async (n, full = true) => { await pg.waitForTimeout(400); await pg.screenshot({ path: `${OUT}/${n}.png`, fullPage: full }); };
+  const as = async (role) => { await M((r) => localStorage.setItem('role', r), role); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(250); };
+  const go = async (v, a) => { await M(([v, a]) => Murtaqa.go(v, a), [v, a ?? null]); await pg.waitForTimeout(350); };
+  const err = async () => (await pg.$$eval('.toast', e => e.map(x => x.textContent).join(' | ')).catch(() => ''));
+
+  await pg.goto('http://localhost:8771/'); await pg.waitForSelector('#app:not(.hidden)');
+  const ids = await M(async () => {
+    const api = Murtaqa.api;
+    await api.post('/clubs', { name: 'نادي الفتح' }); await api.post('/clubs', { name: 'نادي النور' }); await Murtaqa.loadRefs();
+    const club = Murtaqa.state.clubs.find(c => c.name === 'نادي الفتح').id, other = Murtaqa.state.clubs.find(c => c.name === 'نادي النور').id;
+    await api.post('/groups', { name: 'فوج الأنصار', club_id: club, level: 'بنيان' }); await Murtaqa.loadRefs();
+    const g1 = Murtaqa.state.groups.find(g => g.name === 'فوج الأنصار').id;
+    for (const n of ['أحمد', 'بلال']) await api.post('/members', { full_name: n, group_id: g1 });
+    const acc = (id, o) => { window.__store['access/' + id] = { modules: ['manhal'], status: 'active', ...o }; };
+    acc('head', { name: 'الرئيس كريم', role: 'club_manager', roles: ['club_manager'], club_id: club });
+    acc('sec', { name: 'الكاتب سمير', role: 'secretary', roles: ['secretary'], club_id: club });
+    acc('act', { name: 'منشّط الأنشطة', role: 'activities', roles: ['activities'], club_id: club });
+    acc('media', { name: 'الإعلامي مراد', role: 'media', roles: ['media'], club_id: club });
+    acc('duty', { name: 'المداوم نبيل', role: 'duty', roles: ['duty'], club_id: club });
+    acc('mentor', { name: 'المربّي سالم', role: 'mentor', roles: ['mentor'], group_ids: [g1], club_id: club });
+    acc('other', { name: 'رئيس آخر', role: 'club_manager', roles: ['club_manager'], club_id: other });
+    localStorage.setItem('st', JSON.stringify(window.__store));
+    return { club, other, g1 };
+  });
+  log('seeded');
+
+  // ---------- 1) الدليل: الإدارة تنشئه وتعدّله ----------
+  await go('guide'); await pg.click('[data-gstart]'); await pg.waitForTimeout(500);
+  check('guide skeleton created', await M(async () => !!(await Murtaqa.oneOf('guide', 'club'))));
+  await M(async () => {
+    const g = await Murtaqa.oneOf('guide', 'club'); delete g.id;
+    for (const s of g.sections) for (const p of s.parts) {
+      if (p.post === 'activities') p.items = ['إعداد رزنامة الأنشطة', 'تقييم الأنشطة'];
+      if (p.post === 'duty') p.items = ['فتح المقرّ', 'إغلاق المقرّ بعد التأكّد من سلامته'];
+      if (p.kind === 'charter') p.items = ['الإخلاص في العمل', 'الالتزام بالمواعيد', 'المحافظة على خصوصية المتربّين'];
+    }
+    await Murtaqa.docOf('guide', 'club').set(g);
+  });
+  await go('guide');
+  await pg.click('[data-gedit="0"]'); await pg.waitForSelector('.modal [name=pi_0]');
+  await pg.fill('.modal [name=pi_0]', 'بناء جيل صالح\nتأهيل المربّين');
+  await pg.fill('.modal [name=note]', 'أضفت أهداف النادي');
+  await pg.click('.modal .foot [data-i="1"]'); await pg.waitForTimeout(500);
+  const g1 = await M(async () => await Murtaqa.oneOf('guide', 'club'));
+  check('guide section edited + history', g1.sections[0].parts[0].items.length === 2 && g1.history[0].note === 'أضفت أهداف النادي');
+  await shot('office-guide');
+
+  // ---------- 2) نطاق صفات المكتب ----------
+  await as('duty');
+  const dv = await M(() => Murtaqa.allowedViews());
+  check('duty: office views, no member pages', dv.includes('duty') && dv.includes('office') && !dv.includes('members') && !dv.includes('dashboard') && !dv.includes('tg'), dv.join(','));
+  check('duty: role label', (await pg.$eval('#who', e => e.textContent)).includes('المداوم'));
+  check('duty: hub CTA is office', await pg.$eval('.pill-cta', e => e.dataset.go === 'office'));
+  await go('members'); check('duty: members blocked', await M(() => Murtaqa.state.view) === 'hub');
+  await as('media');
+  const mv = await M(() => Murtaqa.allowedViews());
+  check('media: tg yes, duty no', mv.includes('tg') && !mv.includes('duty'));
+  await as('mentor');
+  const tv = await M(() => Murtaqa.allowedViews());
+  check('mentor: activities yes, office no', tv.includes('activities') && !tv.includes('office') && !tv.includes('meetings'));
+
+  // ---------- 3) الميثاق ومكتبي ----------
+  await as('act');
+  check('hub: charter banner', !!(await pg.$('[data-hsign]')));
+  await go('office'); await shot('office-mine-act');
+  check('office: my duties from guide', (await pg.$$eval('.of-duties li', e => e.length)) === 2);
+  await pg.click('[data-sign]'); await pg.waitForSelector('.modal [name=ok]');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(300);
+  check('charter needs tick', (await M(async () => await Murtaqa.oneOf('pledges', 'act'))) === null);
+  await pg.check('.modal [name=ok]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
+  check('charter signed', !!(await M(async () => await Murtaqa.oneOf('pledges', 'act'))));
+
+  // ---------- 4) الاجتماع: الحضور والقرارات تصير مهامّ ----------
+  await as('head');
+  await go('meetings'); await pg.click('[data-mnew]'); await pg.waitForSelector('.modal [name=kind]');
+  await pg.selectOption('.modal [name=kind]', 'اجتماع شهري');
+  await pg.fill('.modal [name=place]', 'مقرّ النادي');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform');
+  const mid = await M(() => Murtaqa.state.arg);
+  const inv = await pg.$$eval('[name=att]', e => e.map(x => x.dataset.k));
+  check('meeting: office invited (not mentor)', inv.includes('sec') && inv.includes('duty') && !inv.includes('mentor'), inv.join(','));
+  check('meeting: template agenda', (await pg.$$eval('[data-ag]', e => e.length)) === 5);
+  await pg.click('[data-dcadd]'); await pg.waitForTimeout(400);
+  await pg.fill('[data-dc] [name=dc_t]', 'إعداد رزنامة الفصل الثاني');
+  await pg.selectOption('[data-dc] [name=dc_o]', { label: 'منشّط الأنشطة (مسؤول الأنشطة)' });
+  await pg.fill('[data-dc] [name=dc_d]', '2027-01-15');
+  await pg.click('[data-allp]');
+  await pg.selectOption('[name=att][data-k="duty"]', 'غائب بعذر');
+  await pg.fill('[name=summary]', 'قُيّم الشهر ووُزّعت مهامّ الشهر القادم.');
+  await pg.click('[data-mheld]'); await pg.waitForTimeout(600);
+  const m1 = await M(async (id) => await Murtaqa.oneOf('meetings', id), mid);
+  const t1 = await M(async () => (await Murtaqa.rowsOf('tasks')).filter(t => t.kind === 'office'));
+  check('meeting held + decision task', m1.status === 'منعقد' && t1.length === 1 && t1[0].assignee_id === 'act' && m1.decisions[0].task_id === t1[0].id);
+  check('meeting: attendance saved', m1.att.duty === 'غائب بعذر' && m1.att.sec === 'حاضر');
+  await shot('office-meeting');
+  await pg.click('[data-mok]'); await pg.waitForTimeout(400);
+  check('minutes approved', (await M(async (id) => await Murtaqa.oneOf('meetings', id), mid)).status === 'معتمد');
+  // رئيس نادٍ آخر لا يرى
+  await as('other');
+  await go('meeting', mid);
+  check('other club cannot open meeting', !!(await pg.$('.msg.err')));
+
+  // ---------- 5) المكلَّف ينجز القرار ----------
+  await as('act');
+  await go('tasks');
+  check('act sees decision task', (await pg.$$eval('[data-tclose]', e => e.length)) === 1);
+  await pg.click('[data-tclose]'); await pg.waitForSelector('.modal [name=content]');
+  await pg.fill('.modal [name=content]', 'أُعدّت الرزنامة وعُرضت على الرئيس');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
+  check('decision done', (await M(async () => (await Murtaqa.rowsOf('tasks')).find(t => t.kind === 'office'))).status === 'أُنجزت');
+
+  // ---------- 6) بطاقة النشاط ----------
+  await go('activities'); await pg.click('[data-anew]'); await pg.waitForSelector('.modal [name=title]');
+  await pg.fill('.modal [name=title]', 'خرجة إلى الواحة');
+  await pg.selectOption('.modal [name=kind]', 'خرجة');
+  await pg.fill('.modal [name=start]', '2026-12-10');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#aform');
+  const aid = await M(() => Murtaqa.state.arg);
+  await pg.fill('[name=goals]', 'تقوية الأخوّة\nالتأمّل في خلق الله');
+  await pg.click('[data-lgdef]'); await pg.waitForTimeout(400);
+  await pg.waitForTimeout(400); const nlg = await pg.$$eval('[data-lg]', e => e.length); check('logistics suggested', nlg === 6, String(nlg));
+  await pg.check('[name=sf_consent]');
+  await pg.click('[data-asave]'); await pg.waitForTimeout(400);
+  const a1 = await M(async (id) => await Murtaqa.oneOf('activities', id), aid);
+  check('activity saved', a1.goals.length === 2 && a1.safety.consent === 1 && a1.status === 'مقترح');
+  check('activities officer cannot approve', !(await pg.$('[data-aappr]')));
+  await as('head'); await go('activity', aid);
+  await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  await go('activity', aid);
+  check('approved; past date opens evaluation', (await M(async (id) => (await Murtaqa.oneOf('activities', id)).status, aid)) === 'معتمد' && !!(await pg.$('[name=ev_actual]')));
+  await pg.fill('[name=ev_actual]', '14'); await pg.selectOption('[name=ev_rating]', 'جيّد'); await pg.selectOption('[name=ev_g0]', 'تحقّق');
+  await pg.fill('[name=ev_good]', 'انضباط الرواحل في الطريق');
+  await pg.click('[data-aeval]'); await pg.waitForTimeout(400);
+  const a2 = await M(async (id) => await Murtaqa.oneOf('activities', id), aid);
+  check('evaluated', a2.status === 'مقيَّم' && a2.eval.actual === 14 && a2.eval.goals[0] === 'تحقّق' && a2.logistics.length === 6, JSON.stringify({ s: a2.status, e: a2.eval, l: a2.logistics.length }));
+  await shot('office-activity');
+
+  // ---------- 7) الإعلام ----------
+  await as('media'); await go('activity', aid);
+  await pg.click('[data-atg]'); await pg.waitForTimeout(600);
+  check('coverage drafted from activity', await M(() => Murtaqa.state.view) === 'tg' && (await M(async () => (await Murtaqa.rowsOf('tg_posts')).length)) === 1);
+  await pg.click('[data-tcfg]'); await pg.waitForSelector('.modal [name=tg]');
+  await pg.fill('.modal [name=tg]', '@nadi_alfath'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
+  await pg.click('[data-tedit]'); await pg.waitForSelector('.modal [name=status]');
+  await pg.selectOption('.modal [name=status]', 'منشور');
+  await pg.click('.modal .foot [data-i="1"]'); await pg.waitForTimeout(300);
+  check('privacy: photos need consent', (await M(async () => (await Murtaqa.rowsOf('tg_posts'))[0].status)) === 'فكرة', await err());
+  await pg.check('.modal [name=consent]'); await pg.click('.modal .foot [data-i="1"]'); await pg.waitForTimeout(400);
+  check('published with consent', (await M(async () => (await Murtaqa.rowsOf('tg_posts'))[0].status)) === 'منشور');
+  await shot('office-tg');
+
+  // ---------- 8) المداومة ----------
+  await as('duty'); await go('duty');
+  await pg.click('[data-dopen]'); await pg.waitForSelector('#dcard');
+  await pg.fill('#f_vn', 'وليّ أحمد'); await pg.click('[data-vadd]'); await pg.waitForTimeout(400);
+  await pg.fill('#f_faults', 'عطل في إنارة القاعة الكبرى');
+  await pg.click('[data-dreport]'); await pg.waitForSelector('.modal [name=to]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
+  const ft = await M(async () => (await Murtaqa.rowsOf('tasks')).find(t => t.source === 'duty'));
+  check('fault became task for head', !!ft && ft.assignee_id === 'head');
+  await pg.fill('#f_handover', 'المفتاح الاحتياطي عند الرئيس');
+  await pg.click('[data-dclose]'); await pg.waitForTimeout(300);
+  check('close needs safety tick', (await M(async () => (await Murtaqa.rowsOf('duty_log'))[0].status)) === 'مفتوح');
+  await pg.check('[name=safe]'); await pg.click('[data-dclose]'); await pg.waitForTimeout(400);
+  const dl = await M(async () => (await Murtaqa.rowsOf('duty_log'))[0]);
+  check('duty closed', dl.status === 'مُغلق' && dl.visitors.length === 1 && dl.handover && dl.close);
+  await go('duty'); check('handover shown next time', (await pg.$eval('.msg.info', e => e.textContent).catch(() => '')).includes('المفتاح الاحتياطي'));
+  await shot('office-duty');
+
+  // ---------- 9) التقارير ----------
+  await as('act'); await go('creports');
+  const mo = await M(() => new Date().toISOString().slice(0, 7));
+  await go('creport', `${ids.club}|${mo}|activities`);
+  check('activities report editable', !!(await pg.$('[name=programs]')));
+  await pg.fill('[name=programs]', 'خرجة إلى الواحة'); await pg.click('[data-crup]'); await pg.waitForTimeout(400);
+  await go('creport', `${ids.club}|${mo}|media`);
+  check('act cannot write media report', !(await pg.$('[name=posts]')));
+  await as('head'); await go('creport', `${ids.club}|${mo}|general`);
+  check('general shows post report', (await pg.$$eval('.cr-part', e => e.filter(x => x.textContent.includes('خرجة إلى الواحة')).length)) === 1);
+  await pg.fill('[name=summary]', 'شهر منتظم'); await pg.click('[data-crup]'); await pg.waitForTimeout(400);
+  await shot('office-report-general');
+  await as('owner'); await go('creport', `${ids.club}|${mo}|general`);
+  await pg.click('[data-crok]'); await pg.waitForTimeout(400);
+  check('central approved general', (await M(async (a) => (await Murtaqa.rowsOf('office_reports')).find(r => r.post === 'general').status, null)) === 'معتمد');
+
+  // ---------- 10) مكتبي للرئيس، والهاتف ----------
+  await as('head'); await go('office'); await shot('office-mine-head');
+  check('head: weekly + composition', !!(await pg.$('[data-wksave]')) && (await pg.$$eval('.card h2', e => e.some(x => x.textContent.includes('تشكيلة المكتب')))));
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await go('meeting', mid); await shot('office-meeting-phone');
+  await go('activity', aid); await shot('office-activity-phone');
+  await pg.setViewportSize({ width: 1200, height: 900 });
+
+  check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
+  log(fails ? `FAILED: ${fails}` : 'ALL OK');
+  log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
+  await br.close(); srv.close();
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.log('FAIL', e.message); process.exit(1); });

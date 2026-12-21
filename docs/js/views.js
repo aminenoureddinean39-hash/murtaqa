@@ -60,12 +60,12 @@
   }
 
   function closeTask(t) {
-    if (t.kind === 'cell') return modal({ title: 'إنجاز توجيه',
+    if (t.kind === 'cell' || t.kind === 'office') return modal({ title: t.kind === 'office' ? 'إنجاز مهمّة' : 'إنجاز توجيه',
       body: `<div class="msg info" style="margin-top:0"><b>التوجيه:</b> ${esc(t.title)}${t.note ? `<br>${esc(t.note)}` : ''}
           <br><span class="muted">${esc(nz(t.reason, ''))}${t.created_by ? ' — ' + esc(t.created_by) : ''}</span></div>
         ${field('تاريخ الإنجاز', 'date', { type: 'date', value: today() })}
         ${area('ما الذي أُنجز؟', 'content', '', 'ما الذي فعلته، ومع من، وما النتيجة…')}
-        <p class="muted" style="margin:0;font-size:.8rem">يظهر ما كتبته لمن وجّهك، وفي تقرير الشهر القادم تحت «ما وُجِّه في التقرير السابق».</p>`,
+        <p class="muted" style="margin:0;font-size:.8rem">${t.kind === 'office' ? 'يظهر ما كتبته في الاجتماع القادم تحت «متابعة قرارات الاجتماع السابق».' : 'يظهر ما كتبته لمن وجّهك، وفي تقرير الشهر القادم تحت «ما وُجِّه في التقرير السابق».'}</p>`,
       actions: [{ label: 'حفظ الإنجاز', run: async (b) => {
         const v = vals(b);
         if (!v.content.trim()) throw new Error('اكتب ما أُنجز');
@@ -86,7 +86,7 @@
   }
 
   async function cancelTask(t) {
-    if (!(await M.confirmBox(t.kind === 'cell' ? 'إلغاء هذا التوجيه؟ يبقى في السجلّ ملغًى.' : `إلغاء مهمّة متابعة ${t.member_name}؟ تبقى في السجلّ ملغاة.`))) return;
+    if (!(await M.confirmBox(t.kind === 'cell' || t.kind === 'office' ? 'إلغاء هذا التوجيه؟ يبقى في السجلّ ملغًى.' : `إلغاء مهمّة متابعة ${t.member_name}؟ تبقى في السجلّ ملغاة.`))) return;
     await api.put('/tasks/' + t.id, { cancel: true }); toast('أُلغيت'); M.render();
   }
 
@@ -105,9 +105,10 @@
     const find = (id) => tasks.find(x => x.id === id);
     $$('[data-tclose]', root).forEach(b => b.onclick = () => closeTask(find(b.dataset.tclose)));
     $$('[data-tedit]', root).forEach(b => b.onclick = () => { const t = find(b.dataset.tedit);
-      if (t.kind === 'cell') return editDirective(t);
+      if (t.kind === 'cell' || t.kind === 'office') return editDirective(t);
       assignTask({ id: t.member_id, full_name: t.member_name, group_id: t.group_id }, '', t); });
     $$('[data-cellrep]', root).forEach(b => b.onclick = () => M.go('cell_report', b.dataset.cellrep));
+    $$('[data-tmeet]', root).forEach(b => b.onclick = () => M.go('meeting', b.dataset.tmeet));
     $$('[data-tcancel]', root).forEach(b => b.onclick = () => cancelTask(find(b.dataset.tcancel)));
     $$('[data-tprof]', root).forEach(b => b.onclick = () => memberProfile(b.dataset.tprof));
   }
@@ -223,6 +224,7 @@ img{width:34mm;height:34mm}
           <div class="muted" style="font-size:.76rem;margin-top:.25rem">بالربط يظهر باسم المقعد في المنظومة كلّها، وتُضبط صفته وفوجه تلقائيًّا؛ ويبقى اسم حسابه ظاهرًا لكم هنا.</div></div>` : ''}
         ${field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
         <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
+          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل.</div>
           <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
             <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
               <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''}
@@ -260,6 +262,8 @@ img{width:34mm;height:34mm}
       if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
       if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'].includes(r)) && !group_ids.length && !v.staff_id)
         throw new Error('اختر فوج المربّي من «الأفواج»؛ فبه يسجّل حصصه وموادّها');
+      if (roles.some(r => [...M.CLUB_HEADS, ...M.OFFICE_ROLES].includes(r)) && !v.club_id)
+        throw new Error('صفات مكتب النادي تعمل في نادٍ بعينه: اختر النادي');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
       await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, modules: modules.length ? modules : ['manhal'] });
       M.render(); toast('حُفظ النطاق');
@@ -845,7 +849,9 @@ img{width:34mm;height:34mm}
         ${shown.length ? `<div class="tw"><table class="stack"><thead><tr><th>الراحلة / التوجيه</th><th>الفوج</th><th>يتولّاها</th>
           <th>السبب</th><th>${st === M.TASK_OPEN ? 'الموعد' : 'الحال'}</th><th></th></tr></thead><tbody>
           ${shown.map(t => `<tr${t.overdue ? ' class="late"' : ''}>
-            <td>${t.kind === 'cell'
+            <td>${t.kind === 'office'
+                ? `<span class="tag">${esc(t.source === 'duty' ? 'من المداومة' : 'قرار')}</span> <b>${esc(t.title)}</b>${t.meeting_id ? `<div><button class="btn-link" style="font-size:.76rem" data-tmeet="${esc(t.meeting_id)}">من ${esc(t.meeting_title || 'الاجتماع')}</button></div>` : ''}`
+                : t.kind === 'cell'
                 ? `<span class="tag gold">توجيه</span> <b>${esc(t.title)}</b>${t.report_id ? `<div><button class="btn-link" style="font-size:.76rem" data-cellrep="${esc(t.club_id)}|${esc(t.period || '')}">من تقرير ${esc(t.period ? t.period.replace(/^[lm]:/, '') : '')}</button></div>` : ''}`
                 : `<button class="btn-link" data-tprof="${esc(t.member_id)}"><b>${esc(t.member_name)}</b></button>`}
               <div class="muted" style="font-size:.74rem">أُسندت ${esc(t.created)}${t.created_by ? ' — ' + esc(t.created_by) : ''}</div></td>
@@ -857,7 +863,7 @@ img{width:34mm;height:34mm}
                   <div class="muted" style="font-size:.78rem;max-width:22rem">${esc(nz(t.outcome, ''))}</div>`
               : `<span class="tag mut">أُلغيت ${esc(t.closed || '')}</span>`}</td>
             <td style="white-space:nowrap">${t.status === M.TASK_OPEN && !M.readOnly() ? `
-              <button class="btn-s" data-tclose="${esc(t.id)}">${icon('check')} ${t.kind === 'cell' ? 'إنجاز' : 'إغلاق بمتابعة'}</button>
+              <button class="btn-s" data-tclose="${esc(t.id)}">${icon('check')} ${t.kind === 'cell' || t.kind === 'office' ? 'إنجاز' : 'إغلاق بمتابعة'}</button>
               <button class="btn-link" data-tedit="${esc(t.id)}">تعديل</button>
               <button class="btn-link bad" data-tcancel="${esc(t.id)}">إلغاء</button>` : ''}</td>
           </tr>`).join('')}</tbody></table></div>`
@@ -1904,9 +1910,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <section class="hub">
         <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="مُرتقى" onerror="this.remove()">
         <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
-        ${M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
+        ${M.officeOnly() ? `<button class="pill-cta" data-go="office"><span>افتح مكتبي</span><i aria-hidden="true"></i></button>`
+          : M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
-        <div id="hub-ops"></div>
+        <div id="hub-ops"></div><div id="hub-office"></div>
         <div class="mods">
           ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
@@ -1929,11 +1936,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${d ? `<b>اللقاء القادم: الخميس ${esc(opsDay(d))}</b><span class="muted">${by.get(d).map(s => esc(s.t) + ' — ' + s.by.map(esc).join('، ')).join(' · ')}</span>` : '<b>انتهت مواعيد البرنامج</b>'}</button>`;
       $('[data-go-ops]', el).onclick = () => M.go('ops');
     });
+    if (M.hooks.hubOffice) M.hooks.hubOffice($('#hub-office', view)).catch(() => {});
     $$('[data-locked]').forEach(b => b.onclick = () => toast(`مشروع «${b.dataset.locked}» قائم في المنظومة، لكنّه ليس ضمن صلاحيتك. إن احتجت العمل فيه فاطلبه من الإدارة.`));
   });
 
   /* ===================== اللوحة ===================== */
-  const printable = (title, body) => `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+  const printable = M.printable = (title, body) => `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
     <title>${esc(title)}</title><style>
       body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#16201c;margin:24px;line-height:1.6}
       h1{font-size:19px;margin:0 0 4px;color:#0F4C3A} p{margin:2px 0;font-size:13px;color:#55605a}

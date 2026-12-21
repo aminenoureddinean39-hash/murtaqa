@@ -50,7 +50,12 @@ const Murtaqa = (() => {
     bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2ZM10 21h4',
     spark: 'M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1-5.1-1.9 5.1-1.9ZM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z',
     copy: 'M9 8.5h9.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 19.5V10A1.5 1.5 0 0 1 9 8.5ZM16.5 8.5V5A1.5 1.5 0 0 0 15 3.5H5.5A1.5 1.5 0 0 0 4 5v9.5A1.5 1.5 0 0 0 5.5 16h2',
-    info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.5M12 7.6v.1'
+    info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.5M12 7.6v.1',
+    brief: 'M4.5 7.5h15A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V9a1.5 1.5 0 0 1 1.5-1.5ZM9 7.5V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2M3 13h18',
+    flag: 'M5 21V4M5 4.5h11.5l-2 4 2 4H5',
+    send: 'M21 3.5 3 10.8l6.6 2.6L12.2 20 21 3.5ZM9.6 13.4 21 3.5',
+    key: 'M14.5 13a4.5 4.5 0 1 0-4.4-5.4L3 14.7V18h3.3v-2.2h2.2v-2.2h2.1l1.1-1.1A4.5 4.5 0 0 0 14.5 13ZM16 7.8v.1',
+    print: 'M7 8.5V3.5h10v5M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5.5A1.5 1.5 0 0 1 5 8.5h14a1.5 1.5 0 0 1 1.5 1.5v5.5A1.5 1.5 0 0 1 19 17h-2M7 14h10v6.5H7z'
   };
   const icon = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n] || ''}"/></svg>`;
@@ -338,11 +343,23 @@ const Murtaqa = (() => {
   /* ======== الصلاحيات والنطاق ======== */
   const ROLES = {
     admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-    mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة'
+    mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة',
+    // مكتب النادي (دليل إدارة النادي التربوي): كلّ صفة مربوطة بنادي صاحبها
+    secretary: 'مسؤول الإدارة', activities: 'مسؤول الأنشطة', media: 'مسؤول الإعلام', sabili_lead: 'مسؤول هذه سبيلي',
+    training: 'مسؤول التكوين', duty: 'المداوم'
   };
-  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead', 'mentor', 'assistant', 'raheel'];
+  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
+    'module_lead', 'mentor', 'assistant', 'raheel'];
+  // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل
+  const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
+  const CLUB_HEADS = ['club_manager', 'club_followup'];
   // صاحب صفة «راحلة» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
+  // صاحب صفات المكتب وحدها (دون صفة تربوية): لا يرى صفحات الأفواج والرواحل
+  const officeOnly = () => !state.admin && !!state.user && (state.user.roles || []).some(r => OFFICE_ROLES.includes(r))
+    && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || r === 'raheel');
+  // عضو مكتب نادٍ: رئيسه ومتابعه وأصحاب صفات المكتب، والإدارة والمتابع المركزي على كلّ النوادي
+  const inOffice = () => !!state.user && (state.admin || has('followup') || [...CLUB_HEADS, ...OFFICE_ROLES].some(has));
   const rolesOf = (a) => {
     const r = (Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor']).filter(x => ROLES[x]);
     return r.length ? ROLE_ORDER.filter(x => r.includes(x)) : ['mentor'];
@@ -397,7 +414,10 @@ const Murtaqa = (() => {
     const roles = rolesOf(doc), role = roles[0];
     const clubs = doc?.club_id ? [doc.club_id] : [];
     const groups = Array.isArray(doc?.group_ids) ? doc.group_ids : [];
-    const modules = Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : ['manhal'];
+    const modules = [...(Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : ['manhal'])];
+    // مسؤول التكوين يعمل في مدرسة الرواحل، ومسؤول «هذه سبيلي» في مشروعها
+    if (roles.includes('training') && !modules.includes('rawahil')) modules.push('rawahil');
+    if (roles.includes('sabili_lead') && !modules.includes('sabili')) modules.push('sabili');
     state.scope = {
       // المتابع المركزي: يرى الكلّ ويضيف ويعدّل في الكلّ، ويعتمد التقارير نهائيًّا
       all: roles.includes('followup'), clubs, groups, modules,
@@ -719,7 +739,8 @@ const Murtaqa = (() => {
   /* ---------- النسخ الاحتياطي ---------- */
   const BACKUP_COLS = ['clubs', 'groups', 'members', 'sessions', 'staff', 'followups', 'axes',
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
-    'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops'];
+    'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
+    'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg'];
 
   /* ---------- الخليّة: متابع النادي ← رئيس النادي ← المتابع المركزي ---------- */
   const CR = { DRAFT: 'مسوّدة', HEAD: 'عند رئيس النادي', CENTRAL: 'عند المتابع المركزي', RET: 'مُعاد للتعديل', OK: 'معتمد' };
@@ -754,6 +775,11 @@ const Murtaqa = (() => {
     mine: !!state.myId && t.assignee_id === state.myId,
     group_name: groupOf(t.group_id)?.name || '—', club_name: clubName(t.club_id || groupOf(t.group_id)?.club_id) });
   const cellTaskOk = (t) => okClubLead(t.club_id) || (t.group_id && okGroup(t.group_id)) || (state.myId && t.assignee_id === state.myId);
+  // مهامّ المكتب (قرارات الاجتماعات، أعطال المداومة): يراها مكتب النادي ومن أُسندت إليه، ويديرها الرئيس ومسؤول الإدارة ومتابع النادي
+  const myClub = (cid) => state.admin || has('followup') || (!!cid && state.user?.club_id === cid);
+  const officeTaskOk = (t) => (inOffice() && myClub(t.club_id)) || (state.myId && t.assignee_id === state.myId);
+  const canManageOffice = (t) => !state.suspended && state.writable && myClub(t.club_id)
+    && (state.admin || ['followup', 'club_manager', 'club_followup', 'secretary'].some(has) || (state.myId && t.by_id === state.myId));
   const canManageCell = (t) => !state.suspended && (state.admin || (okClubLead(t.club_id) && (state.writable || has('followup'))));
   const clubsInScope = () => state.clubs.filter(c => state.admin || state.scope.all || (state.scope.clubLevel && state.scope.clubs.includes(c.id)));
   function inboxOf(reps, acc) {
@@ -1371,7 +1397,8 @@ const Murtaqa = (() => {
       return out;
     }
     if (path === '/tasks' && method === 'GET') {
-      let rows = (await rowsOf('tasks')).filter(t => t.kind === 'cell' ? cellTaskOk(t) : (okGroup(t.group_id) || (state.myId && t.assignee_id === state.myId)));
+      let rows = (await rowsOf('tasks')).filter(t => t.kind === 'cell' ? cellTaskOk(t) : t.kind === 'office' ? officeTaskOk(t)
+        : (okGroup(t.group_id) || (state.myId && t.assignee_id === state.myId)));
       if (q.mine) rows = rows.filter(t => state.myId && t.assignee_id === state.myId);
       if (q.status) rows = rows.filter(t => t.status === q.status);
       if (q.member_id) rows = rows.filter(t => t.member_id === q.member_id);
@@ -1418,8 +1445,9 @@ const Murtaqa = (() => {
     }
     if (p[0] === 'tasks' && p[1] && p[2] === 'close' && method === 'POST') {
       const t = await oneOf('tasks', p[1]); if (!t) throw new Error('المهمّة غير موجودة');
-      if (t.kind === 'cell') {
-        if (state.suspended || !((state.myId && t.assignee_id === state.myId) || (canManageCell(t) && state.writable))) throw new Error('هذا خارج نطاق صلاحيتك');
+      if (t.kind === 'cell' || t.kind === 'office') {
+        const mgr = t.kind === 'office' ? canManageOffice(t) : canManageCell(t);
+        if (state.suspended || !((state.myId && t.assignee_id === state.myId) || (mgr && state.writable))) throw new Error('هذا خارج نطاق صلاحيتك');
         if (t.status !== TASK_OPEN) throw new Error('هذه المهمّة مغلقة من قبل');
         if (!S(body.content)) throw new Error('اكتب ما أُنجز');
         const { id: _i, ...rest } = t;
@@ -1442,6 +1470,7 @@ const Murtaqa = (() => {
     if (p[0] === 'tasks' && p[1] && p.length === 2 && method === 'PUT') {
       const t = await oneOf('tasks', p[1]); if (!t) throw new Error('المهمّة غير موجودة');
       if (t.kind === 'cell') { if (!canManageCell(t)) throw new Error('هذا خارج نطاق صلاحيتك'); }
+      else if (t.kind === 'office') { if (!canManageOffice(t)) throw new Error('هذا خارج نطاق صلاحيتك'); }
       else needWriteIn(okGroup(t.group_id));
       const { id: _i, ...next } = t;
       if (body.cancel) { next.status = TASK_CANCEL; next.closed = today(); next.closed_by = state.user.full_name; }
@@ -1450,7 +1479,7 @@ const Murtaqa = (() => {
         if (S(body.assignee_name)) { next.assignee_name = S(body.assignee_name, 120); next.assignee_id = S(body.assignee_id, 80); }
         if (/^\d{4}-\d{2}-\d{2}$/.test(body.due || '')) next.due = body.due;
         if (Object.prototype.hasOwnProperty.call(body, 'note')) next.note = S(body.note, 1000);
-        if (t.kind === 'cell' && S(body.title)) next.title = S(body.title, 300);
+        if ((t.kind === 'cell' || t.kind === 'office') && S(body.title)) next.title = S(body.title, 300);
       }
       await docOf('tasks', t.id).set(clean(next));
       return { ok: true };
@@ -2136,6 +2165,9 @@ const Murtaqa = (() => {
     { k: 'members', t: 'الرواحل', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
     { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' },
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
+    { k: 'office', t: 'مكتبي', i: 'brief', sec: 'مكتب النادي' }, { k: 'meetings', t: 'الاجتماعات', i: 'users' },
+    { k: 'activities', t: 'الأنشطة', i: 'flag' }, { k: 'creports', t: 'تقارير المكتب', i: 'clip' },
+    { k: 'tg', t: 'الإعلام', i: 'send' }, { k: 'duty', t: 'المداومة', i: 'key' }, { k: 'guide', t: 'دليل النادي', i: 'book' },
     { k: 'library', t: 'المكتبة والتحضير', i: 'book', sec: 'العلم والتحضير' },
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
@@ -2149,7 +2181,18 @@ const Murtaqa = (() => {
 
   function allowedViews() {
     if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about', 'ops'];
-    const v = ['hub', 'tasks', 'visits', 'visit'];
+    const OFF = ['office', 'meetings', 'meeting', 'activities', 'activity', 'creports', 'creport', 'guide'];
+    const tg = state.admin || ['followup', 'club_manager', 'media'].some(has);
+    const duty = state.admin || ['followup', 'club_manager', 'secretary', 'duty'].some(has);
+    if (officeOnly()) {
+      const v = ['hub', 'tasks', ...OFF, 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
+      if (tg) v.push('tg'); if (duty) v.push('duty');
+      for (const k of ['rawahil', 'sabili']) if (okModule(k)) v.push(k);
+      return v;
+    }
+    const v = ['hub', 'tasks', 'visits', 'visit', 'guide', 'activities', 'activity'];
+    if (inOffice()) v.push(...OFF.filter(x => !v.includes(x)));
+    if (tg) v.push('tg'); if (duty) v.push('duty');
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
     if (okModule('manhal') && (state.admin || state.scope.all || (state.scope.clubLevel && state.scope.clubs.length))) v.push('club_monthly');
@@ -2297,7 +2340,7 @@ const Murtaqa = (() => {
   }
 
   /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة، وعدّ الأرقام عند الظهور */
-  const PARENT = { group: 'groups', session: 'sessions', visit: 'visits', cell_report: 'cell', monthly: 'reports',
+  const PARENT = { meeting: 'meetings', activity: 'activities', creport: 'creports', group: 'groups', session: 'sessions', visit: 'visits', cell_report: 'cell', monthly: 'reports',
     club_monthly: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', rowdoc: 'hub', lesson: 'library', prep: 'library' };
   function sectionOf(k) {
     const key = PARENT[k] || k; let sec = 'مُرتقى';
@@ -2659,5 +2702,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
