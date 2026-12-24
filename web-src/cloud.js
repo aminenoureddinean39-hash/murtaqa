@@ -524,7 +524,7 @@
       <form data-inv class="mq-row"><input name="mail" type="email" dir="ltr" required placeholder="name@example.com" style="flex:2">
         <select name="role" style="flex:1">${ROLE_PICK.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button>إضافة</button></form>
       <ul class="mq-orgs">${(i.invites || []).map(v => `<li><button type="button" class="btn-2 btn-s" data-rm="${esc(v.email)}">إلغاء</button>
-        <span dir="ltr">${esc(v.email)}</span> <span class="muted">· ${esc((ROLE_PICK.find(r => r[0] === v.data?.role) || [, ''])[1])} · لم يدخل بعد</span></li>`).join('')}</ul></div>`;
+        <span dir="ltr">${esc(v.email)}</span> <span class="muted">· ${v.data?.seat ? 'مقعد مربٍّ في فوجه' : esc((ROLE_PICK.find(r => r[0] === v.data?.role) || [, ''])[1])} · لم يدخل بعد</span></li>`).join('')}</ul></div>`;
     $('[data-cp]', el).onclick = async () => { try { await navigator.clipboard.writeText(link); note('نُسخ الرابط: ' + link); } catch { prompt('انسخ الرابط:', link); } };
     $('[data-new]', el).onclick = async () => { if (!confirm('يبطل الرمز الحاليّ ورابطه. أنشئ رمزًا جديدًا؟')) return;
       try { await rpc('murtaqa_org_code', { o: o.id }); adminCard(el, o); } catch (x) { note(x.message, 'err'); } };
@@ -558,6 +558,9 @@
     try { if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ title: 'دعوة إلى مُرتقى', text: msg, url: link }); return; } } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(link); note('نُسخ ' + msg); } catch { prompt(msg, link); }
   }
+
+  // بريد المربّي في مقعده: دعوةٌ تُستلم عند دخوله (للإدارة وحدها، وتُفحص في القاعدة)
+  const seatInvite = (staffId, mail) => rpc('murtaqa_seat_invite', { o: org, staff: staffId, mail: mail || '' });
 
   /* ---------- الإشعارات (Web Push): تصل ولو كان التطبيق مغلقًا ---------- */
   const FN = URL0 + '/functions/v1/murtaqa-push';
@@ -704,7 +707,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { seatLink, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet };
+  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

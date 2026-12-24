@@ -760,6 +760,16 @@ const Murtaqa = (() => {
       rate: g.rate, prev_rate: g.prev_rate, ward: g.ward, members: g.members, alerts: g.alerts,
       noted: !!(g.note && (g.note.wins || g.note.hard || g.note.plan)) })),
     silent: c.silent, overdue: c.overdue });
+  // بريد حساب المربّي في مقعده: صيغة سليمة، ولا يتكرّر بين شخصين
+  async function seatMail(v, selfId) {
+    const m = String(v || '').trim().toLowerCase().slice(0, 160);
+    if (!m) return null;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) throw new Error('صيغة البريد غير صحيحة');
+    const me = selfId ? await oneOf('staff', selfId) : null;
+    if ((await rowsOf('staff')).some(s => s.id !== selfId && s.email === m && !s.account_id && !(me && me.account_id)))
+      throw new Error('هذا البريد مسجَّل لمربٍّ آخر لم يدخل بعد');
+    return m;
+  }
   const decoTask = (t) => ({ ...t, overdue: t.status === TASK_OPEN && !!t.due && t.due < today(),
     mine: !!state.myId && t.assignee_id === state.myId,
     group_name: groupOf(t.group_id)?.name || '—', club_name: clubName(t.club_id || groupOf(t.group_id)?.club_id) });
@@ -1094,7 +1104,10 @@ const Murtaqa = (() => {
         .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
       const sessions = (await rowsOf('sessions')).filter(s => s.group_id === p[1])
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      const staff = (await rowsOf('staff')).filter(s => s.group_id === p[1]);
+      // بريد المربّي لمن يدير الفوج وحده؛ ومن له حساب ولم يُكتب بريده يُؤخذ من حسابه
+      const acc = canManageGroup(p[1]) ? await rowsOf('access') : [];
+      const staff = (await rowsOf('staff')).filter(s => s.group_id === p[1])
+        .map(s => { if (canManageGroup(p[1])) return s.email || !s.account_id ? s : { ...s, email: acc.find(a => a.id === s.account_id)?.email }; const { email, invited, ...r } = s; return r; });
       const t = tally(sessions);
       const coverage = state.axes.map(a => ({ name: a.name,
         count: sessions.filter(s => s.axis_1 === a.name || s.axis_2 === a.name).length }));
@@ -1131,9 +1144,21 @@ const Murtaqa = (() => {
     if (path === '/staff' && method === 'POST') {
       needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
-      await docOf('staff', uid()).set(clean({ name: S(body.name, 120), phone: S(body.phone, 40),
+      const id = uid(), email = await seatMail(body.email);
+      await docOf('staff', id).set(clean({ name: S(body.name, 120), phone: S(body.phone, 40), email: email || undefined,
         role: body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ', group_id: String(body.group_id) }));
-      return { ok: true };
+      return { ok: true, id, email };
+    }
+    // تعديل بطاقة المربّي؛ والصفة لا تتغيّر بعد ربط الحساب لأنّ صلاحيته بُنيت عليها
+    if (p[0] === 'staff' && p[1] && method === 'PUT') {
+      const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
+      if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
+      const { id, ...d } = st, email = await seatMail(body.email, id);
+      const role = st.account_id ? st.role : body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ';
+      const next = { ...d, name: S(body.name, 120), phone: S(body.phone, 40) || undefined, email: email || undefined, role };
+      if (body.invited !== undefined) next.invited = S(body.invited, 160) || undefined;
+      await docOf('staff', id).set(clean(next));
+      return { ok: true, id, email };
     }
     if (p[0] === 'staff' && p[1] && method === 'DELETE') {
       const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
