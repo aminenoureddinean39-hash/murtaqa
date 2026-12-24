@@ -1570,7 +1570,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     return `<div class="cr-steps">
       <div class="cr-st ${s1} ${ret ? 'ret' : ''}"><i>1</i><b>متابع النادي</b>
         <small>${esc(r.author_name || d.powers.officers.join('، ') || 'لم يُسنَد بعد')}</small>
-        <small>${sub ? 'رُفع ' + esc(M.dt(sub.at)) : st === 'مُعاد للتعديل' ? 'أُعيد إليه' : 'يكتب الآن'}</small></div>
+        <small>${st === 'مُعاد للتعديل' ? 'أُعيد إليه' : st === 'مسوّدة' || !sub ? 'يكتب الآن' : 'رُفع ' + esc(M.dt(sub.at))}</small></div>
       <div class="cr-st ${s2}"><i>2</i><b>رئيس النادي</b>
         <small>${esc(d.powers.heads.join('، ') || 'لا رئيس مسجَّل')}</small>
         <small>${skipHead ? 'يُتجاوَز: يرفع مباشرة' : headOk ? 'اعتمده ' + esc(M.dt(headOk.at)) : st === 'عند رئيس النادي' ? 'بانتظاره' : ''}</small></div>
@@ -1583,8 +1583,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     let [cid, key] = String(arg || '').split('|');
     if (!cid) return M.go('cell');
     if (!key) {
-      const per = await api.get('/reports/club_periods?club_id=' + encodeURIComponent(cid));
-      key = latestPeriod(per);
+      key = (await api.get('/cell/now?club_id=' + encodeURIComponent(cid)))?.key;
       if (!key) { view.innerHTML = head('تقرير المتابعة', '') + empty('لا حصص في هذا النادي بعد', 'يُبنى التقرير من حصص الأفواج.'); return; }
     }
     const d = await api.get(`/cell/report?club_id=${encodeURIComponent(cid)}&period=${encodeURIComponent(key)}`);
@@ -1611,6 +1610,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${!pw.author && !pw.act && (st === 'مسوّدة' || st === 'مُعاد للتعديل') ? `<div class="msg info" style="margin:.8rem 0 0">لم يُرفع هذا التقرير بعد. يكتبه ${esc(pw.officers.join('، ') || 'متابع النادي')}.</div>` : ''}
       </div>
 
+      ${ed && !d.period.ended ? `<div class="msg info"><b>لم ينتهِ «${esc(d.period.name)}» بعد.</b> اكتب مسوّدته متى شئت، وارفعه بعد ${esc(M.dt(d.period.last))}، فما يُسجَّل بعد الرفع لا يدخل فيه.${d.due ? ` والذي حان وقته تقرير «${esc(d.due.name)}». <button class="btn-link" id="cr-due">افتحه</button>` : ''}</div>` : ''}
+      ${ed && d.period.silent ? '<div class="msg info"><b>لم تُسجَّل في هذا الشهر أيّ حصّة.</b> اكتب السبب في الحصيلة العامّة: عطلة، أم توقّف، أم حصص انعقدت ولم تُسجَّل.</div>' : ''}
       <div class="grid g4" style="margin-bottom:1rem">
         ${fig('الأفواج التي اجتمعت', `${sm.met} من ${sm.groups}`, F.silent?.length ? `لم يجتمع: ${F.silent.map(x => x.name).join('، ')}` : 'كلّها اجتمعت', F.silent?.length ? 'gold' : '')}
         ${fig('الحصص', sm.sessions, F.period.expected ? `المنتظر ${F.period.expected}` : '')}
@@ -1618,9 +1619,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${fig('وِرد المحاسبة', pctTxt(sm.ward), `${sm.alerts} في دائرة التنبيه · ${sm.tasks_overdue} مهمّة متأخّرة`, sm.tasks_overdue ? 'gold' : '')}
       </div>
 
-      <div class="card"><header><h3>${icon('layers')} الأفواج — تقييم المتابع</h3></header>
+      <div class="card"><header><h3>${icon('layers')} الأفواج — تقييم المتابع</h3>${F.groups.length && F.groups[0].visits ? `<span class="muted" style="font-size:.8rem">نُزل إلى ${F.groups.filter(g => g.visits.length).length} من ${F.groups.length}</span>` : ''}</header>
         ${F.groups.length ? `<div class="tw"><table class="stack cr-g"><thead><tr><th>الفوج</th><th class="num">الحصص</th><th class="num">الحضور</th>
-          <th class="num">الوِرد</th><th>تقرير المربّي</th><th>التقييم</th><th>ملاحظة المتابع</th>${canDirect ? '<th></th>' : ''}</tr></thead><tbody>
+          <th class="num">الوِرد</th><th>تقرير المربّي</th><th>النزول</th><th>التقييم</th><th>ملاحظة المتابع</th>${canDirect ? '<th></th>' : ''}</tr></thead><tbody>
           ${F.groups.map(g => { const v = gs[g.id] || {}; return `<tr data-g="${esc(g.id)}">
             <td><b>${esc(g.name)}</b> ${g.level ? `<span class="tag">${esc(g.level)}</span>` : ""}
               <div class="muted" style="font-size:.74rem">${esc((g.staff || []).join('، ') || '—')}</div></td>
@@ -1629,6 +1630,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <td class="num">${pctTxt(g.ward)}</td>
             <td>${g.noted ? '<span class="tag ok">كُتب</span>' : g.sessions ? '<span class="tag warn">لم يُكتب</span>' : '<span class="muted">—</span>'}
               ${g.alerts ? `<div class="muted" style="font-size:.74rem">${g.alerts} في التنبيه</div>` : ''}</td>
+            <td>${!g.visits ? '<span class="muted">—</span>' : g.visits.length ? g.visits.map(x => `<button class="btn-link" data-gvisit="${esc(x.id)}">${esc(M.dt(x.date))}${x.total != null ? ` · ${x.total}٪` : ''}</button>`).join('<br>') : '<span class="muted">لم يُزر</span>'}</td>
             <td>${ed ? `<select data-rate>${['', ...d.rates].map(x => `<option value="${esc(x)}" ${v.rating === x || (!v.rating && !x) ? 'selected' : ''}>${x || '—'}</option>`).join('')}</select>`
               : v.rating ? `<span class="tag ${RATE_TAG[v.rating] || ''}">${esc(v.rating)}</span>` : '<span class="muted">—</span>'}</td>
             <td>${ed ? `<input data-gnote value="${esc(v.note || '')}" placeholder="ما لاحظتَه في هذا الفوج">` : esc(nz(v.note, '—'))}</td>
@@ -1667,7 +1669,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${r.history.map(x => `<li class="${esc(x.kind)}"><b>${esc(x.by)}</b> <span class="muted">(${esc(x.role)})</span> ${esc(x.action)}
           <span class="muted">— ${esc(M.dt(x.at))}</span>${x.note ? `<div class="cs-note">${esc(x.note)}</div>` : ''}</li>`).join('')}</ol></div>` : ''}
 
-      ${ed || pw.act ? `<div class="cr-bar">
+      ${ed || pw.act || pw.withdraw ? `<div class="cr-bar">
+        ${pw.withdraw ? '<button class="btn-2" id="cr-withdraw">سحب التقرير</button>' : ''}
         ${ed ? `<span id="cr-state" role="status"></span><button class="btn-2" id="cr-save">حفظ المسوّدة</button>
           <button id="cr-submit">${icon('check')} ${pw.next === 'عند رئيس النادي' ? 'رفع إلى رئيس النادي' : 'رفع إلى المتابع المركزي'}</button>` : ''}
         ${pw.act ? `<button class="btn-danger" id="cr-return">إعادة بملاحظة</button>
@@ -1699,9 +1702,17 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       const body = collect();
       if (!String(body.summary || '').trim()) return toast('اكتب الحصيلة العامّة قبل الرفع', 'err');
       const unrated = F.groups.filter(g => g.sessions && !body.groups[g.id]?.rating).length;
+      if (!d.period.ended && !(await M.confirmBox(`لم ينتهِ «${d.period.name}» بعد. إن رفعته الآن جُمّدت أرقامه، ولم يدخل فيه ما يُسجَّل بعد اليوم.${d.due ? ` والذي حان وقته تقرير «${d.due.name}».` : ''}`, { title: 'الشهر لم ينتهِ', yes: 'ارفعه مع ذلك', no: 'أؤجّل الرفع' }))) return;
       if (!(await M.confirmBox(`رفع تقرير «${d.period.name}» إلى ${pw.next === 'عند رئيس النادي' ? 'رئيس النادي' : 'المتابع المركزي'}؟
-        تُجمَّد الأرقام كما هي اليوم، ولا يُعدَّل التقرير إلا إذا أُعيد إليك.${unrated ? ` (لم تقيّم ${unrated} من الأفواج التي اجتمعت.)` : ''}`))) return;
+        تُجمَّد الأرقام كما هي اليوم. ولك أن تسحبه ما لم يُعتمد.${unrated ? ` (لم تقيّم ${unrated} من الأفواج التي اجتمعت.)` : ''}`))) return;
       try { await api.post(`/cell/report/${cid}/submit`, body); keep.clean(); toast('رُفع التقرير'); M.render(); } catch (err) { toast(err.message, 'err'); }
+    };
+    if ($('#cr-due')) $('#cr-due').onclick = () => M.go('cell_report', cid + '|' + d.due.key);
+    $$('[data-gvisit]', view).forEach(x => x.onclick = () => M.go('visit', x.dataset.gvisit));
+    if ($('#cr-withdraw')) $('#cr-withdraw').onclick = async () => {
+      if (!(await M.confirmBox(`يعود تقرير «${d.period.name}» إليك لتعدّله، ثمّ ترفعه من جديد بأرقام يوم رفعه.`, { title: 'سحب التقرير', yes: 'اسحبه', no: 'أبقه مرفوعًا' }))) return;
+      try { await api.post(`/cell/report/${cid}/withdraw`, { period: key }); toast('سُحب التقرير، وهو عندك الآن'); } catch (err) { toast(err.message, 'err'); }
+      M.render();
     };
     const review = (decision) => modal({
       title: decision === 'return' ? 'إعادة التقرير بملاحظة' : (pw.act === 'head' ? 'اعتماد ورفع إلى المتابع المركزي' : 'اعتماد نهائيّ'),
@@ -1714,7 +1725,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       actions: [{ label: decision === 'return' ? 'إعادة' : 'اعتماد', run: async (bx) => {
         const v = vals(bx);
         if (decision === 'return' && !v.note.trim()) throw new Error('اكتب ملاحظة الإعادة');
-        const res = await api.post(`/cell/report/${cid}/review`, { period: key, decision, note: v.note, directives: v.directives, due: v.due });
+        const res = await api.post(`/cell/report/${cid}/review`, { period: key, decision, seen: (r.history || []).length, note: v.note, directives: v.directives, due: v.due });
         toast((decision === 'return' ? 'أُعيد التقرير' : 'اعتُمد التقرير') + (res.directives ? ` مع ${res.directives === 1 ? 'توجيه واحد' : res.directives === 2 ? 'توجيهين' : res.directives + ' توجيهات'}` : ''));
         M.render();
       } }] });
@@ -1755,9 +1766,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     <div class="mr-fig"><span>الوِرد</span><b>${pctTxt(sm.ward)}</b></div>
     <div class="mr-fig gold"><span>في التنبيه</span><b>${sm.alerts}</b><small>${sm.tasks_overdue} مهمّة متأخّرة</small></div></div>
   <h3>الأفواج</h3>
-  <table class="mr-t"><thead><tr><th>الفوج</th><th>الحصص</th><th>الحضور</th><th>الوِرد</th><th>تقرير المربّي</th><th>التقييم</th><th>الملاحظة</th></tr></thead><tbody>
+  <table class="mr-t"><thead><tr><th>الفوج</th><th>الحصص</th><th>الحضور</th><th>الوِرد</th><th>تقرير المربّي</th><th>النزول</th><th>التقييم</th><th>الملاحظة</th></tr></thead><tbody>
   ${F.groups.map(g => `<tr><td>${esc(g.name)} <span class="mr-m">${esc(g.level || '')}</span></td><td>${g.sessions}${g.expected ? ' من ' + g.expected : ''}</td>
-    <td>${pctTxt(g.rate)}</td><td>${pctTxt(g.ward)}</td><td>${g.noted ? 'كُتب' : '—'}</td><td>${esc(nz(gs[g.id]?.rating, '—'))}</td>
+    <td>${pctTxt(g.rate)}</td><td>${pctTxt(g.ward)}</td><td>${g.noted ? 'كُتب' : '—'}</td><td>${(g.visits || []).map(x => esc(M.dt(x.date)) + (x.total != null ? ` · ${x.total}٪` : '')).join('، ') || '—'}</td><td>${esc(nz(gs[g.id]?.rating, '—'))}</td>
     <td class="mr-wrap">${esc(nz(gs[g.id]?.note, ''))}</td></tr>`).join('')}</tbody></table>
   <h3>الحصيلة العامّة</h3><p class="mr-pre">${esc(nz(r.summary, '—'))}</p>
   <div class="mr-notes"><div><b>ما تحقّق</b><p>${esc(nz(r.strengths, '—'))}</p></div>
