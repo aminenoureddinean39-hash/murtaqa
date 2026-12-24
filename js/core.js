@@ -2211,7 +2211,44 @@ const Murtaqa = (() => {
   ];
   const TABS = ['hub', 'inbox', 'dashboard', 'sessions'];   // والباقي كلّه في «المزيد»
 
+  /* عمل لم يُحفظ في الصفحة المفتوحة: hold({ save }) تُرجع أداة تعلّم التعديل والحفظ، ويُسأل صاحبها قبل الخروج.
+     وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
+  let held = null;
+  const unsaved = () => !!(held && held.n);
+  function hold({ save, paint }) {
+    const h = held = { n: 0, save, trap: false };
+    return {
+      touch() { h.n++; paint(true);
+        if (!h.trap && held === h) { h.trap = true; try { history.pushState({ mqHold: 1 }, ''); } catch { h.trap = false; } } },
+      count: () => h.n,
+      clean(n) { if (n === undefined || n === h.n) { h.n = 0; paint(false); } }
+    };
+  }
+  let asking = false;
+  function askLeave(then) {
+    if (asking) return; asking = true;
+    const h = held, root = document.createElement('div');
+    root.innerHTML = `<div class="modal-bg" id="leave-ask"><div class="modal" role="alertdialog" aria-label="لم تُحفظ بعد" style="max-width:420px">
+      <header><h3>لم تُحفظ بعد</h3></header><div class="body"><p style="margin:0">سجّلت في هذه الصفحة ما لم يُحفظ. ماذا تريد؟</p></div>
+      <div class="foot"><button data-s>احفظ واخرج</button><button class="btn-2" data-b>ابقَ في الصفحة</button><button class="btn-danger" data-l>اخرج دون حفظ</button></div></div></div>`;
+    document.body.appendChild(root);
+    const close = () => { root.remove(); asking = false; };
+    root.querySelector('[data-b]').onclick = close;
+    root.querySelector('[data-l]').onclick = () => { close(); held = null; then(); };
+    root.querySelector('[data-s]').onclick = async (e) => { e.target.disabled = true; const ok = await h.save(); close(); if (ok && !h.n) { held = null; then(); } };
+    root.querySelector('[data-s]').focus();
+  }
+  addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('popstate', () => {
+    if (!held || !held.trap) return;
+    held.trap = false;
+    if (!held.n) return;
+    try { history.pushState({ mqHold: 1 }, ''); held.trap = true; } catch { /* لا شيء */ }
+    askLeave(() => go(allowedViews().includes('sessions') ? 'sessions' : 'hub'));
+  });
+
   function go(view, arg) {
+    if (unsaved()) return askLeave(() => go(view, arg));
     if (!allowedViews().includes(view)) { toast('هذا خارج نطاق صلاحيتك', 'err'); view = 'hub'; arg = null; }
     state.view = view; state.arg = arg ?? null; window.scrollTo({ top: 0 }); render();
   }
@@ -2389,7 +2426,7 @@ const Murtaqa = (() => {
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
   let renderSeq = 0, doneSeq = 0;
   async function render() {
-    const my = ++renderSeq;
+    const my = ++renderSeq; held = null;
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
     paintMod(key, state.arg);
@@ -2678,7 +2715,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
       if (!parts.length) return;
       // لا نعيد رسم الصفحة والمستعمل يكتب في نموذج أو نافذة مفتوحة
       const busy = document.querySelector('.modal-bg, .modal, dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
-      if ((st.pulled || st.deletedHere) && !busy) await render();
+      if ((st.pulled || st.deletedHere) && !busy && !unsaved()) await render();
       toast('مزامنة تلقائية: ' + parts.join('، ') + (busy && (st.pulled || st.deletedHere) ? ' — تظهر عند الانتقال إلى صفحة أخرى' : ''));
     } catch (e) {
       state.syncAuto = 'err'; state.syncErr = e.message || 'تعذّرت المزامنة التلقائية';
@@ -2777,7 +2814,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(/[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.', 'err');
   });
 
-  return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
+  return { hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };

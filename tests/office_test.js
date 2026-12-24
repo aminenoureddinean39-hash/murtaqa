@@ -373,6 +373,33 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('activity', aid); await shot('office-activity-phone');
   await pg.setViewportSize({ width: 1200, height: 900 });
 
+  // ---------- عمل لم يُحفظ في صفحة الحصّة: زرّ حفظ تحت الحضور، وسؤال قبل الخروج ----------
+  await as('mentor'); await pg.setViewportSize({ width: 390, height: 780 });
+  const hs = await M(async () => { const g = Murtaqa.state.scope.groups[0]; await Murtaqa.docOf('members', 'hm1').set({ full_name: 'تجربة أ', group_id: g, status: 'نشط' });
+    await Murtaqa.docOf('sessions', 'hs1').set({ group_id: g, date: '2026-01-03', session_no: 1, rows: {} }); await Murtaqa.loadRefs(); Murtaqa.go('session', 'hs1'); return 'hs1'; });
+  await pg.waitForSelector('#save2'); await pg.waitForTimeout(300);
+  const stOf = () => M(async () => (await Murtaqa.api.get('/sessions/hs1')).rows.find(r => r.member_id === 'hm1').state);
+  const ask = () => pg.$('#leave-ask');
+  check('save under attendance: below the list, full width on phone', await M(() => { const b = document.querySelector('#save2').getBoundingClientRect(), t = document.querySelector('#att').getBoundingClientRect(); return b.top >= t.bottom && b.width > 260; }));
+  await M(() => Murtaqa.go('sessions')); await pg.waitForTimeout(300);
+  check('clean page leaves without asking', !(await ask()) && await M(() => Murtaqa.state.view) === 'sessions');
+  await M((i) => Murtaqa.go('session', i), hs); await pg.waitForSelector('#all-present'); await pg.click('#all-present');
+  check('edited: marked unsaved', /لم تُحفظ بعد/.test(await pg.textContent('#save-state')));
+  await shot('hold_unsaved');
+  await pg.click('#tabbar [data-k=hub]'); await pg.waitForSelector('#leave-ask'); await shot('hold_ask'); await pg.click('#leave-ask [data-b]');
+  check('stay keeps the page and the marks', !(await ask()) && await M(() => Murtaqa.state.view === 'session' && document.querySelector('#att input:checked').value === 'حاضر'));
+  await pg.goBack().catch(() => {}); await pg.waitForSelector('#leave-ask');
+  check('phone back button asks too', await M(() => Murtaqa.state.view) === 'session');
+  await pg.click('#leave-ask [data-l]'); await pg.waitForTimeout(400);
+  check('leave without saving: nothing stored', await M(() => Murtaqa.state.view) === 'sessions' && await stOf() !== 'حاضر');
+  await M((i) => Murtaqa.go('session', i), hs); await pg.waitForSelector('#all-present'); await pg.click('#all-present');
+  await pg.click('#tabbar [data-k=hub]'); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(500);
+  check('save and leave', await M(() => Murtaqa.state.view) === 'hub' && await stOf() === 'حاضر');
+  await M((i) => Murtaqa.go('session', i), hs); await pg.waitForSelector('#att'); await pg.waitForTimeout(200);
+  await pg.click('#att tr[data-m="hm1"] label:has-text("متأخر")'); await pg.click('#save2'); await pg.waitForTimeout(400);
+  check('bottom button saves and clears the mark', /حُفظت/.test(await pg.textContent('#save-state')) && await stOf() === 'متأخر');
+  await M(() => Murtaqa.go('hub')); await pg.waitForTimeout(200); check('after saving: no question', !(await ask()));
+
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
   log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
