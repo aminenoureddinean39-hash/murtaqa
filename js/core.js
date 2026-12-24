@@ -2223,8 +2223,8 @@ const Murtaqa = (() => {
      وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
   let held = null;
   const unsaved = () => !!(held && held.n);
-  function hold({ save, paint }) {
-    const h = held = { n: 0, save, trap: false };
+  function hold({ save, paint, back = 'sessions' }) {
+    const h = held = { n: 0, save, back, trap: false };
     return {
       touch() { h.n++; paint(true);
         if (!h.trap && held === h) { h.trap = true; try { history.pushState({ mqHold: 1 }, ''); } catch { h.trap = false; } } },
@@ -2252,7 +2252,8 @@ const Murtaqa = (() => {
     held.trap = false;
     if (!held.n) return;
     try { history.pushState({ mqHold: 1 }, ''); held.trap = true; } catch { /* لا شيء */ }
-    askLeave(() => go(allowedViews().includes('sessions') ? 'sessions' : 'hub'));
+    const back = held.back;
+    askLeave(() => go(allowedViews().includes(back) ? back : 'hub'));
   });
 
   function go(view, arg) {
@@ -2817,5 +2818,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, periodsOf, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

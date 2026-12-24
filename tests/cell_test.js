@@ -38,6 +38,9 @@ const MOCK = `
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await ctx.addInitScript(MOCK);
   const pg = await ctx.newPage();
+  await pg.clock.setFixedTime('2026-12-24T10:00:00Z');   // التذكير بالتقرير مبنيّ على تاريخ اليوم
+  const check = (n, ok, x = '') => console.log((ok ? 'ok   ' : 'FAIL ') + n + (x ? '  — ' + x : ''));
+  const inbox = async () => { await pg.evaluate(() => Murtaqa.go('inbox')); await pg.waitForTimeout(500); return pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | ')); };
   pg.on('pageerror', e => errors.push('PAGEERR ' + e.message));
   pg.on('console', m => m.type() === 'error' && errors.push('CONSOLE ' + m.text()));
   const M = (fn, ...a) => pg.evaluate(fn, ...a);
@@ -82,6 +85,34 @@ const MOCK = `
   await as('officer');
   console.log('officer nav has cell:', await pg.$$eval('#nav button', b => b.map(x => x.dataset.k).includes('cell')), '| role label:', await pg.$eval('#who', e => e.textContent));
   await M(() => Murtaqa.go('cell')); await shot('cell-board-officer');
+  // ---------- التذكير بتقرير الشهر ----------
+  let ib = await inbox();
+  check('inbox (officer): last finished month asked for', ib.includes('اكتب تقرير المتابعة وارفعه') && ib.includes('الشهر الأول') && !ib.includes('الشهر الثاني'), ib);
+  await pg.click('.inbox-i:has-text("تقرير المتابعة")'); await pg.waitForSelector('#crform');
+  check('inbox opens that month', await M(() => Murtaqa.state.arg) === R(K1));
+  const due = await M((cid) => { const g = Murtaqa.state.groups.find(x => x.club_id === cid).id, f = Murtaqa.office.cellDue;
+    const s = (...d) => d.map(x => ({ group_id: g, date: x })), l = (...d) => d.map(([x, m]) => ({ group_id: g, date: x, month_label: m }));
+    const rep = (period, status) => [{ club_id: cid, period, status }];
+    return [f(cid, s('2026-11-05', '2026-11-26'), [], '2026-11-30'), f(cid, s('2026-11-05'), [], '2026-12-01'), f(cid, s('2026-11-05'), [], '2026-12-08'),
+      f(cid, s('2026-11-05'), rep('m:2026-11', 'مسوّدة'), '2026-12-02'), f(cid, s('2026-11-05'), rep('m:2026-11', 'عند رئيس النادي'), '2026-12-02'),
+      f(cid, l(['2026-11-05', 'أ']), [], '2026-12-02'), f(cid, l(['2026-11-05', 'أ']), [], '2026-12-03'), f(cid, l(['2026-11-05', 'أ']), rep('m:2026-11', 'معتمد'), '2026-12-03'),
+      f(cid, s('2026-05-05'), [], '2026-12-03'), f(cid, [], [], '2026-12-03')].map(x => x ? x.key + (x.late ? ' late' : '') + (x.begun ? ' begun' : '') : '-'); }, ids.club);
+  check('due rules', due.join(',') === '-,m:2026-11,m:2026-11 late,m:2026-11 begun,-,-,l:أ,-,-,-', due.join(','));
+  // ---------- لا يضيع ما كُتب في التقرير ----------
+  const sumOf = () => M(async (a) => (await Murtaqa.api.get('/cell/report?club_id=' + a.split('|')[0] + '&period=' + encodeURIComponent(a.split('|')[1]))).report.summary || '', R(K1));
+  await M(() => Murtaqa.go('cell')); await pg.waitForTimeout(300);
+  check('untouched report leaves without asking', !(await pg.$('#leave-ask')) && await M(() => Murtaqa.state.view) === 'cell');
+  await M((a) => Murtaqa.go('cell_report', a), R(K1)); await pg.waitForSelector('#crform');
+  await pg.fill('#f_summary', 'كتابة لم تُحفظ'); check('report marked unsaved', /لم تُحفظ بعد/.test(await pg.textContent('#cr-state')));
+  await shot('cell-report-unsaved', false);
+  await pg.selectOption('#cr-period', K2); await pg.waitForSelector('#leave-ask'); await pg.click('#leave-ask [data-b]');
+  check('stay: text and month kept', await pg.inputValue('#f_summary') === 'كتابة لم تُحفظ' && await pg.inputValue('#cr-period') === K1);
+  await pg.goBack().catch(() => {}); await pg.waitForSelector('#leave-ask'); await pg.click('#leave-ask [data-l]'); await pg.waitForTimeout(400);
+  check('phone back asks; leaving returns to the cell, nothing stored', await M(() => Murtaqa.state.view) === 'cell' && await sumOf() === '');
+  await M((a) => Murtaqa.go('cell_report', a), R(K1)); await pg.waitForSelector('#crform'); await pg.fill('#f_summary', 'مسوّدة محفوظة');
+  await M(() => Murtaqa.go('hub')); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(500);
+  check('save and leave stores the draft', await M(() => Murtaqa.state.view) === 'hub' && await sumOf() === 'مسوّدة محفوظة');
+  ib = await inbox(); check('inbox: a draft asks to be finished', ib.includes('أكمل تقرير المتابعة وارفعه'), ib);
   await M((a) => Murtaqa.go('cell_report', a), R(K1)); await pg.waitForSelector('#crform');
   console.log('submit button:', await pg.$eval('#cr-submit', e => e.textContent.trim()));
   await pg.selectOption(`tr[data-g="${ids.g1}"] [data-rate]`, 'جيّد');
@@ -100,6 +131,7 @@ const MOCK = `
   await pg.waitForTimeout(600);
   const r1 = await M((a) => Murtaqa.api.get('/cell/report?club_id=' + a.split('|')[0] + '&period=' + encodeURIComponent(a.split('|')[1])), R(K1));
   console.log('status after submit:', r1.report.status, '| frozen:', r1.frozen, '| snapshot groups:', r1.figures.groups.length);
+  check('submitted: no question left behind, reminder gone', !(await inbox()).includes('تقرير المتابعة') && !(await pg.$('#leave-ask')));
   console.log('officer edit after submit:', await tryErr((c, k) => Murtaqa.api.put('/cell/report/' + c, { period: k, summary: 'x' }), ids.club, K1));
 
   // ---------- 2) رئيس النادي: اعتماد مع توجيه ----------
@@ -179,6 +211,10 @@ const MOCK = `
   await pg.click('[data-tclose]'); await pg.waitForSelector('.modal #f_content'); await pg.fill('.modal #f_content', 'كتبتُ التقرير.'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
   console.log('mentor closed:', JSON.stringify((await M(() => Murtaqa.api.get('/tasks?mine=1'))).map(t => t.status)));
   console.log('mentor monthly counts exclude directives:', JSON.stringify(await M((g) => Murtaqa.api.get('/reports/monthly?group_id=' + g + '&period=' + encodeURIComponent('l:الشهر الأول')).then(r => [r.summary.tasks_opened, r.summary.tasks_open]), ids.g1)));
+  // ---------- تاريخ النزول مقروء ----------
+  await as('officer'); await M(async (g) => { await Murtaqa.docOf('visits', 'v1').set({ group_id: g.g1, club_id: g.club, date: '2026-12-03', by_id: 'officer', by_name: 'المتابع ياسين', scores: {} }); Murtaqa.go('visit', 'v1'); }, ids);
+  await pg.waitForTimeout(500); const vt = await pg.innerText('#view');
+  check('visit: readable date', vt.includes('3 ديسمبر 2026') && !/\d{4}-\d{2}-\d{2}/.test(vt), (vt.match(/.{0,15}\d{4}-\d{2}-\d{2}/) || [''])[0]);
   // ---------- 8) الهاتف ----------
   await as('head'); await pg.setViewportSize({ width: 390, height: 844 });
   await M(() => Murtaqa.go('cell')); await shot('cell-phone-board');

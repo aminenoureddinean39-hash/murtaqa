@@ -541,6 +541,7 @@ button.wlbl:hover{background:transparent;color:var(--brand-2)}
   .cr-read{grid-template-columns:1fr}
   .cr-bar{bottom:calc(4.6rem + env(safe-area-inset-bottom))}
   .cr-bar button{flex:1 1 auto}
+  .cr-bar #cr-state{align-self:center}
   .cr-st small:last-child{display:none}
 }
 
