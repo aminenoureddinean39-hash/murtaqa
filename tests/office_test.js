@@ -37,7 +37,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
 
 (async () => {
   const br = await chromium.launch();
-  const ctx = await br.newContext({ viewport: { width: 1200, height: 900 } });
+  const ctx = await br.newContext({ viewport: { width: 1200, height: 900 }, timezoneId: 'Africa/Algiers' });
   const errors = [];
   await ctx.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ body: fs.readFileSync(QR), contentType: 'text/javascript' }));
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
@@ -110,7 +110,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
 
   // ---------- 3) الميثاق ومكتبي ----------
   await as('act');
-  check('hub: charter banner', !!(await pg.$('[data-hsign]')));
+  await go('hub'); check('hub: charter asked for in my tasks', !!(await pg.waitForSelector('#hub-office .inbox-i:has-text("ميثاق")', { timeout: 4000 }).catch(() => null)));
   await go('office'); await shot('office-mine-act');
   check('office: my duties from guide', (await pg.$$eval('.of-duties li', e => e.length)) === 2);
   await pg.click('[data-sign]'); await pg.waitForSelector('.modal [name=ok]');
@@ -337,7 +337,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   const hin = await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '));
   check('inbox (head): minutes + club eval', hin.includes('اعتمد محضر الاجتماع') && hin.includes('التقرير العامّ'), hin);
   await go('hub'); await pg.waitForTimeout(500);
-  check('hub shows inbox count', !!(await pg.$('#hub-office [data-go="inbox"] .n')));
+  check('hub shows inbox count', +(await pg.textContent('#hub-office .hub-inbox .n').catch(() => 0)) > 0 && !!(await pg.$('#hub-office [data-tg="inbox"]')) && !!(await pg.$('#hub-office .eye')));
   await as('sec'); await go('inbox');
   check('inbox (secretary): monthly report', (await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '))).includes('تقرير'));
   check('nav: office section open for office member', !(await pg.$('#nav .nav-sec.folded[data-sec="مكتب النادي"]')));
@@ -399,6 +399,32 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.click('#att tr[data-m="hm1"] label:has-text("متأخر")'); await pg.click('#save2'); await pg.waitForTimeout(400);
   check('bottom button saves and clears the mark', /حُفظت/.test(await pg.textContent('#save-state')) && await stOf() === 'متأخر');
   await M(() => Murtaqa.go('hub')); await pg.waitForTimeout(200); check('after saving: no question', !(await ask()));
+
+  // ---------- الرئيسية بحسب الدور، والحضور أوّلًا ----------
+  const home = async (cls) => { await go('hub'); await pg.waitForSelector('#hub-office .next' + (cls || '')).catch(() => {}); return pg.$eval('#hub-office .next', e => e.className + ' ' + e.textContent.replace(/\s+/g, ' ')).catch(() => ''); };
+  const hg = await M(() => Murtaqa.state.scope.groups[0]);
+  const setDay = (n) => M(async ([g, n]) => { const d = await Murtaqa.docOf('groups', g).get(); await Murtaqa.docOf('groups', g).set({ ...d.data(), meeting_day: Murtaqa.dayOf(Murtaqa.daysAgo(n)), meeting_time: '16:00' }); await Murtaqa.loadRefs(); }, [hg, n]);
+  await setDay(2); const h1 = await home(); await shot('home-mentor-late');
+  check('home: missed session comes first', /bad/.test(h1) && h1.includes('لم تُسجَّل') && await M(() => document.querySelector('#hub-office').getBoundingClientRect().top < document.querySelector('.hub').getBoundingClientRect().top), h1);
+  check('home: not repeated in my tasks', !(await pg.textContent('#hub-office .card:not(.next)')).includes('لم تُسجَّل حصّة'));
+  await pg.click('#hub-office [data-reg]'); await pg.waitForSelector('.modal [name=date]');
+  check('home: registers on the session own date', await pg.inputValue('.modal [name=date]') === await M(() => Murtaqa.daysAgo(2)));
+  await pg.click('.modal button:has-text("إنشاء وفتح")'); await pg.waitForSelector('#att'); await pg.waitForTimeout(300);
+  const nid = await M(() => Murtaqa.state.arg);
+  check('session: attendance before content', await M(() => document.querySelector('#att').getBoundingClientRect().bottom <= document.querySelector('#content').getBoundingClientRect().top && document.querySelector('#att').getBoundingClientRect().top < 520));
+  await pg.fill('#sform [name=notes]', 'ملاحظة قبل الحضور'); await pg.click('#save3'); await pg.waitForTimeout(400);
+  const bare = await M(async (i) => { const d = (await Murtaqa.docOf('sessions', i).get()).data(); return { n: Object.keys(d.rows || {}).length, notes: d.notes }; }, nid);
+  check('content saved before attendance: nobody marked absent', bare.n === 0 && bare.notes === 'ملاحظة قبل الحضور', JSON.stringify(bare));
+  const h2 = await home('.warn'); check('home: asks to complete attendance', h2.includes('ينقصها الحضور'), h2);
+  await pg.click('#hub-office .next [data-tg=session]'); await pg.waitForSelector('#att');
+  await pg.fill('#att tr[data-m="hm1"] [data-note]', 'سؤال'); await pg.click('#save2'); await pg.waitForTimeout(300);
+  check('note without attendance: refused, still unsaved', await M(async (i) => !Object.keys((await Murtaqa.docOf('sessions', i).get()).data().rows || {}).length, nid) && /لم تُحفظ/.test(await pg.textContent('#save-state')));
+  await pg.click('#att tr[data-m="hm1"] label:has-text("متأخر")'); await pg.click('#save2'); await pg.waitForTimeout(400);
+  check('partly marked: the rest shown as absent', await M(() => [...document.querySelectorAll('#att .att-row')].every(t => t.querySelector('input:checked')) && document.querySelector('#att tr[data-m="hm1"] input:checked').value === 'متأخر'));
+  const h3 = await home('.ok'); await shot('home-mentor-next'); check('home: next date after registering', h3.includes('القادمة') && h3.includes(await M(() => Murtaqa.dt(Murtaqa.daysAgo(-5)))), h3);
+  await M((i) => Murtaqa.api.put('/sessions/' + i, {}), nid);
+  const agd = await M(async (g) => (await Murtaqa.api.get("/agenda")).find(a => a.arg === g)?.date, hg);
+  check("agenda date is the local day", agd === await M(() => Murtaqa.daysAgo(-5)), agd);
 
   // ---------- صدق الأرقام: ما لم يُسجَّل لا يظهر صفرًا، ولا «undefined» ولا تاريخ خام ----------
   const tr = await M(async () => { const g = Murtaqa.state.scope.groups[0], a = Murtaqa.api, q = '?group_id=' + g + '&period=' + encodeURIComponent('m:2026-01');

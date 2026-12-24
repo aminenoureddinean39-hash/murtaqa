@@ -1926,22 +1926,23 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   });
 
   M.route('hub', async (view) => {
-    let t = { groups: 0, members: 0, sessions: 0, marks: 0, presents: 0 };
+    let t = { groups: 0, members: 0, sessions: 0, marks: 0, presents: 0 }, ov = null;
     let counts = {};
-    try { t = (await api.get('/reports/overview')).totals; } catch { /* قاعدة فارغة */ }
+    try { ov = await api.get('/reports/overview'); t = ov.totals; } catch { /* قاعدة فارغة */ }
     try { counts = await api.get('/hub/counts'); } catch { /* لا شيء */ }
     counts.manhal = [[t.groups, 'فوج'], [t.members, 'راحلة']];
 
     view.innerHTML = `
+      <section class="today" id="hub-office"></section>
       <section class="hub">
         <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="مُرتقى" onerror="this.remove()">
-        <h1>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h1>
+        <h2>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h2>
         ${M.officeOnly() ? `<button class="pill-cta" data-go="office"><span>افتح مكتبي</span><i aria-hidden="true"></i></button>`
           : M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
-        <div id="hub-ops"></div><div id="hub-office"></div>
+        <div id="hub-ops"></div>
         <div class="mods">
-          ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).map(m => `
+          ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).sort((a, b) => b.mine - a.mine).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
               ${m.mine ? '' : `<span class="lock" title="خارج صلاحيتك">${icon('lock')}</span>`}
               <span class="sq${m.logo ? ' has-logo' : ''}" style="background:linear-gradient(145deg,${m.g});--glow:${m.glow}">${m.logo
@@ -1962,7 +1963,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${d ? `<b>اللقاء القادم: الخميس ${esc(opsDay(d))}</b><span class="muted">${by.get(d).map(s => esc(s.t) + ' — ' + s.by.map(esc).join('، ')).join(' · ')}</span>` : '<b>انتهت مواعيد البرنامج</b>'}</button>`;
       $('[data-go-ops]', el).onclick = () => M.go('ops');
     });
-    if (M.hooks.hubOffice) M.hooks.hubOffice($('#hub-office', view)).catch(() => {});
+    if (M.hooks.hubOffice) M.hooks.hubOffice($('#hub-office', view), ov).catch(() => {});
     $$('[data-locked]').forEach(b => b.onclick = () => toast(`مشروع «${b.dataset.locked}» قائم في المنظومة، لكنّه ليس ضمن صلاحيتك. إن احتجت العمل فيه فاطلبه من الإدارة.`));
   });
 
@@ -2535,12 +2536,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   const noGroupMsg = () => modal({ title: 'لم يُسنَد إليك فوجٌ بعد',
     body: `<p style="margin-top:0">يسجّل المربّي حصص فوجه وموادّها بنفسه، ولكنّ حسابك لم يُربط بفوجٍ بعد.</p>
       <p style="margin-bottom:0">اطلب من رئيس النادي أو الإدارة: <b>الصلاحيات ← إسناد نطاق ← الأفواج</b>، وتأشير فوجك. فإذا حُفظ ظهر لك زرّ «تسجيل حصة» على فوجك مباشرة.</p>` });
-  const newSession = (presetGroup) => {
+  const newSession = M.newSession = (presetGroup, presetDate) => {
     const opts = myGroupOptions();
     if (!opts.length) return M.state.groups.length ? noGroupMsg() : toast('أضف فوجًا أوّلًا', 'err');
     modal({ title: 'تسجيل حصة جديدة',
       body: select('الفوج', 'group_id', opts, presetGroup || opts[0].v) +
-        field('تاريخ الحصة', 'date', { type: 'date', value: today(), required: true }) +
+        field('تاريخ الحصة', 'date', { type: 'date', value: presetDate || today(), required: true }) +
         `<div class="row">${field('الشهر التربوي', 'month_label', { placeholder: 'الشهر الأول' })}
          ${select('رقم الحصة في الشهر', 'session_no', M.SESSION_NO_OPTS, 1)}</div>
          <p class="muted" id="ns-hint" style="margin:.2rem 0 0;font-size:.82rem">الشهر التربوي ستّ حصص: أربعٌ تربويّة، ثمّ قياس الأثر والمراجعة، ثمّ النشاط التكميلي. والترتيب أَولى ولا يلزم.</p>`,
@@ -2657,7 +2658,29 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
        ${ro ? '' : `<button id="save">${icon('check')} حفظ الحصة</button>`}
        ${ro || M.assistantOnly() ? '' : `<button class="btn-danger" id="del">حذف</button>`}`) + `
 
-      <div class="card"><header><h3>${icon('book')} مضمون الحصة</h3><span class="tag ${kind === 'tarbawi' ? 'mut' : 'ok'}" id="kind-tag">${esc(M.SESSION_KIND_T[kind])}</span></header>
+      <div class="card">
+        <header><h3>الحضور ووِرد المحاسبة</h3>
+          <div class="sp"><span class="tag mut" id="count">—</span>
+            ${ro ? '' : `<button class="btn-2 btn-s" id="all-present">${icon('check')} الجميع حاضرون</button>
+            <button class="btn-2 btn-s" id="scan">إدخال بالرمز</button>`}</div></header>
+        ${d.rows.length ? `<div class="tw"><table id="att"><thead><tr>
+          <th>الراحلة</th><th>الحضور</th><th>وِرد المحاسبة</th><th>ملاحظة</th></tr></thead><tbody>
+          ${d.rows.map(r => `<tr class="att-row" data-m="${r.member_id}">
+            <td><b>${esc(r.full_name)}</b><div class="muted" style="font-family:monospace;font-size:.74rem">${esc(r.code)}</div></td>
+            <td><div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `
+              <input type="radio" id="st_${r.member_id}_${i}" name="st_${r.member_id}" value="${st}"
+                ${r.state === st ? 'checked' : ''} ${ro ? 'disabled' : ''}>
+              <label for="st_${r.member_id}_${i}">${st}</label>`).join('')}</div></td>
+            <td><button type="button" class="wtoggle" data-wopen="${r.member_id}" aria-expanded="false">${chip(r.member_id)}
+              <span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span></button></td>
+            <td><input data-note aria-label="ملاحظة عن ${esc(r.full_name || 'الراحلة')}" value="${esc(r.note || '')}" placeholder="ملاحظة" ${ro ? 'disabled' : ''}></td>
+          </tr>`).join('')}</tbody></table></div>`
+          : empty('لا رواحل في هذا الفوج', 'أضف رواحل الفوج ليظهروا في كشف الحضور.')}
+        ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button><span id="save-state" data-save-state role="status"></span>
+          <button type="button" class="btn-link" id="to-content">${icon('book')} مضمون الحصة ↓</button></div>`}
+      </div>
+      ${kind === 'athar' ? impactCard() : ''}
+      <div class="card" id="content"><header><h3>${icon('book')} مضمون الحصة</h3><span class="tag ${kind === 'tarbawi' ? 'mut' : 'ok'}" id="kind-tag">${esc(M.SESSION_KIND_T[kind])}</span></header>
         <form id="sform">
           <div class="row">
             ${field('الشهر التربوي', 'month_label', { value: s.month_label })}
@@ -2686,28 +2709,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${area('ملاحظات الحصة', 'notes', s.notes || '')}
         </form>
       </div>
-      ${kind === 'athar' ? impactCard() : ''}
-
-      <div class="card">
-        <header><h3>الحضور ووِرد المحاسبة</h3>
-          <div class="sp"><span class="tag mut" id="count">—</span>
-            ${ro ? '' : `<button class="btn-2 btn-s" id="all-present">${icon('check')} الجميع حاضرون</button>
-            <button class="btn-2 btn-s" id="scan">إدخال بالرمز</button>`}</div></header>
-        ${d.rows.length ? `<div class="tw"><table id="att"><thead><tr>
-          <th>الراحلة</th><th>الحضور</th><th>وِرد المحاسبة</th><th>ملاحظة</th></tr></thead><tbody>
-          ${d.rows.map(r => `<tr class="att-row" data-m="${r.member_id}">
-            <td><b>${esc(r.full_name)}</b><div class="muted" style="font-family:monospace;font-size:.74rem">${esc(r.code)}</div></td>
-            <td><div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `
-              <input type="radio" id="st_${r.member_id}_${i}" name="st_${r.member_id}" value="${st}"
-                ${r.state === st ? 'checked' : ''} ${ro ? 'disabled' : ''}>
-              <label for="st_${r.member_id}_${i}">${st}</label>`).join('')}</div></td>
-            <td><button type="button" class="wtoggle" data-wopen="${r.member_id}" aria-expanded="false">${chip(r.member_id)}
-              <span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span></button></td>
-            <td><input data-note aria-label="ملاحظة عن ${esc(r.full_name || 'الراحلة')}" value="${esc(r.note || '')}" placeholder="ملاحظة" ${ro ? 'disabled' : ''}></td>
-          </tr>`).join('')}</tbody></table></div>`
-          : empty('لا رواحل في هذا الفوج', 'أضف رواحل الفوج ليظهروا في كشف الحضور.')}
-        ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button><span id="save-state" role="status"></span></div>`}
-      </div>`;
+      ${ro ? '' : `<div class="save-foot save-end"><button id="save3">${icon('check')} حفظ الحصة</button><span data-save-state role="status"></span></div>`}`;
 
     const collect = () => $$('#att tbody tr.att-row').map(tr => {
       const mid = tr.dataset.m;
@@ -2755,7 +2757,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       const rows = collect();
       const p = rows.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length;
       const el = $('#count');
-      if (el) el.textContent = rows.length ? `${p} حاضر من ${rows.length}` : '—';
+      const done = $$('#att input[type=radio]:checked').length;
+      if (el) el.textContent = !rows.length ? '—' : done ? `${p} حاضر من ${rows.length}` : 'لم يُؤشَّر الحضور';
     };
     recount();
     $$('#att input[type=radio]').forEach(r => r.onchange = recount);
@@ -2804,7 +2807,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${items.map(() => '<td class="b"></td>').join('')}<td></td></tr>`).join('')}</tbody></table>`;
       M.saveFile(`كشف-${s.group_name}-${s.date}.html`, printable(`كشف حضور — ${s.group_name}`, body));
     };
-    const saveBtns = $$('#save, #save2');
+    const saveBtns = $$('#save, #save2, #save3');
     const saveSession = async () => {
       saveBtns.forEach(b => b.disabled = true);
       let ok = false;
@@ -2814,18 +2817,24 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         // حقل النشاط واحدٌ في البيانات: الترفيهيّ في الحصة التربوية، وعنوان النشاط في التكميلية
         if (k === 'tarbawi') v.activity = v.activity_t ?? ''; delete v.activity_t;
         for (const n of ['activity', 'act_type', 'act_place', 'act_goal', 'sermon', 'material_1', 'material_2', 'axis_1', 'axis_2']) if (!(n in v)) delete v[n];
-        const body = { ...v, rows: collect() };
+        // حُفظ المضمون قبل تأشير الحضور: لا نسجّل الفوج كلّه غائبًا
+        const blank = $$('#att tbody tr.att-row').filter(tr => !$('input[type=radio]:checked', tr)), rowsN = $$('#att tbody tr.att-row').length;
+        const none = rowsN > 0 && blank.length === rowsN;
+        if (none && blank.some(tr => touched[tr.dataset.m] || $('[data-note]', tr).value.trim())) throw new Error('أشّر حضور الرواحل أوّلًا، ثمّ احفظ ما سجّلته لهم من وِرد أو ملاحظة');
+        const body = { ...v, rows: none ? [] : collect() };
         if ($('#impf')) Object.assign(body, vals($('#impf')), { impact: collectImpact() });
-        await api.put('/sessions/' + id, body); toast('حُفظت الحصة'); keep.clean(seen); ok = true;
+        await api.put('/sessions/' + id, body);
+        if (!none) blank.forEach(tr => { const x = $('input[value="غائب"]', tr); if (x) x.checked = true; });
+        toast(none ? 'حُفظ المضمون، ولم يُؤشَّر الحضور بعد' : blank.length ? `حُفظت الحصة، وسُجّل غائبًا من لم تؤشّر حضوره (${blank.length})` : 'حُفظت الحصة'); keep.clean(seen); ok = true;
         if ((k === 'athar') !== (kind === 'athar') && !document.getElementById('leave-ask')) M.go('session', id);
       }
       catch (err) { toast(err.message, 'err'); }
       saveBtns.forEach(b => b.disabled = false);
       return ok;
     };
-    const keep = ro ? null : M.hold({ save: saveSession, paint: (d) => { const x = $('#save-state');
-      if (x) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } });
+    const keep = ro ? null : M.hold({ save: saveSession, paint: (d) => { for (const x of $$('[data-save-state]')) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } });
     saveBtns.forEach(b => b.onclick = saveSession);
+    if ($('#to-content')) $('#to-content').onclick = () => $('#content').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (keep) ['input', 'change'].forEach(ev => $$('#sform, #att, #imp', view).forEach(x => x.addEventListener(ev, keep.touch)));
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف هذه الحصة وحضورها؟'))) return;

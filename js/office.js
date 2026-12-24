@@ -273,22 +273,66 @@
   const { esc, $, $$, today, icon, toast, modal, vals } = M;
   const st = () => M.state;
 
-  async function hubOffice(el) {
+  /* «اليوم»: أوّل ما يراه كلّ مستخدم. حصّته القادمة، ثمّ ما ينتظره، ثمّ ما يحتاج انتباه المسؤول */
+  const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
+  const myTeach = () => (st().admin || M.readOnly() || !['mentor', 'assistant'].some(M.has) || !M.allowedViews().includes('sessions')) ? []
+    : st().groups.filter(g => (st().scope?.groups || []).includes(g.id) && g.status !== 'متوقف').slice(0, 3);
+  // حال حصّة الفوج الآن: ما لم يُسجَّل، ثمّ ما ينقصه الحضور، ثمّ الموعد القادم
+  const sessionCard = (g, all) => {
+    const ss = all.filter(x => x.group_id === g.id).sort((a, b) => String(b.date).localeCompare(String(a.date))), last = ss[0];
+    const target = DAYS[(g.meeting_day || '').trim()], time = g.meeting_time ? ' · ' + g.meeting_time : '';
+    const back = target === undefined ? null : (new Date().getDay() - target + 7) % 7, due = back === null ? null : M.daysAgo(back);
+    const rec = due && ss.some(x => x.date >= due);
+    const bare = last && last.date >= M.daysAgo(7) && last.date <= today() && !Object.keys(last.rows || {}).length;
+    const box = (cls, k, t, sub, btn) => `<div class="card next ${cls}"><div class="next-k">${icon('calendar')} ${k} <span class="muted">${esc(g.name)}</span></div>
+      <b class="next-t">${t}</b>${sub ? `<p class="muted">${sub}</p>` : ''}<div class="next-b">${btn}</div></div>`;
+    const reg = (d, t = 'تسجيل الحصة') => `<button data-reg="${esc(g.id)}" data-date="${d}">${icon('plus')} ${t}</button>`;
+    const grp = `<button class="btn-2" data-tg="group" data-ta="${esc(g.id)}">الفوج</button>`;
+    if (bare) return box('warn', 'حصّة ينقصها الحضور', `حصّة ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}`, 'فُتحت الحصّة ولم يُؤشَّر حضور الرواحل بعد.', `<button data-tg="session" data-ta="${esc(last.id)}">${icon('check')} أكمل الحضور</button>${grp}`);
+    if (due && !rec) return back === 0 ? box('warn', 'حصّتك اليوم', `${esc(g.meeting_day)} ${esc(M.dt(due))}${esc(time)}`, '', reg(due) + grp)
+      : box('bad', 'حصّة لم تُسجَّل', `حصّة ${esc(g.meeting_day)} ${esc(M.dt(due))}`, 'مضى موعدها ولم تُسجَّل. إن لم تنعقد فلا يلزمك شيء.', reg(due) + grp);
+    const seen = last ? `<button class="btn-2" data-tg="session" data-ta="${esc(last.id)}">آخر حصّة</button>` : '';
+    if (!due) return box('', 'حصص الفوج', last ? `آخر حصّة: ${esc(M.dt(last.date))}` : 'لا حصص مسجَّلة بعد', 'حدّد موعد اللقاء من صفحة الفوج لتظهر الحصّة القادمة هنا.', reg(today()) + (seen || grp));
+    const nx = M.daysAgo(back - 7);
+    return box('ok', 'حصّتك القادمة', `${esc(g.meeting_day)} ${esc(M.dt(nx))}${esc(time)}`, back === 0 ? 'سُجّلت حصّة اليوم.' : '', `<button class="btn-2" data-reg="${esc(g.id)}" data-date="${today()}">${icon('plus')} تسجيل حصة</button>` + (seen || grp));
+  };
+
+  async function hubOffice(el, ov) {
     if (!el || M.onlyRaheel()) return;
-    // «مهامّي» في الرئيسية لكلّ أحد: عدد ما يخصّه، وأوّل ما فيه
-    const pend = O.pending ? await O.pending().catch(() => []) : [];
-    const inb = pend.length ? `<button class="ops-hub" data-go="inbox"><span class="ops-hub-k hub-inbox">${icon('bell')} مهامّي <span class="n">${pend.length}</span></span><b>${esc(pend[0].t)}</b><span class="muted">${esc(pend[0].s || '')}${pend.length > 1 ? ` · و${pend.length - 1} غيره` : ''}</span></button>` : '';
-    if (!M.inOffice() || M.state.admin) { el.innerHTML = inb; const b = $('[data-go]', el); if (b) b.onclick = () => M.go('inbox'); return; }
-    const cid = O.curClub();
-    const [ps, meets] = await Promise.all([O.pledgeState(), M.rowsOf('meetings')]);
-    const next = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
-    const bits = [];
-    if (!ps.none && !ps.ok) bits.push(`<button class="ops-hub" data-hsign><span class="ops-hub-k">${icon('clip')} ميثاق العضو</span><b>${ps.mine ? 'عُدّل الميثاق: وقّعه من جديد' : 'لم توقّع ميثاق عضو الإدارة بعد'}</b><span class="muted">اقرأ بنوده العشرة ووقّعه</span></button>`);
-    if (next) bits.push(`<button class="ops-hub" data-hmeet="${esc(next.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(next.title || next.kind)} — ${esc(O.dLong(next.date))}${next.time ? ' · ' + esc(next.time) : ''}</b><span class="muted">${esc(next.place || '')}</span></button>`);
-    el.innerHTML = inb + bits.join('');
-    const ib = $('[data-go="inbox"]', el); if (ib) ib.onclick = () => M.go('inbox');
-    const s = $('[data-hsign]', el); if (s) s.onclick = () => O.signCharter(ps);
-    const m = $('[data-hmeet]', el); if (m) m.onclick = () => M.go('meeting', m.dataset.hmeet);
+    const hi = `<header class="today-h"><h1>${st().user?.full_name ? `مرحبًا، ${esc(st().user.full_name)}` : 'مرحبًا بك'}</h1><span class="muted">${esc(M.dayOf(today()))} ${esc(M.dt(today(), 1))}</span></header>`;
+    el.innerHTML = hi + '<div class="card"><p class="muted" style="margin:0">نجمع ما يخصّك اليوم…</p></div>';
+    const teach = myTeach(), safe = (p) => Promise.resolve().then(p).catch(() => []);
+    const oversees = ov && M.okModule('manhal') && M.allowedViews().includes('dashboard') && (st().admin || ['followup', 'club_manager', 'club_followup'].some(M.has));
+    const inOff = M.inOffice() && !st().admin;
+    const [all, alerts, sess, ps, meets] = await Promise.all([safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
+      teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : []]);
+    if (!el.isConnected) return;
+    // حصص أفواجي لها بطاقتها، والميثاق له سطره: فلا تتكرّر في القائمة
+    const pend = all.filter(x => !(x.g === 'ses' && teach.some(g => g.id === x.arg)));
+    const pi = pend.findIndex(x => x.g === 'me'); if (pi > 2) pend.splice(2, 0, pend.splice(pi, 1)[0]);
+    const cid = inOff ? O.curClub() : null;
+    const meet = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const late = oversees ? ov.groups.filter(g => g.status === 'نشط' && (!g.last_session || g.last_session < M.daysAgo(10))).length : 0;
+    const eye = !oversees ? '' : !ov.groups.length
+      ? `<div class="card"><h2>${icon('grid')} ابدأ من هنا</h2><p class="muted">لا أفواج في نطاقك بعد. النادي أوّلًا، ثمّ أفواجه، ثمّ رواحلها.</p>${M.allowedViews().includes('clubs') ? '<button data-tg="clubs">النوادي</button>' : ''}</div>`
+      : `<div class="card"><h2>${icon('chart')} يحتاج انتباهك</h2><div class="eye">
+        <button data-tg="dashboard" class="${alerts.length ? 'bad' : 'ok'}"><b>${alerts.length}</b><span>${alerts.length ? 'من الرواحل يحتاجون متابعة' : 'لا راحلة يحتاج متابعة'}</span></button>
+        <button data-tg="dashboard" class="${late ? 'warn' : 'ok'}"><b>${late}</b><span>${late ? 'من الأفواج تأخّر تسجيل حصصه' : 'لا فوج تأخّر تسجيله'}</span></button></div></div>`;
+    el.innerHTML = hi + `<div class="today-g">
+      ${teach.map(g => sessionCard(g, sess)).join('')}
+      <div class="card"><h2 class="hub-inbox">${icon('bell')} مهامّي ${pend.length ? `<span class="n">${pend.length}</span>` : ''}</h2>
+        ${pend.slice(0, 3).map((x, i) => `<button class="inbox-i ${x.urg || ''}" data-tp="${i}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')
+          || `<p class="muted" style="margin:0">${teach.length ? 'لا شيء آخر ينتظرك الآن.' : 'لا شيء ينتظرك الآن.'}</p>`}
+        ${pend.length ? `<button class="btn-link" data-tg="inbox">${pend.length > 3 ? `كلّ المهامّ (${pend.length})` : 'افتح مهامّي'}</button>` : ''}</div>
+      ${eye}
+      ${meet ? `<button class="ops-hub" data-tg="meeting" data-ta="${esc(meet.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(meet.title || meet.kind)} — ${esc(O.dLong(meet.date))}${meet.time ? ' · ' + esc(meet.time) : ''}</b><span class="muted">${esc(meet.place || '')}</span></button>` : ''}
+    </div>`;
+    $$('[data-tg]', el).forEach(b => b.onclick = () => M.go(b.dataset.tg, b.dataset.ta || null));
+    $$('[data-reg]', el).forEach(b => b.onclick = () => M.newSession(b.dataset.reg, b.dataset.date));
+    $$('[data-tp]', el).forEach(b => b.onclick = () => { const x = pend[+b.dataset.tp];
+      if (x.run) return x.run();
+      if (x.club) sessionStorage.setItem('mq-oclub', x.club);
+      M.go(x.view, x.arg); });
   }
   M.hooks.hubOffice = hubOffice;
 
