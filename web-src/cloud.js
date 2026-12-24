@@ -212,6 +212,13 @@
         delete: async () => { invalidate(col); await rest('DELETE', `docs?org=eq.${enc(org)}&path=eq.${enc(path)}`, { headers: { prefer: 'return=minimal' } }); invalidate(col); },
       };
     },
+    // دفعة وثائق من مجموعة واحدة في طلب واحد: تُحفظ كلّها أو لا يُحفظ منها شيء
+    setMany: async (items) => {
+      const col = items[0].path.split('/')[0]; invalidate(col);
+      await rest('POST', 'docs?on_conflict=org,path', { body: items.map(x => ({ org, path: x.path, data: splitPriv(col, JSON.parse(JSON.stringify(x.data))) })),
+        headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+      invalidate(col);
+    },
     collection(col) {
       return { get: async () => {
         const k = 'c:' + col, m = memo.get(k);
@@ -529,8 +536,31 @@
 
   // المساحة التجريبيّة وحدها لها شريط تعريف، في الصفحة الرئيسة فقط (css)، ويُغلق
   const BAR_X = () => 'mq_trialbar_x|' + org;
+  // منظومة العرض (معرّفها demo…): إن كانت فارغة عُرض ملؤها ببيانات خياليّة. والنوادي تُكتب أخيرًا: فإن انقطع الملء بقي الزرّ وأُعيد من أوّله بلا تكرار
+  const isDemo = () => /^demo/.test(org || '');
+  async function demoBar() {
+    if ((await loadCollection('clubs').catch(() => [0])).length || $('#mq-orgbar')) return;
+    const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
+    b.innerHTML = `<span><b>منظومة تجريبيّة فارغة</b> — املأها بنوادٍ وأفواج ورواحل وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
+      <span class="mq-orgbar-a"><button type="button" class="btn-s" data-fill>املأها بالبيانات التجريبيّة</button></span>`;
+    const btn = $('[data-fill]', b), t0 = btn.textContent;
+    btn.onclick = async () => {
+      if (!isDemo()) return;
+      btn.disabled = true;
+      try {
+        const r = await fetch('demo/seed.json'); if (!r.ok) throw new Error('تعذّر تنزيل البيانات التجريبيّة');
+        const all = await r.json(), by = {}; let n = 0;
+        for (const x of all) (by[x.p.split('/')[0]] ||= []).push({ id: x.p.slice(x.p.indexOf('/') + 1), data: x.d });
+        for (const c of Object.keys(by).sort((x, y) => (x === 'clubs') - (y === 'clubs')))
+          await Murtaqa.setMany(c, by[c], (k) => { btn.textContent = `جارٍ الملء… ${Math.round((n + k) / all.length * 100)}٪`; if (k === by[c].length) n += k; });
+        note('امتلأت المنظومة التجريبيّة'); setTimeout(() => location.reload(), 900);
+      } catch (e) { note(e.message, 'err'); btn.disabled = false; btn.textContent = t0; }
+    };
+    const app = $('#app'), v = $('#view'); if (app && v) app.insertBefore(b, v);
+  }
   function orgBar() {
     const o = curOrg(); $('#mq-orgbar')?.remove();
+    if (o && isDemo() && o.admin) return demoBar();
     if (!o || o.kind !== 'trial') return;
     try { if (localStorage.getItem(BAR_X()) && o.req !== 'pending') return; } catch { /* لا تخزين */ }
     const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
@@ -793,7 +823,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet };
+  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet, orgId: () => org };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

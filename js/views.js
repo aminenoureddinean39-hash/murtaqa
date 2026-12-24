@@ -2235,7 +2235,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const sections = clubsHere.filter(c => !cl || c.id === cl)
       .map(c => ({ c, gs: shown.filter(g => (clubsHere.some(x => x.id === g.club_id) ? g.club_id : '') === c.id) })).filter(x => x.gs.length);
     view.innerHTML = head('الأفواج التربوية', groups.length ? `${N.group(groups.length)} في ${clubsHere.length === 2 ? 'ناديين' : N.club(clubsHere.length)}` : '',
-      M.canAddGroup() ? `<button id="add">${icon('plus')} إضافة فوج</button>` : '') + `
+      (M.canAddGroup() ? `<button id="add">${icon('plus')} إضافة فوج</button>` : '') + (M.bulk?.on() && M.canAddGroup() ? `<button class="btn-2" id="bulk">${icon('clip')} إدخال جماعيّ</button>` : '')) + `
       ${clubsHere.length > 1 ? `<div class="chips" style="margin-bottom:.5rem" aria-label="النادي">
         <button class="chip ${cl ? '' : 'on'}" data-cl="">كلّ النوادي</button>
         ${clubsHere.map(c => `<button class="chip ${cl === c.id ? 'on' : ''}" data-cl="${esc(c.id)}">${esc(c.name)}</button>`).join('')}
@@ -2265,6 +2265,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
     $$('[data-lv]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_lv', b.dataset.lv); M.render(); });
     $$('[data-cl]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_club', b.dataset.cl); M.render(); });
+    if ($('#bulk')) $('#bulk').onclick = () => M.bulk.open('groups');
     if ($('#add')) $('#add').onclick = () => {
       if (!M.liveClubs().some(c => M.canAddGroup(c.id))) return toast('أضف نادياً أوّلًا', 'err');
       modal({ title: 'إضافة فوج تربوي', body: groupForm(),
@@ -2458,7 +2459,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const members = await api.get('/members' + (gid ? `?group_id=${gid}` : ''));
     const f = { q: '', club: '', level: '', stage: '' };
     view.innerHTML = head('الرواحل', ((a) => !members.length ? '' : a === members.length ? N.member(a) : `${N.member(members.length)}، النشطون منهم ${a}`)(members.filter(m => m.status === 'نشط').length),
-      `${M.canAddMembers() ? `<button id="add">${icon('plus')} إضافة راحلة</button>` : ''}
+      `${M.canAddMembers() ? `<button id="add">${icon('plus')} إضافة راحلة</button>` : ''}${M.bulk?.on() && M.canAddMembers() ? `<button class="btn-2" id="bulk">${icon('clip')} إدخال جماعيّ</button>` : ''}
        <button class="btn-2" id="csv">${icon('download')} تصدير</button>
        <button class="btn-2" id="cards">بطاقات</button>`) + `
       <div class="toolbar">
@@ -2510,6 +2511,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       if (!M.state.groups.length) return toast('أضف فوجًا أوّلًا', 'err');
       memberForm(null, gid);
     };
+    if ($('#bulk')) $('#bulk').onclick = () => M.bulk.open('members', gid);
     $('#csv').onclick = () => M.saveCsv('الرواحل.csv', filtered().map(m => ({
       'الاسم': m.full_name, 'الرمز': m.code, 'الفوج': m.group_name || '', 'النادي': m.club_name || '',
       'المستوى': m.level || '', 'المرحلة': m.world_stage, 'التكليف': m.assignment || '',
