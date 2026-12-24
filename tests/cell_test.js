@@ -155,6 +155,7 @@ const MOCK = `
   console.log('central label:', await pg.$eval('#who', e => e.textContent), '| badge:', await pg.$eval('#nav [data-k="cell"] .badge', e => e.textContent).catch(() => 'none'));
   console.log('central writes session?', await tryErr((g) => Murtaqa.api.post('/sessions', { group_id: g, date: '2026-12-20' }), ids.g1));
   await M(() => Murtaqa.go('cell')); await shot('cell-board-central');
+  check('cell board: no raw dates', !/\d{4}-\d{2}-\d{2}/.test(await pg.innerText('#view')));
   await M((a) => Murtaqa.go('cell_report', a), R(K1)); await pg.waitForSelector('#cr-return');
   await pg.click('#cr-return'); await pg.waitForSelector('.modal #f_note');
   console.log('return without note:', await (async () => { await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(300); return pg.$eval('.modal .err, .modal .msg', e => e.textContent).catch(() => 'no error shown'); })());
