@@ -176,13 +176,17 @@ const srv = http.createServer((q, r) => {
           const { _pii, ...nd } = B.data; docs.set(K(o, p), nd); return send(r, 200, [{ path: p }]);
         }
         if (q.method === 'POST') {
-          if (!/^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/.test(B.path)) return send(r, 400, { code: '23514', message: 'check' });
-          if (!B.org || u.searchParams.get('on_conflict') !== 'org,path') return send(r, 400, { code: '42P10', message: 'no unique constraint matching' });
-          if (!canWrite(uid, B.org, B.path)) return send(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
+          const many = Array.isArray(B) ? B : [B];
+          if (!many.length || many.some(x => !/^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/.test(x.path))) return send(r, 400, { code: '23514', message: 'check' });
+          if (many.some(x => !x.org) || u.searchParams.get('on_conflict') !== 'org,path') return send(r, 400, { code: '42P10', message: 'no unique constraint matching' });
+          if (many.some(x => !canWrite(uid, x.org, x.path))) return send(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
+          for (const B of many) {
           const old = D(B.path, B.org), { _pii, ...nd } = B.data, ks = PK[B.path.split('/')[0]] || [];
           if (ks.length && !_pii) { badWrites.push(B.path); }
           const keep = old ? Object.fromEntries(ks.filter(x => old[x] != null).map(x => [x, old[x]])) : {};
-          docs.set(K(B.org, B.path), { ...nd, ...(_pii && canPriv(uid, B.org, B.path, nd) && (!old || canPriv(uid, B.org, B.path, old)) ? _pii : keep) }); return send(r, 201);
+          docs.set(K(B.org, B.path), { ...nd, ...(_pii && canPriv(uid, B.org, B.path, nd) && (!old || canPriv(uid, B.org, B.path, old)) ? _pii : keep) });
+          }
+          return send(r, 201);
         }
         if (q.method === 'DELETE') { const p = eq('path'), o = eq('org'); if (o && canWrite(uid, o, p)) docs.delete(K(o, p)); return send(r, 204); }
       }
@@ -468,6 +472,19 @@ const srv = http.createServer((q, r) => {
   await pg.click('[data-deepen]'); await pg.waitForFunction(() => /موثَّق/.test(document.querySelector('.ai-foot')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check(askLog.at(-1)?.web === true && await M(() => !document.querySelector('.lib-wsrc, .lib-ans a[href^="http"]')), 'web ask: documenting searches, no outside links under the answer');
   await shot('w_m_ask');
+  // منظومة العرض: فارغة فيُعرض ملؤها، وتُملأ بدفعات، ولا يمسّ ذلك غيرها. وأداة الإدخال فيها وحدها
+  const rest0 = (o) => JSON.stringify([...docs].filter(([k]) => !k.startsWith('demo1::')).sort()), before = rest0(), nSeed = require('../tools/demo/seed.json').length;
+  check(await M(() => Murtaqa.bulk.on()) === false, 'bulk entry hidden outside the demo org');
+  orgs.demo1 = { name: 'منظومة العرض', owner: orgs[trialId].owner, kind: 'org', join_code: 'DEMOCODE', at: 9 };
+  await M(() => { localStorage.mq_org = 'demo1'; localStorage.mq_org_pick = '1'; }); await pg.goto('http://localhost:8780/');
+  await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForSelector('#mq-orgbar [data-fill]', { timeout: 5000 }); await shot('w_demo_empty');
+  hits.rest = 0; await pg.click('[data-fill]'); await pg.waitForFunction(() => Murtaqa.state?.clubs?.length === 3, null, { timeout: 15000 });
+  await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(600);
+  const inDemo = [...docs.keys()].filter(k => k.startsWith('demo1::')).length;
+  check(inDemo === nSeed && rest0() === before, `demo org filled in batches (${inDemo} of ${nSeed}), others untouched`);
+  check(!(await pg.$('#mq-orgbar')) && await M(() => Murtaqa.bulk.on()), 'demo bar gone once filled; bulk entry open there');
+  check(await M(async () => (await Murtaqa.api.get('/members')).some(m => /^0000/.test(m.guardian_phone || ''))), 'demo private data readable by the admin');
+  await shot('w_demo_full');
   await pg.click('#who [data-mq-out]').catch(() => {});
   check(!badWrites.length, 'every write separates private data ' + badWrites.join(' '));
   console.log('REST calls:', hits.rest);

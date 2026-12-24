@@ -104,6 +104,16 @@ const Murtaqa = (() => {
 
   /* ---------- قاعدة البيانات ---------- */
   const docOf = (name, id) => db.doc(name + '/' + id);
+  /* حفظ دفعة وثائق جديدة [{id, data}]: طلبٌ واحد لكلّ مئة في الموقع، وأربعٌ معًا في غيره. progress(n) بعد كلّ جزء */
+  const setMany = async (name, items, progress = () => {}) => {
+    const size = db.setMany ? 100 : 4;
+    for (let i = 0; i < items.length; i += size) {
+      const part = items.slice(i, i + size);
+      if (db.setMany) await db.setMany(part.map(x => ({ path: name + '/' + x.id, data: x.data })));
+      else await Promise.all(part.map(x => docOf(name, x.id).set(x.data)));
+      progress(Math.min(items.length, i + size));
+    }
+  };
   /* تعديل وثيقة على أحدث نسخها: fn(النسخة الحاليّة أو null) تُرجع النسخة الجديدة. والتعديلات المتتابعة من الجهاز نفسه تُصَفّ */
   const mutQ = new Map();
   const mutate = (name, id, fn) => {
@@ -3019,5 +3029,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
