@@ -103,7 +103,7 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
         for (const m of ms) {
           const here = !(drop[m.id] && left - skip < drop[m.id]) && rnd() < rel[m.id];
           const state = here ? (rnd() < .08 ? 'متأخر' : 'حاضر') : rnd() < .45 ? 'غائب بعذر' : 'غائب', r = { state };
-          if (here) { r.ward = {}; for (const w of X.wardFor(g.level)) r.ward[w.key] = X.modeOf(w) === 'scale' ? Math.min(3, 1 + (rnd() * 3 | 0)) : Array.from({ length: 7 }, () => rnd() < .55 + i * .03 + (rel[m.id] - .9) ? 1 : 0); }
+          if (here) { r.ward = {}; for (const w of X.wardFor(g.level)) r.ward[w.key] = X.modeOf(w) === 'scale' ? Math.min(3, 1 + (rnd() * 3 | 0)) : X.modeOf(w) === 'percent' ? { p: Math.min(100, 5 * Math.round((55 + i * 3 + rnd() * 30) / 5)) } : Array.from({ length: 7 }, () => rnd() < .55 + i * .03 + (rel[m.id] - .9) ? 1 : 0); }
           rows[m.id] = r;
         }
         const a = MAT[(gi * 3 + i * 2) % MAT.length], z = MAT[(gi * 3 + i * 2 + 1) % MAT.length], d = { group_id: g.id, date, month_label: i < 6 ? 'الشهر الأول' : 'الشهر الثاني', session_no: no, rows, recorder: staff.find(x => x.group_id === g.id).name };

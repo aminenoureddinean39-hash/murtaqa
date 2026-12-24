@@ -471,6 +471,9 @@ button.wlbl:hover{background:transparent;color:var(--brand-2)}
 .wday:disabled,.wsc:disabled{cursor:default;opacity:1}
 .wscale{display:flex;flex-wrap:wrap;gap:4px}
 .wsc{background:var(--surface);color:var(--ink);border:1.5px solid var(--line);border-radius:999px;padding:.28rem .8rem;font-weight:500;font-size:.82rem;min-height:36px}
+.wpct{display:inline-flex;align-items:center;gap:.2rem;margin:0;font-weight:600}
+.wpct input{width:4.2rem;min-height:36px;padding:.2rem .4rem;text-align:center;font-variant-numeric:tabular-nums}
+.wcnt{font-size:.74rem;font-weight:600;color:var(--ink-2,var(--ink));font-variant-numeric:tabular-nums}
 .wsc:hover{background:var(--brand-tint);border-color:var(--brand-3);color:var(--ink)}
 .wsc.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .wdots{display:inline-flex;gap:2px;direction:rtl;vertical-align:middle}

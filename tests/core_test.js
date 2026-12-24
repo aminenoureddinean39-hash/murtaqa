@@ -169,7 +169,9 @@ const MOCK = (role) => `
   // fajr: clear row, then mark 5 days; dawah scale: جيّد
   await pg.click('tr.wrow [data-wclear]');
   for (const i of [0, 1, 2, 4, 6]) await pg.click(`tr.wrow [data-wk="fajr"][data-wi="${i}"]`);
-  await pg.click('tr.wrow [data-wrow="prayers"]');            // whole row on
+  await pg.fill('tr.wrow [data-wp="prayers"]', '80');          // نسبة مكتوبة
+  await pg.click('tr.wrow [data-wpk="rawatib_adhkar"][data-pi="75"]');
+  if (await pg.$eval('tr.wrow [data-wcnt="fajr"]', e => e.textContent) !== '5/7') console.log('FAIL: fajr counter');
   await pg.click('tr.wrow [data-ws="dawah2"][data-si="2"]');
   console.log('chip after:', await pg.$eval(`[data-wopen="${ahmad}"]`, e => e.textContent.replace(/\s+/g, ' ').trim()));
   await shot('ward-grid');
@@ -177,6 +179,11 @@ const MOCK = (role) => `
   const sv = await M((id) => Murtaqa.api.get('/sessions/' + id), last.id);
   const ar = sv.rows.find(r => r.member_id === ahmad);
   console.log('stored ward:', JSON.stringify(ar.ward));
+  if (ar.ward.prayers?.p !== 80 || ar.ward.rawatib_adhkar?.p !== 75 || !Array.isArray(ar.ward.fajr) || !Array.isArray(ar.ward.quran)) console.log('FAIL: percent ward not stored');
+  // حدود النسبة، وقراءة ما سُجّل أيّامًا قبل التعديل
+  const edge = await M(() => { const X = Murtaqa, it = X.state.ward.find(w => w.key === 'prayers'), a = (v) => X.wardAgg(v.map(x => ({ ward: { prayers: x } })), it);
+    return [a([{ p: 80 }]).pct, a([{ p: 80 }, { p: 40 }]).pct, a([[1, 1, 1, 1, 1, 1, 1], { p: 50 }]).pct, a([]).text, a([{ p: 80 }]).text]; });
+  if (JSON.stringify(edge) !== '[80,60,75,"—","80٪"]') console.log('FAIL: percent maths', JSON.stringify(edge));
   const other = sv.rows.find(r => r.member_id !== ahmad && r.state === 'حاضر');
   console.log('untouched member keeps legacy:', JSON.stringify({ fajr: other.fajr, ward: other.ward }));
   const prof = await M((id) => Murtaqa.api.get('/members/' + id), ahmad);
@@ -188,7 +195,7 @@ const MOCK = (role) => `
   // reopen: grid restores what was saved
   await M(() => Murtaqa.render()); await pg.waitForTimeout(400);
   await pg.click(`[data-wopen="${ahmad}"]`); await pg.waitForSelector('tr.wrow');
-  console.log('restored on-cells:', await pg.$$eval('tr.wrow .wday.on', e => e.length), 'scale on:', await pg.$eval('tr.wrow .wsc.on', e => e.textContent));
+  console.log('restored on-cells:', await pg.$$eval('tr.wrow .wday.on', e => e.length), 'scale on:', await pg.$eval('tr.wrow [data-ws].on', e => e.textContent), 'percent:', await pg.$eval('tr.wrow [data-wp="prayers"]', e => e.value));
   // phone layout of the grid
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(200);
   await M(() => Murtaqa.render()); await pg.waitForTimeout(400);

@@ -1120,9 +1120,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     ? { child: 'ابنتكم', att: 'حضرت', abs: 'غابت', her: 'حضرتها', bless: 'بارك الله فيها', will: 'تحضرها' }
     : { child: 'ابنكم', att: 'حضر', abs: 'غاب', her: 'حضرها', bless: 'بارك الله فيه', will: 'يحضرها' };
 
-  // صيغة قصيرة لحصيلة بند: «18 من 21» لليوميّ، والتقدير للبنود المقدَّرة
+  // صيغة قصيرة لحصيلة بند: «18/21» لليوميّ، و«80٪» للنسبة، والتقدير للبنود المقدَّرة
   // التسجيل السابق (علامة واحدة للأسبوع) يُحسب أسبوعًا كاملًا أو صفرًا، كما يحسبه الشريط
-  const wardShort = (it) => it.mode === 'daily' && it.daysOf ? `${it.days + 7 * (it.chk || 0)} <small>من ${it.daysOf + 7 * (it.chkOf || 0)}</small>`
+  const wardShort = (it) => it.mode === 'percent' ? (it.pct == null ? '—' : it.pct + '٪')
+    : it.mode === 'daily' && it.daysOf ? `<bdi dir="ltr">${it.days + 7 * (it.chk || 0)}/${it.daysOf + 7 * (it.chkOf || 0)}</bdi>`
     : it.scaleLabel ? esc(it.scaleLabel) : it.chkOf ? `${it.chk} <small>من ${it.chkOf}</small>` : '—';
   M.wardShort = wardShort;
 
@@ -2380,7 +2381,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${[['members', 'الرواحل'], ['sessions', 'الحصص'], ['month', 'الشهر التربوي'],
              ['coverage', 'المحاور المطروقة'], ['staff', 'الطاقم']]
             .map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}
-          ${!M.canManageGroup(g.id) || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} راحلة</button>`}
+          ${!M.canManageGroup(g.id) || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} إضافة متربٍّ</button>`}
         </div>
         <div id="pane">${(panes[tab] || panes.members)()}</div>
       </div>`;
@@ -2434,7 +2435,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   /* ===================== الرواحل ===================== */
   const privHint = '<p class="muted" style="font-size:.8rem;margin:.1rem 0 .6rem">الهاتف والعنوان وتاريخ الميلاد يراها ويكتبها مربّي الفوج ومساعده ورئيس النادي وإدارة المنظومة وحدهم.</p>';
   const memberForm = (m, presetGroup) => { const see = m ? M.canSeePrivate(m.group_id) : (presetGroup ? M.canSeePrivate(presetGroup) : M.state.groups.some(g => M.canSeePrivate(g.id))); return modal({
-    title: m ? 'تعديل بيانات راحلة' : 'إضافة راحلة',
+    title: m ? 'تعديل بيانات متربٍّ' : 'إضافة متربٍّ',
     body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
       `<div class="row">${select('الفوج', 'group_id', M.groupOptions(), m?.group_id || presetGroup || '')}
        ${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', value: m?.birth_date }) : ''}</div>
@@ -2459,7 +2460,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const members = await api.get('/members' + (gid ? `?group_id=${gid}` : ''));
     const f = { q: '', club: '', level: '', stage: '' };
     view.innerHTML = head('الرواحل', ((a) => !members.length ? '' : a === members.length ? N.member(a) : `${N.member(members.length)}، النشطون منهم ${a}`)(members.filter(m => m.status === 'نشط').length),
-      `${M.canAddMembers() ? `<button id="add">${icon('plus')} إضافة راحلة</button>` : ''}${M.bulk?.on() && M.canAddMembers() ? `<button class="btn-2" id="bulk">${icon('clip')} إدخال جماعيّ</button>` : ''}
+      `${M.canAddMembers() ? `<button id="add">${icon('plus')} إضافة متربٍّ</button>` : ''}${M.bulk?.on() && M.canAddMembers() ? `<button class="btn-2" id="bulk">${icon('clip')} إدخال جماعيّ</button>` : ''}
        <button class="btn-2" id="csv">${icon('download')} تصدير</button>
        <button class="btn-2" id="cards">بطاقات</button>`) + `
       <div class="toolbar">
@@ -2532,6 +2533,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     // خليّة سجلّ الحضور: شريط الأيام السبعة، أو التقدير، أو العلامة القديمة
     const histCell = (h, it) => {
       const v = h.ward?.[it.key];
+      if (M.isP(v)) return `<span class="tag mut">${v.p}٪</span>`;
       if (Array.isArray(v)) return `<span class="wdots" title="${v.filter(Boolean).length} من 7">${v.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>`;
       if (typeof v === 'number') return `<span class="tag mut">${esc(scaleL[v] || '')}</span>`;
       if (h.ward) return '<span class="muted">—</span>';
@@ -2682,7 +2684,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       const w = {};
       for (const it of items) {
         const v = r.ward?.[it.key];
-        if (M.modeOf(it) === 'daily') w[it.key] = Array.isArray(v) ? v.map(Boolean)
+        const mode = M.modeOf(it), any = v != null || (!r.ward && r[it.key]);
+        if (mode === 'percent') w[it.key] = any ? { p: Math.round(100 * M.rowFrac(r, it)) } : null;   // وما سُجّل أيّامًا من قبل يُقرأ نسبةً
+        else if (mode === 'daily') w[it.key] = Array.isArray(v) ? v.map(Boolean) : M.isP(v) ? Array.from({ length: 7 }, (_, i) => i < Math.round(v.p * 7 / 100))
           : Array(7).fill(!r.ward && !!r[it.key]);   // سجلّ قديم بعلامة واحدة: يُعرض أسبوعًا كاملًا
         else w[it.key] = typeof v === 'number' ? v : (!r.ward && r[it.key] ? scale.length - 1 : null);
       }
@@ -2690,12 +2694,13 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     }
     const wardSum = (mid) => {
       const w = wardState[mid]; let got = 0, of = 0;
-      for (const it of items) if (M.modeOf(it) === 'daily') { got += w[it.key].filter(Boolean).length; of += 7; }
-      return { got, of, pct: of ? Math.round(100 * got / of) : 0 };
+      for (const it of items) { const m = M.modeOf(it);
+        if (m === 'daily') { got += w[it.key].filter(Boolean).length / 7; of++; } else if (m === 'percent') { got += (w[it.key]?.p || 0) / 100; of++; } }
+      return { of, pct: of ? Math.round(100 * got / of) : 0 };
     };
     const chip = (mid) => {
       const x = wardSum(mid);
-      return `<span class="wchip" style="--p:${x.pct}%"><i></i><b>${x.got}</b><span class="muted">من ${x.of}</span></span>`;
+      return `<span class="wchip" style="--p:${x.pct}%"><i></i><b>${x.pct}٪</b></span>`;
     };
     const wardGrid = (mid) => {
       const w = wardState[mid];
@@ -2705,9 +2710,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <button type="button" class="btn-link" data-wclear>مسح</button></span>`}</div>
         <div class="tw"><table class="wg"><thead><tr><th></th>${week.map(dd => `<th class="wd"><span>${esc(dd.name)}</span><small>${esc(dd.dm)}</small></th>`).join('')}</tr></thead><tbody>
         ${items.map(it => M.modeOf(it) === 'daily'
-          ? `<tr><th><button type="button" class="wlbl" data-wrow="${it.key}" ${dis}>${esc(it.label)}</button></th>
+          ? `<tr><th><button type="button" class="wlbl" data-wrow="${it.key}" ${dis}>${esc(it.label)}</button> <bdi dir="ltr" class="wcnt" data-wcnt="${it.key}">${w[it.key].filter(Boolean).length}/7</bdi></th>
               ${week.map((dd, i) => `<td><button type="button" class="wday${w[it.key][i] ? ' on' : ''}" data-wk="${it.key}" data-wi="${i}"
                 aria-pressed="${w[it.key][i]}" aria-label="${esc(it.label)} — ${esc(dd.name)}" ${dis}></button></td>`).join('')}</tr>`
+          : M.modeOf(it) === 'percent' ? `<tr><th><span class="wlbl">${esc(it.label)}</span></th><td colspan="7"><div class="wscale">
+              <label class="wpct"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-wp="${it.key}" value="${w[it.key]?.p ?? ''}" placeholder="—" aria-label="${esc(it.label)} — النسبة المئويّة" ${dis}>٪</label>
+              ${[100, 75, 50, 25, 0].map(n => `<button type="button" class="wsc${w[it.key]?.p === n ? ' on' : ''}" data-wpk="${it.key}" data-pi="${n}" aria-pressed="${w[it.key]?.p === n}" ${dis}>${n}٪</button>`).join('')}</div></td></tr>`
           : `<tr><th><span class="wlbl">${esc(it.label)}</span></th><td colspan="7"><div class="wscale">
               ${scale.map((lb, i) => ({ lb, i })).reverse().map(({ lb, i }) => `<button type="button" class="wsc${w[it.key] === i ? ' on' : ''}"
                 data-ws="${it.key}" data-si="${i}" aria-pressed="${w[it.key] === i}" ${dis}>${esc(lb)}</button>`).join('')}</div></td></tr>`).join('')}
@@ -2797,7 +2805,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       const o = { member_id: mid, state: ($(`input[name="st_${mid}"]:checked`, tr) || {}).value || 'غائب',
         note: $('[data-note]', tr).value };
       const prev = d.rows.find(r => r.member_id === mid);
-      if (touched[mid] || prev?.ward) o.ward = wardState[mid];
+      if (touched[mid]) o.ward = wardState[mid]; else if (prev?.ward) o.ward = prev.ward;   // ما لم يُلمس يبقى كما سُجّل
       return o;
     });
     // فتح شبكة الأسبوع تحت صفّ الراحلة
@@ -2821,6 +2829,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       const redraw = () => {
         $$('[data-wk]', row).forEach(c => { const on = w[c.dataset.wk][+c.dataset.wi]; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
         $$('[data-ws]', row).forEach(c => { const on = w[c.dataset.ws] === +c.dataset.si; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+        $$('[data-wpk]', row).forEach(c => { const on = w[c.dataset.wpk]?.p === +c.dataset.pi; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+        $$('[data-wp]', row).forEach(c => { if (c !== document.activeElement) c.value = w[c.dataset.wp]?.p ?? ''; });
+        $$('[data-wcnt]', row).forEach(c => { c.textContent = w[c.dataset.wcnt].filter(Boolean).length + '/7'; });
         btn.innerHTML = `${chip(mid)}<span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span>`;
         touched[mid] = true; keep?.touch();
       };
@@ -2830,8 +2841,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         const a = w[c.dataset.wrow]; const all = a.every(Boolean); a.fill(!all); redraw(); });
       $$('[data-ws]', row).forEach(c => c.onclick = () => {
         const k = c.dataset.ws, i = +c.dataset.si; w[k] = w[k] === i ? null : i; redraw(); });
+      $$('[data-wpk]', row).forEach(c => c.onclick = () => { const k = c.dataset.wpk, n = +c.dataset.pi; w[k] = w[k]?.p === n ? null : { p: n }; redraw(); });
+      $$('[data-wp]', row).forEach(c => { c.oninput = () => { const k = c.dataset.wp; w[k] = c.value === '' ? null : { p: Math.max(0, Math.min(100, Math.round(+c.value) || 0)) }; redraw(); };
+        c.onblur = () => { c.value = w[c.dataset.wp]?.p ?? ''; }; });
       const full = $('[data-wfull]', row), clr = $('[data-wclear]', row);
-      if (full) full.onclick = () => { for (const it of items) { if (M.modeOf(it) === 'daily') w[it.key].fill(true); else w[it.key] = scale.length - 1; } redraw(); };
+      if (full) full.onclick = () => { for (const it of items) { if (M.modeOf(it) === 'daily') w[it.key].fill(true); else w[it.key] = M.modeOf(it) === 'percent' ? { p: 100 } : scale.length - 1; } redraw(); };
       if (clr) clr.onclick = () => { for (const it of items) { if (M.modeOf(it) === 'daily') w[it.key].fill(false); else w[it.key] = null; } redraw(); };
     }
     const recount = () => {
@@ -3103,11 +3117,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <button class="btn-2 btn-s" id="reset-ward">استرجاع الافتراضي</button></div>`}</header>
         <p class="muted" style="margin-top:0">سمِّ البند كما تريد، وحدّد الفئات التي يظهر فيها وطريقة محاسبته:
         <b>يوميّ</b> يُعلَّم في أيام الأسبوع السبعة التي تسبق الحصة (حصة الثلاثاء تحاسب من الأربعاء إلى الثلاثاء)،
-        و<b>بالتقدير</b> يُقدَّر مرّة في الأسبوع.</p>
+        و<b>بالنسبة</b> تُكتب نسبته المئويّة عن الأسبوع كلّه، و<b>بالتقدير</b> يُقدَّر مرّة في الأسبوع.</p>
         <div class="tw"><table class="stack st1"><thead><tr><th>البند</th><th>الطريقة</th><th>الفئات</th>${M.readOnly() ? '' : '<th></th>'}</tr></thead><tbody>
           ${ward.map((w, i) => `<tr>
             <td><b>${esc(w.label)}</b></td>
-            <td>${M.modeOf(w) === 'daily' ? '<span class="tag">يوميّ — سبعة أيام</span>' : '<span class="tag mut">بالتقدير</span>'}</td>
+            <td>${M.modeOf(w) === 'daily' ? '<span class="tag">يوميّ — من 7 أيام</span>' : M.modeOf(w) === 'percent' ? '<span class="tag gold">بالنسبة المئويّة</span>' : '<span class="tag mut">بالتقدير</span>'}</td>
             <td>${(w.levels || ['بنيان', 'رواسي', 'رسوخ']).map(l => `<span class="tag">${esc(l)}</span>`).join(' ')}</td>
             ${M.readOnly() ? '' : `<td style="white-space:nowrap">
               <button class="btn-link" data-wed="${i}">تعديل</button>
@@ -3141,7 +3155,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
     const saveWard = async (items) => { await api.put('/config/ward', { items }); await M.loadRefs(); M.render(); toast('حُفظ'); };
     const wardForm = (w = {}) => field('اسم البند', 'label', { value: w.label, required: true }) +
-      select('طريقة المحاسبة', 'mode', [{ v: 'daily', t: 'يوميّ — سبعة أيام' }, { v: 'scale', t: 'بالتقدير (كثير جدًّا، جيّد، قليل)' }], M.modeOf(w)) +
+      select('طريقة المحاسبة', 'mode', [{ v: 'daily', t: 'يوميّ — من 7 أيام' }, { v: 'percent', t: 'بالنسبة المئويّة عن الأسبوع' }, { v: 'scale', t: 'بالتقدير (كثير جدًّا، جيّد، قليل)' }], M.modeOf(w)) +
       `<div class="field"><label>الفئات</label><div class="chips">
         ${['بنيان', 'رواسي', 'رسوخ'].map(l => `<label class="chip" style="cursor:pointer">
           <input type="checkbox" name="lv_${l}" ${(w.levels || ['بنيان', 'رواسي', 'رسوخ']).includes(l) ? 'checked' : ''}
@@ -3158,13 +3172,13 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       actions: [{ label: 'حفظ', run: async (b) => {
         const v = vals(b);
         if (!v.label?.trim()) throw new Error('اسم البند مطلوب');
-        await saveWard([...ward, { key: 'w' + Date.now().toString(36), label: v.label.trim(), levels: levelsFrom(v), mode: v.mode === 'scale' ? 'scale' : 'daily' }]);
+        await saveWard([...ward, { key: 'w' + Date.now().toString(36), label: v.label.trim(), levels: levelsFrom(v), mode: v.mode }]);
       } }] });
     $$('[data-wed]').forEach(b => b.onclick = () => {
       const i = Number(b.dataset.wed), w = ward[i];
       modal({ title: 'تعديل بند', body: wardForm(w), actions: [{ label: 'حفظ', run: async (bd) => {
         const v = vals(bd);
-        const next = ward.map((x, j) => j === i ? { ...x, label: v.label.trim() || x.label, levels: levelsFrom(v), mode: v.mode === 'scale' ? 'scale' : 'daily' } : x);
+        const next = ward.map((x, j) => j === i ? { ...x, label: v.label.trim() || x.label, levels: levelsFrom(v), mode: v.mode } : x);
         await saveWard(next);
       } }] });
     });
