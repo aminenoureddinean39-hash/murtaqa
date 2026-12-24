@@ -63,6 +63,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
     acc('head', { name: 'الرئيس كريم', role: 'club_manager', roles: ['club_manager'], club_id: club });
     acc('sec', { name: 'الكاتب سمير', role: 'secretary', roles: ['secretary'], club_id: club });
     acc('act', { name: 'منشّط الأنشطة', role: 'activities', roles: ['activities'], club_id: club });
+    acc('trn', { name: 'أيمن', role: 'training', roles: ['training'], club_id: club, modules: ['rawahil'] });
     acc('sab', { name: 'طارق', role: 'sabili_lead', roles: ['sabili_lead'], club_id: club, modules: ['sabili'] });
     acc('media', { name: 'الإعلامي مراد', role: 'media', roles: ['media'], club_id: club });
     acc('duty', { name: 'المداوم نبيل', role: 'duty', roles: ['duty'], club_id: club });
@@ -601,6 +602,29 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('sabili'); await pg.click('[data-mt=media]'); await pg.waitForTimeout(300); check('another club material: read only', /مادّة الجوار/.test(await vt()) && !(await pg.$('[data-eid=n1]')) && /للاطّلاع/.test(await vt()));
   check('and refused underneath', await M(async () => { try { await Murtaqa.api.put('/media/n1', { title: 'x', club_id: 'cx' }); return false; } catch { return true; } }));
   await pg.click('[data-add]'); await pg.fill('.modal [name=title]', 'مادّتنا'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400); check('my material belongs to my club', await M(async (c) => (await Murtaqa.rowsOf('media')).some(m => m.title === 'مادّتنا' && m.club_id === c), C));
+
+  // ---------- مدرسة الرواحل: مدرسة واحدة، وحضور كلّ نادٍ لأهله ----------
+  await as('trn'); const api = (m, p, b) => M(async ([m, p, b]) => { try { return await Murtaqa.api[m](p, b); } catch (e) { return { err: e.message }; } }, [m, p, b]), K = 'فوج الخميس';
+  for (const [k, n, c] of [['r1', 'متكوّن أ', C], ['r2', 'متكوّن ب', C], ['r3', 'متكوّن ج', C], ['r9', 'متكوّن الجوار', 'cx']]) await setD('trainees', k, { full_name: n, club_id: c, cohort: K, status: 'نشط' });
+  await setD('lessons', 'lx', { date: '2027-02-02', title: 'لقاء الجوار', cohort: K, club_id: 'cx', rows: { r9: { state: 'حاضر', note: 'ملاحظة الجوار' } } });
+  await M(() => sessionStorage.setItem('tab_rawahil', 'trainees')); await go('rawahil'); await pg.click('[data-add]'); check('trainee: my club and «active» filled', (await pg.inputValue('.modal [name=club_id]')) === C && (await pg.inputValue('.modal [name=status]')) === 'نشط');
+  await pg.fill('.modal [name=full_name]', 'بلا فوج'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(200); check('trainee needs a cohort', /الفوج مطلوب/.test(await err())); await pg.click('#modal-root .foot [data-x]'); await pg.click('[data-y]');
+  await pg.click('[data-mt=lessons]'); await pg.waitForSelector('#new'); check('list says my club is not recorded yet', /لقاء الجوار[\s\S]*لم يُسجَّل/.test(await vt()));
+  await pg.click('#new'); await pg.fill('.modal [name=title]', 'آداب المربّي'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#rt'); const lid = (await M(() => Murtaqa.state.arg)).split(':')[1];
+  const mark = (p, st) => pg.click(`tr[data-p=${p}] .states label:has-text("${st}") >> nth=0`), rowsL = async (id = lid) => (await one('lessons', id)).rows || {};
+  check('sheet lists my trainees only', (await pg.$$('#rt tbody tr')).length === 3 && !/متكوّن الجوار/.test(await vt()));
+  await mark('r1', 'حاضر'); check('counter names who is left', /بقي 2 بلا تسجيل/.test(await pg.innerText('#count'))); await shot('lesson-sheet', false);
+  check('phone: everything within the screen', await pg.evaluate(() => { const t = document.querySelector('#rt').closest('.tw'); return t.scrollWidth <= t.clientWidth + 1; }));
+  await M(() => Murtaqa.go('inbox')); await pg.waitForTimeout(200); check('leaving asks first', !!(await pg.$('#leave-ask'))); await pg.click('#leave-ask [data-b]');
+  await pg.click('#save'); await pg.waitForTimeout(400); check('unmarked stay unrecorded, not absent', JSON.stringify(Object.keys(await rowsL())) === '["r1"]', JSON.stringify(await rowsL()));
+  await pg.check('tr[data-p=r2] [data-c=book]'); await pg.click('#save'); await pg.waitForTimeout(200); check('homework without attendance is not dropped silently', /سجّل حضور متكوّن ب/.test(await err()));
+  await mark('r2', 'غائب بعذر'); await pg.click('#all'); await pg.fill('#meta [name=date]', '2027-02-04'); await pg.click('#save'); await pg.waitForTimeout(600); const rl = await rowsL();
+  check('the rest present, marked ones untouched, date corrected', rl.r2.state === 'غائب بعذر' && rl.r3.state === 'حاضر' && (await one('lessons', lid)).date === '2027-02-04', JSON.stringify(rl));
+  await go('rowdoc', 'lessons:lx'); check('another club lesson: details locked, no delete', await pg.evaluate(() => document.querySelector('#meta fieldset').disabled && !document.querySelector('#del') && !!document.querySelector('#save')));
+  await mark('r1', 'متأخر'); await pg.click('#save'); await pg.waitForTimeout(400); check('I add mine, theirs is kept', (await rowsL('lx')).r1?.state === 'متأخر' && (await rowsL('lx')).r9?.note === 'ملاحظة الجوار');
+  await api('put', '/lessons/lx', { title: 'x', rows: [{ person_id: 'r9', state: 'غائب' }] }); check('refused underneath too', (await rowsL('lx')).r9.state === 'حاضر' && (await one('lessons', 'lx')).title === 'لقاء الجوار' && !!(await api('del', '/lessons/lx')).err);
+  await setD('lessons', 'ly', { date: '2027-02-05', title: 'لا يخصّنا', cohort: 'فوج السبت', club_id: 'cx', rows: { r9: { state: 'حاضر' } } }); await go('creport', `${C}|2027-02|training`);
+  check('report counts my club only', /سُجّل فيها متكوّنو النادي: 2/.test(await vt()) && /الحضور: 3 من 4/.test(await vt()), (await vt()).slice(0, 500));
 
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');

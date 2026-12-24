@@ -719,19 +719,23 @@ img{width:34mm;height:34mm}
       return;
     }
 
-    const lessons = await api.get('/lessons');
+    const [lessons, trainees] = await Promise.all([api.get('/lessons'), api.get('/trainees')]);
+    const clubsN = new Set(trainees.map(t => t.club_id)).size;
+    // الحضور لمتكوّني نطاقك وحدهم
+    const attOf = (l) => {
+      const st = trainees.map(t => l.rows?.[t.id]?.state).filter(Boolean), pr = st.filter(s => s === 'حاضر' || s === 'متأخر').length;
+      const exp = trainees.filter(t => t.status !== 'منقطع' && (!l.cohort || !t.cohort || t.cohort === l.cohort)).length;
+      return st.length ? `${pr}/${st.length}${exp > st.length ? ` <span class="tag warn">بقي ${exp - st.length}</span>` : ''}` : exp && l.date <= today() ? '<span class="tag warn">لم يُسجَّل</span>' : '—';
+    };
     pane.innerHTML = `${M.readOnly() ? '' : `<div style="margin-bottom:.7rem">
         <button class="btn-2 btn-s" id="new">${icon('plus')} لقاء جديد</button></div>`}
-      ${lessons.length ? `<div class="tw"><table><thead><tr><th>التاريخ</th><th>المسار</th><th>المادّة</th>
-        <th>المقدّم</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
-        ${lessons.map(l => {
-          const v = Object.values(l.rows || {});
-          const pr = v.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length;
-          return `<tr><td><b>${esc(M.dt(l.date))}</b></td><td><span class="tag">${esc(nz(l.track, '—'))}</span></td>
-            <td>${esc(nz(l.title, '—'))}</td><td class="muted">${esc(nz(l.presenter, ''))}</td>
-            <td class="num">${v.length ? `${pr}/${v.length}` : '—'}</td>
-            <td><button class="btn-link" data-open="lessons:${l.id}">فتح</button></td></tr>`;
-        }).join('')}</tbody></table></div>` : empty('لا لقاءات بعد', 'اللقاء كلّ خميس: مادّة من مسار، وواجبٌ كتابٌ ومادّة مسموعة.')}`;
+      ${lessons.length ? `<p class="muted" style="margin-top:0">المدرسة واحدة ولقاءاتها مشتركة بين النوادي. ${clubsN > 1 ? 'والحضور هنا لكلّ من في نطاقك.' : 'والحضور هنا لمتكوّني ناديك وحدهم.'}</p>
+        <div class="tw"><table class="stack st1"><thead><tr><th>المادّة</th><th>التاريخ</th><th>الفوج</th><th>المسار</th>
+        <th>المقدّم</th><th>الحضور</th><th></th></tr></thead><tbody>
+        ${lessons.map(l => `<tr><td><b>${esc(nz(l.title, 'لقاء بلا عنوان'))}</b></td><td>${esc(M.dt(l.date))}</td><td>${esc(nz(l.cohort, '—'))}</td>
+            <td><span class="tag">${esc(nz(l.track, '—'))}</span></td><td>${esc(nz(l.presenter, '—'))}</td>
+            <td>${attOf(l)}</td>
+            <td><button class="btn-link" data-open="lessons:${l.id}">فتح</button></td></tr>`).join('')}</tbody></table></div>` : empty('لا لقاءات بعد', 'اللقاء كلّ خميس: مادّة من مسار، وواجبٌ كتابٌ ومادّة مسموعة.')}`;
     $$('[data-open]').forEach(b => b.onclick = () => M.go('rowdoc', b.dataset.open));
     if ($('#new')) $('#new').onclick = () => modal({ title: 'لقاء جديد',
       body: field('التاريخ', 'date', { type: 'date', value: today(), required: true }) +
@@ -776,76 +780,76 @@ img{width:34mm;height:34mm}
   M.route('rowdoc', async (view, arg) => {
     if (!arg || !arg.includes(':')) return M.go('hub');
     const [name, id] = arg.split(':');
-    const d = await api.get(`/${name}/${id}`);
-    const doc = d.doc, ro = M.readOnly();
-    const isZad = name === 'circle_sessions';
-    const back = isZad ? 'zad' : 'rawahil';
-    const title = isZad ? 'جلسة تسميع' : 'لقاء مدرسة الرواحل';
+    if (name === 'circle_sessions') return M.go('zad_session', id);
+    const d = await api.get(`/lessons/${id}`), doc = d.doc;
+    const ro = M.readOnly(), meta = !ro && d.may_edit;   // بيانات اللقاء وحذفه لنادي من أنشأه؛ والحضور لكلّ نادٍ في متكوّنيه
+    const many = new Set(d.rows.map(r => r.club_id)).size > 1;
+    const owner = doc.club_id && doc.club_id !== 'central' ? M.clubName(doc.club_id) : 'الإدارة المركزية';
 
-    view.innerHTML = head(`${title} — ${M.dt(doc.date)}`, isZad ? '' : [doc.track, doc.title, doc.presenter].filter(Boolean).join(' · '),
-      `<button class="btn-2" data-go="${back}">${icon('back')} رجوع</button>
-       ${ro ? '' : `<button id="save">${icon('check')} حفظ</button>
-       <button class="btn-danger" id="del">حذف</button>`}`) +
-      (isZad ? '' : `<div class="card"><form id="meta">
-        <div class="row">${select('المسار', 'track', ['', 'البناء التزكوي', 'البناء العلمي الشرعي', 'البناء الفكري', 'البناء المهاري', 'التدريب على العطاء'], doc.track)}
-        ${field('عنوان المادّة', 'title', { value: doc.title })}${field('المقدّم', 'presenter', { value: doc.presenter })}</div>
+    view.innerHTML = head(`لقاء مدرسة الرواحل — ${M.dt(doc.date)}`, [doc.track, doc.title, doc.presenter].filter(Boolean).join(' · '),
+      `<button class="btn-2" data-go="rawahil">${icon('back')} رجوع</button>
+       ${ro ? '' : `<button id="save">${icon('check')} حفظ</button><span class="tag ok" id="ls-state">حُفظ</span>`}
+       ${meta ? '<button class="btn-danger" id="del">حذف</button>' : ''}`) + `
+      <div class="card">${meta || ro ? '' : `<p class="muted" style="margin-top:0">أنشأ هذا اللقاء: ${esc(owner)}. بياناته للاطّلاع، وتسجّل أنت حضور متكوّني ناديك.</p>`}
+        <form id="meta"><fieldset ${meta ? '' : 'disabled'} style="border:0;padding:0;margin:0;min-width:0">
+        <div class="row">${field('التاريخ', 'date', { type: 'date', value: doc.date })}${select('الفوج', 'cohort', [{ v: '', t: 'الأفواج كلّها' }, 'فوج الخميس', 'فوج السبت'], doc.cohort)}
+        ${select('المسار', 'track', ['', 'البناء التزكوي', 'البناء العلمي الشرعي', 'البناء الفكري', 'البناء المهاري', 'التدريب على العطاء'], doc.track)}</div>
+        <div class="row">${field('عنوان المادّة', 'title', { value: doc.title })}${field('المقدّم', 'presenter', { value: doc.presenter })}</div>
         <div class="row">${field('الكتاب المقرَّر', 'reading', { value: doc.reading })}
         ${field('المادّة المسموعة', 'listening', { value: doc.listening })}</div>
-      </form></div>`) + `
-      <div class="card"><header><h3>${isZad ? 'التسميع والحضور' : 'الحضور والواجبات'}</h3>
+      </fieldset></form></div>
+      <div class="card"><header><h3>الحضور والواجبات</h3>
         <div class="sp"><span class="tag mut" id="count">—</span>
-        ${ro ? '' : `<button class="btn-2 btn-s" id="all">${icon('check')} الجميع حاضرون</button>`}</div></header>
-      ${d.rows.length ? `<div class="tw"><table id="rt"><thead><tr><th>الاسم</th><th>الحضور</th>
-        ${isZad ? '<th>الحفظ الجديد</th><th>المراجعة</th><th>التقدير</th>'
-                : '<th>الواجبان</th><th>علامة الامتحان</th>'}<th>ملاحظة</th></tr></thead><tbody>
-        ${d.rows.map(r => `<tr data-p="${r.person_id}">
-          <td><b>${esc(r.name)}</b></td>
+        ${ro ? '' : `<button class="btn-2 btn-s" id="all">${icon('check')} الباقون حاضرون</button>`}</div></header>
+      ${d.rows.length ? `<div class="tw"><table id="rt" class="stack st1"><thead><tr><th>الاسم</th><th>الحضور</th><th>الواجبان</th><th>علامة الامتحان</th><th>ملاحظة</th></tr></thead><tbody>
+        ${d.rows.map(r => `<tr data-p="${esc(r.person_id)}">
+          <td><b>${esc(r.name)}</b>${many ? ` <span class="muted" style="font-size:.76rem">${esc(M.clubName(r.club_id))}</span>` : ''}</td>
           <td><div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `
-            <input type="radio" id="s_${r.person_id}_${i}" name="s_${r.person_id}" value="${st}"
+            <input type="radio" id="s_${esc(r.person_id)}_${i}" name="s_${esc(r.person_id)}" value="${st}"
               ${r.state === st ? 'checked' : ''} ${ro ? 'disabled' : ''}>
-            <label for="s_${r.person_id}_${i}">${st}</label>`).join('')}</div></td>
-          ${isZad ? `<td><div style="display:flex;gap:.3rem">
-              <input data-f="from" value="${esc(r.from || '')}" placeholder="من" style="min-width:70px" ${ro ? 'disabled' : ''}>
-              <input data-f="to" value="${esc(r.to || '')}" placeholder="إلى" style="min-width:70px" ${ro ? 'disabled' : ''}></div></td>
-            <td><input data-f="review" value="${esc(r.review || '')}" placeholder="—" ${ro ? 'disabled' : ''}></td>
-            <td><select data-f="grade" ${ro ? 'disabled' : ''}>
-              ${['', 'ممتاز', 'جيّد جدًّا', 'جيّد', 'يحتاج مراجعة'].map(g =>
-                `<option ${g === (r.grade || '') ? 'selected' : ''}>${g}</option>`).join('')}</select></td>`
-            : `<td><div class="ward">
-                <label><input type="checkbox" data-c="book" ${r.book ? 'checked' : ''} ${ro ? 'disabled' : ''}>الكتاب</label>
-                <label><input type="checkbox" data-c="audio" ${r.audio ? 'checked' : ''} ${ro ? 'disabled' : ''}>المادّة</label></div></td>
-              <td><input data-f="exam" value="${esc(r.exam || '')}" placeholder="—" style="max-width:90px" ${ro ? 'disabled' : ''}></td>`}
-          <td><input data-f="note" value="${esc(r.note || '')}" placeholder="—" ${ro ? 'disabled' : ''}></td>
+            <label for="s_${esc(r.person_id)}_${i}">${st}</label>`).join('')}</div></td>
+          <td><div class="ward">
+            <label><input type="checkbox" data-c="book" ${r.book ? 'checked' : ''} ${ro ? 'disabled' : ''}>الكتاب</label>
+            <label><input type="checkbox" data-c="audio" ${r.audio ? 'checked' : ''} ${ro ? 'disabled' : ''}>المادّة</label></div></td>
+          <td><input data-f="exam" aria-label="علامة الامتحان" value="${esc(r.exam || '')}" placeholder="—" ${ro ? 'disabled' : ''}></td>
+          <td><input data-f="note" aria-label="ملاحظة" value="${esc(r.note || '')}" placeholder="—" ${ro ? 'disabled' : ''}></td>
         </tr>`).join('')}</tbody></table></div>`
-        : empty(isZad ? 'لا ملتحقين في هذه الحلقة' : 'لا متكوّنين بعد', 'أضفهم من صفحة المشروع.')}</div>`;
+        : empty('لا متكوّنين من نطاقك في هذا الفوج', 'أضفهم من لسان «المتكوّنون».')}</div>`;
+    $$('[data-go]').forEach(b => b.onclick = () => M.go(b.dataset.go));
 
     const collect = () => $$('#rt tbody tr').map(tr => {
-      const o = { person_id: tr.dataset.p, state: ($(`input[name="s_${tr.dataset.p}"]:checked`, tr) || {}).value || 'غائب' };
-      $$('[data-f]', tr).forEach(i => o[i.dataset.f] = i.value);
+      const o = { person_id: tr.dataset.p, name: $('b', tr).textContent, state: $('input[type=radio]:checked', tr)?.value || null };
+      $$('[data-f]', tr).forEach(i => o[i.dataset.f] = i.value.trim());
       $$('[data-c]', tr).forEach(i => o[i.dataset.c] = i.checked);
       return o;
     });
     const recount = () => {
-      const rows = collect();
-      const p = rows.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length;
-      if ($('#count')) $('#count').textContent = rows.length ? `${p} حاضر من ${rows.length}` : '—';
+      const rows = collect(), p = rows.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length, left = rows.filter(r => !r.state).length;
+      $('#count').textContent = rows.length ? `${p} حاضر من ${rows.length}${left ? ` · بقي ${left} بلا تسجيل` : ''}` : '—';
+      if ($('#all')) $('#all').hidden = !left;
     };
     recount();
-    $$('#rt input[type=radio]').forEach(r => r.onchange = recount);
-    if ($('#all')) $('#all').onclick = () => {
-      $$('#rt tbody tr').forEach(tr => {
-        const r = $(`input[name="s_${tr.dataset.p}"][value="حاضر"]`, tr); if (r) r.checked = true;
-      }); recount();
+    if (ro) return;
+    const save = async () => {
+      const rows = collect(), seen = keep.count(), left = rows.filter(r => !r.state);
+      // واجب أو علامة أو ملاحظة لمن لم يُسجَّل حضوره: لا تُحفظ وحدها، فلا تسقط بصمت
+      const lost = left.find(r => r.book || r.audio || r.exam || r.note);
+      if (lost) { toast(`سجّل حضور ${lost.name} أوّلًا، فقد كتبت له واجبًا أو ملاحظة`, 'err'); return false; }
+      try {
+        await api.put(`/lessons/${id}`, { ...(meta ? vals($('#meta')) : {}), rows });
+        toast(left.length ? `حُفظ، وبقي ${left.length} بلا تسجيل` : 'حُفظ'); keep.clean(seen); return true;
+      } catch (e) { toast(e.message, 'err'); return false; }
     };
-    if ($('#save')) $('#save').onclick = async (e) => {
-      e.target.disabled = true;
-      try { await api.put(`/${name}/${id}`, { ...(isZad ? {} : vals($('#meta'))), rows: collect() }); toast('حُفظ'); }
-      catch (err) { toast(err.message, 'err'); }
-      e.target.disabled = false;
+    const keep = M.hold({ save, back: 'rawahil', paint: (x) => { const t = $('#ls-state'); if (t) { t.textContent = x ? 'لم يُحفظ بعد' : 'حُفظ'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
+    ['input', 'change'].forEach(ev => view.querySelectorAll('#meta, #rt').forEach(x => x.addEventListener(ev, () => { keep.touch(); recount(); })));
+    $('#all').onclick = () => {
+      $$('#rt tbody tr').forEach(tr => { if (!$('input[type=radio]:checked', tr)) $('input[value="حاضر"]', tr).checked = true; });
+      keep.touch(); recount();
     };
+    $('#save').onclick = async (e) => { e.target.disabled = true; const ok = await save(); e.target.disabled = false; if (ok && meta && ($('#meta [name=cohort]').value !== (doc.cohort || '') || $('#meta [name=date]').value !== doc.date)) M.render(); };
     if ($('#del')) $('#del').onclick = async () => {
-      if (!(await M.confirmBox('حذف هذه الجلسة؟'))) return;
-      await api.del(`/${name}/${id}`); toast('حُذفت'); M.go(back);
+      if (!(await M.confirmBox('حذف هذا اللقاء وحضوره وواجباته؟'))) return;
+      try { await api.del(`/lessons/${id}`); keep.clean(); toast('حُذف'); M.go('rawahil'); } catch (e) { toast(e.message, 'err'); }
     };
   });
 
