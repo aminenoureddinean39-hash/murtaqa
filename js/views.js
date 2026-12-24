@@ -351,6 +351,7 @@ img{width:34mm;height:34mm}
       const v = r[f.k];
       if (v == null || v === '') return '<span class="muted">—</span>';
       if (f.type === 'ref') return esc(refLabel(refs[f.k], v));
+      if (f.type === 'date') return esc(M.dt(v) || '—');
       if (f.type === 'select') return `<span class="tag ${/أُنجز|نشط|جاهزة|نُشرت/.test(v) ? 'ok'
         : /متعثّر|متوقّف|منقطع/.test(v) ? 'bad' : 'mut'}">${esc(v)}</span>`;
       return esc(String(v));
@@ -707,7 +708,7 @@ img{width:34mm;height:34mm}
           return `<div style="border:1px solid var(--line);border-radius:var(--r-s);padding:.7rem .85rem;background:var(--surface-2)">
             <div style="display:flex;align-items:center;gap:.5rem"><b>${esc(t)}</b>
               <span class="tag ${ls.length ? 'ok' : 'mut'}" style="margin-inline-start:auto">${ls.length} مادّة</span></div>
-            ${ls.length ? `<div class="muted" style="font-size:.8rem;margin-top:.3rem">${ls.map(l => esc(l.title || l.date)).join(' • ')}</div>` : ''}
+            ${ls.length ? `<div class="muted" style="font-size:.8rem;margin-top:.3rem">${ls.map(l => esc(l.title || M.dt(l.date))).join(' • ')}</div>` : ''}
           </div>`;
         }).join('')}</div>`;
       return;
@@ -869,7 +870,7 @@ img{width:34mm;height:34mm}
           <th>السبب</th><th>${st === M.TASK_OPEN ? 'الموعد' : 'الحال'}</th><th></th></tr></thead><tbody>
           ${shown.map(t => `<tr${t.overdue ? ' class="late"' : ''}>
             <td>${t.kind === 'office'
-                ? `<span class="tag">${esc(t.source === 'duty' ? 'من المداومة' : t.source === 'eval' ? 'من تقييم النادي' : 'قرار')}</span> <b>${esc(t.title)}</b>${t.meeting_id ? `<div><button class="btn-link" style="font-size:.76rem" data-tmeet="${esc(t.meeting_id)}">من ${esc(t.meeting_title || 'الاجتماع')}</button></div>` : ''}`
+                ? `<span class="tag">${esc(t.source === 'duty' ? 'من المداومة' : t.source === 'eval' ? 'من تقييم النادي' : 'قرار')}</span> <b>${esc(t.title)}</b>${t.meeting_id ? `<div><button class="btn-link" style="font-size:.76rem" data-tmeet="${esc(t.meeting_id)}">من ${esc(M.dtIn(t.meeting_title || 'الاجتماع'))}</button></div>` : ''}`
                 : t.kind === 'cell'
                 ? `<span class="tag gold">توجيه</span> <b>${esc(t.title)}</b>${t.report_id ? `<div><button class="btn-link" style="font-size:.76rem" data-cellrep="${esc(t.club_id)}|${esc(t.period || '')}">من تقرير ${esc(t.period ? t.period.replace(/^[lm]:/, '') : '')}</button></div>` : ''}`
                 : `<button class="btn-link" data-tprof="${esc(t.member_id)}"><b>${esc(t.member_name)}</b></button>`}
@@ -1937,6 +1938,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     try { ov = await api.get('/reports/overview'); t = ov.totals; } catch { /* قاعدة فارغة */ }
     try { counts = await api.get('/hub/counts'); } catch { /* لا شيء */ }
     counts.manhal = [[t.groups, 'فوج'], [t.members, 'راحلة']];
+    // المشروع مفتوح لمن تُفتح له صفحته حقًّا، ولا يُعرض عدد لمن لا يرى أصحابه: فالصفر عنده يوهم بأنّه لا شيء
+    const open = (k) => M.okModule(k) && M.allowedViews().includes(k === 'manhal' ? 'dashboard' : k);
 
     view.innerHTML = `
       <section class="today" id="hub-office"></section>
@@ -1948,7 +1951,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
         <div id="hub-ops"></div>
         <div class="mods">
-          ${MODULES.map(m => ({ ...m, mine: M.okModule(m.k) })).sort((a, b) => b.mine - a.mine).map(m => `
+          ${MODULES.map(m => ({ ...m, mine: open(m.k) })).sort((a, b) => b.mine - a.mine).map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
               ${m.mine ? '' : `<span class="lock" title="خارج صلاحيتك">${icon('lock')}</span>`}
               <span class="sq${m.logo ? ' has-logo' : ''}" style="background:linear-gradient(145deg,${m.g});--glow:${m.glow}">${m.logo
@@ -1956,7 +1959,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
                 : icon(m.ic)}</span>
               <span class="nm">${esc(m.nm)}</span>
               <span class="ds">${esc(m.ds)}</span>
-              ${counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
+              ${m.mine && counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
             </button>`).join('')}
         </div>
       </section>`;
