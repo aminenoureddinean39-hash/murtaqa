@@ -90,11 +90,18 @@
     await api.put('/tasks/' + t.id, { cancel: true }); toast('أُلغيت'); M.render();
   }
 
-  function editDirective(t) {
+  async function editDirective(t) {
+    const cid = t.club_id || M.groupOf(t.group_id)?.club_id || '';
+    let people = await api.get('/tasks/people?club_id=' + encodeURIComponent(cid)).catch(() => []);
+    let cur = people.findIndex(x => t.assignee_id ? x.id === t.assignee_id : x.name === t.assignee_name);
+    if (cur < 0) { people = [{ id: t.assignee_id, name: t.assignee_name, note: 'الحاليّ' }, ...people]; cur = 0; }
     modal({ title: 'تعديل التوجيه',
-      body: field('التوجيه', 'title', { value: t.title }) + field('الموعد', 'due', { type: 'date', value: t.due || '' }) +
+      body: field('التوجيه', 'title', { value: t.title }) +
+        select('يتولّاها', 'who', people.map((x, i) => ({ v: i, t: `${x.name} (${x.note})` })), cur) + field('الموعد', 'due', { type: 'date', value: t.due || '' }) +
         area('تفصيل', 'note', t.note || ''),
-      actions: [{ label: 'حفظ', run: async (b) => { await api.put('/tasks/' + t.id, vals(b)); toast('حُفظ'); M.render(); } }] });
+      actions: [{ label: 'حفظ', run: async (b) => { const { who, ...v } = vals(b), p = people[+who];
+        await api.put('/tasks/' + t.id, +who === cur ? v : { ...v, assignee_id: p.id, assignee_name: p.name });
+        toast(+who === cur ? 'حُفظ' : `أُسندت إلى ${p.name}`); M.render(); } }] });
   }
 
   const dueTag = (t) => !t.due ? '<span class="muted">—</span>'
@@ -204,18 +211,18 @@ img{width:34mm;height:34mm}
         ${people.length ? `<div class="tw"><table class="stack st1"><thead><tr>
           <th>الاسم</th><th>الصفة</th><th>النطاق</th><th>الحالة</th><th></th></tr></thead><tbody>
           ${people.map(p => `<tr>
-            <td><b>${esc(p.name || 'مستخدم')}</b>${p.account_name && p.account_name !== p.name ? `<div class="muted" style="font-size:.74rem">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}
+            <td><b>${esc(p.name || 'مستخدم')}</b>${p.id === M.state.myId ? ' <span class="tag ok">أنت</span>' : ''}${p.account_name && p.account_name !== p.name ? `<div class="muted" style="font-size:.74rem">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}
               ${seatOf(p.id) ? `<div style="font-size:.74rem"><span class="tag ok">مقعده</span> ${esc(seatOf(p.id).group.name)}</div>` : ''}</td>
             <td>${M.rolesOf(p).map(roleTag).join(' ')}</td>
             <td class="muted">${scopeText(p)}</td>
             <td>${p.status === 'suspended' ? '<span class="tag bad">موقوف</span>' : '<span class="tag ok">نشط</span>'}</td>
             <td style="white-space:nowrap">
               <button class="btn-link" data-edit="${esc(p.id)}">تعديل</button>
-              <button class="btn-link bad" data-del="${esc(p.id)}">إزالة</button></td>
+              ${p.id === M.state.myId ? '' : `<button class="btn-link bad" data-del="${esc(p.id)}">إزالة</button>`}</td>
           </tr>`).join('')}</tbody></table></div>`
           : empty('لم يُسنَد أحد بعد', 'شارك الرابط مع المربّين؛ من يفتحه يظهر هنا طلبًا فتُسنِد إليه نطاقه.')}
         <p class="muted" style="margin:.9rem 0 0;font-size:.78rem">
-          الإدارة العامة وحدها تملك تعديل هذه الصفحة، ولا يستطيع أحد سواها تغيير نطاقه بنفسه.</p>
+          الإدارة العامة وحدها تملك تعديل هذه الصفحة، ولا يستطيع أحد سواها تغيير نطاقه بنفسه. ولا يزيل المدير نفسه ولا يغيّر صفته؛ يفعل ذلك مدير آخر.</p>
       </div>`;
 
     // قوالب الصفات الشائعة: ما يُختار عادةً لكلّ صاحب عمل، وما يبقى على الإدارة ضبطه
@@ -231,10 +238,11 @@ img{width:34mm;height:34mm}
     const wirePreset = () => { const sel = $('#f_preset'); if (!sel) return;
       sel.onchange = () => { const x = PRESETS[+sel.value]; if (!x || sel.value === '') return;
         const box = sel.closest('.modal') || document;
-        const setChips = (id, on) => $$(`#${id} input`, box).forEach(i => { const k = i.dataset.r || i.dataset.m; i.checked = on.includes(k); i.closest('.chip')?.classList.toggle('on', i.checked); });
+        const setChips = (id, on) => $$(`#${id} input:not(:disabled)`, box).forEach(i => { const k = i.dataset.r || i.dataset.m; i.checked = on.includes(k); i.closest('.chip')?.classList.toggle('on', i.checked); });
         setChips('rpick', x.roles); setChips('mpick', x.mods.length ? x.mods : ['manhal']);
         if (x.club === false) { const cs = $('[name=club_id]', box); if (cs) cs.value = ''; }
         $('#preset-hint', box).textContent = x.need; }; };
+    const selfAdm = (p) => !!p.id && p.id === M.state.myId && M.rolesOf(p).includes('admin');
     const formFor = (p = {}) => {
       const mods = p.modules || ['manhal'];
       const cur = p.id ? seatOf(p.id) : (p.seat || null);
@@ -252,11 +260,11 @@ img{width:34mm;height:34mm}
           <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا. و<b>مسؤول أوتاد المركزي</b> يرى نشاطات الأندية الميدانية كلّها ويعتمد المبيت والمخيّم، بلا نادٍ.</div>
           <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
             <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
-              <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''}
+              <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''} ${k === 'admin' && selfAdm(p) ? 'disabled' : ''}
                 style="width:auto;margin-inline-end:.3rem">${esc(M.ROLES[k])}</label>`).join('')}
           </div></div>
         ${select('النادي', 'club_id', [{ v: '', t: '— لا نادٍ —' },
-          ...M.state.clubs.map(c => ({ v: c.id, t: c.name }))], p.club_id || '')}
+          ...M.liveClubs(p.club_id).map(c => ({ v: c.id, t: c.name + (M.clubOff(c.id) ? ' (متوقّف)' : '') }))], p.club_id || '')}
         <div class="field"><label>الأفواج المسنَدة (لمربّي الفوج)</label>
           <div class="chips" id="gpick">${groups.map(g => `
             <label class="chip ${(p.group_ids || []).includes(g.id) ? 'on' : ''}">
@@ -269,7 +277,8 @@ img{width:34mm;height:34mm}
               <input type="checkbox" data-m="${k}" ${mods.includes(k) ? 'checked' : ''}
                 style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}
           </div></div>
-        ${select('الحالة', 'status', [{ v: 'active', t: 'نشط' }, { v: 'suspended', t: 'موقوف' }], p.status || 'active')}
+        ${selfAdm(p) ? '<div class="msg info">هذا حسابك: صفة «الإدارة العامة» وحالته لا يغيّرهما إلا مدير آخر.</div>'
+          : select('الحالة', 'status', [{ v: 'active', t: 'نشط' }, { v: 'suspended', t: 'موقوف' }], p.status || 'active') + '<div id="ho-slot"></div>'}
         <p class="muted" style="margin:0"><b>متابع النادي</b> يتابع أفواج ناديه ويكتب تقرير المتابعة الشهري ويرفعه.
         <b>رئيس النادي</b> يرى ناديه كلّه ويعتمد تقرير متابعه أو يعيده بملاحظة.
         <b>المتابع المركزي</b> يرى النوادي كلّها، ويضيف النوادي والأفواج ويعدّلها، ويعمل في بياناتها، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها؛ ويبقى حذف النوادي والصلاحيات والإعدادات للإدارة العامة.
@@ -279,6 +288,22 @@ img{width:34mm;height:34mm}
         اختر <b>النادي</b> لمتابع النادي ورئيسه (فبه يُربطان بناديهما)، واختر <b>الأفواج</b> للمربّي.
         يرى كلٌّ المشاريعَ كلّها في الرئيسية، ولا يدخل إلا ما أُشِّر عليه في «المشاريع المسموح بها».</p>`;
     };
+
+    // من يخرج من العمل وفي يده مهامّ مفتوحة: يُختار لكلّ مهمّة من يتولّاها قبل خروجه
+    const handHtml = (ts) => !ts.length ? '' : `<div class="card" style="margin:.6rem 0 0"><h3 style="margin:0 0 .3rem">مهامّه المفتوحة (${ts.length})</h3>
+      <p class="muted" style="margin:0 0 .5rem;font-size:.82rem">اختر من يتولّى كلًّا منها بعده.</p>
+      ${ts.map(t => `<div class="field"><label for="ho_${esc(t.id)}">${esc(t.title)}${t.club_name !== '—' ? ` <span class="muted">· ${esc(t.club_name)}</span>` : ''}${t.due ? ` · <span class="${t.overdue ? 'tag bad' : 'muted'}">${esc(M.dt(t.due))}</span>` : ''}</label>
+        <select id="ho_${esc(t.id)}" data-ho="${esc(t.id)}"><option value="">— اختر —</option>${t.people.map((x, i) => `<option value="${i}">${esc(x.name)} (${esc(x.note)})</option>`).join('')}<option value="x">تُلغى المهمّة</option></select></div>`).join('')}</div>`;
+    const handCheck = (b) => { if ($$('[data-ho]', b).some(s => !s.value)) throw new Error('اختر من يتولّى كلّ مهمّة من مهامّه المفتوحة'); };
+    const handSave = async (b, ts) => { for (const s of $$('[data-ho]', b)) { const t = ts.find(x => x.id === s.dataset.ho), w = t.people[+s.value];
+      await api.put('/tasks/' + t.id, s.value === 'x' ? { cancel: true } : { assignee_id: w.id, assignee_name: w.name }); } };
+    let hand = [];
+    const wireStatus = (p) => { const sel = $('.modal [name=status]'), slot = $('#ho-slot'); hand = []; if (!sel || !p?.id || p.status === 'suspended') return;
+      sel.addEventListener('change', async () => {
+        if (sel.value !== 'suspended') { slot.innerHTML = ''; return; }
+        const btn = $('.modal .foot [data-i]'); btn.disabled = true;
+        try { hand = await api.get(`/access/${p.id}/tasks`); if (sel.value === 'suspended') slot.innerHTML = handHtml(hand); } catch (e) { toast(e.message, 'err'); sel.value = 'active'; }
+        btn.disabled = false; }); };
 
     const saveFor = async (id, b) => {
       const v = vals(b);
@@ -290,6 +315,7 @@ img{width:34mm;height:34mm}
       if (roles.some(r => [...M.CLUB_HEADS, ...M.OFFICE_ROLES].includes(r)) && !v.club_id)
         throw new Error('صفات مكتب النادي تعمل في نادٍ بعينه: اختر النادي');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
+      handCheck(b); await handSave(b, hand);
       await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, modules: modules.length ? modules : ['manhal'] });
       M.render(); toast('حُفظ النطاق');
     };
@@ -310,11 +336,13 @@ img{width:34mm;height:34mm}
     $$('[data-edit]').forEach(b => b.onclick = () => {
       const p = people.find(x => x.id === b.dataset.edit);
       modal({ wide: true, title: 'تعديل النطاق', body: formFor(p),
-        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] }); wireSeat(); wirePreset();
+        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] }); wireSeat(); wirePreset(); wireStatus(p);
     });
     $$('[data-del]').forEach(b => b.onclick = async () => {
-      if (!(await M.confirmBox('إزالة هذا الشخص؟ لن يدخل بعدها إلى شيء.'))) return;
-      await api.del('/access/' + b.dataset.del); M.render(); toast('أُزيل');
+      const p = people.find(x => x.id === b.dataset.del);
+      const ts = await api.get(`/access/${p.id}/tasks`).catch(e => { toast(e.message, 'err'); }); if (!ts) return;
+      modal({ title: 'إزالة: ' + (p.name || 'مستخدم'), body: `<p style="margin-top:0">لن يدخل بعدها إلى شيء، وتُمحى صفته. فإن كان قد يعود فالأولى إيقافه من «تعديل».</p>${handHtml(ts)}`,
+        actions: [{ label: 'إزالة', cls: 'btn-danger', run: async (bd) => { handCheck(bd); await handSave(bd, ts); await api.del('/access/' + p.id); M.render(); toast('أُزيل'); } }] });
     });
     $$('[data-rej]').forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('تجاهل هذا الطلب؟'))) return;
@@ -1530,7 +1558,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${b.clubs.length ? `<div class="tw"><table class="stack"><thead><tr><th>النادي</th><th>متابع النادي</th><th>رئيس النادي</th>
           <th>آخر شهر</th><th>حال تقريره</th><th>التوجيهات المفتوحة</th><th></th></tr></thead><tbody>
           ${b.clubs.map(c => `<tr>
-            <td><b>${esc(c.name)}</b><div class="muted" style="font-size:.74rem">${N.group(c.groups)}</div></td>
+            <td><b>${esc(c.name)}</b>${c.off ? ' <span class="tag bad">متوقّف</span>' : ''}<div class="muted" style="font-size:.74rem">${N.group(c.groups)}</div></td>
             <td>${c.officers.length ? esc(c.officers.join('، ')) : '<span class="tag mut">لا متابع</span>'}</td>
             <td>${c.heads.length ? esc(c.heads.join('، ')) : '<span class="tag mut">لا رئيس</span>'}</td>
             <td>${c.latest ? esc(c.latest.name) : '<span class="muted">لا حصص</span>'}</td>
@@ -2048,7 +2076,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     ]);
     const t = r.totals;
     const canClubs = M.allowedViews().includes('clubs');
-    const late = r.groups.filter(g => g.status === 'نشط' && (!g.last_session || g.last_session < M.daysAgo(10)))
+    const late = r.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10)))
       .sort((a, b) => String(a.last_session || '').localeCompare(String(b.last_session || ''))).slice(0, 6);
 
     const scopeNote = M.state.scope.all ? '' :
@@ -2143,9 +2171,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       M.canEditClubs() ? `<button id="add">${icon('plus')} إضافة نادٍ</button>` : '') +
       (clubs.length ? `<div class="grid g3">${clubs.map(c => `
         <div class="card" style="margin:0">
-          <header><h3>${esc(c.name)}</h3>${M.canEditClubs() ? `<div class="sp">
+          <header><h3>${esc(c.name)}${M.clubOff(c.id) ? ' <span class="tag bad">متوقّف</span>' : ''}</h3>${M.canEditClubs() ? `<div class="sp">
             <button class="btn-link" data-ed="${c.id}">تعديل</button>
-            ${M.state.admin ? `<button class="btn-link bad" data-del="${c.id}">حذف</button>` : ''}</div>` : ''}</header>
+            ${M.state.admin ? `<button class="btn-link" data-stop="${c.id}">${M.clubOff(c.id) ? 'إعادة' : 'إيقاف'}</button>
+            <button class="btn-link bad" data-del="${c.id}">حذف</button>` : ''}</div>` : ''}</header>
           ${c.commune ? `<div class="muted" style="margin-top:-.4rem">${esc(c.commune)}</div>` : ''}
           <div class="nums" style="display:flex;gap:1.2rem;margin:.5rem 0">
             <span class="muted"><b style="display:block;font-size:1.2rem;color:var(--ink)">${c.groups_count}</b>فوج</span>
@@ -2169,8 +2198,27 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         actions: [{ label: 'حفظ', run: async (b) => { await api.put('/clubs/' + c.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
     });
     $$('[data-del]').forEach(btn => btn.onclick = async () => {
-      if (!(await M.confirmBox('حذف النادي يحذف أفواجه ورواحلها وحصصها. متأكّد؟'))) return;
-      await api.del('/clubs/' + btn.dataset.del); await M.loadRefs(); M.render(); toast('حُذف');
+      const c = clubs.find(x => x.id === btn.dataset.del), u = await api.get(`/clubs/${c.id}/usage`).catch(e => { toast(e.message, 'err'); });
+      if (!u) return;
+      const line = (t, n) => `<tr><td>${esc(t)}</td><td><b>${n}</b></td></tr>`;
+      const list = (u.groups ? line('الأفواج', u.groups) : '') + (u.people.length ? line('أصحاب الصلاحيات', u.people.length) : '') + u.records.map(r => line(r.t, r.n)).join('');
+      if (u.blocked) return modal({ title: 'لا يُحذف: ' + c.name,
+        body: `<p style="margin-top:0">في هذا النادي ما يضيع بالحذف ولا يُسترجع من التطبيق:</p><div class="tw"><table><tbody>${list}</tbody></table></div>
+          ${u.people.length ? `<p class="muted" style="font-size:.85rem">أصحاب الصلاحيات: ${esc(u.people.slice(0, 6).join('، '))}${u.people.length > 6 ? '…' : ''}</p>` : ''}
+          <p style="margin-bottom:0">${M.clubOff(c.id) ? 'النادي متوقّف، وسجلّاته محفوظة؛ فلا حاجة إلى حذفه.' : 'إن توقّف عمله فأوقفه: تبقى سجلّاته، ولا يُطلب منه شيء، وتعيده متى شئت.'}</p>`,
+        actions: M.clubOff(c.id) ? [] : [{ label: 'إيقاف النادي', run: () => stopClub(c, true) }] });
+      modal({ title: 'حذف نادٍ: ' + c.name,
+        body: `<p style="margin-top:0">لا أشخاص في هذا النادي ولا سجلّات.${u.groups ? ` ويُحذف معه ${N.group(u.groups)}.` : ''} الحذف نهائيّ.</p>` + field(`للتأكيد اكتب اسم النادي: ${c.name}`, 'sure'),
+        actions: [{ label: 'حذف نهائيًّا', cls: 'btn-danger', run: async (b) => {
+          if (vals(b).sure.trim() !== c.name.trim()) throw new Error('الاسم المكتوب لا يطابق اسم النادي');
+          await api.del('/clubs/' + c.id); await M.loadRefs(); M.render(); toast('حُذف النادي');
+        } }] });
+    });
+    const stopClub = async (c, off) => { await api.post(`/clubs/${c.id}/status`, { off }); await M.loadRefs(); M.render(); toast(off ? 'أُوقف النادي' : 'عاد النادي إلى العمل'); };
+    $$('[data-stop]').forEach(btn => btn.onclick = async () => {
+      const c = clubs.find(x => x.id === btn.dataset.stop), off = !M.clubOff(c.id);
+      if (off && !(await M.confirmBox(`إيقاف «${c.name}»؟ تبقى سجلّاته كلّها، ولا يُطلب منه تسجيل ولا تقرير، ولا يُعرض عند الإسناد. ولا يمنع ذلك أهله من الدخول: من ترك العمل فأوقفه من «الصلاحيات».`, { yes: 'إيقاف' }))) return;
+      try { await stopClub(c, off); } catch (e) { toast(e.message, 'err'); }
     });
   });
 
@@ -2218,7 +2266,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     $$('[data-lv]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_lv', b.dataset.lv); M.render(); });
     $$('[data-cl]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_club', b.dataset.cl); M.render(); });
     if ($('#add')) $('#add').onclick = () => {
-      if (!M.state.clubs.some(c => M.canAddGroup(c.id))) return toast('أضف نادياً أوّلًا', 'err');
+      if (!M.liveClubs().some(c => M.canAddGroup(c.id))) return toast('أضف نادياً أوّلًا', 'err');
       modal({ title: 'إضافة فوج تربوي', body: groupForm(),
         actions: [{ label: 'حفظ', run: async (b) => { await api.post('/groups', vals(b)); await M.loadRefs(); M.render(); toast('أُضيف الفوج'); } }] });
     };
@@ -2226,7 +2274,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
   // لا يُعرض في القائمة إلا ما يحقّ للمستخدم فتح فوج فيه؛ والمربّي يرى ناديه وحده فلا ينقل فوجه
   const clubChoices = (g) => {
-    const mine = (!g.club_id || M.canAddGroup(g.club_id)) ? M.state.clubs.filter(c => M.canAddGroup(c.id)) : [];
+    const mine = (!g.club_id || M.canAddGroup(g.club_id)) ? M.liveClubs(g.club_id).filter(c => M.canAddGroup(c.id)) : [];
     const cur = M.state.clubs.find(c => c.id === g.club_id);
     if (cur && !mine.includes(cur)) mine.unshift(cur);
     return mine.map(c => ({ v: c.id, t: c.name }));
