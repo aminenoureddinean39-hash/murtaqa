@@ -49,7 +49,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   const shot = async (n, full = true) => { await pg.waitForTimeout(400); await pg.screenshot({ path: `${OUT}/${n}.png`, fullPage: full }); };
   const as = async (role) => { await M((r) => localStorage.setItem('role', r), role); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(250); };
   const go = async (v, a) => { await M(([v, a]) => Murtaqa.go(v, a), [v, a ?? null]); await pg.waitForTimeout(350); };
-  const err = async () => (await pg.$$eval('.toast', e => e.map(x => x.textContent).join(' | ')).catch(() => ''));
+  const err = async () => (await pg.$$eval('body > .msg', e => e.map(x => x.textContent).join(' | ')).catch(() => ''));
 
   await pg.goto('http://localhost:8772/'); await pg.waitForSelector('#app:not(.hidden)');
   const ids = await M(async () => {
@@ -285,7 +285,13 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await shot('awtad-page');
   // التعداد
   await as('act'); await go('activity', wid);
-  for (const n of [1, 2]) { await pg.check(`.a-roll tbody tr:nth-child(${n}) [name=ro]`); await pg.waitForTimeout(250); }
+  await pg.check('.a-roll tbody tr:nth-child(1) [name=ro]'); await pg.waitForTimeout(250);
+  const r2 = '.a-roll tbody tr:nth-child(2)'; check('roll shows who has no consent', await pg.isVisible(r2 + ' [data-nc]') && !(await pg.isVisible('.a-roll tbody tr:nth-child(1) [data-nc]')));
+  await pg.click(r2 + ' [name=ro]'); await pg.waitForSelector('.modal [data-n]'); check('departing without consent asks by name', /لا إذن مسجَّلًا/.test(await pg.innerText('.modal'))); await shot('awtad-consent', false);
+  await pg.click('.modal [data-n]'); await pg.waitForTimeout(200);
+  check('going back: not counted as departed', !(await pg.isChecked(r2 + ' [name=ro]')) && Object.keys((await M(async (id) => await Murtaqa.oneOf('activities', id), wid)).roll.out).length === 1);
+  await pg.click(r2 + ' [name=ro]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(300);
+  check('confirmed: consent and departure stored together', (await M(async (id) => { const a = await Murtaqa.oneOf('activities', id); return a.participants[1].consent === 1 && !!a.roll.out[a.participants[1].k]; }, wid)) && !(await pg.isVisible(r2 + ' [data-nc]')));
   await pg.check('.a-roll tbody tr:nth-child(1) [name=rb]'); await pg.waitForTimeout(400);
   const w3 = await M(async (id) => await Murtaqa.oneOf('activities', id), wid);
   check('roll saved', Object.keys(w3.roll.out).length === 2 && Object.keys(w3.roll.back).length === 1 && w3.participants.length === 3);
@@ -514,6 +520,29 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('creport', `${ids.club}|2027-01|secretary`); await pg.click('[data-crup]'); await pg.waitForTimeout(400); await go('hub'); check('submitted report leaves without asking', !(await ask()));
   await as('head'); await go('creport', `${ids.club}|2027-01|general`); await pg.fill('#crform [name=summary]', 'حصيلة تُكتب'); await pg.click('[data-ret=secretary]'); await pg.fill('.modal [name=note]', 'أكمل'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
   check('returning a part keeps the general report text', (await orep('general')).fields.summary === 'حصيلة تُكتب' && await pg.inputValue('#crform [name=summary]') === 'حصيلة تُكتب' && (await orep('secretary')).returned?.note === 'أكمل');
+
+  // ---------- بطاقة النشاط: لا تضيع، ولا تُغلق قبل عودة الجميع، ولا يتجاوز المبيت اعتماده الثاني ----------
+  const aRow = (id) => M(async (id) => await Murtaqa.oneOf('activities', id), id), put = (id, o) => M(async ([id, o]) => { await Murtaqa.docOf('activities', id).set(o); }, [id, o]);
+  const pts = [{ k: 'p1', name: 'بلال', state: 'مؤكَّد', consent: 1 }, { k: 'p2', name: 'حمزة', state: 'مؤكَّد', consent: 1 }], okA = { club_id: ids.club, project: 'awtad', kind: 'خرجة', status: 'معتمد', club_ok: { by: 'كريم', at: '2027-02-01' }, approved_by: 'كريم', approved_at: '2027-02-01', by_id: 'act', logistics: [], participants: pts };
+  await as('act'); await put('xa', { ...okA, title: 'خرجة الغد', start: '2027-02-09' }); await put('xb', { ...okA, title: 'خرجة اليوم', start: '2027-02-07' });
+  await go('activity', 'xa'); await go('hub'); check('untouched card leaves without asking', !(await ask()));
+  await go('activity', 'xa'); await pg.fill('[name=goals]', 'هدف يُحفظ'); await go('hub'); check('leaving an unsaved card asks', !!(await ask())); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(400);
+  check('save and leave stores the card', (await aRow('xa')).goals[0] === 'هدف يُحفظ' && await M(() => Murtaqa.state.view) === 'hub');
+  await go('activity', 'xa'); await pg.click('[data-adone]'); await pg.waitForTimeout(300); check('not recorded as done before its day', (await aRow('xa')).status === 'معتمد' && /لم يحن/.test(await err()), await err());
+  const kind = async (k) => { await pg.click('[data-ainfo]'); await pg.selectOption('.modal [name=kind]', k); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };
+  await kind('مبيت'); let xa = await aRow('xa'); check('approved outing turned overnight waits for the central again', xa.status === 'مقترح' && !!xa.club_ok && !xa.central_ok && !xa.approved_by && !(await pg.$('.a-roll')));
+  await as('ctr'); await go('inbox'); check('central is asked for the second stage', (await cin()).includes('المرحلة الثانية') && (await cin()).includes('خرجة الغد'));
+  await as('act'); await go('activity', 'xa'); await kind('رحلة'); xa = await aRow('xa'); check('back to a day trip: the head approval stands', xa.status === 'معتمد' && xa.approved_by === 'كريم');
+  await kind('مخيّم'); await as('ctr'); await go('activity', 'xa'); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('central approves the camp', (await aRow('xa')).status === 'معتمد' && !!(await aRow('xa')).central_ok);
+  await as('act'); await go('activity', 'xb'); for (const n of [1, 2]) { await pg.check(`.a-roll tbody tr:nth-child(${n}) [name=ro]`); await pg.waitForTimeout(200); }
+  await pg.check('.a-roll tbody tr:nth-child(1) [name=rb]'); await pg.waitForTimeout(200); check('roll ticks leave nothing unsaved', !/لم يُحفظ/.test(await pg.textContent('#m-state')));
+  await pg.click('[data-pt]:nth-child(2) [data-ptdel]'); await pg.waitForTimeout(200); check('someone still out cannot be removed', (await aRow('xb')).participants.length === 2);
+  await pg.selectOption('[data-pt]:nth-child(2) [name=pt_s]', 'معتذر'); await pg.click('[data-asave]'); await pg.waitForTimeout(400); check('nor hidden by «معتذر»', (await pg.innerText('.a-roll')).includes('حمزة') && !!(await aRow('xb')).roll.out.p2);
+  await pg.click('[data-acancel]'); await pg.waitForTimeout(200); check('nor by cancelling', !(await pg.$('.modal [data-y]')) && (await aRow('xb')).status === 'معتمد');
+  await pg.click('[data-adone]'); await pg.waitForTimeout(400); await pg.selectOption('[name=ev_rating]', 'جيّد'); await pg.click('[data-aeval]'); await pg.waitForTimeout(300);
+  check('evaluation refused while someone is out, named', (await aRow('xb')).status === 'منفّذ' && /حمزة/.test(await err()), await err()); await go('hub'); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(400);
+  await go('inbox'); check('the missing return stays in my tasks', /لم يُسجَّل رجوع 1/.test(await cin()));
+  await go('activity', 'xb'); await pg.check('.a-roll tbody tr:nth-child(2) [name=rb]'); await pg.waitForTimeout(200); await pg.click('[data-aeval]'); await pg.waitForTimeout(400); check('everyone back: evaluation accepted', (await aRow('xb')).status === 'مقيَّم');
 
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');

@@ -682,7 +682,8 @@
     if (isAw(a)) { const g = going(a); tot += g.length + 1; ok += g.filter(p => p.consent).length + ((a.staff || []).length ? 1 : 0); }
     return tot ? Math.round(ok / tot * 100) : 0;
   };
-  const rollOf = (a) => { const r = a.roll || {}, g = going(a);
+  // من انطلق يبقى في التعداد حتى يعود، ولو غُيّرت حاله إلى «معتذر»
+  const rollOf = (a) => { const r = a.roll || {}, g = (a.participants || []).filter(p => p.state !== 'معتذر' || r.out?.[p.k]);
     return { out: g.filter(p => r.out?.[p.k]), back: g.filter(p => r.back?.[p.k]), g }; };
   const inDays = (d, n) => d && d >= today() && d <= M.daysAgo(-n);
   // ما يحتاج انتباه رئيس النادي ومسؤول أوتاد في كلّ نشاط
@@ -908,7 +909,7 @@
       <div class="cr-auto"><span>انطلق: ${roll.out.length} من ${roll.g.length}</span><span class="${roll.out.length && roll.back.length < roll.out.length ? 'warn' : ''}">عاد: ${roll.back.length} من ${roll.out.length}</span></div>
       ${roll.out.length && roll.back.length < roll.out.length && roll.back.length ? `<div class="msg err">لم يُسجَّل رجوع: ${roll.out.filter(p => !roll.back.includes(p)).map(p => esc(p.name)).join('، ')}</div>` : ''}
       ${roll.g.length ? `<div class="tw"><table class="a-rolltb"><thead><tr><th>المشارك</th><th>المجموعة</th><th>انطلق</th><th>عاد</th></tr></thead><tbody>
-        ${roll.g.map(p => `<tr data-rk="${esc(p.k)}"><td><b>${esc(p.name)}</b></td><td>${esc(nz(p.team, '—'))}</td>
+        ${roll.g.map(p => `<tr data-rk="${esc(p.k)}"><td><b>${esc(p.name)}</b> <span class="tag bad" data-nc ${p.consent ? 'hidden' : ''}>بلا إذن</span></td><td>${esc(nz(p.team, '—'))}</td>
           <td><input type="checkbox" name="ro" ${a.roll?.out?.[p.k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td>
           <td><input type="checkbox" name="rb" ${a.roll?.back?.[p.k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">سجّل المشاركين أوّلًا.</p>'}
       ${ed ? '<p class="muted" style="font-size:.76rem;margin:.3rem 0 0">يُحفظ كلّ تأشير فور وضعه؛ يُستعمل من الهاتف في مكان التجمّع.</p>' : ''}`, 'a-roll');
@@ -946,7 +947,7 @@
         ${goals.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>الهدف</th><th>تحقّقه</th></tr></thead><tbody>${goals.map((gl, i) => `<tr><td>${esc(gl)}</td><td>${ed ? `<select name="ev_g${i}"><option value="">—</option>${GOALS.map(x => `<option ${ev.goals?.[i] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>` : esc(nz(ev.goals?.[i]))}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <h3 class="a-h3">ما الذي نجح؟</h3>${txt('ev_good', ev.good)}<h3 class="a-h3">ما الذي يُحسَّن؟</h3>${txt('ev_bad', ev.bad)}<h3 class="a-h3">التوصيات</h3>${txt('ev_rec', ev.rec)}`) : ''}
       </form>
-      ${ed ? `<div class="m-actions"><button data-asave>${icon('check')} حفظ البطاقة</button>
+      ${ed ? `<div class="m-actions"><span id="m-state" role="status"></span><button data-asave>${icon('check')} حفظ البطاقة</button>
         ${a.status === 'معتمد' ? '<button class="btn-2" data-adone>حفظ: نُفّذ النشاط</button>' : ''}
         ${evalOn && a.status !== 'مقيَّم' ? '<button class="btn-2" data-aeval>حفظ واعتماد التقييم</button>' : ''}
         ${a.status !== 'مقيَّم' ? '<button class="btn-link bad" data-acancel>إلغاء النشاط</button>' : ''}</div>` : ''}`;
@@ -981,6 +982,14 @@
     };
     const write = async (n) => { delete n.id; await M.docOf('activities', a.id).set(M.clean(n)); };
     const save = async (patch = {}) => write({ ...a, ...read(), ...(rollOn && ed ? { roll: readRoll() } : {}), ...patch, updated: today(), updated_by: O.me() });
+    // من خرج قبل الحفظ سُئل: يحفظ، أو يبقى، أو يخرج
+    const keep = ed ? M.hold({ back: aw ? 'awtad' : 'activities', paint: O.paintState, save: async () => {
+      const seen = keep.count(); try { await save(); toast('حُفظت البطاقة'); keep.clean(seen); return true; } catch (e) { toast(e.message, 'err'); return false; } } }) : null;
+    if (keep) ['input', 'change'].forEach(e => $('#aform', view).addEventListener(e, keep.touch));
+    // لا يُغلق النشاط، ولا يُحذف منه مشارك، ما دام من المنطلقين من لم يُسجَّل رجوعه
+    const notBack = () => { if (!rollOn) return []; const r = readRoll(); return roll.g.filter(p => r.out[p.k] && !r.back[p.k]); };
+    const holdBack = (then) => { const nb = notBack(); if (!nb.length) return false;
+      toast(`لم يُسجَّل رجوع: ${nb.map(p => p.name).join('، ')}. أشّر «عاد» لمن وصل، ثمّ ${then}`, 'err'); return true; };
     const repaint = async (mut) => { const r = read(); mut(r); await write({ ...a, ...r, updated: today(), updated_by: O.me() }); M.render(); };
     if (ed) {
       $('[data-asave]', view).onclick = async () => { await save(); toast('حُفظت البطاقة'); M.render(); };
@@ -992,7 +1001,8 @@
       $$('[data-rldel]', view).forEach(b => b.onclick = () => repaint(r => r.roles.splice(+b.dataset.rldel, 1)));
       if (aw) {
         $('[data-ptadd]', view).onclick = () => repaint(r => r.participants.push({ k: 'x' + M.uid(), name: 'مشارك', state: 'مسجَّل' }));
-        $$('[data-ptdel]', view).forEach(b => b.onclick = () => repaint(r => r.participants.splice(+b.dataset.ptdel, 1)));
+        $$('[data-pt] [name=pt_c]', view).forEach(c => c.addEventListener('change', () => { const t = $(`[data-rk="${c.closest('[data-pt]').dataset.k}"] [data-nc]`, view); if (t) t.hidden = c.checked; }));
+        $$('[data-ptdel]', view).forEach(b => b.onclick = () => notBack().some(p => p.k === b.closest('[data-pt]').dataset.k) ? toast('انطلق هذا المشارك ولم يُسجَّل رجوعه؛ لا يُحذف قبل ذلك', 'err') : repaint(r => r.participants.splice(+b.dataset.ptdel, 1)));
         $('[data-sfadd]', view).onclick = () => repaint(r => r.staff.push({ name: 'مؤطّر', role: 'مرافق' }));
         $$('[data-sfdel]', view).forEach(b => b.onclick = () => repaint(r => r.staff.splice(+b.dataset.sfdel, 1)));
         $('[data-pgadd]', view).onclick = () => repaint(r => r.program.push({ day: 1, t: 'فقرة' }));
@@ -1026,14 +1036,24 @@
         };
       }
       if (rollOn) $$('[data-rk] input', view).forEach(c => c.onchange = async () => {
+        const tr = c.closest('[data-rk]'), cons = $$('[data-pt]', view).find(x => x.dataset.k === tr.dataset.rk)?.querySelector('[name=pt_c]');
+        if (c.name === 'ro' && c.checked && cons && !cons.checked) {
+          c.checked = false;   // لا يُحسب منطلقًا حتى يُجاب عن إذنه
+          if (!(await M.confirmBox(`لا إذن مسجَّلًا لوليّ «${$('b', tr).textContent}». هل الإذن المكتوب في يدك؟ إن تابعت سُجّل الإذن والانطلاق معًا.`))) return;
+          c.checked = cons.checked = true; $('[data-nc]', tr).hidden = true;
+        }
+        const seen = keep.count();
         await write({ ...a, ...read(), roll: readRoll(), updated: today(), updated_by: O.me() });
+        keep.clean(seen);
         const r = readRoll(), outN = Object.keys(r.out).length, backN = Object.keys(r.back).length;
         const sp = $$('.a-roll .cr-auto span', view); if (sp[0]) sp[0].textContent = `انطلق: ${outN} من ${roll.g.length}`; if (sp[1]) { sp[1].textContent = `عاد: ${backN} من ${outN}`; sp[1].className = outN && backN < outN ? 'warn' : ''; }
       });
-      const dn = $('[data-adone]', view); if (dn) dn.onclick = async () => { await save({ status: 'منفّذ' }); toast('سُجّل التنفيذ؛ املأ التقييم'); M.render(); };
+      const dn = $('[data-adone]', view); if (dn) dn.onclick = async () => { if ((a.start || '') > today()) return toast(`موعد النشاط ${O.dLong(a.start)} لم يحن. إن قُدّم فغيّر تاريخه من «التعريف»`, 'err');
+        await save({ status: 'منفّذ' }); toast('سُجّل التنفيذ؛ املأ التقييم'); M.render(); };
       const evb = $('[data-aeval]', view); if (evb) evb.onclick = async () => { const r = read(); if (!r.eval?.rating) return toast('اختر التقدير العامّ أوّلًا', 'err');
+        if (holdBack('اعتمد التقييم')) return;
         await save({ status: 'مقيَّم', evaluated_by: O.me(), evaluated_at: today() }); toast('اعتُمد التقييم'); M.render(); };
-      const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await save({ status: 'ملغى' }); M.render(); };
+      const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (holdBack('ألغِ النشاط')) return; if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await save({ status: 'ملغى' }); M.render(); };
       $('[data-ainfo]', view).onclick = () => modal({ title: 'تعريف النشاط', body: `${field('اسم النشاط', 'title', { value: a.title })}
         <div class="row">${aw ? '' : select('المشروع', 'project', Object.keys(PROJ).filter(k => projOk(k) && k !== 'awtad').map(k => ({ v: k, t: PROJ[k] })), a.project)}${select('النوع', 'kind', kindOpts(aw ? 'awtad' : null), a.kind)}</div>
         <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${field('التوقيت', 'time', { value: a.time || '', placeholder: '09:00 – 12:00' })}</div>
@@ -1043,9 +1063,12 @@
           let project = aw ? 'awtad' : (PROJ[v.project] ? v.project : a.project);
           if (AW_KINDS.includes(kind)) project = 'awtad'; else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر نوعًا ميدانيًّا');
           const patch = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: O.S(v.time, 60), place: O.S(v.place, 200), owner: O.S(v.owner, 120) };
-          // صار مبيتًا قبل اعتماده كاملًا: يعود إلى مرحلتي الاعتماد
-          if (a.status === 'مقترح' && OVERNIGHT.includes(kind) && !OVERNIGHT.includes(a.kind)) patch.central_ok = null;
-          await save(patch); if (project === 'awtad' && !aw) toast('صار نشاطًا ميدانيًّا في أوتاد'); M.render(); } }] });
+          // صار مبيتًا: يلزمه اعتماد أوتاد المركزي ولو كان معتمدًا بصفته الأولى. وإن عاد نشاطًا نهاريًّا كفاه اعتماد رئيس النادي السابق
+          const toNight = OVERNIGHT.includes(kind) && !night, toDay = night && !OVERNIGHT.includes(kind), re = toNight && a.status === 'معتمد';
+          if (toNight && ['مقترح', 'معتمد'].includes(a.status)) Object.assign(patch, { status: 'مقترح', central_ok: null, approved_by: null, approved_at: null });
+          if (toDay && a.status === 'مقترح' && a.club_ok) Object.assign(patch, { status: 'معتمد', approved_by: a.club_ok.by, approved_at: a.club_ok.at });
+          await save(patch); if (project === 'awtad' && !aw) toast('صار نشاطًا ميدانيًّا في أوتاد');
+          if (re) toast(a.club_ok || !a.club_id ? `صار ${kind}ًا: عاد إلى انتظار اعتماد مسؤول أوتاد المركزي` : `صار ${kind}ًا: يعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي`); M.render(); } }] });
     }
     const ap = $('[data-aappr]', view);
     if (ap) ap.onclick = async () => {
