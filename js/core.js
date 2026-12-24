@@ -2040,6 +2040,18 @@ const Murtaqa = (() => {
   }
 
   /* ---------- النافذة والتأكيد ---------- */
+  /* نافذة فيها ما كُتب ولم يُحفظ: يُسأل صاحبها قبل إغلاقها بلمسة خارجها، أو بزرّ الإغلاق، أو بزرّ الرجوع في الهاتف */
+  let win = null;
+  const winDirty = () => !!(win && win.body.isConnected && [...win.touched].some(e =>
+    e.type === 'checkbox' || e.type === 'radio' ? e.checked !== e.defaultChecked
+      : e.tagName === 'SELECT' ? e.value !== win.first.get(e) : e.value !== e.defaultValue));
+  async function askClose() {
+    if (!win || win.asking) return;
+    const w = win; w.asking = true;
+    const yes = await confirmBox('في هذه النافذة ما كتبتَه ولم يُحفظ. أتغلقها وتتركه؟', { title: 'لم يُحفظ بعد', yes: 'أغلق دون حفظ', no: 'ارجع إلى النافذة' });
+    w.asking = false;
+    if (yes && w.body.isConnected) w.close();
+  }
   function modal({ title, body, actions = [], onOpen, wide }) {
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-bg"><div class="modal" ${wide ? 'style="max-width:860px"' : ''}>
@@ -2049,8 +2061,22 @@ const Murtaqa = (() => {
         `<button type="button" class="${a.cls || ''}" data-i="${i}">${esc(a.label)}</button>`).join('')}
         <button type="button" class="btn-2" data-x>إغلاق</button></div></div></div>`;
     const close = () => { root.innerHTML = ''; };
-    $$('[data-x]', root).forEach(b => b.onclick = close);
-    $('.modal-bg', root).onclick = (e) => { if (e.target.classList.contains('modal-bg')) close(); };
+    const box = $('.modal .body', root), w = win = { body: box, close, touched: new Set(), first: new Map(), trap: false, asking: false };
+    const leave = () => { if (win === w && winDirty()) askClose(); else close(); };
+    // النافذة التي لا زرّ حفظ فيها للعرض أو البحث، فلا يُسأل عنها
+    if (actions.length) {
+      const seen = (e) => { if (e.target.tagName === 'SELECT' && !w.first.has(e.target)) w.first.set(e.target, e.target.value); };
+      ['focusin', 'pointerdown'].forEach(k => box.addEventListener(k, seen));
+      const touch = (e) => {
+        const t = e.target; if (!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.type === 'search') return;
+        if (t.tagName === 'SELECT' && !w.first.has(t)) w.first.set(t, ([...t.options].find(o => o.defaultSelected) || t.options[0])?.value);
+        w.touched.add(t);
+        if (!w.trap && winDirty()) { w.trap = true; try { history.pushState({ mqHold: 1 }, ''); } catch { w.trap = false; } }
+      };
+      box.addEventListener('input', touch); box.addEventListener('change', touch);
+    }
+    $$('[data-x]', root).forEach(b => b.onclick = leave);
+    $('.modal-bg', root).onclick = (e) => { if (e.target.classList.contains('modal-bg')) leave(); };
     actions.forEach((a, i) => {
       const btn = $(`[data-i="${i}"]`, root);
       btn.onclick = async () => {
@@ -2063,13 +2089,13 @@ const Murtaqa = (() => {
     return close;
   }
 
-  function confirmBox(text) {
+  function confirmBox(text, { title = 'تأكيد', yes = 'نعم، تابع', no = 'تراجع' } = {}) {
     return new Promise((resolve) => {
       const root = document.createElement('div');
       root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:420px">
-        <header><h3>تأكيد</h3></header><div class="body"><p style="margin:0">${esc(text)}</p></div>
-        <div class="foot"><button class="btn-danger" data-y>نعم، تابع</button>
-        <button class="btn-2" data-n>تراجع</button></div></div></div>`;
+        <header><h3>${esc(title)}</h3></header><div class="body"><p style="margin:0">${esc(text)}</p></div>
+        <div class="foot"><button class="btn-danger" data-y>${esc(yes)}</button>
+        <button class="btn-2" data-n>${esc(no)}</button></div></div></div>`;
       document.body.appendChild(root);
       const done = (v) => { root.remove(); resolve(v); };
       root.querySelector('[data-y]').onclick = () => done(true);
@@ -2248,8 +2274,14 @@ const Murtaqa = (() => {
     root.querySelector('[data-s]').onclick = async (e) => { e.target.disabled = true; const ok = await h.save(); close(); if (ok && !h.n) { held = null; then(); } };
     root.querySelector('[data-s]').focus();
   }
-  addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', (e) => { if (unsaved() || winDirty()) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('popstate', () => {
+    if (win && win.trap && win.body.isConnected) {
+      win.trap = false;
+      if (!winDirty()) return win.close();
+      try { history.pushState({ mqHold: 1 }, ''); win.trap = true; } catch { /* لا شيء */ }
+      return askClose();
+    }
     if (!held || !held.trap) return;
     held.trap = false;
     if (!held.n) return;
