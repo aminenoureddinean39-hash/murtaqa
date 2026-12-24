@@ -4,7 +4,7 @@ const { Client } = require('pg');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..'), OUT = path.join(__dirname, '..', 'out');
 const QR = path.resolve(__dirname, '..', '..', 'web-src', 'vendor', 'qrcode.min.js');
-const pgc = new Client({ host: 'localhost', user: 'postgres', password: process.env.PGPASSWORD || 'pw', database: process.env.PGDATABASE || 'synct' });
+const pgc = new Client({ host: process.env.PGHOST || 'localhost', port: +(process.env.PGPORT || 5432), user: 'postgres', password: process.env.PGPASSWORD || 'pw', database: process.env.PGDATABASE || 'synct' });
 let sqlLog = [];
 const srv = http.createServer(async (q, r) => {
   if (q.url === '/__sql') {
@@ -102,6 +102,9 @@ const MOCK = `
   ok((await Q('select * from notelog')).length === 0, 'no notifications fired by sync');
   ok(st['sync/meta']?.at && st['sync/clubs']?.p?.c1, 'ledger saved');
 
+  // البيانات الشخصيّة: تصل كاملة إلى نسخة Claude، وتُعزل في السحابة عند الرفع
+  ok(st['staff/p1']?.phone === '0550' && !('phone' in rem['staff/p1']), 'private phone pulled from its own table');
+
   // 2) مزامنة ثانية بلا تغيير
   await M(() => Murtaqa.go('settings')); await pg.waitForTimeout(500);
   ok(/آخر مزامنة/.test(await pg.textContent('#sync-msg')), 'shows last sync info');
@@ -113,7 +116,7 @@ const MOCK = `
 
   // 3) تعديلات في جهة واحدة لكلّ سجلّ
   await M(async () => { const s = window.__store; s['clubs/c1'].name = 'نادي الهدى الجديد'; delete s['groups/g1'];
-    s['members/m1'] = { full_name: 'رحيل' }; localStorage.setItem('st', JSON.stringify(s)); });
+    s['members/m1'] = { full_name: 'رحيل', phone: '0770' }; delete s['staff/p1'].phone; localStorage.setItem('st', JSON.stringify(s)); });
   await Q(`update docs set data = data || '{"date":"2026-12-08"}' where path='sessions/s1'`);
   await Q(`delete from docs where path='clubs/c2'`);
   await Q(`insert into docs(path,data) values ('tasks/t2','{"title":"جديدة","assignee_id":"u1"}')`);
@@ -128,6 +131,8 @@ const MOCK = `
   ok(st['sessions/s1'].date === '2026-12-08', 'remote edit pulled');
   ok(!st['clubs/c2'], 'remote delete pulled');
   ok(st['tasks/t2']?.title === 'جديدة', 'remote new doc pulled');
+  const pv = Object.fromEntries((await Q('select path, data from docs_private')).map(x => [x.path, x.data]));
+  ok(pv['members/m1']?.phone === '0770' && !('phone' in rem['members/m1']) && !pv['staff/p1'], 'pushed phone isolated, erased phone erased');
   ok(!/تعارض/.test(m3), 'no conflicts on one-sided changes');
 
   // 4) تعارض: الجهتان عدّلتا السجلّ نفسه

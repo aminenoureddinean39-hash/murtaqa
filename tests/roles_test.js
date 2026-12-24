@@ -48,6 +48,7 @@ const srv = http.createServer((q, r) => {
       if (!uid) return send(r, 401, { message: 'JWT expired' });
       hits.rest++;
       if (a === 'rest/v1/rpc/murtaqa_is_owner') return send(r, 200, uid === owner);
+      if (a === 'rest/v1/rpc/murtaqa_private') return send(r, 200, Object.fromEntries([...docs].filter(([p, d]) => p.startsWith(B.c + '/') && (!B.p || p === B.p) && canRead(uid, p) && d._pii).map(([p, d]) => [p, d._pii])));
       if (a === 'rest/v1/docs') {
         const eq = (k) => { const v = u.searchParams.get(k); return v && v.startsWith('eq.') ? v.slice(3) : null; };
         if (q.method === 'GET') {
@@ -58,7 +59,7 @@ const srv = http.createServer((q, r) => {
           const off = +(u.searchParams.get('offset') || 0), lim = Math.min(+(u.searchParams.get('limit') || 1000), 1000);
           rows = rows.slice(off, off + lim);
           const sel = u.searchParams.get('select');
-          return send(r, 200, rows.map(([p, d]) => sel === 'data' ? { data: d } : { path: p, data: d }));
+          return send(r, 200, rows.map(([p, d]) => sel === 'data' ? { data: { ...d, _pii: undefined } } : { path: p, data: { ...d, _pii: undefined } }));
         }
         if (q.method === 'POST') {
           if (!/^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/.test(B.path)) return send(r, 400, { code: '23514', message: 'check' });
@@ -106,7 +107,7 @@ const srv = http.createServer((q, r) => {
   const signin = async (email, pw) => { await pg.fill('input[name=email]', email); await pg.fill('input[name=password]', pw); await pg.click('.mq-go'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(700); };
   const out = async () => { await pg.click('#who [data-mq-out], #boot [data-mq-out]'); await pg.waitForSelector('.mq-form'); };
   const post = (p, b) => new Promise(ok => { const q = http.request({ port: 8781, path: p, method: 'POST', headers: { 'content-type': 'application/json' } }, s => { s.resume(); s.on('end', ok); }); q.end(JSON.stringify(b)); });
-  const reqId = (email) => [...docs.keys()].find(k => k.startsWith('access_requests/') && docs.get(k).email === email)?.split('/')[1];
+  const reqId = (email) => [...docs.keys()].find(k => k.startsWith('access_requests/') && docs.get(k)._pii?.email === email)?.split('/')[1];
   const tryApi = (fn, arg) => M(async ([src, arg]) => { try { await (0, eval)(src)(Murtaqa.api, arg); return 'ALLOWED'; } catch (e) { return 'DENIED: ' + e.message; } }, [fn.toString(), arg]);
 
   await pg.goto('http://localhost:8781/'); await pg.waitForSelector('.mq-form');
@@ -277,7 +278,7 @@ const srv = http.createServer((q, r) => {
   check((await pg.$$('[data-v]')).length === 2, 'central sees both visits');
   // صفة «راحلة» وحدها
   await out(); await signin('owner@x.org', 'pass-1234');
-  const vUid = [...docs.keys()].find(k => k.startsWith('access_requests/') && docs.get(k).email === 'visitor@x.org').split('/')[1];
+  const vUid = [...docs.keys()].find(k => k.startsWith('access_requests/') && docs.get(k)._pii?.email === 'visitor@x.org').split('/')[1];
   await M(async (u) => Murtaqa.api.put('/access/' + u, { name: 'مراد', roles: ['raheel'], modules: ['manhal'] }), vUid);
   await out(); await signin('visitor@x.org', 'pass-0000');
   const nav = await M(() => [...document.querySelectorAll('#nav button')].map(b => b.dataset.k).join(','));

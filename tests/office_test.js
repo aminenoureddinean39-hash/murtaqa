@@ -248,7 +248,8 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.fill('[data-pt]:nth-child(3) [name=pt_n]', 'ضيف من الحيّ');
   for (const i of [1, 2]) await pg.selectOption(`[data-pt]:nth-child(${i}) [name=pt_s]`, 'مؤكَّد');
   await pg.check('[data-pt]:nth-child(1) [name=pt_c]');
-  await pg.fill('[data-pt]:nth-child(1) [name=pt_ph]', '0550000000');
+  check('member guardian phone: not shown to activities officer, not copied to the card', !(await pg.$('[data-pt]:nth-child(1) [name=pt_ph]')) && (await pg.textContent('[data-pt]:nth-child(1)')).includes('عند مربّيه'));
+  await pg.fill('[data-pt]:nth-child(3) [name=pt_ph]', '0550000000');
   await pg.fill('[data-pt]:nth-child(1) [name=pt_t]', 'مجموعة الصدّيق');
   await pg.selectOption('[data-pt]:nth-child(3) [name=pt_s]', 'معتذر');
   await pg.click('[data-sfadd]'); await pg.waitForTimeout(400);
