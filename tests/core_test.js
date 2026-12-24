@@ -70,7 +70,7 @@ const MOCK = (role) => `
     const ls = await api.post('/lessons', { date: '2026-12-03', track: 'البناء الفكري', cohort: 'فوج الخميس' });
     const lsd = await api.get('/lessons/' + ls.id);
     await api.put('/lessons/' + ls.id, { title: 'درس', rows: lsd.rows.map(r => ({ person_id: r.person_id, state: 'حاضر', book: true, exam: '17' })) });
-    await api.post('/missions', { title: 'ثغر', status: 'جارٍ', club_id: club });
+    await api.post('/missions', { title: 'ثغر', status: 'جارٍ', club_id: club, due: '2026-12-30' });
     return { gid, club };
   });
   console.log('seeded OK (rowdoc PUT works)');

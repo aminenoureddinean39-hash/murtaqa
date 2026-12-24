@@ -1169,8 +1169,10 @@
         return { lines: [`الاجتماعات المنعقدة: ${ms.length}`, `المحاضر المعتمدة: ${ms.filter(x => x.status === 'معتمد').length}`, `القرارات: ${ms.reduce((n, x) => n + (x.decisions || []).length, 0)}`], list: ms.map(x => `${x.title || x.kind} (${M.dt(x.date)})`) }; } },
     sabili_lead: { t: 'تقرير هذه سبيلي', f: [['initiatives', 'المبادرات المنفّذة', ''], ['partners', 'الشركاء', 'المساجد والفاعلون المحلّيون'], ['impact', 'أثر المبادرات', ''], ['next', 'الخطوة القادمة', '']],
       auto: async (cid, mo) => { if (!M.okModule('sabili')) return { lines: [], list: [] };
-        const xs = (await M.rowsOf('missions')).filter(x => x.club_id === cid);
-        return { lines: [`الثغور المفتوحة: ${xs.filter(x => x.status !== 'أُنجز').length}`, `أُنجز: ${xs.filter(x => x.status === 'أُنجز').length}`], list: xs.filter(x => inMonth(x.due, mo)).map(x => `${x.title} (${x.status || ''})`) }; } },
+        const xs = (await M.rowsOf('missions')).filter(x => x.club_id === cid), done = xs.filter(x => inMonth(M.missionDone(x), mo)), late = xs.filter(M.missionLate).length;
+        const inits = (await M.rowsOf('activities')).filter(x => x.club_id === cid && x.project === 'sabili' && inMonth(x.start, mo) && ['منفّذ', 'مقيَّم'].includes(x.status));
+        return { lines: [`المبادرات المنفّذة في الشهر: ${inits.length}`, `الثغور المنجزة في الشهر: ${done.length}`, `الثغور المفتوحة الآن: ${xs.filter(x => x.status !== 'أُنجز').length}`, ...(late ? [`منها فات موعده: ${late}`] : [])],
+          list: [...inits.map(x => `مبادرة: ${x.title} (${x.status})`), ...done.map(x => `ثغر أُنجز: ${x.title}`), ...xs.filter(x => x.status !== 'أُنجز' && inMonth(x.due, mo)).map(x => `ثغر: ${x.title} (${x.status || 'بلا حالة'})`)] }; } },
     duty: { t: 'تقرير المداومة', f: [['summary', 'حصيلة المداومة', ''], ['needs', 'الاحتياجات والأعطال', '']],
       auto: async (cid, mo) => { const xs = (await M.rowsOf('duty_log')).filter(x => x.club_id === cid && inMonth(x.date, mo));
         return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, `الأعطال المبلَّغ عنها: ${xs.filter(x => x.faults).length}`], list: [] }; } }
@@ -1354,7 +1356,7 @@
     modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '' })}
       <div class="row">${select('النوع', 'kind', KINDS, p.kind || 'إعلان')}${field('تاريخ النشر', 'date', { type: 'date', value: p.date || today() })}${select('الحال', 'status', STATUS, p.status || 'فكرة')}</div>
       <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: a.start ? `${a.title} (${M.dt(a.start)})` : a.title }))], p.activity_id || '')}
-      ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.status !== 'نُشرت' || x.id === p.media_id).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' — ' + x.series : ''}` }))], p.media_id || '') : ''}</div>
+      ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.id === p.media_id || (x.club_id && x.club_id !== cid ? ['جاهزة', 'نُشرت'].includes(x.status) : x.status !== 'نُشرت')).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' — ' + x.series : ''}${x.club_id && x.club_id !== cid ? ' (' + M.clubName(x.club_id) + ')' : ''}` }))], p.media_id || '') : ''}</div>
       <div class="field"><label for="f_text">نصّ المنشور</label><textarea id="f_text" name="text" style="min-height:10rem">${esc(p.text || '')}</textarea></div>
       <label class="chip"><input type="checkbox" name="photos" ${p.photos ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">فيه صور أو مقاطع لأشخاص</label>
       <label class="chip"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">تأكّدتُ من موافقة أولياء من يظهرون، ومن أنّ النشر وفق الضوابط</label>
@@ -1378,7 +1380,7 @@
           // المادّة المنتَجة في «هذه سبيلي» تصير «نُشرت» حين يُنشر منشورها في القناة
           let note = 'حُفظ';
           const md = v.media_id && media.find(x => x.id === v.media_id);
-          if (md && v.status === 'منشور' && md.status !== 'نُشرت') {
+          if (md && v.status === 'منشور' && md.status !== 'نُشرت' && (!md.club_id || md.club_id === cid)) {
             const cur2 = { ...md }; delete cur2.id;
             try { await M.docOf('media', md.id).set(M.clean({ ...cur2, status: 'نُشرت', date: md.date || O.D(v.date) || today() })); note = 'حُفظ، وصارت المادّة في «هذه سبيلي»: نُشرت'; } catch { /* يبقى المنشور محفوظًا */ }
           }
@@ -1602,7 +1604,7 @@
       org: [['الاجتماعات المنعقدة', held.length], ['المحاضر المعتمدة', held.filter(m => m.status === 'معتمد').length],
         ['القرارات المستحقّة', ts.length], ['أُنجز منها', `${tDone.length} (${pcTxt(pc(tDone.length, ts.length))})`], ['متأخّرة', tLate.length], ['أسابيع التخطيط المسجّلة', wk.length]],
       act: [['الأنشطة المبرمجة', as.length], ['نُفّذ', done.length], ['قُيّم', evald.length], ['منها في أوتاد', as.filter(a => a.project === 'awtad').length],
-        ['المشاركون', part], ['متوسّط التقدير', rat.length ? pcTxt(Math.round(rat.reduce((a, b) => a + b, 0) / rat.length / 4 * 100)) : '—'], ['ثغور هذه سبيلي المنجزة', mis.filter(x => x.status === 'أُنجز').length]],
+        ['المشاركون', part], ['متوسّط التقدير', rat.length ? pcTxt(Math.round(rat.reduce((a, b) => a + b, 0) / rat.length / 4 * 100)) : '—'], ['ثغور هذه سبيلي المنجزة', mis.filter(x => inR(M.missionDone(x))).length]],
       admin: [['تقارير المسؤولين المرفوعة', rp.filter(r => r.post !== 'general' && r.status !== 'مسوّدة').length], ['التقارير العامّة المعتمدة', `${rp.filter(r => r.post === 'general' && r.status === 'معتمد').length} من ${months.length}`],
         ['أعضاء المكتب', people.length], ['وقّعوا الميثاق', `${signed} من ${people.length}`], ['المداومات', dl.length]]
     };
@@ -1742,7 +1744,7 @@
   const { esc, $, $$, today, icon } = M;
   const st = () => M.state;
   const G = { appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
-    late: ['نوادٍ تأخّرت تقاريرها', 'flag'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
+    late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
   const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
 
@@ -1770,12 +1772,21 @@
     const out = [], t0 = today(), allow = M.allowedViews();
     const cfClub = M.has('club_followup') && !st().admin && O.live() && allow.includes('cell') ? st().user?.club_id : null;
     const lead = await O.leadsOf().catch(() => O.isHead), own = (cid) => !O.centralOnly(cid) || lead(cid);
-    const [tasks, meets, acts, ps, reps, evs, cells, posts, sessions] = await Promise.all([
+    const [tasks, meets, acts, ps, reps, evs, cells, posts, sessions, missions, accs] = await Promise.all([
       safe(() => M.api.get('/tasks')), safe(() => M.rowsOf('meetings')), safe(() => M.rowsOf('activities')),
       M.inOffice() ? O.pledgeState().catch(() => ({ none: true })) : { none: true },
       M.inOffice() ? safe(() => O.repPending(lead)) : [], allow.includes('ceval') ? safe(() => O.evalPending(lead)) : [],
       allow.includes('cell') ? safe(() => M.rowsOf('cell_reports')) : [], allow.includes('tg') ? safe(() => M.rowsOf('tg_posts')) : [],
-      allow.includes('sessions') && ((st().scope?.groups || []).length || cfClub) ? safe(() => M.rowsOf('sessions')) : []]);
+      allow.includes('sessions') && ((st().scope?.groups || []).length || cfClub) ? safe(() => M.rowsOf('sessions')) : [],
+      allow.includes('sabili') || M.has('club_manager') ? safe(() => M.rowsOf('missions')) : [], M.has('club_manager') && !st().admin ? safe(() => M.rowsOf('access')) : []]);
+    // ثغور حلّ موعدها أو فات: لمسؤول هذه سبيلي في ناديه، ولرئيس النادي إن لم يكن فيه مسؤول
+    const myC = st().user?.club_id, hasLead = accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('sabili_lead'));
+    if (!st().admin && O.live() && myC && (M.has('sabili_lead') || (M.has('club_manager') && !hasLead && allow.includes('sabili')))) {
+      const due = missions.filter(m => m.club_id === myC && m.due && m.due <= t0 && m.status !== 'أُنجز').sort((a, b) => a.due.localeCompare(b.due)), n = due.length;
+      const run = () => { sessionStorage.setItem('tab_sabili', 'missions'); M.go('sabili'); };
+      if (n > 3) out.push({ g: 'mis', t: `${n} ${n < 11 ? 'ثغور' : 'ثغرًا'} حلّ موعدها أو فات`, s: due.slice(0, 3).map(m => m.title).join('، ') + '…', urg: due[0].due < t0 ? 'bad' : 'warn', run });
+      else for (const m of due) out.push({ g: 'mis', t: `${m.due < t0 ? 'ثغر فات موعده' : 'ثغر موعده اليوم'}: ${m.title}`, s: `${m.owner ? m.owner + ' · ' : ''}${O.dt(m.due)}`, urg: m.due < t0 ? 'bad' : 'warn', run });
+    }
     // الميثاق
     if (!ps.none && !ps.ok && !st().admin) out.push({ g: 'me', t: ps.mine ? 'عُدّل ميثاق العضو: وقّعه من جديد' : 'وقّع ميثاق عضو إدارة النادي', s: 'من دليل النادي', urg: 'warn', run: () => O.signCharter(ps) });
     // المهامّ المسندة إليّ
@@ -1865,7 +1876,7 @@
       month: ['يكتب تقرير الأنشطة ويرفعه'], from: 'مقترحات المكتب والمربّين', to: 'رئيس النادي، ثمّ مسؤول أوتاد المركزي فيما فيه مبيت' },
     { k: 'media', sees: 'سجلّ الإعلام وقناة النادي.', week: ['يصوغ المنشورات وينشرها في موعدها', 'لا ينشر صور الأشخاص قبل موافقة الأولياء'],
       month: ['يكتب الحصيلة الإعلامية ويرفعها'], from: 'بطاقات الأنشطة وموادّ هذه سبيلي', to: 'رئيس النادي' },
-    { k: 'sabili_lead', sees: 'مشروع هذه سبيلي: الثغور والموادّ.', week: ['يتابع الثغور المسندة ومواعيدها'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
+    { k: 'sabili_lead', sees: 'مشروع هذه سبيلي: الثغور والموادّ.', week: ['يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
     { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
     { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار', 'يبلّغ عن الأعطال فتصير مهامّ'], month: [], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
     { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد ما فيه مبيت في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
