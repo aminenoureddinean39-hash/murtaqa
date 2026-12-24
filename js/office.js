@@ -1177,7 +1177,7 @@
           list: [...inits.map(x => `مبادرة: ${x.title} (${x.status})`), ...done.map(x => `ثغر أُنجز: ${x.title}`), ...xs.filter(x => x.status !== 'أُنجز' && inMonth(x.due, mo)).map(x => `ثغر: ${x.title} (${x.status || 'بلا حالة'})`)] }; } },
     duty: { t: 'تقرير المداومة', f: [['summary', 'حصيلة المداومة', ''], ['needs', 'الاحتياجات والأعطال', '']],
       auto: async (cid, mo) => { const xs = (await M.rowsOf('duty_log')).filter(x => x.club_id === cid && inMonth(x.date, mo));
-        return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, `الأعطال المبلَّغ عنها: ${xs.filter(x => x.faults).length}`], list: [] }; } }
+        return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, `مداومات سُجّل فيها عطل: ${xs.filter(x => x.faults).length}، أُبلغ بها المسؤول: ${xs.filter(x => x.faults && x.reported).length}`, ...(xs.some(x => x.unclosed) ? [`مداومات لم يُغلقها أصحابها: ${xs.filter(x => x.unclosed).length}`] : [])], list: [] }; } }
   };
   const ORDER = ['club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
   const RS = { DRAFT: 'مسوّدة', UP: 'مرفوع', RET: 'مُعاد', CENTRAL: 'عند المتابع المركزي', OK: 'معتمد' };
@@ -1458,6 +1458,9 @@
   const CHECKS = [['clean', 'النظام والنظافة والترتيب'], ['rooms', 'جاهزية القاعات والوسائل'], ['props', 'المحافظة على الممتلكات والوثائق']];
   const DAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 
+  /* مداومة لم يغلقها صاحبها ومضى يومها. وما امتدّ بعد منتصف الليل فليس منها حتى الخامسة صباحًا */
+  O.dutyStale = (l) => l.status === 'مفتوح' && l.date < today() && !(l.date === M.daysAgo(1) && O.nowHM() < '05:00');
+
   M.route('duty', async (view) => {
     const cid = O.curClub();
     if (!cid || !O.canDutyRead(cid)) { view.innerHTML = O.head('المداومة', '') + `<div class="card">${O.empty('المداومة خارج نطاقك', '')}</div>`; return; }
@@ -1465,23 +1468,41 @@
     const cfg = cfg0 || {}, can = O.canDutyWrite(cid), sched = O.isHead(cid) || (M.has('secretary') && O.live());
     const logs = logs0.filter(l => l.club_id === cid)
       .sort((a, b) => (String(b.date) + (b.open || '')).localeCompare(String(a.date) + (a.open || '')));
-    const open = logs.find(l => l.status === 'مفتوح');
+    const mayEdit = (l) => can && (l.by_id === O.myId() || O.isHead(cid) || M.has('secretary')), maySee = (l) => l.by_id === O.myId() || O.isTop() || O.isHead(cid) || M.has('secretary');
+    const now = logs.find(l => l.status === 'مفتوح' && !O.dutyStale(l)), stale = logs.filter(O.dutyStale);
+    const open = now || stale.find(mayEdit), closed = logs.filter(l => l.status === 'مُغلق');
+    const span = (l) => `${nz(l.open)} ← ${l.unclosed ? '؟' : nz(l.close)}${!l.unclosed && l.close_date && l.close_date !== l.date ? ` (${O.dt(l.close_date)})` : ''}`;
+    let keep = null;
     const last = logs.find(l => l.status === 'مُغلق');
     const slots = cfg.duty || [];
     view.innerHTML = O.head('المداومة', 'فتح المقرّ واستقباله، والسجلّ، وتسليم المستجدّات إلى المداوم الموالي',
-      `${can && !open ? `<button data-dopen>${icon('key')} فتح المقرّ</button>` : ''}${sched ? '<button class="btn-2" data-dsched>جدول المداومة</button>' : ''}`) + O.clubPicker() + `
+      `${can && !now ? `<button data-dopen>${icon('key')} فتح المقرّ</button>` : ''}${sched ? '<button class="btn-2" data-dsched>جدول المداومة</button>' : ''}`) + O.clubPicker() + `
+      ${stale.filter(l => l !== open).map(l => `<div class="msg info">بقيت مداومة ${esc(l.by)} (${esc(O.dLong(l.date))}) مفتوحة ولم يغلقها.${can && !now ? ' وتُغلق حين تضغط «فتح المقرّ».' : ''}</div>`).join('')}
       ${last?.handover && !open ? `<div class="msg info"><b>من المداوم السابق (${esc(last.by)}، ${esc(O.dt(last.date))}):</b> ${esc(last.handover)}</div>` : ''}
-      ${open ? dutyCard(open, can && (open.by_id === O.myId() || O.isHead(cid) || M.has('secretary')), last) : ''}
+      ${open ? dutyCard(open, mayEdit(open), last) : ''}
       ${O.card('جدول المداومة', slots.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>اليوم</th><th>من</th><th>إلى</th><th>المداوم</th></tr></thead><tbody>
           ${slots.map(s => `<tr><td>${esc(s.day)}</td><td>${esc(nz(s.from))}</td><td>${esc(nz(s.to))}</td><td>${esc(nz(s.who))}</td></tr>`).join('')}</tbody></table></div>`
         : `<p class="muted">لم يُضبط جدول المداومة. ${off.duty.length ? 'المداومون: ' + esc(off.duty.map(x => x.name).join('، ')) : 'لا مداوم مسنَد بعد؛ تُسنَد صفة «المداوم» من «الصلاحيات».'}</p>`, { ic: 'calendar' })}
-      ${O.card('سجلّ المداومة', logs.filter(l => l.status === 'مُغلق').length ? `<div class="tw"><table class="stack st1"><thead><tr><th>اليوم</th><th>المداوم</th><th>الوقت</th><th>الزوّار</th><th>أعطال واحتياجات</th><th>التسليم</th></tr></thead><tbody>
-          ${logs.filter(l => l.status === 'مُغلق').slice(0, 60).map(l => `<tr><td>${esc(O.dLong(l.date))}</td><td>${esc(l.by)}</td><td>${esc(nz(l.open))} ← ${esc(nz(l.close))}</td>
-            <td>${(l.visitors || []).length || '—'}</td><td>${esc(nz([l.faults, l.needs].filter(Boolean).join(' · '), '—'))}</td><td class="muted">${esc(nz(l.handover, '—'))}</td></tr>`).join('')}</tbody></table></div>`
+      ${O.card('سجلّ المداومة', closed.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>اليوم</th><th>المداوم</th><th>الوقت</th><th>الزوّار</th><th>أعطال واحتياجات</th><th>التسليم</th><th></th></tr></thead><tbody>
+          ${closed.slice(0, 60).map(l => `<tr><td>${esc(O.dLong(l.date))}</td><td>${esc(l.by)}</td><td>${esc(span(l))}${l.unclosed ? ' <span class="tag warn">لم يُغلقها صاحبها</span>' : ''}</td>
+            <td>${(l.visitors || []).length || '—'}</td><td>${esc(nz([l.faults, l.needs].filter(Boolean).join(' · '), '—'))}</td><td class="muted">${esc(nz(l.handover, '—'))}</td><td>${maySee(l) ? `<button class="btn-link" data-dsee="${esc(l.id)}">تفاصيل</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">لا مداومات مسجّلة بعد.</p>', { ic: 'clip' })}`;
     O.bindClubPicker(view);
     const ob = $('[data-dopen]', view);
+    $$('[data-dsee]', view).forEach(b => b.onclick = () => {
+      const l = logs.find(x => x.id === b.dataset.dsee), p = (t, v) => `<h3 class="a-h3">${t}</h3><p style="margin-top:0;white-space:pre-wrap">${esc(nz(v, '—'))}</p>`;
+      modal({ title: `مداومة ${l.by} — ${O.dLong(l.date)}`, body: `<p style="margin-top:0">${esc(span(l))} · ${l.unclosed ? `لم يُغلقها صاحبها، فلا وقت إغلاق ولا تأكيد للسلامة${l.closed_by ? '. أُغلقت حين فتح المقرّ ' + esc(l.closed_by) : ''}` : l.closed_safe ? 'أُكّدت سلامة المقرّ عند الإغلاق' : 'لم يُسجَّل تأكيد السلامة'}</p>
+        <h3 class="a-h3">تفقّد المقرّ</h3><ul style="margin-top:0">${CHECKS.map(([k, t]) => `<li>${esc(t)}: ${l.checks?.[k] ? 'حسن' : '<b>لم يُؤشَّر</b>'}</li>`).join('')}</ul>
+        <h3 class="a-h3">الأعضاء والزوّار</h3>${(l.visitors || []).length ? `<ul style="margin-top:0">${l.visitors.map(v => `<li>${esc([v.n, v.p, v.t].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : '<p style="margin-top:0">—</p>'}
+        ${p('الاتّصالات والمراسلات', l.calls)}${p('الملاحظات والاحتياجات', l.needs)}${p('الأعطال والحالات الطارئة' + (l.reported ? ` <span class="tag gold">أُبلغ ${esc(l.reported)}</span>` : l.faults ? ' <span class="tag warn">لم يُبلَّغ بها أحد</span>' : ''), l.faults)}${p('التسليم إلى المداوم الموالي', l.handover)}` });
+    });
     if (ob) ob.onclick = async () => {
+      if (keep?.count() && !(await keep.save())) return;
+      // قراءة جديدة: قد يكون زميلٌ فتح المقرّ أو أغلقه بعد فتح هذه الصفحة
+      const cur = (await M.rowsOf('duty_log')).filter(l => l.club_id === cid && l.status === 'مفتوح'), busy = cur.find(l => !O.dutyStale(l));
+      if (busy) { toast(`المقرّ مفتوح في مداومة ${busy.by}`, 'err'); return M.render(); }
+      if (cur.length && !(await M.confirmBox(`بقيت مداومة ${cur[0].by} (${O.dLong(cur[0].date)}) مفتوحة. تُغلق الآن ويُكتب في السجلّ أنّ صاحبها لم يغلقها، ثمّ تبدأ مداومتك.`, { title: 'مداومة لم تُغلق', yes: 'أغلقها وابدأ مداومتي' }))) return;
+      for (const l of cur) { const n = { ...l, status: 'مُغلق', unclosed: 1, closed_by: O.me(), close_date: today() }; delete n.id; await M.docOf('duty_log', l.id).set(M.clean(n)); }
       await M.docOf('duty_log', M.uid()).set(M.clean({ club_id: cid, date: today(), open: O.nowHM(), status: 'مفتوح', by: O.me(), by_id: O.myId(), checks: {}, visitors: [] }));
       toast('فُتح المقرّ وبدأت المداومة'); M.render();
     };
@@ -1496,12 +1517,12 @@
           const cur = { ...cfg }; delete cur.id; await M.docOf('office_cfg', cid).set(M.clean({ ...cur, duty })); toast('حُفظ الجدول'); M.render(); } }] });
       function read(b) { return xs.map((_, i) => M.clean({ day: $(`[name=sd_${i}]`, b)?.value, from: O.T($(`[name=sf_${i}]`, b)?.value), to: O.T($(`[name=st_${i}]`, b)?.value), who: O.S($(`[name=sw_${i}]`, b)?.value, 120) })); }
     };
-    if (open) bindDuty(view, open, cid, off);
+    if (open) keep = bindDuty(view, open, cid, off);
   });
 
   function dutyCard(l, can, last) {
     const dis = can ? '' : 'disabled';
-    return `<div class="card d-open" id="dcard"><header><h2>${icon('key')}المداومة الجارية — ${esc(l.by)}</h2><div class="sp"><span class="tag ok">مفتوح منذ ${esc(O.dt(l.open))}</span></div></header>
+    return `<div class="card d-open" id="dcard"><header><h2>${icon('key')}${O.dutyStale(l) ? 'مداومة لم تُغلق' : 'المداومة الجارية'} — ${esc(l.by)}</h2><div class="sp"><span class="tag ${O.dutyStale(l) ? 'bad' : 'ok'}">مفتوح منذ ${l.date !== today() ? esc(O.dLong(l.date)) + ' ' : ''}${esc(O.dt(l.open))}</span>${can ? '<span class="tag ok" id="m-state">حُفظ</span>' : ''}</div></header>
       ${last?.handover ? `<div class="msg info" style="margin-top:0"><b>مستجدّات من المداوم السابق (${esc(last.by)}):</b> ${esc(last.handover)}</div>` : ''}
       <div class="chips" style="margin-bottom:.6rem">${CHECKS.map(([k, t]) => `<label class="chip ${l.checks?.[k] ? 'on' : ''}"><input type="checkbox" name="ck_${k}" ${l.checks?.[k] ? 'checked' : ''} ${dis} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
       <h3 class="a-h3">الأعضاء والزوّار</h3>
@@ -1521,20 +1542,62 @@
   function bindDuty(view, l, cid, off) {
     const c = $('#dcard', view); if (!c || !$('[data-dsave]', c)) return;
     const read = () => { const v = vals(c); return { checks: Object.fromEntries(CHECKS.map(([k]) => [k, v['ck_' + k] ? 1 : 0])), calls: O.S(v.calls, 2000), needs: O.S(v.needs, 2000), faults: O.S(v.faults, 2000), handover: O.S(v.handover, 2000), safe: !!v.safe }; };
-    const put = async (patch) => { const { safe, ...r } = read(); const n = { ...l, ...r, ...patch }; delete n.id; await M.docOf('duty_log', l.id).set(M.clean(n)); };
-    $('[data-dsave]', c).onclick = async () => { await put({}); toast('حُفظ'); M.render(); };
-    $('[data-vadd]', c).onclick = async () => { const n = O.S($('#f_vn', c).value, 120); if (!n) return toast('اكتب الاسم', 'err');
-      await put({ visitors: [...(l.visitors || []), M.clean({ n, p: O.S($('#f_vp', c).value, 200), t: O.nowHM() })] }); M.render(); };
-    $('[data-dreport]', c).onclick = () => {
-      const r = read(); if (!r.faults) return toast('اكتب العطل أوّلًا', 'err');
-      const ppl = [...off.club_manager.map(p => ({ ...p, post: 'رئيس النادي' })), ...off.secretary.map(p => ({ ...p, post: 'مسؤول الإدارة' }))];
-      modal({ title: 'إبلاغ المسؤول', body: `<p style="margin-top:0">${esc(r.faults)}</p>${select('إلى', 'to', ppl.length ? ppl.map(p => ({ v: p.id + '|' + p.name, t: `${p.name} (${p.post})` })) : [{ v: '|رئيس النادي', t: 'رئيس النادي' }], '')}`,
-        actions: [{ label: 'إبلاغ', run: async (b) => { const [aid, an] = String(vals(b).to || '|').split('|');
-          await O.addTask({ club_id: cid, title: 'عطل في المقرّ: ' + r.faults.slice(0, 200), note: r.faults, assignee_id: aid || null, assignee_name: an || 'رئيس النادي', due: M.daysAgo(-3), reason: 'من مداومة ' + M.dt(l.date, 1) + ' — ' + l.by, source: 'duty' });
-          await put({ reported: an || 'رئيس النادي' }); toast('أُبلغ المسؤول، وصار العطل مهمّة عنده'); M.render(); } }] });
+    const err = (t) => { toast(t, 'err'); return false; };
+    // يُكتب فوق أحدث نسخة، ولا تُفتح مداومة أغلقها غيرك
+    const put = async (patch = {}) => {
+      const cur = await M.oneOf('duty_log', l.id);
+      if (!cur || cur.status !== 'مفتوح') throw new Error('أُغلقت هذه المداومة من جهاز آخر');
+      const { safe, ...r } = read(), n = { ...cur, ...r, ...patch }, name = O.S($('#f_vn', c).value, 120);
+      if (name) n.visitors = [...(cur.visitors || []), M.clean({ n: name, p: O.S($('#f_vp', c).value, 200), t: O.nowHM() })];
+      delete n.id; await M.docOf('duty_log', l.id).set(M.clean(n)); l = { ...n, id: l.id };
+      if (name) { $('#f_vn', c).value = $('#f_vp', c).value = ''; paintVisitors(); }
     };
-    $('[data-dclose]', c).onclick = async () => { const r = read(); if (!r.safe) return toast('أكّد سلامة المقرّ قبل الإغلاق', 'err');
-      await put({ status: 'مُغلق', close: O.nowHM(), closed_safe: 1 }); toast('أُغلق المقرّ وسُجّلت المداومة'); M.render(); };
+    const paintVisitors = () => { $('table tbody', c).innerHTML = l.visitors.map(v => `<tr><td>${esc(v.n)}</td><td>${esc(nz(v.p))}</td><td>${esc(nz(v.t))}</td></tr>`).join(''); };
+    const save = async () => {
+      if (!$('#f_vn', c).value.trim() && $('#f_vp', c).value.trim()) return err('اكتب اسم الزائر');
+      const seen = keep.count();
+      try { await put(); keep.clean(seen); return true; } catch (e) { return err(e.message); }
+    };
+    const keep = M.hold({ save, back: 'office', paint: O.paintState });
+    ['input', 'change'].forEach(ev => c.addEventListener(ev, (e) => { if (e.target.name !== 'safe') keep.touch(); }));
+    $('[data-dsave]', c).onclick = async () => { if (await save()) toast('حُفظ'); };
+    $('[data-vadd]', c).onclick = async () => { if (!$('#f_vn', c).value.trim()) return err('اكتب الاسم'); if (await save()) toast('سُجّل الزائر'); };
+
+    /* العطل مهمّة واحدة عند المسؤول: إن عُدّل نصّه حُدّثت المهمّة نفسها، ولا تُنشأ ثانية إلا إن كانت الأولى قد أُنجزت */
+    const told = () => l.reported && (l.reported_text || l.faults) === read().faults;
+    const refresh = async () => {
+      const t = l.report_task && await M.oneOf('tasks', l.report_task); if (!t || t.status !== M.TASK_OPEN) return false;
+      const f = read().faults, n = { ...t, title: 'عطل في المقرّ: ' + f.slice(0, 200), note: f }; delete n.id;
+      await M.docOf('tasks', t.id).set(M.clean(n)); await put({ reported_text: f }); return true;
+    };
+    const ppl = [...off.club_manager.map(p => ({ ...p, post: 'رئيس النادي' })), ...off.secretary.map(p => ({ ...p, post: 'مسؤول الإدارة' }))];
+    const whom = () => `<p style="margin-top:0">${esc(read().faults)}</p>${select('إلى', 'to', ppl.length ? ppl.map(p => ({ v: p.id + '|' + p.name, t: `${p.name} (${p.post})` })) : [{ v: '|رئيس النادي', t: 'رئيس النادي' }], '')}`;
+    const tell = async (b) => {
+      const f = read().faults, [aid, an] = String(vals(b).to || '|').split('|'), who = an || 'رئيس النادي';
+      await put();
+      const report_task = await O.addTask({ club_id: cid, title: 'عطل في المقرّ: ' + f.slice(0, 200), note: f, assignee_id: aid || null, assignee_name: who, due: M.daysAgo(-3), reason: 'من مداومة ' + M.dt(l.date, 1) + ' — ' + l.by, source: 'duty' });
+      await put({ reported: who, reported_text: f, report_task });
+    };
+    $('[data-dreport]', c).onclick = async (e) => {
+      if (!read().faults) return err('اكتب العطل أوّلًا');
+      if (told()) return toast(`أُبلغ به ${l.reported} من قبل`);
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        if (await refresh()) { keep.clean(); toast(`حُدّث البلاغ عند ${l.reported}`); return M.render(); }
+        modal({ title: 'إبلاغ المسؤول', body: whom(), actions: [{ label: 'إبلاغ', run: async (b) => { await tell(b); keep.clean(); toast('أُبلغ المسؤول، وصار العطل مهمّة عنده'); M.render(); } }] });
+      } catch (x) { err(x.message); } finally { btn.disabled = false; }
+    };
+    const shut = async () => { await put({ status: 'مُغلق', close: O.nowHM(), close_date: today(), closed_safe: 1 }); keep.clean(); toast('أُغلق المقرّ وسُجّلت المداومة'); M.render(); };
+    $('[data-dclose]', c).onclick = async (e) => {
+      const r = read(); if (!r.safe) return err('أكّد سلامة المقرّ قبل الإغلاق');
+      if (!$('#f_vn', c).value.trim() && $('#f_vp', c).value.trim()) return err('اكتب اسم الزائر');
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        if (!r.faults || told() || await refresh()) return await shut();
+        modal({ title: 'عطل لم يُبلَّغ به أحد', body: whom(), actions: [{ label: 'إبلاغ وإغلاق المقرّ', run: async (b) => { await tell(b); await shut(); } }, { label: 'إغلاق دون إبلاغ', cls: 'btn-2', run: shut }] });
+      } catch (x) { err(x.message); } finally { btn.disabled = false; }
+    };
+    return { count: keep.count, save };
   }
 })();
 
@@ -1746,7 +1809,7 @@
   const { esc, $, $$, today, icon } = M;
   const st = () => M.state;
   const G = { appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
-    late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
+    late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], duty: ['المداومة', 'key'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
   const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
 
@@ -1788,6 +1851,18 @@
       const run = () => { sessionStorage.setItem('tab_sabili', 'missions'); M.go('sabili'); };
       if (n > 3) out.push({ g: 'mis', t: `${n} ${n < 11 ? 'ثغور' : 'ثغرًا'} حلّ موعدها أو فات`, s: due.slice(0, 3).map(m => m.title).join('، ') + '…', urg: due[0].due < t0 ? 'bad' : 'warn', run });
       else for (const m of due) out.push({ g: 'mis', t: `${m.due < t0 ? 'ثغر فات موعده' : 'ثغر موعده اليوم'}: ${m.title}`, s: `${m.owner ? m.owner + ' · ' : ''}${O.dt(m.due)}`, urg: m.due < t0 ? 'bad' : 'warn', run });
+    }
+    // المداومة: موعدي اليوم، ومقرّ مفتوح لم أغلقه، وما نُسي مفتوحًا في النادي
+    if (!st().admin && O.live() && myC && allow.includes('duty')) {
+      const [cfg, dl] = await Promise.all([M.oneOf('office_cfg', myC).catch(() => null), safe(() => M.rowsOf('duty_log'))]);
+      const logs = dl.filter(l => l.club_id === myC), my = (l) => l.by_id === O.myId(), now = O.nowHM(), dt0 = { g: 'duty', view: 'duty' };
+      const slots = (cfg?.duty || []).filter(s => s.who === O.me() && DAYS[s.day] === new Date(t0 + 'T12:00:00').getDay()).sort((a, b) => String(a.from || '').localeCompare(String(b.from || '')));
+      for (const s of slots.slice(logs.filter(l => my(l) && l.date === t0).length)) { const past = s.to && s.to < now;
+        out.push({ ...dt0, t: past ? 'لم تُسجَّل مداومتك اليوم' : 'مداومتك اليوم', s: [s.from && 'من ' + s.from, s.to && 'إلى ' + s.to].filter(Boolean).join(' '), urg: past ? 'bad' : 'warn' }); }
+      const keeper = M.has('secretary') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('secretary')));
+      for (const l of logs.filter(x => x.status === 'مفتوح')) {
+        if (O.dutyStale(l) ? my(l) || keeper : my(l)) out.push({ ...dt0, t: O.dutyStale(l) ? (my(l) ? 'لم تُغلق مداومتك' : `لم تُغلق مداومة ${l.by}`) : 'المقرّ مفتوح: أغلقه قبل انصرافك', s: `${O.dt(l.date)} · منذ ${l.open || '—'}`, urg: O.dutyStale(l) ? 'bad' : 'warn' });
+      }
     }
     // الميثاق
     if (!ps.none && !ps.ok && !st().admin) out.push({ g: 'me', t: ps.mine ? 'عُدّل ميثاق العضو: وقّعه من جديد' : 'وقّع ميثاق عضو إدارة النادي', s: 'من دليل النادي', urg: 'warn', run: () => O.signCharter(ps) });
@@ -1880,7 +1955,7 @@
       month: ['يكتب الحصيلة الإعلامية ويرفعها'], from: 'بطاقات الأنشطة وموادّ هذه سبيلي', to: 'رئيس النادي' },
     { k: 'sabili_lead', sees: 'مشروع هذه سبيلي: الثغور والموادّ.', week: ['يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
     { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
-    { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار', 'يبلّغ عن الأعطال فتصير مهامّ'], month: [], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
+    { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار؛ وموعده يظهر في «مهامّي» يومه', 'يبلّغ عن الأعطال فتصير مهامّ'], month: ['يكتب تقرير المداومة ويرفعه'], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
     { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد ما فيه مبيت في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
       month: [], from: 'رؤساء الأندية ومسؤولي الأنشطة', to: 'الإدارة العامة' },
     { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «مهامّي»'],
