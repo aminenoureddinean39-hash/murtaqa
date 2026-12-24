@@ -531,7 +531,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('activity', 'xa'); await pg.click('[data-adone]'); await pg.waitForTimeout(300); check('not recorded as done before its day', (await aRow('xa')).status === 'معتمد' && /لم يحن/.test(await err()), await err());
   const kind = async (k) => { await pg.click('[data-ainfo]'); await pg.selectOption('.modal [name=kind]', k); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };
   await kind('مبيت'); let xa = await aRow('xa'); check('approved outing turned overnight waits for the central again', xa.status === 'مقترح' && !!xa.club_ok && !xa.central_ok && !xa.approved_by && !(await pg.$('.a-roll')));
-  await as('ctr'); await go('inbox'); check('central is asked for the second stage', (await cin()).includes('المرحلة الثانية') && (await cin()).includes('خرجة الغد'));
+  await as('ctr'); await go('inbox'); check('central is asked for the second stage', (await cin()).includes('فيه مبيت (المرحلة الثانية)') && (await cin()).includes('خرجة الغد'));
   await as('act'); await go('activity', 'xa'); await kind('رحلة'); xa = await aRow('xa'); check('back to a day trip: the head approval stands', xa.status === 'معتمد' && xa.approved_by === 'كريم');
   await kind('مخيّم'); await as('ctr'); await go('activity', 'xa'); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('central approves the camp', (await aRow('xa')).status === 'معتمد' && !!(await aRow('xa')).central_ok);
   await as('act'); await go('activity', 'xb'); for (const n of [1, 2]) { await pg.check(`.a-roll tbody tr:nth-child(${n}) [name=ro]`); await pg.waitForTimeout(200); }
@@ -543,6 +543,22 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('evaluation refused while someone is out, named', (await aRow('xb')).status === 'منفّذ' && /حمزة/.test(await err()), await err()); await go('hub'); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(400);
   await go('inbox'); check('the missing return stays in my tasks', /لم يُسجَّل رجوع 1/.test(await cin()));
   await go('activity', 'xb'); await pg.check('.a-roll tbody tr:nth-child(2) [name=rb]'); await pg.waitForTimeout(200); await pg.click('[data-aeval]'); await pg.waitForTimeout(400); check('everyone back: evaluation accepted', (await aRow('xb')).status === 'مقيَّم');
+
+  // ---------- أكثر من يوم: سؤال المبيت والاعتماد الثاني ----------
+  await as('act'); await go('awtad'); await pg.click('[data-awnew]'); await pg.fill('.modal [name=title]', 'رحلة يومين'); await pg.selectOption('.modal [name=kind]', 'رحلة'); await pg.fill('.modal [name=start]', '2027-02-20');
+  const qs = () => pg.isVisible('.modal [name=sleep]'); check('one day: no overnight question', !(await qs()));
+  await pg.fill('.modal [name=end]', '2027-02-21'); check('two days: overnight question appears', await qs()); await shot('awtad-sleep', false);
+  await pg.selectOption('.modal [name=kind]', 'مخيّم'); check('camp: no need to ask', !(await qs())); await pg.selectOption('.modal [name=kind]', 'رحلة');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(300); check('not created without an answer', await M(() => Murtaqa.state.view) === 'awtad' && /هل يبيت/.test(await pg.innerText('.modal')));
+  await pg.selectOption('.modal [name=sleep]', 'نعم'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#aform'); const sl = await M(() => Murtaqa.state.arg);
+  check('card says they sleep out, ratio 8', /يبيت المشاركون خارج بيوتهم/.test(await pg.innerText('#view')) && /مؤطّر لكلّ 8/.test(await pg.innerText('#view')));
+  await as('head'); await go('activity', sl); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('two-day trip with sleep waits for the central', (await aRow(sl)).status === 'مقترح' && !!(await aRow(sl)).club_ok);
+  const edit = async (o) => { await pg.click('[data-ainfo]'); for (const k in o) await (k === 'end' ? pg.fill(`.modal [name=${k}]`, o[k]) : pg.selectOption(`.modal [name=${k}]`, o[k])); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };
+  await as('act'); await go('activity', sl); await edit({ sleep: 'لا' }); check('answer turned to «no»: the head looks again, no silent approval', (await aRow(sl)).status === 'مقترح' && !(await aRow(sl)).club_ok);
+  await as('head'); await go('activity', sl); check('head sees that they go home daily', /يعود المشاركون كلّ يوم/.test(await pg.innerText('#view'))); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('without sleep the head approval is enough', (await aRow(sl)).status === 'معتمد');
+  await as('act'); await put('xc', { ...okA, title: 'خرجة امتدّت', start: '2027-02-07', roll: { out: { p1: 1, p2: 1 }, back: {} } }); await go('activity', 'xc'); await edit({ end: '2027-02-08', sleep: 'نعم' }).catch(() => {});
+  check('extended overnight on the way: approval again, roll call stays open', (await aRow('xc')).status === 'مقترح' && !!(await pg.$('.a-roll [name=rb]'))); await go('inbox'); check('and those out stay in my tasks', /لم يُسجَّل رجوع 2/.test(await cin()));
+  await put('xd', { ...okA, title: 'قديم', start: '2027-02-20', end: '2027-02-22', status: 'مقترح', approved_by: null }); await as('ctr'); await go('activity', 'xd'); check('older multi-day card without an answer needs the central', !!(await pg.$('[data-aappr]')) && /لم يُجب/.test(await pg.innerText('#view')));
 
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
