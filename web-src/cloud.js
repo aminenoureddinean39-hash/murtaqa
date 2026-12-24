@@ -195,6 +195,19 @@
       return {
         get, set,
         update: async (patch) => { memo.delete('d:' + path); const s = await get(); await set({ ...(s.exists ? s.data() : {}), ...patch }); },
+        // تعديلٌ على أحدث نسخة في الخادم: إن سبقنا إليها غيرنا أُعيدت القراءة وطُبّق التعديل من جديد، فلا يمحو أحدٌ عمل أحد
+        mutate: async (fn) => {
+          const at = `docs?org=eq.${enc(org)}&path=eq.${enc(path)}`;
+          for (let i = 0; i < 6; i++) {
+            const [row] = await rest('GET', at + '&select=data,updated_at');
+            const n = JSON.parse(JSON.stringify(await fn(row ? row.data : null)));
+            const done = await rest('PATCH', `${at}&updated_at=eq.${enc(row.updated_at)}&select=path`, { body: { data: splitPriv(col, n) }, headers: { prefer: 'return=representation' } });
+            invalidate(col); memo.delete('d:' + path);
+            if (done?.length) return n;
+            await new Promise(z => setTimeout(z, 60 + Math.random() * 140 * (i + 1)));
+          }
+          throw new Error('تعذّر الحفظ: البطاقة تُعدَّل الآن من جهاز آخر، أو لا صلاحية لك عليها. أعد المحاولة.');
+        },
         delete: async () => { invalidate(col); await rest('DELETE', `docs?org=eq.${enc(org)}&path=eq.${enc(path)}`, { headers: { prefer: 'return=minimal' } }); invalidate(col); },
       };
     },

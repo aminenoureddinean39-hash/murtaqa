@@ -104,6 +104,15 @@ const Murtaqa = (() => {
 
   /* ---------- قاعدة البيانات ---------- */
   const docOf = (name, id) => db.doc(name + '/' + id);
+  /* تعديل وثيقة على أحدث نسخها: fn(النسخة الحاليّة أو null) تُرجع النسخة الجديدة. والتعديلات المتتابعة من الجهاز نفسه تُصَفّ */
+  const mutQ = new Map();
+  const mutate = (name, id, fn) => {
+    const key = name + '/' + id, run = async () => {
+      const d = docOf(name, id); if (d.mutate) return d.mutate(fn);
+      const s = await d.get(), n = await fn(s.exists ? s.data() : null); await d.set(n); return n;
+    };
+    const p = (mutQ.get(key) || Promise.resolve()).catch(() => {}).then(run); mutQ.set(key, p); return p;
+  };
   let rowsCache = null; // ذاكرة مؤقّتة أثناء بناء التقارير المجمّعة وحدها
   const rowsOf = async (name) => {
     const load = async () => (await db.collection(name).get()).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1683,7 +1692,7 @@ const Murtaqa = (() => {
       if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], [await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']];
       if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'ملتحق']];
       if (okModule('awtad')) {
-        const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && okClub(a.club_id));
+        const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && (okClub(a.club_id) || Murtaqa.office?.awCentral?.()));
         out.awtad = [[aw.filter(a => (a.end || a.start || '') >= t).length, 'نشاط قادم'],
           [aw.reduce((n, a) => n + (a.participants || []).filter(p => p.state === 'مؤكَّد').length, 0), 'مشارك مؤكَّد']];
       }
@@ -2882,5 +2891,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
