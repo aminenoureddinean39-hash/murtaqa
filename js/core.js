@@ -1906,7 +1906,7 @@ const Murtaqa = (() => {
     if (path === '/agenda') {
       const out = [];
       const now = new Date(); now.setHours(0, 0, 0, 0);
-      const iso = (d) => d.toISOString().slice(0, 10);
+      const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
       for (const g of state.groups.filter(x => okGroup(x.id) && x.status !== 'متوقف')) {
         const target = DAYS[(g.meeting_day || '').trim()];
