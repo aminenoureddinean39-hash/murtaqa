@@ -150,19 +150,20 @@ const Murtaqa = (() => {
 
   const WARD_DEFAULT = [
     { key: 'fajr', label: 'صلاة الصبح', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'daily' },
-    { key: 'prayers', label: 'بقية الصلوات', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'daily' },
-    { key: 'rawatib_adhkar', label: 'الرواتب والأذكار', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'daily' },
+    { key: 'prayers', label: 'بقية الصلوات', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'percent' },
+    { key: 'rawatib_adhkar', label: 'الرواتب والأذكار', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'percent' },
     { key: 'dawah', label: 'الكلمة الطيبة', levels: ['رواسي', 'رسوخ'], mode: 'scale' },
     { key: 'quran', label: 'الورد القرآني', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'daily' },
     { key: 'birr_walidayn', label: 'أثر البر', levels: ['بنيان'], mode: 'daily' }
   ];
   const wardFor = (level) => state.ward.filter(w => !w.levels || !level || w.levels.includes(level));
 
-  /* ---------- الوِرد اليومي: سبعة أيام، أو تقدير ---------- */
+  /* ---------- الوِرد: سبعة أيام، أو نسبة مئويّة تُحفظ {p: 80}، أو تقدير ---------- */
   // درجات التقدير من الأدنى (0) إلى الأعلى
   const SCALE_DEFAULT = ['لم يُنجَز', 'قليل', 'جيّد', 'كثير جدًّا'];
   const scaleMax = () => Math.max(1, (state.scale || SCALE_DEFAULT).length - 1);
-  const modeOf = (it) => it.mode === 'scale' || it.mode === 'daily' ? it.mode : (it.key === 'dawah' ? 'scale' : 'daily');
+  const WARD_MODES = ['daily', 'percent', 'scale'], isP = (v) => !!v && typeof v === 'object' && typeof v.p === 'number';
+  const modeOf = (it) => WARD_MODES.includes(it.mode) ? it.mode : (it.key === 'dawah' ? 'scale' : 'daily');
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   /* الشهر التربوي: ستّ حصص — أربعٌ تربويّة، والخامسة لقياس الأثر والمراجعة، والسادسة نشاطٌ تكميليّ.
      الترتيب أَولى ولا يلزم. والحضور ووِرد المحاسبة في الستّ كلّها. */
@@ -205,6 +206,7 @@ const Murtaqa = (() => {
   function rowFrac(r, it) {
     const v = r?.ward?.[it.key];
     if (Array.isArray(v)) return v.filter(Boolean).length / 7;
+    if (isP(v)) return Math.min(1, v.p / 100);
     if (typeof v === 'number') return Math.min(1, v / scaleMax());
     if (r?.ward) return 0;
     return B(r?.[it.key]);
@@ -218,8 +220,9 @@ const Murtaqa = (() => {
     for (const r of recs) {
       const v = r?.ward?.[it.key];
       if (Array.isArray(v)) { days += v.filter(Boolean).length; daysOf += 7; }
+      else if (isP(v)) { if (modeOf(it) === 'daily') { days += Math.round(v.p * 7 / 100); daysOf += 7; } else if (modeOf(it) === 'scale') sc.push(v.p / 100 * scaleMax()); }
       else if (typeof v === 'number') sc.push(v);
-      else if (r?.ward) { if (modeOf(it) === 'daily') daysOf += 7; else sc.push(0); }
+      else if (r?.ward) { if (modeOf(it) === 'daily') daysOf += 7; else if (modeOf(it) === 'scale') sc.push(0); }
       else { chkOf++; chk += B(r?.[it.key]); }
     }
     const fr = recs.reduce((a, r) => a + rowFrac(r, it), 0);
@@ -227,6 +230,7 @@ const Murtaqa = (() => {
       days, daysOf, chk, chkOf };
     const labels = state.scale || SCALE_DEFAULT;
     const weeks = (n) => countAr(n, 'أسبوع واحد', 'أسبوعين', 'أسابيع', 'أسبوعًا');
+    if (out.mode === 'percent') { out.text = recs.length ? `${out.pct}٪${recs.length > 1 ? ` (معدّل ${weeks(recs.length)})` : ''}` : '—'; return out; }
     if (sc.length) {
       out.avg = sc.reduce((a, b) => a + b, 0) / sc.length; out.scaleLabel = labels[Math.round(out.avg)] || '';
       // البند المقدَّر يُحسب على الأسابيع التي قُدِّر فيها فعلًا
@@ -244,6 +248,7 @@ const Murtaqa = (() => {
     for (const it of state.ward) {
       const v = src[it.key];
       if (Array.isArray(v)) w[it.key] = Array.from({ length: 7 }, (_, i) => B(v[i]));
+      else if (isP(v)) { if (Number.isFinite(v.p)) w[it.key] = { p: Math.max(0, Math.min(100, Math.round(v.p))) }; }
       else if (v !== null && v !== '' && v !== undefined && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= scaleMax()) w[it.key] = Number(v);
     }
     return w;
@@ -1202,7 +1207,7 @@ const Murtaqa = (() => {
       const d = await db.doc('config/ward').get();
       const x = d.exists ? d.data() : {};
       const items = Array.isArray(body.items) ? body.items.map(it => clean({ key: S(it.key, 40), label: S(it.label, 80),
-        levels: Array.isArray(it.levels) ? it.levels : undefined, mode: it.mode === 'scale' ? 'scale' : 'daily' })).filter(it => it.key && it.label)
+        levels: Array.isArray(it.levels) ? it.levels : undefined, mode: WARD_MODES.includes(it.mode) ? it.mode : 'daily' })).filter(it => it.key && it.label)
         : (x.items || WARD_DEFAULT);
       const scale = Array.isArray(body.scale) ? body.scale.map(v => S(v, 30)).filter(Boolean) : (x.scale || SCALE_DEFAULT);
       if (scale.length < 2) throw new Error('درجتان على الأقلّ في التقدير');
@@ -3028,6 +3033,6 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
-    wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
+    wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
