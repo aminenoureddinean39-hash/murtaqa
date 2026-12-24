@@ -97,7 +97,7 @@ const MOCK = (role) => `
   // backup roundtrip
   const bk = await M(() => Murtaqa.api.get('/backup'));
   const n0 = Object.values(bk.data).reduce((a, x) => a + x.length, 0);
-  await M(async () => { await Murtaqa.api.del('/clubs/' + Murtaqa.state.clubs[0].id); });
+  await M(async () => { const c = Murtaqa.state.clubs[0].id; for (const g of Murtaqa.state.groups.filter(g => g.club_id === c)) await Murtaqa.api.del('/groups/' + g.id); });
   const after = await M(() => Object.keys(window.__store).filter(k => /^(groups|members|sessions|staff|followups)\//.test(k)).length);
   console.log('cascade delete leftovers:', after);
   const rs = await M((b) => Murtaqa.api.post('/backup', b), bk);

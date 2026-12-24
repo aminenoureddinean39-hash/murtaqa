@@ -73,7 +73,7 @@ function rpcCall(uid, fn, B) {
     case 'murtaqa_org_code': if (!isAdmin(uid, B.o)) return deny; orgs[B.o].join_code = 'NEW' + (++seq) + 'CODE'; return [200, orgs[B.o].join_code];
     case 'murtaqa_org_rename': if (!isOwner(uid, B.o)) return deny; orgs[B.o].name = B.nm; return [200, null];
     case 'murtaqa_invite': if (!isAdmin(uid, B.o) || orgs[B.o].kind !== 'org') return deny;
-      invites[B.o + '::' + B.mail.trim().toLowerCase()] = { role: B.roles[0], roles: B.roles }; return [200, null];
+      invites[B.o + '::' + B.mail.trim().toLowerCase()] = { role: B.roles[0], roles: B.roles, ...(B.club ? { club_id: B.club } : {}), ...(B.mods ? { modules: B.mods } : {}) }; return [200, null];
     case 'murtaqa_seat_invite': if (!isAdmin(uid, B.o)) return deny;
       for (const [k, v] of Object.entries(invites)) if (k.startsWith(B.o + '::') && v.seat === B.staff) delete invites[k];
       if (B.mail) invites[B.o + '::' + B.mail] = { seat: B.staff }; return [200, null];
@@ -298,9 +298,15 @@ const srv = http.createServer((q, r) => {
   // إدارة المنظومة: رمز الدعوة ودعوة بريدٍ مسبقًا من «حسابي»
   await pg.click('#who [data-mq-me]'); await pg.waitForSelector('[data-adm] [data-inv]', { timeout: 5000 }).catch(() => {});
   check(/MAINCODE1/.test(await pg.textContent('.mq-me')), 'admin sees the join code');
-  await pg.fill('[data-inv] input[name=mail]', 'Helper@x.org'); await pg.selectOption('[data-inv] select', 'assistant'); await pg.click('[data-inv] button');
+  await pg.fill('[data-inv] input[name=mail]', 'Helper@x.org'); await pg.selectOption('[data-inv] select[name=role]', 'assistant'); await pg.click('[data-inv] button');
   await pg.waitForTimeout(500);
   check(!!invites['main::helper@x.org'] && /helper@x\.org/.test(await pg.textContent('.mq-me')), 'admin invites an email in advance');
+  await pg.fill('[data-inv] input[name=mail]', 'act@x.org'); await pg.selectOption('[data-inv] select[name=role]', 'activities'); await pg.click('[data-inv] button'); await pg.waitForTimeout(300);
+  check(!invites['main::act@x.org'], 'office role needs a club');
+  const cl0 = await pg.$eval('[data-inv] select[name=club]', e => e.options[1].value);
+  await pg.selectOption('[data-inv] select[name=club]', cl0); await shot('w_invite_club'); await pg.click('[data-inv] button'); await pg.waitForTimeout(500);
+  check(invites['main::act@x.org']?.club_id === cl0 && /مسؤول الأنشطة في /.test(await pg.textContent('.mq-me')), 'office role invited with its club');
+  await pg.selectOption('[data-inv] select[name=role]', 'followup'); check(await pg.isHidden('[data-inv] select[name=club]'), 'central role asks for no club');
   await shot('w_account_admin');
   await pg.click('.mq-me [data-x]');
   // المربّي يسجّل: مساحته التجريبيّة، ولا يكتب في المنظومة
@@ -323,6 +329,8 @@ const srv = http.createServer((q, r) => {
   // الدعوة بالبريد: يدخل مباشرة بصفته
   await out(); await signup('هشام المساعد', 'helper@x.org', 'pass-9999'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/مساعد مربّي/.test(await pg.textContent('#who')) && !invites['main::helper@x.org'], 'email invite → enters the system with the chosen role');
+  await out(); await signup('منير', 'act@x.org', 'pass-7777'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
+  { const a = D('access/' + Object.values(users).find(x => x.email === 'act@x.org').id); check(a?.role === 'activities' && !!a.club_id && await M(() => Murtaqa.state.user.club_id) === a.club_id, 'enters as activities lead of his club'); }
   // بريد المقعد: يدخل به فيُربط بفوجه وصفته مباشرة
   await out(); await signup('عمر الفاروق', 'omar2@x.org', 'pass-8888'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
   { const oid = Object.values(users).find(x => x.email === 'omar2@x.org').id, a = D('access/' + oid);

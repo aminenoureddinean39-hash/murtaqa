@@ -535,6 +535,9 @@ const Murtaqa = (() => {
   }
 
   const clubName = (id) => state.clubs.find(c => c.id === id)?.name || '—';
+  // نادٍ أُوقف: تبقى سجلّاته، ولا يُنتظر منه تسجيل ولا تقرير، ولا يُعرض عند الإسناد
+  const clubOff = (id) => state.clubs.find(c => c.id === id)?.status === 'متوقف';
+  const liveClubs = (cur) => state.clubs.filter(c => c.status !== 'متوقف' || (cur && c.id === cur));
   const groupOf = (id) => state.groups.find(g => g.id === id) || null;
 
   function tally(sessions) {
@@ -561,6 +564,24 @@ const Murtaqa = (() => {
         last_session: ss.map(s => s.date).sort().pop() || null, marks: t.marks, presents: t.presents };
     }).sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
     return { members, sessions, groups };
+  }
+
+  // ما في النادي من أشخاص وسجلّات: يُعرض قبل حذفه، ويمنع الحذف ما دام فيه شيء
+  const CLUB_RECS = { members: 'الرواحل', sessions: 'الحصص', trainees: 'المتكوّنون', meetings: 'الاجتماعات', activities: 'الأنشطة', cell_reports: 'تقارير المتابعة',
+    office_reports: 'تقارير المكتب', club_evals: 'التقييمات', visits: 'استمارات النزول', duty_log: 'سجلّات المداومة', tg_posts: 'منشورات الإعلام', missions: 'الثغور', tasks: 'المهامّ' };
+  async function clubUsage(cid) {
+    if (!state.clubs.some(c => c.id === cid)) throw new Error('النادي غير موجود');
+    // من القاعدة لا من الذاكرة: قد يكون غيري أضاف فوجًا قبل لحظات
+    const gs = (await rowsOf('groups')).filter(g => g.club_id === cid), gids = new Set(gs.map(g => g.id));
+    const inIt = (r) => r.club_id === cid || gids.has(r.group_id);
+    const people = (await rowsOf('access')).filter(a => a.club_id === cid || (a.group_ids || []).some(x => gids.has(x)));
+    const skip = ['clubs', 'groups', 'axes', 'staff', 'followups', 'office_cfg', 'guide', 'guide_notes'];
+    const cols = BACKUP_COLS.filter(c => !skip.includes(c));
+    const counts = await Promise.all(cols.map(async c => [c, (await rowsOf(c)).filter(inIt).length]));
+    const records = Object.entries(CLUB_RECS).map(([c, t]) => ({ t, n: counts.find(x => x[0] === c)?.[1] || 0 })).filter(x => x.n);
+    const other = counts.filter(([c]) => !CLUB_RECS[c]).reduce((n, x) => n + x[1], 0);
+    if (other) records.push({ t: 'سجلّات أخرى', n: other });
+    return { groups: gs.length, group_ids: [...gids], people: people.map(a => a.name || 'مستخدم'), records, blocked: !!(people.length || records.length) };
   }
 
   // حذف فوج بكلّ ما يتعلّق به: حصصه ورواحله ومتابعاتهم وطاقمه
@@ -642,6 +663,7 @@ const Murtaqa = (() => {
   const periodRep = (p, reps) => { const keys = p.kind === 'month' ? [p.key] : [p.key, 'm:' + p.start.slice(0, 7)]; return reps.find(x => x.period === p.key) || reps.find(x => keys.includes(x.period)) || null; };
   // تقرير المتابعة الذي حان وقته: آخر شهر انتهى ولم يُرفع تقريره
   function cellDue(cid, sessions, cells, t0 = today()) {
+    if (clubOff(cid)) return null;
     const gids = new Set(state.groups.filter(g => g.club_id === cid).map(g => g.id));
     const p = clubPeriods(sessions.filter(s => gids.has(s.group_id)), t0).line.filter(x => x.end <= t0 && x.start >= plusDays(t0, -75)).at(-1);
     if (!p) return null;
@@ -806,7 +828,8 @@ const Murtaqa = (() => {
   const BACKUP_COLS = ['clubs', 'groups', 'members', 'sessions', 'staff', 'followups', 'axes',
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
     'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
-    'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg', 'club_evals'];
+    'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg', 'club_evals',
+    'preps', 'visits'];
 
   /* ---------- الخليّة: متابع النادي ← رئيس النادي ← المتابع المركزي ---------- */
   const CR = { DRAFT: 'مسوّدة', HEAD: 'عند رئيس النادي', CENTRAL: 'عند المتابع المركزي', RET: 'مُعاد للتعديل', OK: 'معتمد' };
@@ -863,6 +886,17 @@ const Murtaqa = (() => {
   const decoTask = (t) => ({ ...t, overdue: t.status === TASK_OPEN && !!t.due && t.due < today(),
     mine: !!state.myId && t.assignee_id === state.myId,
     group_name: groupOf(t.group_id)?.name || '—', club_name: clubName(t.club_id || groupOf(t.group_id)?.club_id) });
+  // من يصلح أن تُسند إليه مهمّة في نادٍ: أهله، ثمّ المتابع المركزي والإدارة، وأنا
+  function taskPeople(cid, acc, except) {
+    const gids = new Set(state.groups.filter(g => g.club_id === cid).map(g => g.id)), out = [];
+    const add = (id, name, note) => { if (id && name && id !== except && !out.some(x => x.id === id)) out.push({ id, name, note }); };
+    const live = acc.filter(a => a.status !== 'suspended'), txt = (a) => rolesOf(a).map(r => ROLES[r]).join('، ');
+    const home = live.filter(a => cid && (a.club_id === cid || (a.group_ids || []).some(x => gids.has(x))) && !onlyR(a));
+    for (const a of [...home.filter(a => rolesOf(a).includes('club_manager')), ...home, ...live.filter(a => rolesOf(a).some(r => r === 'followup' || r === 'admin'))]) add(a.id, a.name, a.id === state.myId ? 'أنت' : txt(a));
+    add(state.myId, state.user.full_name, 'أنت');
+    return out;
+  }
+  const onlyR = (a) => rolesOf(a).every(r => r === 'raheel');
   const cellTaskOk = (t) => okClubLead(t.club_id) || (t.group_id && okGroup(t.group_id)) || (state.myId && t.assignee_id === state.myId);
   // مهامّ المكتب (قرارات الاجتماعات، أعطال المداومة): يراها مكتب النادي ومن أُسندت إليه، ويديرها الرئيس ومسؤول الإدارة ومتابع النادي
   const myClub = (cid) => state.admin || has('followup') || (!!cid && state.user?.club_id === cid);
@@ -977,9 +1011,21 @@ const Murtaqa = (() => {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
       return (await rowsOf('access')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
     }
-    if (p[0] === 'access' && p[1] && method === 'PUT') {
+    // المهامّ المفتوحة لشخص، ومن يصلح أن يتولّى كلًّا منها بعده
+    if (p[0] === 'access' && p[1] && p[2] === 'tasks' && method === 'GET') {
+      if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
+      const [ts, acc] = await Promise.all([rowsOf('tasks'), rowsOf('access')]);
+      return ts.filter(t => t.status === TASK_OPEN && t.assignee_id === p[1]).map(decoTask).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')))
+        .map(t => ({ id: t.id, title: t.title || 'متابعة ' + (t.member_name || 'راحلة'), due: t.due || null, overdue: t.overdue, club_name: t.club_name,
+          people: taskPeople(t.club_id || groupOf(t.group_id)?.club_id, acc, p[1]) }));
+    }
+    if (p[0] === 'access' && p[1] && p.length === 2 && method === 'PUT') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
       const [reqDoc, curDoc] = await Promise.all([oneOf('access_requests', p[1]).catch(() => null), oneOf('access', p[1]).catch(() => null)]);
+      // لا يُخرج المدير نفسه من الإدارة: يفعل ذلك مدير آخر، فلا تبقى المنظومة بلا إدارة
+      if (p[1] === state.myId && rolesOf(curDoc).includes('admin')
+        && (body.status === 'suspended' || !rolesOf({ roles: Array.isArray(body.roles) ? body.roles : [], role: body.role }).includes('admin')))
+        throw new Error('لا يغيّر المدير صفته بنفسه ولا يوقف حسابه؛ يفعل ذلك مدير آخر');
       // ربط الحساب بمقعده في الفوج (مربٍّ أو مساعد): الاسم الرسميّ ما سجّلته الإدارة، والفوج والصفة منه
       let seat = null;
       if (body.staff_id !== undefined) {
@@ -1010,8 +1056,9 @@ const Murtaqa = (() => {
       await docOf('access_requests', p[1]).delete().catch(() => {});
       return { ok: true };
     }
-    if (p[0] === 'access' && p[1] && method === 'DELETE') {
+    if (p[0] === 'access' && p[1] && p.length === 2 && method === 'DELETE') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
+      if (p[1] === state.myId) throw new Error('لا يزيل المدير نفسه؛ يفعل ذلك مدير آخر');
       for (const st of (await rowsOf('staff')).filter(x => x.account_id === p[1])) { const { id, ...d } = st; delete d.account_id; await docOf('staff', id).set(d); }
       await docOf('access', p[1]).delete();
       return { ok: true };
@@ -1162,7 +1209,7 @@ const Murtaqa = (() => {
           sessions: a.sessions + g.sessions_count }), { marks: 0, presents: 0, sessions: 0 });
         return { ...c, groups_count: gs.length, sessions_count: t.sessions, marks: t.marks, presents: t.presents,
           members_count: members.filter(m => m.status === 'نشط' && gs.some(g => g.id === m.group_id)).length };
-      }).filter(c => okClub(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      }).filter(c => okClub(c.id));   // بترتيب state.clubs: المتوقّفة آخرًا
     }
     if (path === '/clubs' && method === 'POST') {
       needWriteIn(canEditClubs());
@@ -1170,16 +1217,31 @@ const Murtaqa = (() => {
       await docOf('clubs', uid()).set(clean({ name: S(body.name, 120), commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
       return { ok: true };
     }
-    if (p[0] === 'clubs' && p[1] && method === 'PUT') {
+    if (p[0] === 'clubs' && p[1] && p.length === 2 && method === 'PUT') {
       needWriteIn(canEditClubs());
       const cur = await oneOf('clubs', p[1]); if (!cur) throw new Error('النادي غير موجود');
-      await docOf('clubs', p[1]).set(clean({ name: S(body.name, 120) || cur.name, commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
+      await docOf('clubs', p[1]).set(clean({ name: S(body.name, 120) || cur.name, commune: S(body.commune, 120), notes: S(body.notes, 2000),
+        status: cur.status, stopped: cur.stopped }));
       return { ok: true };
     }
-    if (p[0] === 'clubs' && p[1] && method === 'DELETE') {
+    // إيقاف النادي أو إعادته: لا يمسّ سجلًّا ولا حسابًا
+    if (p[0] === 'clubs' && p[1] && p[2] === 'status' && method === 'POST') {
       needWriteIn(state.admin);
-      const { groups } = await enrich();
-      for (const g of groups.filter(x => x.club_id === p[1])) await dropGroup(g.id);
+      const cur = await oneOf('clubs', p[1]); if (!cur) throw new Error('النادي غير موجود');
+      const { id, ...d } = cur; delete d.status; delete d.stopped;
+      await docOf('clubs', p[1]).set(clean(body.off ? { ...d, status: 'متوقف', stopped: today() } : d));
+      return { ok: true };
+    }
+    if (p[0] === 'clubs' && p[1] && p[2] === 'usage' && method === 'GET') {
+      needWriteIn(state.admin);
+      return clubUsage(p[1]);
+    }
+    if (p[0] === 'clubs' && p[1] && p.length === 2 && method === 'DELETE') {
+      needWriteIn(state.admin);
+      const u = await clubUsage(p[1]);
+      if (u.blocked) throw new Error('لا يُحذف نادٍ فيه أشخاص أو سجلّات؛ أوقفه بدل حذفه');
+      for (const gid of u.group_ids) await dropGroup(gid);
+      await docOf('office_cfg', p[1]).delete().catch(() => {});
       await docOf('clubs', p[1]).delete();
       return { ok: true };
     }
@@ -1492,7 +1554,7 @@ const Murtaqa = (() => {
     if (path === '/alerts' && method === 'GET') {
       if (!okModule('manhal')) return [];
       const [members, sessions, fus, tasks] = await Promise.all([rowsOf('members'), rowsOf('sessions'), rowsOf('followups'), rowsOf('tasks')]);
-      let list = alertsFor(members.filter(m => okGroup(m.group_id)), sessions.filter(s => okGroup(s.group_id)), fus);
+      let list = alertsFor(members.filter(m => okGroup(m.group_id) && !clubOff(groupOf(m.group_id)?.club_id)), sessions.filter(s => okGroup(s.group_id)), fus);
       if (q.group_id) list = list.filter(a => a.group_id === q.group_id);
       const open = tasks.filter(t => t.status === TASK_OPEN);
       return list.map(a => {
@@ -1517,6 +1579,10 @@ const Murtaqa = (() => {
       if (state.myId) add(state.myId, state.user.full_name, 'أنت');
       for (const st of staff.filter(x => x.group_id === g.id && !x.account_id)) add(null, st.name, st.role + ' — بلا حساب');
       return out;
+    }
+    if (path === '/tasks/people' && method === 'GET') {
+      const cid = String(q.club_id || ''); if (!okClub(cid) && !myClub(cid)) throw new Error('هذا النادي خارج نطاقك');
+      return taskPeople(cid, await rowsOf('access'));
     }
     if (path === '/tasks' && method === 'GET') {
       let rows = (await rowsOf('tasks')).filter(t => t.kind === 'cell' ? cellTaskOk(t) : t.kind === 'office' ? officeTaskOk(t)
@@ -1626,7 +1692,7 @@ const Murtaqa = (() => {
         const open = dirs.filter(t => t.club_id === c.id && t.status === TASK_OPEN);
         return { id: c.id, name: c.name, officers: pw.officers, heads: pw.heads, groups: gids.length,
           latest: latest ? { key: latest.key, name: latest.name } : null,
-          latest_status: latest ? (lr?.status || (latest.ended ? 'لم يُكتب' : 'لم ينتهِ الشهر')) : null, latest_at: lr?.status_at || lr?.updated || null,
+          off: clubOff(c.id), latest_status: latest ? (lr?.status || (clubOff(c.id) ? 'النادي متوقّف' : latest.ended ? 'لم يُكتب' : 'لم ينتهِ الشهر')) : null, latest_at: lr?.status_at || lr?.updated || null,
           reports: mine.map(r => ({ period: r.period, period_name: r.period_name, status: r.status, at: r.status_at || r.updated })),
           directives_open: open.length, directives_overdue: open.filter(t => t.due && t.due < t0).length };
       });
@@ -2010,7 +2076,7 @@ const Murtaqa = (() => {
       const now = new Date(); now.setHours(0, 0, 0, 0);
       const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
-      for (const g of state.groups.filter(x => okGroup(x.id) && x.status !== 'متوقف')) {
+      for (const g of state.groups.filter(x => okGroup(x.id) && x.status !== 'متوقف' && !clubOff(x.club_id))) {
         const target = DAYS[(g.meeting_day || '').trim()];
         if (target === undefined) continue;
         const diff = (target - now.getDay() + 7) % 7;
@@ -2299,7 +2365,8 @@ const Murtaqa = (() => {
     const [clubs, groups, axes, ward] = await Promise.all([
       rowsOf('clubs'), rowsOf('groups'), rowsOf('axes'), api.get('/config/ward')
     ]);
-    state.clubs = clubs.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    const off = (c) => c.status === 'متوقف' ? 1 : 0;
+    state.clubs = clubs.sort((a, b) => off(a) - off(b) || a.name.localeCompare(b.name, 'ar'));
     state.groups = groups.map(g => ({ ...g, club_name: clubs.find(c => c.id === g.club_id)?.name || '—' }))
       .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
     state.axes = axes.filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
@@ -2652,7 +2719,7 @@ const Murtaqa = (() => {
   const SB_PROJECT = 'dtuxrhnnwmygwpgqpqih';
   const SB_PATH = /^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/;
   const SYNC_SKIP = new Set(['access', 'access_requests', 'sync']);
-  const syncCols = () => [...new Set([...BACKUP_COLS, ...Object.keys(ENT), 'preps', 'visits'])].filter(c => !SYNC_SKIP.has(c)).sort();
+  const syncCols = () => [...new Set([...BACKUP_COLS, ...Object.keys(ENT)])].filter(c => !SYNC_SKIP.has(c)).sort();
   let mcpCap;
   const mcpOf = async () => (mcpCap === undefined ? (mcpCap = await claude.use('mcp').catch(() => null)) : mcpCap);
   const stableJson = (v) => v === null || typeof v !== 'object' ? JSON.stringify(v)
@@ -2952,5 +3019,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
