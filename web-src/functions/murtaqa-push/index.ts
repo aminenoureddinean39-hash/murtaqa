@@ -10,7 +10,7 @@ const KEY: string = (() => {
   try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); return k.default || Object.values(k)[0] || ''; }
   catch { return ''; }
 })() || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-const SITE = 'https://aminenoureddinean39-hash.github.io/murtaqa/';
+const SITE = 'https://murtaqa39.github.io/';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type',

@@ -1,62 +1,18 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مُرتقى — منظومة العمل التربوي</title>
-<meta name="theme-color" content="#352B5E">
-<script>try{var t=localStorage.getItem('mq-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-<meta name="description" content="مُرتقى: منظومة متابعة العمل التربوي — الأفواج والرواحل والحصص والمشاريع وخليّة المتابعة.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="مُرتقى">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/cloud.css">
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-</head>
-<body>
-<script>(function(){try{if(navigator.webdriver||sessionStorage.getItem('mq-intro'))return;sessionStorage.setItem('mq-intro','1')}catch(e){return}
-var d=document.createElement('div');d.id='mq-intro';d.setAttribute('aria-hidden','true');
-d.innerHTML='<div class="mi-stage"><div class="mi-halo"></div><img class="mi-ink" src="logos/intro-ink.webp" alt=""><div class="mi-shine"></div><img class="mi-gold" src="logos/intro-gold.webp" alt=""><img class="mi-rahl" src="logos/intro-rahl.webp" alt=""></div><div class="mi-name">مُرتقى</div><div class="mi-sub">منظومة العمل التربوي</div>';
-document.body.appendChild(d);var rm=matchMedia('(prefers-reduced-motion: reduce)').matches,started=0;
-function done(){if(!d.parentNode||d.classList.contains('out'))return;d.classList.add('out');setTimeout(function(){d.remove()},550)}
-function go(){if(started)return;started=1;d.classList.add('go');setTimeout(done,rm?1100:3000)}
-var imgs=d.querySelectorAll('img'),left=imgs.length;imgs.forEach(function(i){if(i.complete)--left;else i.onload=i.onerror=function(){if(--left<=0)go()}});
-if(left<=0)go();setTimeout(go,1500);d.addEventListener('click',done)})();</script>
-  <div id="boot" class="boot">
-    <div>
-      <div class="display" style="font-size:2.2rem;font-weight:700;color:#352B5E">مُرتقى</div>
-      <div style="color:#55605A;font-size:.9rem">منظومة العمل التربوي</div>
-      <div class="spin"></div>
-      <div style="color:#8B948E;font-size:.82rem">جارٍ فتح قاعدة البيانات…</div>
-    </div>
-  </div>
-
-  <div id="app" class="hidden">
-    <header class="topbar"><div class="in">
-      <div class="brand">مُرتقى <small>منظومة العمل التربوي</small></div>
-      <nav id="nav"></nav>
-      <div class="who" id="who"></div>
-    </div></header>
-    <main id="view"></main>
-    <nav class="tabbar" id="tabbar"></nav>
-  </div>
-
-  <div id="modal-root"></div>
-
-  <script src="js/config.js"></script>
-  <script src="js/cloud.js"></script>
-  <script src="js/vendor/qrcode.min.js"></script>
-  <script src="js/quran.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/views.js"></script>
-  <script src="js/library.js"></script>
-  <script src="js/office.js"></script>
-  
-</body>
-</html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مُرتقى — انتقل التطبيق إلى رابط جديد</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://murtaqa39.github.io/">
+<script>
+/* يحفظ ما بعد الرابط (رموز الدعوة والمقاعد واستعادة كلمة المرور) */
+var to = 'https://murtaqa39.github.io/' + location.search + location.hash;
+location.replace(to);
+addEventListener('DOMContentLoaded', function () { document.getElementById('go').href = to; });
+</script>
+<style>body{font-family:system-ui,sans-serif;background:#FBF8F1;color:#352B5E;text-align:center;padding:18vh 1.2rem;line-height:1.9}
+a{display:inline-block;margin-top:1rem;background:#352B5E;color:#fff;padding:.7rem 1.6rem;border-radius:10px;text-decoration:none}</style>
+</head><body><h1>انتقل مُرتقى إلى رابط جديد</h1>
+<p>بياناتك وحسابك كما هما. ادخل بالبريد وكلمة المرور أنفسهما.</p>
+<a id="go" href="https://murtaqa39.github.io/">فتح مُرتقى</a>
+<p dir="ltr">murtaqa39.github.io</p></body></html>
