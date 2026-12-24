@@ -603,7 +603,7 @@
       ${canEditLesson(l) && S(l.edit_note) ? `<div class="card lib-blk"><header><h3>ملاحظات التحرير</h3><span class="muted" style="font-size:.8rem">تظهر لمن يحرّر المقرّر وحده</span></header>${linesHtml(l.edit_note)}</div>` : ''}
       <div class="card"><header><h3>تحضيرات هذا ${esc(sh.item)}</h3></header>
         ${preps.length ? `<ul class="lib-list">${preps.map(p => `<li><button class="btn-link" data-prep="${esc(p.id)}"><b>${esc(p.title)}</b></button>
-          <small class="muted">${esc(p.by_name || '')} · ${esc(p.date || p.at || '')}</small></li>`).join('')}</ul>`
+          <small class="muted">${esc(p.by_name || '')} · ${esc(M.dt(p.date || p.at) || '')}</small></li>`).join('')}</ul>`
           : `<p class="muted" style="margin:0">لم يُحضَّر بعد. اضغط «حضّر هذا ${esc(sh.item)}»؛ تُنقل أهدافه ومحاوره إلى بطاقتك فتبني عليها.</p>`}</div>`;
     $('#ls-prep', view)?.addEventListener('click', () => M.go('prep', 'new:' + id));
     $('#ls-edit', view)?.addEventListener('click', () => lessonForm(l));
@@ -640,7 +640,7 @@
     const list = (rs) => `<div class="tw"><table class="stack"><thead><tr><th>الموضوع</th><th>المشروع</th><th>المربّي</th><th>التاريخ</th><th>التوثيق</th></tr></thead><tbody>
       ${rs.map(p => { const ev = p.evidence || [], ok = ev.filter(e => e.ok).length;
         return `<tr><td><button class="btn-link" data-prep="${esc(p.id)}"><b>${esc(p.title)}</b></button>${p.shared ? ' <span class="tag ok">مشترَك</span>' : ''}</td>
-        <td>${esc(modName(p.module || 'manhal'))}</td><td>${esc(p.by_name || '—')}</td><td class="muted">${esc(p.date || p.at || '—')}</td>
+        <td>${esc(modName(p.module || 'manhal'))}</td><td>${esc(p.by_name || '—')}</td><td class="muted">${esc(M.dt(p.date || p.at) || '—')}</td>
         <td>${ev.length ? `<span class="tag ${ok === ev.length ? 'ok' : 'warn'}">${ok}/${ev.length} دليل موثَّق</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
       </tbody></table></div>`;
     pane.innerHTML = `<div class="card"><header><h3>تحضيراتي</h3></header>${my.length ? list(my)
@@ -988,7 +988,7 @@
       table{width:100%;border-collapse:collapse;font-size:.95rem}td,th{border:1px solid #bbb;padding:.45rem .6rem;text-align:start;vertical-align:top}
       th{background:#F3EEE2;width:22%}ul{margin:.2rem 0;padding-inline-start:1.2rem}@media print{body{margin:0}}</style></head><body>
       <h1>بطاقة تحضير: ${esc(p.title)}</h1>
-      <div class="meta">${esc(modName(p.module))}${lesson ? ' · من مقرّر: ' + esc(lesson.title) : ''} · ${esc(p.by_name || '')} · ${esc(p.date || '')}${p.audience ? ' · ' + esc(p.audience) : ''}${p.duration ? ' · ' + esc(p.duration) : ''}</div>
+      <div class="meta">${esc(modName(p.module))}${lesson ? ' · من مقرّر: ' + esc(lesson.title) : ''} · ${esc(p.by_name || '')} · ${esc(M.dt(p.date) || '')}${p.audience ? ' · ' + esc(p.audience) : ''}${p.duration ? ' · ' + esc(p.duration) : ''}</div>
       <table>${row('الهدف المعرفي', p.goals_k)}${row('الهدف الوجداني', p.goals_w)}${row('الهدف السلوكي', p.goals_b)}${row('المدخل', p.hook)}
       ${row('تحرير المفهوم', p.concept)}${row('المحاور', p.points)}${ev ? `<tr><th>الأدلّة والنصوص</th><td><ul>${ev}</ul></td></tr>` : ''}
       ${row('التطبيق العملي', p.apply)}${row('التقويم', p.assess)}${row('المراجع', p.refs)}</table>
