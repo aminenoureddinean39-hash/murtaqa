@@ -2196,7 +2196,7 @@ const Murtaqa = (() => {
   }
   const LOGO = modLogo('murtaqa');
   const NAV = [
-    { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'ما ينتظرني', i: 'bell' },
+    { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'مهامّي', i: 'bell' },
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'members', t: 'الرواحل', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },

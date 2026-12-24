@@ -326,7 +326,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await as('head'); await go('ceval'); await pg.click('[data-ceplan]'); await pg.waitForTimeout(600);
   check('plan became tasks', (await M(async () => (await Murtaqa.rowsOf('tasks')).filter(t => t.source === 'eval').length)) === 2);
 
-  // ---------- 9د) التبسيط: «الخطوة التالية»، وما ينتظرني، وصفة أوتاد المركزي، والقوالب، والسلّم الموحّد ----------
+  // ---------- 9د) التبسيط: «الخطوة التالية»، ومهامّي، وصفة أوتاد المركزي، والقوالب، والسلّم الموحّد ----------
   await M(async (c) => {
     await Murtaqa.docOf('meetings', 'mheld').set({ club_id: c, kind: 'اجتماع دوري', title: 'اجتماع منعقد', date: Murtaqa.daysAgo(1), status: 'منعقد', invitees: [], agenda: [], decisions: [] });
     await Murtaqa.docOf('activities', 'anight').set({ club_id: c, project: 'awtad', kind: 'مخيّم', title: 'مخيّم الربيع', start: Murtaqa.daysAgo(-20), status: 'مقترح', club_ok: { by: 'الرئيس كريم', at: Murtaqa.today() } });

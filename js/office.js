@@ -275,9 +275,9 @@
 
   async function hubOffice(el) {
     if (!el || M.onlyRaheel()) return;
-    // «ما ينتظرني» في الرئيسية لكلّ أحد: عدد ما يخصّه، وأوّل ما فيه
+    // «مهامّي» في الرئيسية لكلّ أحد: عدد ما يخصّه، وأوّل ما فيه
     const pend = O.pending ? await O.pending().catch(() => []) : [];
-    const inb = pend.length ? `<button class="ops-hub" data-go="inbox"><span class="ops-hub-k hub-inbox">${icon('bell')} ما ينتظرني <span class="n">${pend.length}</span></span><b>${esc(pend[0].t)}</b><span class="muted">${esc(pend[0].s || '')}${pend.length > 1 ? ` · و${pend.length - 1} غيره` : ''}</span></button>` : '';
+    const inb = pend.length ? `<button class="ops-hub" data-go="inbox"><span class="ops-hub-k hub-inbox">${icon('bell')} مهامّي <span class="n">${pend.length}</span></span><b>${esc(pend[0].t)}</b><span class="muted">${esc(pend[0].s || '')}${pend.length > 1 ? ` · و${pend.length - 1} غيره` : ''}</span></button>` : '';
     if (!M.inOffice() || M.state.admin) { el.innerHTML = inb; const b = $('[data-go]', el); if (b) b.onclick = () => M.go('inbox'); return; }
     const cid = O.curClub();
     const [ps, meets] = await Promise.all([O.pledgeState(), M.rowsOf('meetings')]);
@@ -334,7 +334,7 @@
       ${ps.none ? '' : ps.ok ? `<div class="msg ok of-pledge">${icon('check')} وقّعتَ ميثاق عضو الإدارة في ${esc(O.dt(ps.mine.at))}.</div>`
         : `<div class="msg info of-pledge">${ps.mine ? 'عُدّل ميثاق العضو بعد توقيعك؛' : 'لم توقّع ميثاق عضو الإدارة بعد؛'} <button class="btn-s" data-sign>اقرأه ووقّعه</button></div>`}
       <div class="grid g4" style="margin-bottom:1rem">
-        ${O.stat('مهامّي المفتوحة', myOpen.length, myOpen.some(t => t.overdue) ? 'منها متأخّرة' : '', myOpen.some(t => t.overdue) ? 'gold' : '')}
+        ${O.stat('مسندة إليّ', myOpen.length, myOpen.some(t => t.overdue) ? 'منها متأخّرة' : '', myOpen.some(t => t.overdue) ? 'gold' : '')}
         ${O.stat('قرارات قيد التنفيذ', openDec.length, openDec.filter(t => t.overdue).length ? openDec.filter(t => t.overdue).length + ' تجاوزت أجلها' : 'في النادي')}
         ${O.stat('اجتماعات هذا الشهر', cm.filter(m => String(m.date).startsWith(O.ym())).length)}
         ${O.stat('أنشطة قادمة', upAct.length)}
@@ -350,7 +350,7 @@
         + (M.okModule('manhal') ? O.card('رصد الفتور والانقطاع', alerts.length ? `<p style="margin-top:0">${alerts.length} من الرواحل في دائرة التنبيه في أفواج النادي، ${alerts.filter(a => a.task).length} منهم أُسندت متابعتهم.</p>
           <div class="chips">${alerts.slice(0, 8).map(a => `<span class="tag ${a.task ? 'ok' : 'warn'}">${esc(a.full_name)} · ${esc(a.group_name)}</span>`).join('')}</div>`
           : '<p class="muted">لا أحد في دائرة التنبيه.</p>', { ic: 'bell', actions: M.allowedViews().includes('dashboard') ? '<button class="btn-2 btn-s" data-go="dashboard">اللوحة</button>' : '' }) : '') : ''}
-      <h2 class="of-h">${O.isTop() || M.has('club_manager') ? 'صفات المكتب' : 'صفتي ومهامّي'}</h2>
+      <h2 class="of-h">${O.isTop() || M.has('club_manager') ? 'صفات المكتب' : 'صفتي وواجباتي'}</h2>
       <div class="grid of-posts">${posts.map(postCard).join('')}</div>
       ${O.isTop() || M.has('club_manager') ? O.card('تشكيلة المكتب', people.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>العضو</th><th>الصفة</th><th>الميثاق</th><th>حضور الاجتماعات</th></tr></thead><tbody>
           ${people.map(p => { const pl = pledges.find(x => x.id === p.id), r = attRate(p.id);
@@ -1597,7 +1597,7 @@
   Object.assign(M.office, { evalPending });
 })();
 
-/* ===================== ما ينتظرني =====================
+/* ===================== مهامّي (inbox) =====================
    قائمة واحدة لكلّ مستخدم تجمع ما يخصّه من الصفحات كلّها: ما ينتظر اعتماده، وتقاريره، ومهامّه، وأنشطته، وحصصه.
    لا تحفظ شيئًا: تُحسب ممّا سُجّل، فإذا أُنجز الأمر في صفحته سقط من القائمة. */
 (() => {
@@ -1666,9 +1666,9 @@
   M.route('inbox', async (view) => {
     const xs = await collect();
     const groups = Object.keys(G).map(k => [k, xs.filter(x => x.g === k)]).filter(([, l]) => l.length);
-    view.innerHTML = O.head('ما ينتظرني', 'ما يخصّك من كلّ الصفحات في مكان واحد؛ فإذا أنجزته في صفحته سقط من هنا') + (xs.length ? `
+    view.innerHTML = O.head('مهامّي', 'ما يخصّك من كلّ الصفحات في مكان واحد؛ فإذا أنجزته في صفحته سقط من هنا') + (xs.length ? `
       <div class="grid g4" style="margin-bottom:1rem">${O.stat('المطلوب منك', xs.length)}${O.stat('متأخّر', xs.filter(x => x.urg === 'bad').length, '', xs.some(x => x.urg === 'bad') ? 'gold' : '')}
-        ${O.stat('ينتظر اعتمادك', xs.filter(x => x.g === 'appr').length)}${O.stat('مهامّك', xs.filter(x => x.g === 'task').length)}</div>
+        ${O.stat('ينتظر اعتمادك', xs.filter(x => x.g === 'appr').length)}${O.stat('مسندة إليك', xs.filter(x => x.g === 'task').length)}</div>
       ${groups.map(([k, l]) => `<section class="card inbox-g"><h2>${icon(G[k][1])}${esc(G[k][0])} <span class="muted">(${l.length})</span></h2>
         ${l.map(x => `<button class="inbox-i ${x.urg || ''}" data-ib="${xs.indexOf(x)}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')}</section>`).join('')}
       <p class="muted" style="font-size:.78rem">الأحمر: متأخّر أو مُعاد إليك. الذهبيّ: حان وقته. وما سواهما: مفتوح بلا استعجال.</p>`
@@ -1710,7 +1710,7 @@
     { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار', 'يبلّغ عن الأعطال فتصير مهامّ'], month: [], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
     { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد المبيت والمخيّم في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
       month: [], from: 'رؤساء الأندية ومسؤولي الأنشطة', to: 'الإدارة العامة' },
-    { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «ما ينتظرني»'],
+    { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «مهامّي»'],
       month: ['يعتمد التقارير العامّة وتقارير المتابعة اعتمادًا نهائيًّا أو يعيدها'], quarter: ['يعتمد تقييم الأندية ويقارن بينها'], from: 'رؤساء الأندية', to: 'الإدارة العامة' },
     { k: 'raheel', sees: 'المشاريع، واستمارة النزول وحدها.', week: ['يملأ استمارة النزول حين يُكلَّف'], month: [], from: '—', to: 'من كلّفه بالنزول' }];
   const FLOWS = [
@@ -1726,7 +1726,7 @@
     ${r.month.length ? `<p><b>كلّ شهر:</b></p><ul>${r.month.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${(r.quarter || []).length ? `<p><b>كلّ ثلاثة أشهر:</b></p><ul>${r.quarter.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <p class="role-io"><span><b>يستلم من:</b> ${esc(r.from)}</span><span><b>يرفع إلى:</b> ${esc(r.to)}</span></p>
-    <p class="muted" style="font-size:.78rem;margin:.3rem 0 0">وكلّ ما ينتظره يجده في «ما ينتظرني».</p></section>`;
+    <p class="muted" style="font-size:.78rem;margin:.3rem 0 0">وكلّ ما ينتظره يجده في «مهامّي».</p></section>`;
   const flowMap = () => `<div class="card"><header><h2>${icon('path')}مسارات الاعتماد</h2></header>
     ${FLOWS.map(([t, steps]) => `<div class="fmap"><b>${esc(t)}</b><div class="a-status">${steps.map(s => `<span>${esc(s)}</span>`).join('<i aria-hidden="true">‹</i>')}</div></div>`).join('')}</div>`;
 
