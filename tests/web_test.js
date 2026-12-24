@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', 'dist'), OUT = path.join(__dirname, 'out');
 const KEY = 'sb_publishable_TESTKEY_abcdefghijklmnop';
-const users = {}, tokens = {}, docs = new Map(), askLog = []; let owner = null; const hits = { refresh: 0, rest: 0 };
+const users = {}, tokens = {}, docs = new Map(), askLog = [], confirmMail = {}; let owner = null; const hits = { refresh: 0, rest: 0 };
 const sess = (u) => { const at = 'at_' + crypto.randomBytes(8).toString('hex'), rt = 'rt_' + crypto.randomBytes(8).toString('hex');
   tokens[at] = u.id; tokens[rt] = u.id;
   return { access_token: at, refresh_token: rt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
@@ -121,17 +121,21 @@ const srv = http.createServer((q, r) => {
       if (a === 'auth/v1/signup') {
         if (Object.values(users).some(x => x.email === B.email)) return send(r, 422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' });
         if ((B.password || '').length < 6) return send(r, 422, { code: 422, error_code: 'weak_password', msg: 'weak' });
-        const nu = { id: crypto.randomUUID(), email: B.email, pw: B.password, meta: B.data || {} }; users[nu.id] = nu; return send(r, 200, sess(nu));
+        const nu = { id: crypto.randomUUID(), email: B.email, pw: B.password, meta: B.data || {} }; users[nu.id] = nu;
+        if (confirmMail.on) { nu.unconfirmed = true; confirmMail.last = { id: nu.id, to: u.searchParams.get('redirect_to') }; return send(r, 200, { id: nu.id, email: nu.email, identities: [{}] }); }
+        return send(r, 200, sess(nu));
       }
       if (a === 'auth/v1/token') {
         if (u.searchParams.get('grant_type') === 'password') {
           const x = Object.values(users).find(x => x.email === B.email && x.pw === B.password);
+          if (x?.unconfirmed) return send(r, 400, { code: 400, error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
           return x ? send(r, 200, sess(x)) : send(r, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
         }
         hits.refresh++; const id = tokens[B.refresh_token]; if (!id) return send(r, 400, { error_code: 'refresh_token_not_found' });
         delete tokens[B.refresh_token]; return send(r, 200, sess(users[id]));
       }
       if (a === 'auth/v1/user') return uid ? send(r, 200, pub(users[uid])) : send(r, 401, { msg: 'invalid JWT' });
+      if (a === 'auth/v1/resend') { confirmMail.resent = B.email; return send(r, 200, {}); }
       if (a === 'auth/v1/logout') return send(r, 204);
       if (!uid) return send(r, 401, { message: 'JWT expired' });
       hits.rest++;
@@ -295,6 +299,18 @@ const srv = http.createServer((q, r) => {
   await out(); await signup('عمر الفاروق', 'omar2@x.org', 'pass-8888'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
   { const oid = Object.values(users).find(x => x.email === 'omar2@x.org').id, a = D('access/' + oid);
     check(a?.name === 'عمر' && a.role === 'mentor' && a.group_ids?.includes(seatsIds.gb) && D('staff/' + omarId).account_id === oid && !invites['main::omar2@x.org'], 'mentor email → linked to his group on first login'); }
+  // تأكيد البريد مفعّل: رسالة، ثمّ إعادة إرسال، ثمّ دخول من الرابط مع بقاء الدعوة
+  await out(); confirmMail.on = true; await pg.goto('http://localhost:8780/?join=KEEPME'); await pg.waitForSelector('.mq-form');
+  await signup('مسجّل جديد', 'conf@x.org', 'pass-6666'); await pg.waitForSelector('.msg.info');
+  check(/بقي تأكيد بريدك/.test(await pg.textContent('.msg.info')) && await pg.inputValue('input[name=email]') === 'conf@x.org', 'confirm on: told to open the email');
+  check(/join=KEEPME/.test(confirmMail.last.to || ''), 'confirm link keeps the invite');
+  await signin('conf@x.org', 'pass-6666'); await pg.click('[data-resend]'); await pg.waitForTimeout(300);
+  check(confirmMail.resent === 'conf@x.org', 'unconfirmed sign-in offers resend');
+  await pg.goto('about:blank'); await pg.goto('http://localhost:8780/#error=access_denied&error_code=otp_expired'); await pg.waitForSelector('.msg.info');
+  check(/انتهت مدّته/.test(await pg.textContent('.msg.info')), 'expired link explained');
+  { const cu = users[confirmMail.last.id]; delete cu.unconfirmed; confirmMail.on = false; const s = sess(cu);
+    await pg.goto('about:blank'); await pg.goto(`http://localhost:8780/#access_token=${s.access_token}&refresh_token=${s.refresh_token}&expires_in=3600&type=signup`);
+    await pg.waitForSelector('#app:not(.hidden)'); check(!/access_token/.test(pg.url()), 'confirm link signs in and clears the address'); await pg.waitForTimeout(400); }
   // رابط المقعد: يسجّل باسم «أحمد ياسين» ويظهر في المنظومة «ياسين» مساعدًا في فوجه
   await out(); await pg.goto('http://localhost:8780/?seat=main.' + seatCode); await pg.waitForSelector('.mq-form');
   await signup('أحمد ياسين', 'yasin@x.org', 'pass-7777'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);

@@ -28,7 +28,7 @@
     user_already_exists: 'هذا البريد مسجّل من قبل؛ ادخل بكلمة مرورك.',
     email_exists: 'هذا البريد مسجّل من قبل؛ ادخل بكلمة مرورك.',
     weak_password: 'كلمة المرور ضعيفة: ثمانية أحرف على الأقلّ، ويُستحسن أن تجمع حروفًا وأرقامًا.',
-    email_not_confirmed: 'لم يُؤكَّد هذا البريد بعد. افتح رسالة التأكيد في بريدك، أو اطلب من الإدارة إطفاء «تأكيد البريد».',
+    email_not_confirmed: 'لم يُؤكَّد هذا البريد بعد. افتح رسالة التأكيد في بريدك، وابحث عنها في الرسائل غير المرغوب فيها.',
     over_email_send_rate_limit: 'بلغ الخادم حدّ رسائل البريد المسموح في الساعة. أعد المحاولة لاحقًا.',
     over_request_rate_limit: 'محاولات كثيرة متتالية. انتظر دقيقة ثمّ أعد.',
     email_address_not_authorized: 'خدمة البريد في Supabase لم تُعدّ بعد لإرسال الرسائل إلى هذا العنوان. راجع الإدارة.',
@@ -48,7 +48,7 @@
     if (!res.ok) {
       const code = j.error_code || j.code || j.error;
       const e = new Error(AR_ERR[code] || (code === 'invalid_grant' ? AR_ERR.invalid_credentials : 'تعذّر إتمام العملية: ' + (j.msg || j.error_description || j.message || res.status)));
-      e.code = code; e.status = res.status; throw e;
+      e.code = code; e.status = res.status; e.raw = j.msg || j.message || ''; throw e;
     }
     return j;
   }
@@ -353,9 +353,7 @@
       if (!/^\S+@\S+\.\S+$/.test(email)) return fail('اكتب بريدك أوّلًا ثمّ اضغط «نسيت كلمة المرور».');
       try { await authCall('recover?redirect_to=' + enc(location.href.split('#')[0]), { email });
         loginScreen('in', 'أُرسل رابط تعيين كلمة مرور جديدة إلى بريدك، إن كان مسجّلًا. افتح الرسالة من هذا الجهاز.'); }
-      catch (e) { fail(e.code === 'email_address_not_authorized' || e.code === 'over_email_send_rate_limit'
-        ? 'خدمة البريد غير مهيّأة بعد لإرسال روابط الاستعادة. راجع الإدارة العامة: تحذف حسابك من لوحة Supabase فتسجّل من جديد، ثمّ تعيد إسناد نطاقك.'
-        : e.message); }
+      catch (e) { fail(/^Error sending/.test(e.raw || '') ? 'تعذّر إرسال الرسالة الآن. أعد المحاولة بعد قليل، أو أخبر الإدارة.' : e.message); }
     });
     f.onsubmit = async (e) => {
       e.preventDefault(); err.classList.add('hidden');
@@ -367,12 +365,26 @@
       go.disabled = true;
       try {
         if (up) {
-          const s = await authCall('signup', { email, password, data: { name } });
-          if (!s.access_token) return loginScreen('in', 'أُنشئ الحساب. افتح رسالة التأكيد التي وصلت بريدك، ثمّ ادخل.');
+          // رابط التأكيد يعيده إلى الرابط نفسه، فلا تضيع دعوة المنظومة أو المقعد (?join و ?seat)
+          const s = await authCall('signup?redirect_to=' + enc(location.href.split('#')[0]), { email, password, data: { name } });
+          if (!s.access_token) {
+            if (Array.isArray(s.identities) && !s.identities.length) return fail(AR_ERR.user_already_exists);
+            loginScreen('in', 'أُنشئ حسابك، وبقي تأكيد بريدك: أرسلنا إليك رسالة، فافتح الرابط الذي فيها. وإن لم تجدها فابحث في الرسائل غير المرغوب فيها.');
+            $('input[name=email]').value = email; return;
+          }
           saveAuth(fromSession(s));
         } else saveAuth(fromSession(await authCall('token?grant_type=password', { email, password })));
         start();
-      } catch (x) { fail(x.message); }
+      } catch (x) {
+        fail(/^Error sending/.test(x.raw || '') ? 'تعذّر إرسال رسالة التأكيد الآن. أعد المحاولة بعد قليل، أو أخبر الإدارة.' : x.message);
+        if (x.code === 'email_not_confirmed') {
+          const r = document.createElement('button'); r.type = 'button'; r.className = 'linkish'; r.dataset.resend = ''; r.textContent = 'أرسل رسالة التأكيد من جديد';
+          r.onclick = async () => { r.disabled = true;
+            try { await authCall('resend?redirect_to=' + enc(location.href.split('#')[0]), { type: 'signup', email }); fail('أُرسلت رسالة التأكيد من جديد إلى ' + email); }
+            catch (y) { fail(y.message); } };
+          err.append(document.createElement('br'), r);
+        }
+      }
     };
     f.elements.namedItem(up ? 'fullname' : 'email').focus();
   }
@@ -721,6 +733,16 @@
       saveAuth({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'),
         expires_at: Number(h.get('expires_at')) || Math.floor(Date.now() / 1000) + 3600, user: null });
       return newPasswordScreen(h.get('access_token'));
+    }
+    // العودة من رابط تأكيد البريد: يدخل مباشرة
+    if (h.get('access_token') && h.get('refresh_token')) {
+      saveAuth({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'),
+        expires_at: Number(h.get('expires_at')) || Math.floor(Date.now() / 1000) + 3600, user: null });
+      history.replaceState(null, '', location.pathname + location.search);
+    } else if (h.get('error_code') || h.get('error')) {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (!auth) return loginScreen('in', h.get('error_code') === 'otp_expired'
+        ? 'هذا الرابط استُعمل من قبل أو انتهت مدّته. جرّب الدخول؛ وإن تعذّر فاطلب رسالة جديدة.' : 'تعذّر فتح الرابط. جرّب الدخول، أو اطلب رسالة جديدة.');
     }
     start();
   });
