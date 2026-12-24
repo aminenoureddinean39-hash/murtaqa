@@ -1409,6 +1409,8 @@ td,th{line-height:1.6}
 .m-agenda [name=ag_t]{min-width:15rem}.m-agenda [name=ag_m]{width:4.5rem;min-width:0}.m-agenda textarea{min-height:2.7rem}
 .m-agenda td:first-child{width:2rem;color:var(--gold);font-weight:700}
 .m-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.2rem 0 1.2rem}
+.a-roll [data-nc]{font-size:.7rem}
+.a-roll [data-nc][hidden]{display:none}
 .a-month h3{font-size:.95rem;margin:1rem 0 .3rem;color:var(--brand-2)}
 .a-month:first-child h3{margin-top:0}
 .a-d{display:grid;place-items:center;min-width:3.4rem;padding:.2rem;border-radius:10px;background:var(--brand-tint);font-size:.72rem;color:var(--ink-2)}
