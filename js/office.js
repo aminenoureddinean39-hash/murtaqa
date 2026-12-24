@@ -661,11 +661,19 @@
   const GOALS = ['تحقّق', 'تحقّق جزئيًّا', 'لم يتحقّق'];
   const PSTATE = ['مسجَّل', 'مؤكَّد', 'معتذر'];
   const STAFF_ROLES = ['مسؤول النشاط', 'مسؤول مجموعة', 'مسعف', 'مسؤول التغذية', 'مسؤول البرنامج', 'سائق', 'مرافق'];
-  // نسبة تأطير مقترحة: مؤطّر لكلّ ٨ في المبيت والمخيّم، ولكلّ ١٢ في غيرهما
-  const ratioMax = (a) => OVERNIGHT.includes(a.kind) ? 8 : 12;
+  // نسبة تأطير مقترحة: مؤطّر لكلّ ٨ في كلّ نشاط فيه مبيت، ولكلّ ١٢ في غيره
+  const ratioMax = (a) => overnight(a) ? 8 : 12;
 
   const isAw = (a) => a.project === 'awtad';
-  const overnight = (a) => isAw(a) && OVERNIGHT.includes(a.kind);
+  // ما فيه مبيت: نوعه مبيت أو مخيّم، أو يمتدّ أكثر من يوم. ولا يُستثنى الممتدّ إلا إن قيل صراحةً إنّ المشاركين يعودون إلى بيوتهم
+  const multiDay = (a) => !!a.end && !!a.start && a.end > a.start;
+  const overnight = (a) => isAw(a) && (OVERNIGHT.includes(a.kind) || (multiDay(a) && a.sleep !== 'لا'));
+  // سؤال المبيت: يظهر للنشاط الميدانيّ الممتدّ أكثر من يوم، ولا يُحفظ بلا جواب
+  const asksSleep = (v) => AW_KINDS.includes(v.kind) && !OVERNIGHT.includes(v.kind) && multiDay(v);
+  const sleepField = (val) => `<div data-sleep hidden>${select('هل يبيت المشاركون خارج بيوتهم؟', 'sleep', [{ v: '', t: '— اختر —' }, { v: 'نعم', t: 'نعم، يبيتون' }, { v: 'لا', t: 'لا، يعودون كلّ يوم' }], val || '')}
+      <p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">إن باتوا خارج بيوتهم اعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي.</p></div>`;
+  const sleepWire = (b) => { const f = () => { $('[data-sleep]', b).hidden = !asksSleep(vals(b)); }; b.addEventListener('input', f); b.addEventListener('change', f); f(); };
+  const sleepOf = (v) => { if (!asksSleep(v)) return null; if (!['نعم', 'لا'].includes(v.sleep)) throw new Error('النشاط أكثر من يوم: أجب، هل يبيت المشاركون خارج بيوتهم؟'); return v.sleep; };
   // مسؤول أوتاد المركزي: الإدارة والمتابع المركزي، ومسؤول مشروع أوتاد غير المقيَّد بنادٍ
   // مسؤول أوتاد المركزي: صفة صريحة؛ وتبقى الطريقة القديمة (مسؤول مشروع مع أوتاد بلا نادٍ) سارية لمن ضُبط بها
   const awCentral = () => O.isTop() || M.has('awtad_lead') || (M.has('module_lead') && M.okModule('awtad') && !st().user?.club_id);
@@ -685,6 +693,7 @@
   // من انطلق يبقى في التعداد حتى يعود، ولو غُيّرت حاله إلى «معتذر»
   const rollOf = (a) => { const r = a.roll || {}, g = (a.participants || []).filter(p => p.state !== 'معتذر' || r.out?.[p.k]);
     return { out: g.filter(p => r.out?.[p.k]), back: g.filter(p => r.back?.[p.k]), g }; };
+  const rollOpen = (a) => ['معتمد', 'منفّذ'].includes(a.status) || (a.status === 'مقترح' && Object.keys(a.roll?.out || {}).length > 0);
   const inDays = (d, n) => d && d >= today() && d <= M.daysAgo(-n);
   // ما يحتاج انتباه رئيس النادي ومسؤول أوتاد في كلّ نشاط
   const attention = (a) => {
@@ -693,7 +702,7 @@
     if (a.status === 'مقترح') out.push(overnight(a) && a.club_ok ? 'ينتظر اعتماد أوتاد المركزي' : 'ينتظر اعتماد رئيس النادي');
     const past = (a.end || a.start || '9') < today();
     if (a.status === 'منفّذ' || (a.status === 'معتمد' && past)) out.push('نُفّذ ولم يُقيَّم');
-    if (isAw(a) && ['معتمد', 'منفّذ'].includes(a.status)) {
+    if (isAw(a) && rollOpen(a)) {
       const r = rollOf(a);
       if (r.out.length && r.back.length < r.out.length) out.push(`لم يُسجَّل رجوع ${r.out.length - r.back.length} من المنطلقين`);
     }
@@ -726,17 +735,18 @@
     modal({ title: only === 'awtad' ? 'نشاط ميداني جديد — أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title')}
       <div class="row">${only === 'awtad' ? '' : select('المشروع', 'project', projs.map(k => ({ v: k, t: PROJ[k] })), 'club')}${select('النوع', 'kind', kindOpts(only), only === 'awtad' ? 'خرجة' : 'تربوي')}</div>
       ${only === 'awtad' ? '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بملتحقين ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
-      <div class="row">${field('من', 'start', { type: 'date', value: today() })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>
+      <div class="row">${field('من', 'start', { type: 'date', value: today() })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>${sleepField()}
       ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: '— نشاط مركزي —' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
-      actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
+      onOpen: sleepWire, actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
         const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب اسم النشاط'); if (!O.D(v.start)) throw new Error('حدّد تاريخ النشاط');
         if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
         const kind = KINDS.includes(v.kind) ? v.kind : 'أخرى';
         let project = only === 'awtad' ? 'awtad' : (PROJ[v.project] ? v.project : 'club');
         if (AW_KINDS.includes(kind)) project = 'awtad';
         else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر خرجة أو رحلة أو مبيتًا أو مخيّمًا أو نشاطًا رياضيًّا أو ترفيهيًّا أو ملتقى');
+        const sleep = sleepOf(v);
         const id = M.uid();
-        await M.docOf('activities', id).set(M.clean({ title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end),
+        await M.docOf('activities', id).set(M.clean({ title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), ...(sleep ? { sleep } : {}),
           place: O.S(v.place, 200), club_id: v.club_id || null, status: 'مقترح', owner: O.me(), goals: [], logistics: [], roles: [], safety: {},
           ...(project === 'awtad' ? { participants: [], staff: [], program: [], roll: {} } : {}),
           created: today(), created_by: O.me(), by_id: O.myId() }));
@@ -835,7 +845,7 @@
     const topCan = O.live() && O.isTop();
     const canAppr = a.status === 'مقترح' && (headCan || centralCan || topCan);
     const evalOn = ['منفّذ', 'مقيَّم'].includes(a.status) || (a.status === 'معتمد' && (a.end || a.start || '9') <= today());
-    const rollOn = aw && ['معتمد', 'منفّذ'].includes(a.status);
+    const rollOn = aw && rollOpen(a);   // ومن انطلق يبقى تعداده مفتوحًا ولو عاد النشاط إلى انتظار الاعتماد وهم في الطريق
     const ev = a.eval || {};
     const txt = (name, v, ph = '') => ed ? `<textarea name="${name}" placeholder="${esc(ph)}">${esc(v || '')}</textarea>` : `<p>${esc(nz(v, '—'))}</p>`;
     let n = 0;
@@ -851,7 +861,7 @@
     const actNext = () => {
       const past = (a.end || a.start || '9') < today();
       if (a.status === 'ملغى') return { done: true, next: 'أُلغي النشاط.' };
-      if (a.status === 'مقترح') return { mine: canAppr, next: night ? (a.club_ok ? 'يعتمده مسؤول أوتاد المركزي (المرحلة الثانية للمبيت والمخيّم).' : 'يعتمده رئيس النادي أوّلًا، ثمّ مسؤول أوتاد المركزي.')
+      if (a.status === 'مقترح') return { mine: canAppr, next: night ? (a.club_ok ? 'يعتمده مسؤول أوتاد المركزي (المرحلة الثانية لما فيه مبيت).' : 'يعتمده رئيس النادي أوّلًا، ثمّ مسؤول أوتاد المركزي.')
         : a.club_id ? 'يعتمده رئيس النادي.' : aw ? 'يعتمده مسؤول أوتاد المركزي.' : 'تعتمده الإدارة.' };
       if (a.status === 'معتمد' && !past) {
         const miss = attention(a).filter(x => !x.startsWith('ينتظر'));
@@ -865,7 +875,7 @@
       // سطر «الخطوة التالية» يقول من يعتمد؛ وهنا تفصيل المرحلتين للمبيت، وزرّ الاعتماد لصاحبه
       if (!night && !canAppr) return '';
       const steps = night ? `<span class="${a.club_ok ? 'ok' : ''}">${a.club_ok ? '✓' : '١'} اعتماد رئيس النادي${a.club_ok ? ` (${esc(a.club_ok.by)})` : ''}</span> ← <span>٢ اعتماد أوتاد المركزي</span>` : '';
-      return `<div class="msg info">${night ? '<b>مبيت أو مخيّم:</b> يُعتمد على مرحلتين: ' : ''}${steps}${canAppr ? ' <button class="btn-s" data-aappr>اعتماد</button>' : ''}</div>`;
+      return `<div class="msg info">${night ? '<b>فيه مبيت:</b> يُعتمد على مرحلتين: ' : ''}${steps}${canAppr ? ' <button class="btn-s" data-aappr>اعتماد</button>' : ''}</div>`;
     };
 
     const awSections = () => !aw ? '' : `
@@ -891,7 +901,7 @@
             ${ed ? `<td><input name="sf_p" value="${esc(s.phone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem"></td><td><button type="button" class="btn-link bad" data-sfdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لا مؤطّرين بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-sfpick>${icon('users')} من حسابات النادي</button><button type="button" class="btn-link" data-sfadd>${icon('plus')} مؤطّر</button></div>` : ''}
-        <p class="muted" style="font-size:.76rem;margin:.4rem 0 0">النسبة المقترحة: مؤطّر لكلّ ${ratioMax(a)} مشاركين${night ? ' في المبيت والمخيّم' : ''}. ووزّع المشاركين على مجموعات من عمود «المجموعة».</p>`)}
+        <p class="muted" style="font-size:.76rem;margin:.4rem 0 0">النسبة المقترحة: مؤطّر لكلّ ${ratioMax(a)} مشاركين${night ? ' في كلّ نشاط فيه مبيت' : ''}. ووزّع المشاركين على مجموعات من عمود «المجموعة».</p>`)}
       ${sec('البرنامج' + (nDays > 1 ? ' اليومي' : ''), `
         ${prog.length ? `<div class="tw"><table class="stack st1"><thead><tr>${nDays > 1 ? '<th>اليوم</th>' : ''}<th>الوقت</th><th>الفقرة</th><th>المسؤول</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
           ${prog.map((x, i) => `<tr data-pg>${nDays > 1 ? `<td>${ed ? `<select name="pg_d">${Array.from({ length: nDays }, (_, d) => `<option value="${d + 1}" ${+x.day === d + 1 ? 'selected' : ''}>اليوم ${d + 1}</option>`).join('')}</select>` : 'اليوم ' + esc(x.day || 1)}</td>` : ''}
@@ -914,7 +924,7 @@
           <td><input type="checkbox" name="rb" ${a.roll?.back?.[p.k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">سجّل المشاركين أوّلًا.</p>'}
       ${ed ? '<p class="muted" style="font-size:.76rem;margin:.3rem 0 0">يُحفظ كلّ تأشير فور وضعه؛ يُستعمل من الهاتف في مكان التجمّع.</p>' : ''}`, 'a-roll');
 
-    view.innerHTML = O.head(a.title, `${PROJ[a.project] || ''} · ${a.kind || ''} · ${O.dLong(a.start)}${a.end && a.end !== a.start ? ' ← ' + O.dt(a.end) : ''}${a.place ? ' · ' + a.place : ''}${a.club_id ? ' · ' + M.clubName(a.club_id) : ''}`,
+    view.innerHTML = O.head(a.title, `${PROJ[a.project] || ''} · ${a.kind || ''} · ${O.dLong(a.start)}${a.end && a.end !== a.start ? ' ← ' + O.dt(a.end) : ''}${aw && multiDay(a) && !OVERNIGHT.includes(a.kind) ? (a.sleep === 'لا' ? ' · يعود المشاركون كلّ يوم' : a.sleep ? ' · يبيت المشاركون خارج بيوتهم' : ' · لم يُجب عن سؤال المبيت') : ''}${a.place ? ' · ' + a.place : ''}${a.club_id ? ' · ' + M.clubName(a.club_id) : ''}`,
       `<span class="tag ${stCls[a.status]}">${esc(a.status)}</span><button class="btn-2" data-aprint>${icon('print')} البطاقة</button>
        ${aw && ed ? `<button class="btn-2" data-aplist>${icon('print')} قائمة المؤطّر</button>` : ''}
        ${ed ? '<button class="btn-2" data-ainfo>التعريف</button>' : ''}${O.live() && (O.canTg(a.club_id) || canEdit(a)) ? '<button class="btn-2" data-atg>' + icon('send') + ' إلى الإعلام</button>' : ''}`) + `
@@ -1056,19 +1066,25 @@
       const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (holdBack('ألغِ النشاط')) return; if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await save({ status: 'ملغى' }); M.render(); };
       $('[data-ainfo]', view).onclick = () => modal({ title: 'تعريف النشاط', body: `${field('اسم النشاط', 'title', { value: a.title })}
         <div class="row">${aw ? '' : select('المشروع', 'project', Object.keys(PROJ).filter(k => projOk(k) && k !== 'awtad').map(k => ({ v: k, t: PROJ[k] })), a.project)}${select('النوع', 'kind', kindOpts(aw ? 'awtad' : null), a.kind)}</div>
-        <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${field('التوقيت', 'time', { value: a.time || '', placeholder: '09:00 – 12:00' })}</div>
+        <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${field('التوقيت', 'time', { value: a.time || '', placeholder: '09:00 – 12:00' })}</div>${sleepField(a.sleep)}
         ${field('المكان', 'place', { value: a.place || '' })}${field('المسؤول عن النشاط', 'owner', { value: a.owner || '' })}`,
-        actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.S(v.title) || !O.D(v.start)) throw new Error('الاسم والتاريخ مطلوبان');
+        onOpen: sleepWire, actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.S(v.title) || !O.D(v.start)) throw new Error('الاسم والتاريخ مطلوبان'); if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
           const kind = KINDS.includes(v.kind) ? v.kind : a.kind;
           let project = aw ? 'awtad' : (PROJ[v.project] ? v.project : a.project);
           if (AW_KINDS.includes(kind)) project = 'awtad'; else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر نوعًا ميدانيًّا');
-          const patch = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: O.S(v.time, 60), place: O.S(v.place, 200), owner: O.S(v.owner, 120) };
-          // صار مبيتًا: يلزمه اعتماد أوتاد المركزي ولو كان معتمدًا بصفته الأولى. وإن عاد نشاطًا نهاريًّا كفاه اعتماد رئيس النادي السابق
-          const toNight = OVERNIGHT.includes(kind) && !night, toDay = night && !OVERNIGHT.includes(kind), re = toNight && a.status === 'معتمد';
+          const patch = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: O.S(v.time, 60), place: O.S(v.place, 200), owner: O.S(v.owner, 120), sleep: sleepOf({ ...v, kind }) };
+          // صار فيه مبيت: يلزمه اعتماد أوتاد المركزي ولو كان معتمدًا بصفته الأولى
+          const nx = { ...a, ...patch }, toNight = overnight(nx) && (!night || !a.central_ok), toDay = night && !overnight(nx), re = toNight && a.status === 'معتمد';
           if (toNight && ['مقترح', 'معتمد'].includes(a.status)) Object.assign(patch, { status: 'مقترح', central_ok: null, approved_by: null, approved_at: null });
-          if (toDay && a.status === 'مقترح' && a.club_ok) Object.assign(patch, { status: 'معتمد', approved_by: a.club_ok.by, approved_at: a.club_ok.at });
+          // وإن عاد نشاطًا من يوم واحد كفاه اعتماد رئيس النادي السابق. أمّا الممتدّ الذي قيل إنّه بلا مبيت فيعيد رئيس النادي النظر فيه
+          let again = false;
+          if (toDay && a.status === 'مقترح' && a.club_ok) {
+            if (multiDay(nx) && !O.isHead(a.club_id)) { patch.club_ok = null; again = true; }
+            else Object.assign(patch, { status: 'معتمد', approved_by: a.club_ok.by, approved_at: a.club_ok.at });
+          }
           await save(patch); if (project === 'awtad' && !aw) toast('صار نشاطًا ميدانيًّا في أوتاد');
-          if (re) toast(a.club_ok || !a.club_id ? `صار ${kind}ًا: عاد إلى انتظار اعتماد مسؤول أوتاد المركزي` : `صار ${kind}ًا: يعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي`); M.render(); } }] });
+          if (re) toast(a.club_ok || !a.club_id ? 'في النشاط مبيت: عاد إلى انتظار اعتماد مسؤول أوتاد المركزي' : 'في النشاط مبيت: يعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي');
+          if (again) toast('صار بلا مبيت: يعيد رئيس النادي اعتماده على هذه الصفة'); M.render(); } }] });
     }
     const ap = $('[data-aappr]', view);
     if (ap) ap.onclick = async () => {
@@ -1112,9 +1128,9 @@
       if (a.status === 'مقترح') {
         const headCan = O.live() && !!a.club_id && lead(a.club_id) && !a.club_ok;
         const centralCan = O.live() && isAw(a) && awCentral() && (night ? (!!a.club_ok || !a.club_id) : !a.club_id);
-        if (headCan || centralCan) out.push({ g: 'appr', t: night && a.club_ok ? 'اعتمد المبيت أو المخيّم (المرحلة الثانية)' : 'اعتمد النشاط', s: nm,
+        if (headCan || centralCan) out.push({ g: 'appr', t: night && a.club_ok ? 'اعتمد النشاط الذي فيه مبيت (المرحلة الثانية)' : 'اعتمد النشاط', s: nm,
           urg: a.start && a.start <= M.daysAgo(-7) ? 'bad' : 'warn', view: 'activity', arg: a.id });
-        continue;
+        if (!rollOpen(a)) continue;
       }
       if (!canEdit(a)) continue;
       if (a.club_id && O.centralOnly(a.club_id) && !lead(a.club_id) && a.by_id !== O.myId() && !(isAw(a) && M.has('awtad_lead'))) continue;   // تحضيره عند ناديه
@@ -1824,13 +1840,13 @@
       month: ['يكتب التقرير الإداريّ ويرفعه'], from: 'المداومين وأعضاء المكتب', to: 'رئيس النادي' },
     { k: 'activities', sees: 'رزنامة أنشطة ناديه، ونشاطاته الميدانية في أوتاد.',
       week: ['يُعدّ بطاقة كلّ نشاط: الأهداف والمشاركين والأذونات والمؤطّرين', 'يسجّل التعداد في الذهاب والرجوع', 'يقيّم النشاط بعد تنفيذه'],
-      month: ['يكتب تقرير الأنشطة ويرفعه'], from: 'مقترحات المكتب والمربّين', to: 'رئيس النادي، ثمّ مسؤول أوتاد المركزي في المبيت والمخيّم' },
+      month: ['يكتب تقرير الأنشطة ويرفعه'], from: 'مقترحات المكتب والمربّين', to: 'رئيس النادي، ثمّ مسؤول أوتاد المركزي فيما فيه مبيت' },
     { k: 'media', sees: 'سجلّ الإعلام وقناة النادي.', week: ['يصوغ المنشورات وينشرها في موعدها', 'لا ينشر صور الأشخاص قبل موافقة الأولياء'],
       month: ['يكتب الحصيلة الإعلامية ويرفعها'], from: 'بطاقات الأنشطة وموادّ هذه سبيلي', to: 'رئيس النادي' },
     { k: 'sabili_lead', sees: 'مشروع هذه سبيلي: الثغور والموادّ.', week: ['يتابع الثغور المسندة ومواعيدها'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
     { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
     { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار', 'يبلّغ عن الأعطال فتصير مهامّ'], month: [], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
-    { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد المبيت والمخيّم في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
+    { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد ما فيه مبيت في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
       month: [], from: 'رؤساء الأندية ومسؤولي الأنشطة', to: 'الإدارة العامة' },
     { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «مهامّي»'],
       month: ['يعتمد التقارير العامّة وتقارير المتابعة اعتمادًا نهائيًّا أو يعيدها'], quarter: ['يعتمد تقييم الأندية ويقارن بينها'], from: 'رؤساء الأندية', to: 'الإدارة العامة' },
@@ -1838,7 +1854,7 @@
   const FLOWS = [
     ['الحصص وتقرير المتابعة', ['المربّي يسجّل الحصص', 'متابع النادي يكتب التقرير', 'رئيس النادي يعتمده', 'المتابع المركزي يعتمده نهائيًّا']],
     ['تقارير المكتب', ['صاحب الصفة يكتب تقريره', 'رئيس النادي يستلمه', 'رئيس النادي يحرّر التقرير العامّ', 'المتابع المركزي يعتمده نهائيًّا']],
-    ['النشاط', ['يُقترح', 'يعتمده رئيس النادي', 'المبيت والمخيّم: مسؤول أوتاد المركزي', 'يُنفَّذ', 'يُقيَّم']],
+    ['النشاط', ['يُقترح', 'يعتمده رئيس النادي', 'ما فيه مبيت: مسؤول أوتاد المركزي', 'يُنفَّذ', 'يُقيَّم']],
     ['الاجتماع', ['يُبرمج', 'يُعقد وتُسجَّل قراراته', 'يعتمد رئيس النادي المحضر', 'القرارات مهامّ في «المتابعة»']],
     ['تقييم النادي (كلّ ثلاثة أشهر)', ['رئيس النادي يقدّر ويعلّل', 'المتابع المركزي يعتمد', 'خطّة التحسين مهامّ']]];
 
