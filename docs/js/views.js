@@ -1854,7 +1854,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   });
 
   /* ===================== حول مُرتقى ===================== */
-  const ABOUT_URL = 'https://aminenoureddinean39-hash.github.io/murtaqa/';
+  const ABOUT_URL = 'https://murtaqa39.github.io/';
   const LADDER = [
     { r: 'مساعد المربّي', d: 'يسجّل الحصّة والحضور في فوجه، ولا يحذف ولا يضيف رواحل.' },
     { r: 'المربّي', d: 'فوجه كاملًا: الحصص والحضور وتصحيح بيانات رواحله، وموعد اللقاء ومكانه.' },

@@ -1,6 +1,6 @@
 /* مُرتقى — عامل الخدمة: يحفظ ملفّات التطبيق على الجهاز لفتح سريع ودون اتّصال.
    لا يمرّ عبره شيء من بيانات Supabase. */
-const CACHE = 'murtaqa-7dd888120d';
+const CACHE = 'murtaqa-fd20f72119';
 const SHELL = ["./", "index.html", "manifest.webmanifest", "css/app.css", "css/cloud.css", "js/config.js", "js/cloud.js", "js/vendor/qrcode.min.js", "js/quran.js", "js/core.js", "js/views.js", "js/library.js", "js/office.js", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "fonts/markazi-arabic.woff2", "fonts/markazi-latin.woff2", "fonts/naskh-arabic.woff2", "fonts/readex-latin.woff2", "logos/awtad-mark.webp", "logos/intro-gold.webp", "logos/intro-ink.webp", "logos/intro-rahl.webp", "logos/manhal-mark.webp", "logos/murtaqa-mark.webp", "logos/nour-mark.webp", "logos/rawahil-mark.webp", "logos/sabili-mark.webp", "logos/zad-mark.webp"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
