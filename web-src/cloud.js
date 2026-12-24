@@ -19,7 +19,7 @@
   /* ---------- الجلسة ---------- */
   let auth = null;
   try { auth = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { auth = null; }
-  const saveAuth = (a) => { auth = a; if (a) localStorage.setItem(AUTH_KEY, JSON.stringify(a)); else localStorage.removeItem(AUTH_KEY); };
+  const saveAuth = (a) => { auth = a; if (a) { localStorage.setItem(AUTH_KEY, JSON.stringify(a)); localStorage.removeItem('mq_code_wait'); } else localStorage.removeItem(AUTH_KEY); };
   const fromSession = (s) => ({ access_token: s.access_token, refresh_token: s.refresh_token,
     expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user: s.user });
 
@@ -372,8 +372,8 @@
       const email = f.elements.namedItem('email').value.trim();
       if (!/^\S+@\S+\.\S+$/.test(email)) return fail('اكتب بريدك أوّلًا ثمّ اضغط «نسيت كلمة المرور».');
       try { await authCall('recover?redirect_to=' + enc(location.href.split('#')[0]), { email });
-        loginScreen('in', 'أُرسل رابط تعيين كلمة مرور جديدة إلى بريدك، إن كان مسجّلًا. افتح الرسالة من هذا الجهاز.'); }
-      catch (e) { fail(/^Error sending/.test(e.raw || '') ? 'تعذّر إرسال الرسالة الآن. أعد المحاولة بعد قليل، أو أخبر الإدارة.' : e.message); }
+        codeScreen('recovery', email); }
+      catch (e) { fail(sendErr(e)); }
     });
     f.onsubmit = async (e) => {
       e.preventDefault(); err.classList.add('hidden');
@@ -389,24 +389,52 @@
           const s = await authCall('signup?redirect_to=' + enc(location.href.split('#')[0]), { email, password, data: { name } });
           if (!s.access_token) {
             if (Array.isArray(s.identities) && !s.identities.length) return fail(AR_ERR.user_already_exists);
-            loginScreen('in', 'أُنشئ حسابك، وبقي تأكيد بريدك: أرسلنا إليك رسالة، فافتح الرابط الذي فيها. وإن لم تجدها فابحث في الرسائل غير المرغوب فيها.');
-            $('input[name=email]').value = email; return;
+            return codeScreen('signup', email);
           }
           saveAuth(fromSession(s));
         } else saveAuth(fromSession(await authCall('token?grant_type=password', { email, password })));
         start();
       } catch (x) {
-        fail(/^Error sending/.test(x.raw || '') ? 'تعذّر إرسال رسالة التأكيد الآن. أعد المحاولة بعد قليل، أو أخبر الإدارة.' : x.message);
-        if (x.code === 'email_not_confirmed') {
-          const r = document.createElement('button'); r.type = 'button'; r.className = 'linkish'; r.dataset.resend = ''; r.textContent = 'أرسل رسالة التأكيد من جديد';
-          r.onclick = async () => { r.disabled = true;
-            try { await authCall('resend?redirect_to=' + enc(location.href.split('#')[0]), { type: 'signup', email }); fail('أُرسلت رسالة التأكيد من جديد إلى ' + email); }
-            catch (y) { fail(y.message); } };
-          err.append(document.createElement('br'), r);
-        }
+        if (x.code === 'email_not_confirmed') return codeScreen('signup', email);
+        fail(sendErr(x));
       }
     };
     f.elements.namedItem(up ? 'fullname' : 'email').focus();
+  }
+  const sendErr = (e) => /^Error sending/.test(e.raw || '') ? 'تعذّر إرسال الرسالة الآن. أعد المحاولة بعد قليل، أو أخبر الإدارة.' : e.message;
+  /* رمز البريد (تأكيد الحساب أو كلمة مرور جديدة): يُكتب هنا بدل فتح رابط. يُحفظ الانتظار ساعةً، فقد يُغلق التطبيق حين يفتح صاحبه بريده */
+  const CODE_KEY = 'mq_code_wait';
+  const codeWait = () => { try { const w = JSON.parse(localStorage.getItem(CODE_KEY)); return w && Date.now() - w.at < 36e5 ? w : null; } catch { return null; } };
+  function codeScreen(kind, email, at = Date.now()) {
+    const q = /[?&](join|seat)=/.test(location.search) ? location.search : '';   // الدعوة لا تضيع إن أُعيد فتح التطبيق
+    try { localStorage.setItem(CODE_KEY, JSON.stringify({ kind, email, at, q })); } catch { /* لا شيء */ }
+    const done = () => { try { localStorage.removeItem(CODE_KEY); } catch { /* لا شيء */ } };
+    const b = screen(`<form class="card mq-form" novalidate data-code="${kind}"><h3 style="margin:0">${kind === 'recovery' ? 'كلمة مرور جديدة' : 'بقي تأكيد بريدك'}</h3>
+      <div class="msg info">${kind === 'recovery' ? 'إن كان هذا البريد مسجّلًا فقد أرسلنا إليه رمزًا' : 'أرسلنا رمزًا إلى بريدك'}: <b dir="ltr" data-to></b><br>اكتبه هنا. وإن لم تجد الرسالة فابحث في «الرسائل غير المرغوب فيها».</div>
+      <label>الرمز<input name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required style="text-align:center;font-size:1.4rem;letter-spacing:.25em"></label>
+      <div class="msg err hidden" data-err></div><button type="submit" class="mq-go">تأكيد</button>
+      <button type="button" class="linkish" data-resend>لم يصلني شيء: أرسل رمزًا جديدًا</button>
+      <button type="button" class="linkish" data-back>رجوع إلى الدخول</button></form>`);
+    $('[data-to]', b).textContent = email;
+    const f = $('form', b), err = $('[data-err]', b), go = $('.mq-go', b), inp = f.elements.namedItem('code');
+    const say = (m) => { err.textContent = m; err.classList.remove('hidden'); go.disabled = false; };
+    f.onsubmit = async (e) => { e.preventDefault(); err.classList.add('hidden');
+      const code = inp.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g, '');
+      if (code.length < 6) return say('اكتب الرمز كاملًا كما في الرسالة.');
+      go.disabled = true;
+      try {
+        const s = await authCall('verify', { type: kind === 'recovery' ? 'recovery' : 'email', email, token: code });
+        done(); saveAuth(fromSession(s));
+        if (kind === 'recovery') newPasswordScreen(s.access_token); else start();
+      } catch (x) { say(x.code === 'otp_expired' ? 'الرمز غير صحيح أو انتهت مدّته. راجعه، أو اطلب رمزًا جديدًا.' : x.message); }
+    };
+    $('[data-resend]', b).onclick = async (e) => { const r = e.target; r.disabled = true; const to = '?redirect_to=' + enc(location.href.split('#')[0]);
+      try { await authCall((kind === 'recovery' ? 'recover' : 'resend') + to, kind === 'recovery' ? { email } : { type: 'signup', email });
+        at = Date.now(); try { localStorage.setItem(CODE_KEY, JSON.stringify({ kind, email, at, q })); } catch { /* لا شيء */ }
+        say('أُرسل رمز جديد. استعمل آخر رمز وصلك.'); setTimeout(() => { r.disabled = false; }, 60000); }
+      catch (x) { say(sendErr(x)); r.disabled = false; } };
+    $('[data-back]', b).onclick = () => { done(); loginScreen('in'); $('input[name=email]').value = email; };
+    inp.focus();
   }
   function newPasswordScreen(tok) {
     const b = screen(`<form class="card mq-form"><h3 style="margin:0">كلمة مرور جديدة</h3>
@@ -421,7 +449,9 @@
 
   /* ---------- الإقلاع ---------- */
   async function start() {
-    if (!auth) return loginScreen();
+    if (!auth) { const w = codeWait(); if (!w) return loginScreen();
+      if (w.q && !location.search) history.replaceState(null, '', location.pathname + w.q);
+      return codeScreen(w.kind, w.email, w.at); }
     // تحقّق من الجلسة عند الإقلاع (ومن تحديث بيانات الحساب)، ولا نعطّل العمل دون اتّصال
     if (navigator.onLine !== false) {
       try { const t = await token(); auth.user = await authCall('user', null, 'GET', t); saveAuth(auth); }

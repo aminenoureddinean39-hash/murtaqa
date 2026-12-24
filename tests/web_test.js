@@ -148,6 +148,10 @@ const srv = http.createServer((q, r) => {
         delete tokens[B.refresh_token]; return send(r, 200, sess(users[id]));
       }
       if (a === 'auth/v1/user') return uid ? send(r, 200, pub(users[uid])) : send(r, 401, { msg: 'invalid JWT' });
+      if (a === 'auth/v1/recover') { confirmMail.recover = B.email; return send(r, 200, {}); }
+      if (a === 'auth/v1/verify') { const x = Object.values(users).find(x => x.email === B.email);
+        if (!x || B.token !== '123456' || !(B.type === 'email' ? x.unconfirmed : B.type === 'recovery' && confirmMail.recover === B.email)) return send(r, 403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
+        delete x.unconfirmed; return send(r, 200, sess(x)); }
       if (a === 'auth/v1/resend') { confirmMail.resent = B.email; return send(r, 200, {}); }
       if (a === 'auth/v1/logout') return send(r, 204);
       if (!uid) return send(r, 401, { message: 'JWT expired' });
@@ -328,14 +332,27 @@ const srv = http.createServer((q, r) => {
     docs.delete(K('main', 'members/pv1')); docs.delete(K('main', 'members/pv2')); }
   // تأكيد البريد مفعّل: رسالة، ثمّ إعادة إرسال، ثمّ دخول من الرابط مع بقاء الدعوة
   await out(); confirmMail.on = true; await pg.goto('http://localhost:8780/?join=KEEPME'); await pg.waitForSelector('.mq-form');
-  await signup('مسجّل جديد', 'conf@x.org', 'pass-6666'); await pg.waitForSelector('.msg.info');
-  check(/بقي تأكيد بريدك/.test(await pg.textContent('.msg.info')) && await pg.inputValue('input[name=email]') === 'conf@x.org', 'confirm on: told to open the email');
+  await signup('مسجّل جديد', 'conf@x.org', 'pass-6666'); await pg.waitForSelector('[data-code=signup]');
+  check(/conf@x\.org/.test(await pg.textContent('.msg.info')), 'confirm on: asked for the emailed code');
+  await shot('w_code');
+  await pg.goto('about:blank'); await pg.goto('http://localhost:8780/'); await pg.waitForSelector('[data-code=signup]');
+  check(/join=KEEPME/.test(pg.url()), 'reopening the app returns to the code screen with the invite kept');
+  await pg.fill('[name=code]', '999999'); await pg.click('.mq-go'); await pg.waitForSelector('[data-err]:not(.hidden)');
+  check(/الرمز غير صحيح/.test(await pg.textContent('[data-err]')), 'wrong code explained');
+  await pg.click('[data-back]'); await pg.waitForSelector('[data-forgot]');
   check(/join=KEEPME/.test(confirmMail.last.to || ''), 'confirm link keeps the invite');
-  await signin('conf@x.org', 'pass-6666'); await pg.click('[data-resend]'); await pg.waitForTimeout(300);
+  await signin('conf@x.org', 'pass-6666'); await pg.waitForSelector('[data-code]'); await pg.click('[data-resend]'); await pg.waitForTimeout(300);
   check(confirmMail.resent === 'conf@x.org', 'unconfirmed sign-in offers resend');
   await pg.goto('about:blank'); await pg.goto('http://localhost:8780/#error=access_denied&error_code=otp_expired'); await pg.waitForSelector('.msg.info');
   check(/انتهت مدّته/.test(await pg.textContent('.msg.info')), 'expired link explained');
-  { const cu = users[confirmMail.last.id]; delete cu.unconfirmed; confirmMail.on = false; const s = sess(cu);
+  await pg.goto('about:blank'); await pg.goto('http://localhost:8780/'); await pg.waitForSelector('[data-code=signup]');
+  await pg.fill('[name=code]', ' ١٢٣ ٤٥٦ '); await pg.click('.mq-go'); await pg.waitForSelector('#app:not(.hidden)');
+  check(await M(() => !localStorage.getItem('mq_code_wait')), 'code (Arabic digits too) confirms and signs in');
+  await out(); await pg.waitForSelector('[data-forgot]'); await pg.fill('input[name=email]', 'conf@x.org'); await pg.click('[data-forgot]'); await pg.waitForSelector('[data-code=recovery]');
+  await pg.fill('[name=code]', '123456'); await pg.click('.mq-go'); await pg.waitForSelector('[autocomplete=new-password]');
+  check(/كلمة مرور جديدة/.test(await pg.textContent('#boot')), 'recovery code opens the new password screen');
+  await M(() => localStorage.clear());
+  { const cu = users[confirmMail.last.id]; confirmMail.on = false; const s = sess(cu);
     await pg.goto('about:blank'); await pg.goto(`http://localhost:8780/#access_token=${s.access_token}&refresh_token=${s.refresh_token}&expires_in=3600&type=signup`);
     await pg.waitForSelector('#app:not(.hidden)'); check(!/access_token/.test(pg.url()), 'confirm link signs in and clears the address'); await pg.waitForTimeout(400); }
   // رابط المقعد: يسجّل باسم «أحمد ياسين» ويظهر في المنظومة «ياسين» مساعدًا في فوجه
