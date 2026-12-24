@@ -8,7 +8,7 @@ const srv = http.createServer((q, r) => {
   const f = path.join(ROOT, u === '/' ? 'index.html' : u);
   try { const b = fs.readFileSync(f); r.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8' }); r.end(b); }
   catch { r.writeHead(404); r.end(); }
-}).listen(8771);
+}).listen(8772);
 
 const MOCK = `
 (() => {
@@ -51,7 +51,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   const go = async (v, a) => { await M(([v, a]) => Murtaqa.go(v, a), [v, a ?? null]); await pg.waitForTimeout(350); };
   const err = async () => (await pg.$$eval('.toast', e => e.map(x => x.textContent).join(' | ')).catch(() => ''));
 
-  await pg.goto('http://localhost:8771/'); await pg.waitForSelector('#app:not(.hidden)');
+  await pg.goto('http://localhost:8772/'); await pg.waitForSelector('#app:not(.hidden)');
   const ids = await M(async () => {
     const api = Murtaqa.api;
     await api.post('/clubs', { name: 'نادي الفتح' }); await api.post('/clubs', { name: 'نادي النور' }); await Murtaqa.loadRefs();

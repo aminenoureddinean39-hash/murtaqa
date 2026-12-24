@@ -42,6 +42,7 @@ function rpcCall(uid, fn, B) {
     case 'murtaqa_my_orgs': return [200, myOrgs(uid)];
     case 'murtaqa_start':
       for (const [k, v] of Object.entries(invites)) { const [o, mail] = k.split('::');
+        if (mail === u.email.toLowerCase() && v.seat) { seatCodes.MAILSEAT = { o, staff: v.seat }; rpcCall(uid, 'murtaqa_claim_seat', { o, code: 'MAILSEAT' }); delete seatCodes.MAILSEAT; delete invites[k]; continue; }
         if (mail === u.email.toLowerCase()) { if (!docs.has(K(o, 'access/' + uid))) docs.set(K(o, 'access/' + uid), { ...v, name: u.meta?.name, email: mail, status: 'active' });
           docs.delete(K(o, 'access_requests/' + uid)); delete invites[k]; } }
       if (!myOrgs(uid).length) newTrial(uid);
@@ -60,6 +61,9 @@ function rpcCall(uid, fn, B) {
     case 'murtaqa_org_rename': if (!isOwner(uid, B.o)) return deny; orgs[B.o].name = B.nm; return [200, null];
     case 'murtaqa_invite': if (!isAdmin(uid, B.o) || orgs[B.o].kind !== 'org') return deny;
       invites[B.o + '::' + B.mail.trim().toLowerCase()] = { role: B.roles[0], roles: B.roles }; return [200, null];
+    case 'murtaqa_seat_invite': if (!isAdmin(uid, B.o)) return deny;
+      for (const [k, v] of Object.entries(invites)) if (k.startsWith(B.o + '::') && v.seat === B.staff) delete invites[k];
+      if (B.mail) invites[B.o + '::' + B.mail] = { seat: B.staff }; return [200, null];
     case 'murtaqa_uninvite': if (!isAdmin(uid, B.o)) return deny; delete invites[B.o + '::' + B.mail.toLowerCase()]; return [200, null];
     case 'murtaqa_request_org': if (orgs[B.o]?.owner !== uid || orgs[B.o].kind !== 'trial') return deny;
       Object.assign(orgs[B.o], { req: 'pending', req_name: B.nm, req_note: B.note }); return [200, null];
@@ -245,6 +249,18 @@ const srv = http.createServer((q, r) => {
   check(await M(() => document.querySelectorAll('.club-sec').length) === 1, 'club filter shows one club');
   await M(() => sessionStorage.removeItem('g_club'));
   await shot('w_groups_clubs');
+  // بريد المربّي في بطاقته: يُضاف من الواجهة، ويصير دعوةً إلى مقعده
+  await M((g) => { sessionStorage.setItem('gtab', 'staff'); Murtaqa.go('group', g); }, seatsIds.gb); await pg.waitForSelector('#add-staff');
+  await pg.click('#add-staff'); await pg.fill('.modal [name=name]', 'عمر'); await pg.fill('.modal [name=email]', 'ليس بريدًا');
+  await pg.evaluate(() => { document.querySelector('.modal [name=email]').type = 'text'; });
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
+  check(!!(await pg.$('.modal [name=email]')) && ![...docs.values()].some(x => x.name === 'عمر'), 'bad email rejected');
+  await pg.fill('.modal [name=email]', ' Omar@X.org '); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(700);
+  const omarId = ([...docs.entries()].find(([k, v]) => k.startsWith('main::staff/') && v.name === 'عمر') || ['/'])[0].split('/')[1];
+  check(D('staff/' + omarId)?.email === 'omar@x.org' && invites['main::omar@x.org']?.seat === omarId && D('staff/' + omarId).invited === 'omar@x.org', 'mentor card: email saved and turned into a seat invite');
+  await shot('w_staff_email');
+  await pg.click(`[data-edstaff="${omarId}"]`); await pg.fill('.modal [name=email]', 'omar2@x.org'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(700);
+  check(!invites['main::omar@x.org'] && invites['main::omar2@x.org']?.seat === omarId, 'editing the email moves the invite');
   const seatCode = (await rpcIn('murtaqa_seat_code', { o: 'main', staff: seatsIds.yasin })).body;
   check(/^SEAT/.test(seatCode), 'admin makes a personal seat link');
   // إدارة المنظومة: رمز الدعوة ودعوة بريدٍ مسبقًا من «حسابي»
@@ -275,6 +291,10 @@ const srv = http.createServer((q, r) => {
   // الدعوة بالبريد: يدخل مباشرة بصفته
   await out(); await signup('هشام المساعد', 'helper@x.org', 'pass-9999'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/مساعد مربّي/.test(await pg.textContent('#who')) && !invites['main::helper@x.org'], 'email invite → enters the system with the chosen role');
+  // بريد المقعد: يدخل به فيُربط بفوجه وصفته مباشرة
+  await out(); await signup('عمر الفاروق', 'omar2@x.org', 'pass-8888'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
+  { const oid = Object.values(users).find(x => x.email === 'omar2@x.org').id, a = D('access/' + oid);
+    check(a?.name === 'عمر' && a.role === 'mentor' && a.group_ids?.includes(seatsIds.gb) && D('staff/' + omarId).account_id === oid && !invites['main::omar2@x.org'], 'mentor email → linked to his group on first login'); }
   // رابط المقعد: يسجّل باسم «أحمد ياسين» ويظهر في المنظومة «ياسين» مساعدًا في فوجه
   await out(); await pg.goto('http://localhost:8780/?seat=main.' + seatCode); await pg.waitForSelector('.mq-form');
   await signup('أحمد ياسين', 'yasin@x.org', 'pass-7777'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);

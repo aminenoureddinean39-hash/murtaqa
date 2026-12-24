@@ -162,7 +162,10 @@ img{width:34mm;height:34mm}
     const seatName = (s) => `${s.name} — ${s.role} · ${s.group.name} (${s.group.club_name || '—'})`;
     // اقتراح: مقعدٌ غير مربوط يحمل اسمه جزءًا من اسم الحساب («ياسين» في «أحمد ياسين»)
     const norm = (t) => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
-    const guessSeat = (nm) => { const n = norm(nm); if (!n) return null;
+    const guessSeat = (nm, mail) => {
+      const m = String(mail || '').trim().toLowerCase(), byMail = m ? seats.filter(s => !s.account_id && s.email === m) : [];
+      if (byMail.length === 1) return byMail[0];
+      const n = norm(nm); if (!n) return null;
       const c = seats.filter(s => !s.account_id && norm(s.name) && (n.includes(norm(s.name)) || norm(s.name).includes(n)));
       return c.length === 1 ? c[0] : null; };
     const roleTag = (r) => `<span class="tag ${r === 'admin' ? 'gold' : r === 'followup' ? 'mut' : ''}">${esc(M.ROLES[r] || r)}</span>`;
@@ -189,9 +192,11 @@ img{width:34mm;height:34mm}
         <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
         <div class="tw"><table class="stack st1"><tbody>${reqs.map(r => `<tr>
           <td data-l=""><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(r.at || '')}</div>
-            ${guessSeat(r.name) ? `<div style="font-size:.76rem">لعلّه: <b>${esc(seatName(guessSeat(r.name)))}</b></div>` : ''}</td>
+            ${(() => { const s = guessSeat(r.name, r.email); return !s ? '' : r.email && s.email === r.email.trim().toLowerCase()
+              ? `<div style="font-size:.76rem"><span class="tag ok">مطابق ببريده</span> <b>${esc(seatName(s))}</b></div>`
+              : `<div style="font-size:.76rem">لعلّه: <b>${esc(seatName(s))}</b></div>`; })()}</td>
           <td data-l="" style="white-space:nowrap">
-            <button class="btn-s" data-assign="${esc(r.id)}" data-nm="${esc(r.name || '')}">إسناد نطاق</button>
+            <button class="btn-s" data-assign="${esc(r.id)}" data-nm="${esc(r.name || '')}" data-em="${esc(r.email || '')}">إسناد نطاق</button>
             <button class="btn-danger btn-s" data-rej="${esc(r.id)}">تجاهل</button></td>
         </tr>`).join('')}</tbody></table></div></div>` : ''}
 
@@ -300,7 +305,7 @@ img{width:34mm;height:34mm}
         const cs = $('[name=club_id]', sel.closest('.modal') || document); if (cs && !cs.value && st.group.club_id) cs.value = st.group.club_id;
         const gb = $(`#gpick input[data-g="${st.group.id}"]`); if (gb && !gb.checked) { gb.checked = true; gb.closest('.chip')?.classList.add('on'); } }; };
     $$('[data-assign]').forEach(b => b.onclick = () => { modal({ wide: true,
-      title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm) }),
+      title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm, b.dataset.em) }),
       actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); wireSeat(); wirePreset(); $('#f_staff_id')?.dispatchEvent(new Event('change')); });
     $$('[data-edit]').forEach(b => b.onclick = () => {
       const p = people.find(x => x.id === b.dataset.edit);
@@ -2257,8 +2262,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${d.staff.map(s => `<tr><td><b>${esc(s.name)}</b></td>
             <td><span class="tag">${esc(s.role)}</span> ${s.account_id ? '<span class="tag ok">له حساب</span>'
               : M.state.admin && window.MurtaqaCloud?.seatLink ? `<button class="btn-link" data-seat="${s.id}">رابط دعوته</button>` : '<span class="tag mut">بلا حساب</span>'}</td>
-            <td class="muted">${esc(nz(s.phone, ''))}</td>
-            <td>${M.canManageGroup(g.id) ? `<button class="btn-link bad" data-rmstaff="${s.id}">إزالة</button>` : ''}</td></tr>`).join('')}
+            <td class="muted">${esc(nz(s.phone, ''))}${s.email ? `<div dir="ltr" style="font-size:.76rem;text-align:right">${esc(s.email)}</div>${s.account_id ? '' : s.invited === s.email ? '<div style="font-size:.74rem"><span class="tag gold">يُربط عند دخوله بهذا البريد</span></div>' : `<div style="font-size:.74rem"><span class="tag mut">البريد مسجَّل${M.state.admin && window.MurtaqaCloud?.seatInvite ? ': افتح «تعديل» واحفظ لتفعيله' : ''}</span></div>`}` : ''}</td>
+            <td style="white-space:nowrap">${M.canManageGroup(g.id) ? `<button class="btn-link" data-edstaff="${s.id}">تعديل</button> <button class="btn-link bad" data-rmstaff="${s.id}">إزالة</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : empty('لم يُسجَّل مربٍّ لهذا الفوج', 'مساعد المربّي يُسجَّل عند وجوده، ولا يلزم.')}
         ${M.canManageGroup(g.id) ? `<button class="btn-2 btn-s" id="add-staff">${icon('plus')} إضافة مربٍّ</button>` : ''}`
     };
@@ -2305,11 +2310,28 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
     if ($('#new-session')) $('#new-session').onclick = () => newSession(g.id);
     if ($('#add-member')) $('#add-member').onclick = () => memberForm(null, g.id);
-    if ($('#add-staff')) $('#add-staff').onclick = () => modal({
-      title: 'إضافة مربٍّ للفوج',
-      body: field('الاسم', 'name', { required: true }) + field('الهاتف', 'phone') +
-            select('الصفة', 'role', ['مربٍّ', 'مساعد المربّي'], 'مربٍّ'),
-      actions: [{ label: 'حفظ', run: async (b) => { await api.post('/staff', { ...vals(b), group_id: g.id }); M.render(); toast('أُضيف'); } }] });
+    // بطاقة المربّي: اسمه وهاتفه وبريد حسابه. إذا حفظتها الإدارة صار البريد دعوةً تربطه بمقعده عند دخوله
+    const canInvite = M.state.admin && !!window.MurtaqaCloud?.seatInvite;
+    const staffForm = (s = {}) => field('الاسم', 'name', { required: true, value: s.name }) + field('الهاتف', 'phone', { value: s.phone }) +
+      field('البريد الإلكترونيّ الذي يدخل به إلى حسابه', 'email', { type: 'email', value: s.email, placeholder: 'name@gmail.com' }) +
+      `<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">${s.account_id ? 'له حساب مربوط بهذا المقعد. تغيير البريد هنا يغيّر المعلومة في بطاقته وحدها، ولا يغيّر بريد دخوله.'
+        : canInvite ? 'اختياريّ. إذا سجّل الدخول بهذا البريد رُبط بفوجه وصفته تلقائيًّا، دون طلب ولا موافقة؛ فتأكّد من كتابته.'
+        : 'اختياريّ. تتعرّف به الإدارة على صاحبه حين يطلب الدخول.'}</p>` +
+      (s.account_id ? '' : select('الصفة', 'role', ['مربٍّ', 'مساعد المربّي'], s.role || 'مربٍّ'));
+    const saveStaff = async (b, s) => {
+      const v = vals(b);
+      const r = s ? await api.put('/staff/' + s.id, v) : await api.post('/staff', { ...v, group_id: g.id });
+      let msg = s ? 'حُفظ' : 'أُضيف';
+      if (canInvite && !s?.account_id && (r.email || '') !== (s?.invited || '')) {
+        try { await window.MurtaqaCloud.seatInvite(r.id, r.email || ''); await api.put('/staff/' + r.id, { ...v, invited: r.email || '' }); if (r.email) msg += '، وسيُربط بمقعده عند دخوله بهذا البريد'; }
+        catch (e) { M.render(); toast('حُفظت البطاقة، ولم يُفعَّل الدخول بالبريد: ' + e.message, 'err'); return; }
+      }
+      M.render(); toast(msg);
+    };
+    if ($('#add-staff')) $('#add-staff').onclick = () => modal({ title: 'إضافة مربٍّ للفوج', body: staffForm(),
+      actions: [{ label: 'حفظ', run: (b) => saveStaff(b, null) }] });
+    $$('[data-edstaff]').forEach(x => x.onclick = () => { const s = d.staff.find(y => y.id === x.dataset.edstaff);
+      modal({ title: 'بطاقة المربّي', body: staffForm(s), actions: [{ label: 'حفظ', run: (b) => saveStaff(b, s) }] }); });
     $$('[data-seat]').forEach(b => b.onclick = async () => {
       try { await window.MurtaqaCloud.seatLink(b.dataset.seat, d.staff.find(x => x.id === b.dataset.seat)?.name); } catch (e) { toast(e.message, 'err'); }
     });
