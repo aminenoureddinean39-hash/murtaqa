@@ -162,7 +162,9 @@ button,.btn{font:inherit;font-size:.88rem;font-weight:600;cursor:pointer;backgro
 button:hover,.btn:hover{background:var(--brand-2);border-color:var(--brand-2)}
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:not-allowed}
-button svg,.btn svg{width:15px;height:15px}
+button svg,.btn svg,.btn-link svg{width:15px;height:15px}
+a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
+.btn-link.off{color:var(--muted)}
 .btn-2{background:var(--surface);color:var(--brand-2);border-color:var(--line)}
 .btn-2:hover{background:var(--brand-soft);color:var(--brand-2);border-color:var(--brand-soft)}
 .btn-danger{background:var(--surface);color:var(--bad);border-color:var(--line)}

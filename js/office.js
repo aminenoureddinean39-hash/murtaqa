@@ -1097,7 +1097,7 @@
       await save(patch); toast(done ? 'اعتُمد النشاط' : 'اعتمده النادي؛ ينتظر اعتماد أوتاد المركزي'); M.render();
     };
     const tg = $('[data-atg]', view);
-    if (tg) tg.onclick = () => M.hooks.tgFromActivity ? M.hooks.tgFromActivity(a) : null;
+    if (tg) tg.onclick = async () => { if (!M.hooks.tgFromActivity) return; tg.disabled = true; try { await M.hooks.tgFromActivity(a); } catch (e) { toast(e.message, 'err'); } finally { tg.disabled = false; } };
     const progTxt = () => prog.length ? `<h3>البرنامج</h3><table><thead><tr>${nDays > 1 ? '<th>اليوم</th>' : ''}<th>الوقت</th><th>الفقرة</th><th>المسؤول</th></tr></thead><tbody>${[...prog].sort((x, y) => (x.day || 1) - (y.day || 1) || String(x.time || '').localeCompare(String(y.time || ''))).map(x => `<tr>${nDays > 1 ? `<td>${esc(x.day || 1)}</td>` : ''}<td>${esc(x.time || '')}</td><td>${esc(x.t)}</td><td>${esc(x.who || '')}</td></tr>`).join('')}</tbody></table>` : '';
     $('[data-aprint]', view).onclick = () => O.openPrint('بطاقة نشاط — ' + a.title, `<p>${esc(PROJ[a.project] || '')} · ${esc(a.kind || '')} · ${esc(O.dLong(a.start))}${a.end ? ' ← ' + esc(M.dt(a.end)) : ''} · ${esc(a.place || '')} · المسؤول: ${esc(a.owner || '')} · الحال: ${esc(a.status)}</p>
       <h3>الأهداف</h3><ol>${goals.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
@@ -1335,14 +1335,22 @@
   const withTags = (p, cfg) => [p.text || p.title, cfg?.tags ? '\n' + cfg.tags : ''].join('').trim();
   const shareUrl = (p, cfg) => `https://t.me/share/url?url=${encodeURIComponent(chanUrl(cfg?.tg) || ' ')}&text=${encodeURIComponent(withTags(p, cfg))}`;
 
+  // ما يمنع إرسال المنشور إلى القناة: صور بلا موافقة، أو نشاط لم يُعتمد أو أُلغي. نصٌّ فارغ: لا مانع
+  const blockOf = (p, a) => p.photos && !p.consent ? 'في المنشور صور لأشخاص: أكّد موافقة الأولياء من «تعديل» قبل النشر'
+    : a?.status === 'مقترح' ? 'النشاط لم يُعتمد بعد، فلا يُنشر عنه حتى يُعتمد'
+      : a?.status === 'ملغى' ? 'النشاط ملغى. فإن كان المنشور إعلانًا بإلغائه فافصله عن النشاط من «تعديل»' : '';
+  O.tgBlock = blockOf;
+
   function draftFrom(a, kind) {
     const P = M.office.PROJ || {};
-    if (kind === 'تغطية') return [`✨ ${a.title}`, '', `${a.eval?.good ? a.eval.good + '\n' : ''}بحمد الله أُقيم نشاط «${a.title}»${a.place ? ' في ' + a.place : ''}${a.eval?.actual ? ' بمشاركة ' + a.eval.actual : ''}.`,
+    // تقييم النشاط للمكتب وحده، فلا يُنقل منه إلى النشر إلا عدد الحاضرين
+    if (kind === 'تغطية') return [`✨ ${a.title}`, '', `بحمد الله أُقيم نشاط «${a.title}»${a.place ? ' في ' + a.place : ''}${a.eval?.actual ? ' (عدد الحاضرين: ' + a.eval.actual + ')' : ''}.`,
       ...(a.goals || []).slice(0, 3).map(g => '▫️ ' + g)].join('\n');
     return [`📣 ${a.title}`, '', `🗓 ${O.dLong(a.start)}${a.time ? ' · ' + a.time : ''}`, a.place ? `📍 ${a.place}` : '', a.target ? `👥 ${a.target}` : '', P[a.project] ? `🏷 ${P[a.project]}` : ''].filter(Boolean).join('\n');
   }
-  function postModal(p, cid, acts, cfg, media = []) {
-    const isNew = !p.id;
+  function postModal(p, cid, acts, cfg, media = [], all = acts) {
+    const isNew = !p.id, linked = p.activity_id && !acts.some(a => a.id === p.activity_id) && all.find(a => a.id === p.activity_id);
+    if (linked) acts = [linked, ...acts];   // يبقى الرابط بالنشاط الملغى أو القديم ظاهرًا، فلا يسقط عند الحفظ
     modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '' })}
       <div class="row">${select('النوع', 'kind', KINDS, p.kind || 'إعلان')}${field('تاريخ النشر', 'date', { type: 'date', value: p.date || today() })}${select('الحال', 'status', STATUS, p.status || 'فكرة')}</div>
       <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: a.start ? `${a.title} (${M.dt(a.start)})` : a.title }))], p.activity_id || '')}
@@ -1351,12 +1359,18 @@
       <label class="chip"><input type="checkbox" name="photos" ${p.photos ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">فيه صور أو مقاطع لأشخاص</label>
       <label class="chip"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">تأكّدتُ من موافقة أولياء من يظهرون، ومن أنّ النشر وفق الضوابط</label>
       ${field('رابط المنشور في القناة (بعد النشر)', 'link', { value: p.link || '', placeholder: 'https://t.me/…' })}
-      <p class="muted" style="font-size:.78rem;margin:0">مراعاة الخصوصية: لا يُعلَّم المنشور «منشورًا» إن كان فيه صور لأشخاص دون تأكيد الموافقة.</p>`,
+      <p class="muted" style="font-size:.78rem;margin:0">مراعاة الخصوصية: لا يُرسَل المنشور إلى القناة ولا يُعلَّم «منشورًا» إن كان فيه صور لأشخاص دون تأكيد الموافقة.</p>`,
+      // ما نُشر قبل موعده المخطّط يأخذ تاريخ اليوم، فيُحسب في شهره
+      onOpen: (b) => { const st = $('[name=status]', b), dt = $('[name=date]', b); st.addEventListener('change', () => { if (st.value === 'منشور' && dt.value > today()) dt.value = today(); }); },
       actions: [
         ...(isNew ? [] : [{ label: 'حذف', cls: 'btn-danger', run: async () => { if (!(await M.confirmBox('حذف هذا المنشور من السجلّ؟'))) return true; await M.docOf('tg_posts', p.id).delete(); M.render(); } }]),
         { label: 'حفظ', run: async (b) => {
           const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب عنوان المنشور');
-          if (v.status === 'منشور' && v.photos && !v.consent) throw new Error('في المنشور صور لأشخاص: أكّد موافقة الأولياء قبل النشر');
+          if (v.status === 'منشور') {
+            if (v.photos && !v.consent) throw new Error('في المنشور صور لأشخاص: أكّد موافقة الأولياء قبل النشر');
+            const why = p.status !== 'منشور' && blockOf({}, acts.find(a => a.id === v.activity_id)); if (why) throw new Error(why);
+            if (O.D(v.date) > today()) throw new Error('تاريخ النشر لم يأتِ بعد. اكتب اليوم الذي نُشر فيه، أو اجعل الحال «جاهز»');
+          }
           const id = p.id || M.uid(), cur = { ...p }; delete cur.id;
           await M.docOf('tg_posts', id).set(M.clean({ ...cur, club_id: cid, title: O.S(v.title, 200), kind: v.kind, date: O.D(v.date) || today(), status: STATUS.includes(v.status) ? v.status : 'فكرة',
             activity_id: v.activity_id || null, media_id: v.media_id || null, text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: v.consent ? 1 : 0, link: O.S(v.link, 300),
@@ -1375,6 +1389,12 @@
     const cid = a.club_id || O.curClub();
     const done = ['منفّذ', 'مقيَّم'].includes(a.status);
     const kind = done ? 'تغطية' : 'إعلان';
+    // للنشاط الواحد إعلان واحد وتغطية واحدة من هذا الزرّ. ومن أراد أخرى فمن «منشور جديد»
+    if ((await M.rowsOf('tg_posts')).some(p => p.activity_id === a.id && p.kind === kind && p.club_id === cid)) {
+      toast(`${kind === 'تغطية' ? 'تغطية هذا النشاط محفوظة' : 'إعلان هذا النشاط محفوظ'} من قبل في سجلّ الإعلام`);
+      if (M.allowedViews().includes('tg')) M.go('tg');
+      return;
+    }
     const id = M.uid();
     await M.docOf('tg_posts', id).set(M.clean({ club_id: cid, title: (done ? 'تغطية: ' : 'إعلان: ') + a.title, kind, date: done ? today() : (M.daysAgo(-1) < a.start ? M.daysAgo(-1) : today()),
       status: 'فكرة', activity_id: a.id, text: draftFrom(a, kind), photos: done ? 1 : 0, consent: 0, by: O.me(), by_id: O.myId(), updated: today() }));
@@ -1392,10 +1412,11 @@
     const plan = mine.filter(p => p.status !== 'منشور').sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const done = mine.filter(p => p.status === 'منشور').sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const clubActs = acts.filter(a => a.club_id === cid && a.status !== 'ملغى').sort((a, b) => String(b.start).localeCompare(String(a.start))).slice(0, 40);
-    const row = (p) => `<tr><td><b>${esc(p.title)}</b><div class="muted" style="font-size:.74rem">${esc(p.kind || '')}${p.activity_id ? ' · ' + esc(clubActs.find(a => a.id === p.activity_id)?.title || 'نشاط') : ''}${p.photos ? ` · <span class="tag ${p.consent ? 'ok' : 'warn'}">${p.consent ? 'صور بموافقة' : 'صور: تنتظر الموافقة'}</span>` : ''}</div></td>
+    const actOf = (p) => p.activity_id ? acts.find(a => a.id === p.activity_id) : null;
+    const row = (p) => `<tr><td><b>${esc(p.title)}</b><div class="muted" style="font-size:.74rem">${esc(p.kind || '')}${p.activity_id ? ' · ' + esc(actOf(p)?.title || 'نشاط') : ''}${p.photos ? ` · <span class="tag ${p.consent ? 'ok' : 'warn'}">${p.consent ? 'صور بموافقة' : 'صور: تنتظر الموافقة'}</span>` : ''}${p.status !== 'منشور' && ['مقترح', 'ملغى'].includes(actOf(p)?.status) ? ` · <span class="tag warn">${actOf(p).status === 'ملغى' ? 'النشاط ملغى' : 'النشاط لم يُعتمد بعد'}</span>` : ''}</div></td>
       <td>${esc(O.dLong(p.date))}</td><td><span class="tag ${stCls[p.status] || 'mut'}">${esc(p.status)}</span></td>
       <td style="white-space:nowrap"><button class="btn-link" data-tcopy="${esc(p.id)}">${icon('copy')} نسخ</button>
-        ${p.status !== 'منشور' && cfg.tg ? `<a class="btn-link" href="${esc(shareUrl(p, cfg))}" target="_blank" rel="noopener">${icon('send')} تلغرام</a>` : ''}
+        ${p.status !== 'منشور' && cfg.tg ? blockOf(p, actOf(p)) ? `<button class="btn-link off" data-tno="${esc(p.id)}">${icon('send')} تلغرام</button>` : `<a class="btn-link" href="${esc(shareUrl(p, cfg))}" target="_blank" rel="noopener">${icon('send')} تلغرام</a>` : ''}
         ${p.link ? `<a class="btn-link" href="${esc(p.link)}" target="_blank" rel="noopener">الرابط</a>` : ''}
         ${can ? `<button class="btn-link" data-tedit="${esc(p.id)}">تعديل</button>` : ''}</td></tr>`;
     const table = (xs) => `<div class="tw"><table class="stack st1"><thead><tr><th>المنشور</th><th>التاريخ</th><th>الحال</th><th></th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`;
@@ -1413,7 +1434,8 @@
     O.bindClubPicker(view);
     const find = (id) => mine.find(p => p.id === id);
     $$('[data-tcopy]', view).forEach(b => b.onclick = () => O.copyText(withTags(find(b.dataset.tcopy), cfg)));
-    $$('[data-tedit]', view).forEach(b => b.onclick = () => postModal(find(b.dataset.tedit), cid, clubActs, cfg, media));
+    $$('[data-tno]', view).forEach(b => b.onclick = () => { const p = find(b.dataset.tno); toast(blockOf(p, actOf(p)), 'err'); });
+    $$('[data-tedit]', view).forEach(b => b.onclick = () => postModal(find(b.dataset.tedit), cid, clubActs, cfg, media, acts));
     const nb = $('[data-tnew]', view); if (nb) nb.onclick = () => postModal({}, cid, clubActs, cfg, media);
     const sm = $('[data-tsum]', view);
     if (sm) sm.onclick = () => O.copyText([`الحصيلة الإعلامية — ${M.clubName(cid)} — ${M.monthName(mo)}`, ...done.filter(p => String(p.date).startsWith(mo)).map((p, i) => `${i + 1}. ${p.title} (${p.kind}، ${M.dt(p.date)})`)].join('\n'));
@@ -1783,7 +1805,7 @@
     if (cd) out.push({ g: 'rep', t: cd.begun ? 'أكمل تقرير المتابعة وارفعه' : 'اكتب تقرير المتابعة وارفعه', s: cd.name, urg: cd.late ? 'bad' : 'warn', view: 'cell_report', arg: `${cfClub}|${cd.key}` });
     // الإعلام: منشور جاهز حان موعده
     for (const p of posts.filter(x => x.status === 'جاهز' && (x.date || t0) <= t0 && O.canTg(x.club_id) && own(x.club_id)))
-      out.push({ g: 'act', t: 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
+      out.push({ g: 'act', t: O.tgBlock(p, acts.find(a => a.id === p.activity_id)) ? 'أكمل ما ينقصه قبل النشر' : 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
     // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
     const mineG = new Set(st().scope?.groups || []);
     if (sessions.length || mineG.size) {

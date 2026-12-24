@@ -560,6 +560,28 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('extended overnight on the way: approval again, roll call stays open', (await aRow('xc')).status === 'مقترح' && !!(await pg.$('.a-roll [name=rb]'))); await go('inbox'); check('and those out stay in my tasks', /لم يُسجَّل رجوع 2/.test(await cin()));
   await put('xd', { ...okA, title: 'قديم', start: '2027-02-20', end: '2027-02-22', status: 'مقترح', approved_by: null }); await as('ctr'); await go('activity', 'xd'); check('older multi-day card without an answer needs the central', !!(await pg.$('[data-aappr]')) && /لم يُجب/.test(await pg.innerText('#view')));
 
+  // ---------- الإعلام: ما يمنع النشر، والنافذة التي فيها ما لم يُحفظ ----------
+  const posts = () => M(() => Murtaqa.rowsOf('tg_posts')), pRow = async (id) => (await posts()).find(p => p.id === id), putP = (id, o) => M(async ([id, o]) => { await Murtaqa.docOf('tg_posts', id).set(o); }, [id, o]);
+  await as('media'); await put('ma', { ...okA, title: 'خرجة الواحة', status: 'مقيَّم', start: '2027-02-01', eval: { good: 'سرّ المكتب', actual: 9 } }); await put('mb', { ...okA, title: 'رحلة مقترحة', status: 'مقترح', start: '2027-02-20', approved_by: null }); await put('mc', { ...okA, title: 'رحلة ملغاة', status: 'ملغى' });
+  for (let i = 0; i < 2; i++) { await go('activity', 'ma'); await pg.click('[data-atg]'); await pg.waitForTimeout(400); }
+  const cov = (await posts()).filter(p => p.activity_id === 'ma'); check('one coverage per activity, internal evaluation stays out', cov.length === 1 && !/سرّ المكتب/.test(cov[0].text) && /9/.test(cov[0].text), cov.map(p => p.text).join('|'));
+  const cb = { club_id: cov[0].club_id, kind: 'إعلان', status: 'جاهز', text: 'نصّ', photos: 0, consent: 0 };
+  await putP('pb', { ...cb, title: 'إعلان مقترح', date: '2027-02-06', activity_id: 'mb' }); await putP('pc', { ...cb, title: 'إعلان ملغى', date: '2027-02-06', activity_id: 'mc' }); await putP('pd', { ...cb, title: 'إعلان سليم', date: '2027-02-20' });
+  await go('inbox'); check('my tasks say what is missing', /أكمل ما ينقصه قبل النشر/.test(await cin())); await go('tg');
+  const tgr = (t) => pg.evaluate((t) => { const r = [...document.querySelectorAll('#view tbody tr')].find(r => r.textContent.includes(t)); return { a: !!r.querySelector('a[href*="share/url"]'), no: r.querySelector('[data-tno]')?.dataset.tno, h: r.offsetHeight }; }, t);
+  check('telegram blocked: photos, unapproved, cancelled; open when clean', !(await tgr('خرجة الواحة')).a && !(await tgr('إعلان مقترح')).a && !(await tgr('إعلان ملغى')).a && (await tgr('إعلان سليم')).a);
+  check('telegram icon keeps its size', await pg.evaluate(() => [...document.querySelectorAll('#view .btn-link svg')].every(s => s.getBoundingClientRect().width < 20))); await shot('tg-blocked', false);
+  await pg.click('[data-tno=pb]'); check('and says why', /لم يُعتمد بعد/.test(await err()));
+  const X = '.modal .foot button:has-text("حفظ")', bg = () => pg.mouse.click(2, 2), op = () => pg.isVisible('#modal-root .modal');
+  await pg.click('[data-tedit=pc]'); check('cancelled activity stays linked in the form', (await pg.inputValue('.modal [name=activity_id]')) === 'mc'); await pg.selectOption('.modal [name=status]', 'منشور'); await pg.click(X); await pg.waitForTimeout(200); check('cancelled activity not published', (await pRow('pc')).status === 'جاهز'); await pg.click('#modal-root .foot [data-x]'); await pg.click('[data-y]');
+  await pg.click('[data-tedit=pd]'); await bg(); check('untouched window closes at once', !(await op()));
+  await pg.click('[data-tedit=pd]'); await pg.fill('.modal [name=text]', 'نصّ طويل'); await bg(); check('touch outside asks first', (await op()) && /لم يُحفظ/.test(await pg.innerText('body > div:last-of-type'))); await shot('win-ask', false);
+  await pg.click('[data-n]'); check('text still there', (await pg.inputValue('.modal [name=text]')) === 'نصّ طويل');
+  await pg.evaluate(() => history.back()); await pg.waitForTimeout(300); check('phone back button asks too', (await op()) && await pg.isVisible('[data-y]')); await pg.click('[data-n]');
+  await pg.selectOption('.modal [name=status]', 'منشور'); check('published early takes today', (await pg.inputValue('.modal [name=date]')) === '2027-02-07');
+  await pg.fill('.modal [name=date]', '2027-03-01'); await pg.click(X); await pg.waitForTimeout(200); check('no publishing in the future', (await pRow('pd')).status === 'جاهز');
+  await pg.fill('.modal [name=date]', '2027-02-07'); await pg.click(X); await pg.waitForTimeout(400); check('saved, window closed without asking', (await pRow('pd')).status === 'منشور' && (await pRow('pd')).text === 'نصّ طويل' && !(await pg.$('.modal-bg')));
+
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
   log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
