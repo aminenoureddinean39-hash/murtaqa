@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""يبني النسخة المستقلّة من مُرتقى (تطبيق ويب قابل للتثبيت) في المجلّد docs/
+"""يبني النسخة المستقلّة من مُرتقى (تطبيق ويب قابل للتثبيت) في المجلّد dist/
 من المصادر نفسها التي تعمل بها نسخة Claude: css/app.css و js/core.js و js/views.js و js/quran.js.
 رابط المشروع ومفتاحه العامّ في web-src/config.js."""
 import hashlib, json, re, shutil, sys, zipfile
@@ -7,8 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'web-src'
-# مجلّد الإخراج: docs/ افتراضيًّا (يخدمه GitHub Pages)، أو ما بعد --out
-OUT = ROOT / (sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else 'docs')
+# مجلّد الإخراج: dist/ افتراضيًّا، أو ما بعد --out (انظر tools/release.sh). أمّا docs/ فصفحة تحويل من الرابط القديم
+OUT = ROOT / (sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else 'dist')
 
 def copy(a, b):
     b.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(a, b)

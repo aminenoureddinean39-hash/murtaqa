@@ -1,7 +1,7 @@
 // اختبار النسخة المستقلّة: خادم يحاكي Supabase (Auth + REST + سياسات RLS نفسها) ويخدم web/
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const ROOT = path.resolve(__dirname, '..', 'docs'), OUT = path.join(__dirname, 'out');
+const ROOT = path.resolve(__dirname, '..', 'dist'), OUT = path.join(__dirname, 'out');
 const KEY = 'sb_publishable_TESTKEY_abcdefghijklmnop';
 const users = {}, tokens = {}, docs = new Map(), askLog = []; let owner = null; const hits = { refresh: 0, rest: 0 };
 const sess = (u) => { const at = 'at_' + crypto.randomBytes(8).toString('hex'), rt = 'rt_' + crypto.randomBytes(8).toString('hex');
