@@ -1457,7 +1457,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   M.route('visit', async (view) => {
     const v = await api.get('/visits/' + encodeURIComponent(M.state.arg || ''));
     const lab = (x) => { const o = M.VISIT_SCALE.find(o => o.v === x); return o ? `<span class="tag ${x >= 3 ? 'ok' : x === 2 ? 'warn' : 'bad'}">${o.t}</span>` : '<span class="muted">—</span>'; };
-    view.innerHTML = head(`نزول إلى ${v.group_name}`, `${v.club_name} · ${v.date || ''} · المتابِع: ${v.by_name || '—'}`,
+    view.innerHTML = head(`نزول إلى ${v.group_name}`, `${v.club_name} · ${M.dt(v.date, 1) || ''} · المتابِع: ${v.by_name || '—'}`,
       `<button class="btn-2" data-go="visits">${icon('back')} النزول الميداني</button>
        <button class="btn-2" id="vdl">${icon('download')} تنزيل للطباعة</button>
        ${v.editable ? `<button class="btn-2" id="ved">تعديل</button><button class="btn-danger" id="vdel">حذف</button>` : ''}`) + `
@@ -1656,7 +1656,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <span class="muted">— ${esc(M.dt(x.at))}</span>${x.note ? `<div class="cs-note">${esc(x.note)}</div>` : ''}</li>`).join('')}</ol></div>` : ''}
 
       ${ed || pw.act ? `<div class="cr-bar">
-        ${ed ? `<button class="btn-2" id="cr-save">حفظ المسوّدة</button>
+        ${ed ? `<span id="cr-state" role="status"></span><button class="btn-2" id="cr-save">حفظ المسوّدة</button>
           <button id="cr-submit">${icon('check')} ${pw.next === 'عند رئيس النادي' ? 'رفع إلى رئيس النادي' : 'رفع إلى المتابع المركزي'}</button>` : ''}
         ${pw.act ? `<button class="btn-danger" id="cr-return">إعادة بملاحظة</button>
           <button id="cr-approve">${icon('check')} ${pw.act === 'head' ? 'اعتماد ورفع إلى المتابع المركزي' : 'اعتماد نهائيّ'}</button>` : ''}
@@ -1670,20 +1670,26 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       });
       return { period: key, groups, ...($('#crform') ? vals($('#crform')) : {}) };
     };
-    $('#cr-period').onchange = (e) => M.go('cell_report', cid + '|' + e.target.value);
-    bindTasks(view, [...d.directives, ...d.prev_directives]);
-    if ($('#cr-save')) $('#cr-save').onclick = async (e) => {
-      e.target.disabled = true;
-      try { await api.put('/cell/report/' + cid, collect()); toast('حُفظت المسوّدة'); } catch (err) { toast(err.message, 'err'); }
-      e.target.disabled = false;
+    // من غيّر الشهر ثمّ آثر البقاء رأى الشهر الذي هو فيه، لا الذي اختاره
+    $('#cr-period').onchange = (e) => { const to = e.target.value; e.target.value = key; M.go('cell_report', cid + '|' + to); };
+    const saveDraft = async () => {
+      const seen = keep.count(), bt = $('#cr-save'); bt.disabled = true;
+      let ok = false;
+      try { await api.put('/cell/report/' + cid, collect()); toast('حُفظت المسوّدة'); keep.clean(seen); ok = true; } catch (err) { toast(err.message, 'err'); }
+      bt.disabled = false;
+      return ok;
     };
+    const keep = ed ? M.hold({ save: saveDraft, back: 'cell', paint: (d) => { const x = $('#cr-state'); if (x) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } }) : null;
+    if (keep) ['input', 'change'].forEach(ev => $$('.cr-g, #crform', view).forEach(x => x.addEventListener(ev, keep.touch)));
+    bindTasks(view, [...d.directives, ...d.prev_directives]);
+    if ($('#cr-save')) $('#cr-save').onclick = saveDraft;
     if ($('#cr-submit')) $('#cr-submit').onclick = async () => {
       const body = collect();
       if (!String(body.summary || '').trim()) return toast('اكتب الحصيلة العامّة قبل الرفع', 'err');
       const unrated = F.groups.filter(g => g.sessions && !body.groups[g.id]?.rating).length;
       if (!(await M.confirmBox(`رفع تقرير «${d.period.name}» إلى ${pw.next === 'عند رئيس النادي' ? 'رئيس النادي' : 'المتابع المركزي'}؟
         تُجمَّد الأرقام كما هي اليوم، ولا يُعدَّل التقرير إلا إذا أُعيد إليك.${unrated ? ` (لم تقيّم ${unrated} من الأفواج التي اجتمعت.)` : ''}`))) return;
-      try { await api.post(`/cell/report/${cid}/submit`, body); toast('رُفع التقرير'); M.render(); } catch (err) { toast(err.message, 'err'); }
+      try { await api.post(`/cell/report/${cid}/submit`, body); keep.clean(); toast('رُفع التقرير'); M.render(); } catch (err) { toast(err.message, 'err'); }
     };
     const review = (decision) => modal({
       title: decision === 'return' ? 'إعادة التقرير بملاحظة' : (pw.act === 'head' ? 'اعتماد ورفع إلى المتابع المركزي' : 'اعتماد نهائيّ'),
@@ -1713,7 +1719,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         actions: [{ label: 'إرسال التوجيه', run: async (bx) => {
           const v = vals(bx), who = people[Number(v.who)];
           if (!v.title.trim()) throw new Error('اكتب التوجيه');
-          if (ed) await api.put('/cell/report/' + cid, draft);   // لا يضيع ما كُتب ولم يُحفظ
+          if (ed) { await api.put('/cell/report/' + cid, draft); keep.clean(); }   // لا يضيع ما كُتب ولم يُحفظ
           await api.post('/tasks', { kind: 'cell', group_id: bt.dataset.gdir, report_id: d.id, period: key, title: v.title,
             note: v.note, due: v.due, assignee_id: who.id, assignee_name: who.name });
           toast('أُرسل التوجيه إلى ' + who.name); M.render();
