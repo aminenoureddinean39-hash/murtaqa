@@ -483,6 +483,38 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.clock.setFixedTime('2027-02-07T10:00:00Z'); await as('ctr'); await go('inbox'); ci = await cin();
   check('first week: no club is late yet', !/لم يرفع|لم يُرفع/.test(ci), ci);
 
+  // ---------- المحضر والتقرير لا يضيعان، والقرار بلا مسؤول يُنبَّه إليه ----------
+  await as('sec'); await go('hub'); await pg.waitForTimeout(300);
+  check('office member: no false zeros, groups project shown closed', await M(() => !/0\s*فوج/.test(document.querySelector('.mods').innerText) && !document.querySelector('[data-mod=manhal]') && !!document.querySelector('.mod.locked')));
+  await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform');
+  const gm = await M(() => Murtaqa.state.arg), mrow = () => M(async (id) => await Murtaqa.oneOf('meetings', id), gm);
+  await go('hub'); check('untouched meeting leaves without asking', !(await ask())); await go('meeting', gm);
+  await pg.fill('#f_invname', 'ضيف'); await go('hub'); check('half-typed guest name is not unsaved work', !(await ask())); await go('meeting', gm);
+  await pg.click('[data-dcadd]'); await pg.waitForTimeout(300); await pg.click('[data-dcadd]'); await pg.waitForTimeout(300);
+  check('adding a row saves, nothing left unsaved', !(await pg.textContent('#m-state')));
+  await pg.locator('[name=dc_t]').nth(0).fill('قرار له صاحب'); await pg.locator('[name=dc_o]').nth(0).selectOption({ index: 1 }); await pg.locator('[name=dc_t]').nth(1).fill('قرار يتيم');
+  check('meeting marked unsaved', /لم يُحفظ بعد/.test(await pg.textContent('#m-state')));
+  await go('hub'); check('leaving an unsaved meeting asks', !!(await ask()) && await M(() => Murtaqa.state.view) === 'meeting'); await pg.click('#leave-ask [data-b]');
+  check('stay keeps the text', await pg.locator('[name=dc_t]').nth(1).inputValue() === 'قرار يتيم');
+  await go('hub'); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(400);
+  check('save and leave stores the minutes', await M(() => Murtaqa.state.view) === 'hub' && (await mrow()).decisions[1].t === 'قرار يتيم');
+  await go('meeting', gm); await pg.click('[data-allp]'); check('«الكلّ حاضر» counts as unsaved', /لم يُحفظ بعد/.test(await pg.textContent('#m-state')));
+  await pg.click('[data-mheld]'); await pg.waitForSelector('.modal [data-n]'); const od = await pg.innerText('.modal');
+  check('ownerless decision named before recording', od.includes('«قرار يتيم»') && !od.includes('له صاحب'), od); await shot('meeting-orphan', false);
+  await pg.click('.modal [data-n]'); check('going back records nothing and keeps the page', (await mrow()).status === 'مبرمج' && await pg.locator('[name=dc_t]').nth(1).inputValue() === 'قرار يتيم');
+  await pg.click('[data-mheld]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(500); const gx = await mrow();
+  check('recorded: only the owned decision becomes a task', gx.status === 'منعقد' && !!gx.decisions[0].task_id && !gx.decisions[1].task_id && !(await ask()));
+  await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const dm = await M(() => Murtaqa.state.arg);
+  await pg.fill('[name=summary]', 'سيُحذف'); await pg.click('[data-mdel]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(400);
+  check('deleting an edited meeting does not ask nor bring it back', !(await ask()) && !(await M(async (id) => await Murtaqa.oneOf('meetings', id), dm)));
+  await go('creport', `${ids.club}|2027-01|secretary`); await pg.fill('#crform textarea >> nth=0', 'وثائق الشهر');
+  await go('hub'); check('leaving an unsaved office report asks', !!(await ask())); await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(400);
+  const orep = (k) => M(async (id) => await Murtaqa.oneOf('office_reports', id), `${ids.club}_2027-01_${k}`);
+  check('save and leave stores the report as a draft', Object.values((await orep('secretary'))?.fields || {}).includes('وثائق الشهر') && !(await orep('secretary')).history?.length);
+  await go('creport', `${ids.club}|2027-01|secretary`); await pg.click('[data-crup]'); await pg.waitForTimeout(400); await go('hub'); check('submitted report leaves without asking', !(await ask()));
+  await as('head'); await go('creport', `${ids.club}|2027-01|general`); await pg.fill('#crform [name=summary]', 'حصيلة تُكتب'); await pg.click('[data-ret=secretary]'); await pg.fill('.modal [name=note]', 'أكمل'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
+  check('returning a part keeps the general report text', (await orep('general')).fields.summary === 'حصيلة تُكتب' && await pg.inputValue('#crform [name=summary]') === 'حصيلة تُكتب' && (await orep('secretary')).returned?.note === 'أكمل');
+
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
   log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));

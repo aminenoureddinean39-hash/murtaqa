@@ -20,6 +20,7 @@
   const dayName = (d) => { try { return AR_DAYS[new Date(d + 'T00:00:00').getDay()]; } catch { return ''; } };
   // التاريخ معزول الاتّجاه حتى لا ينقلب في سطر عربي
   const dt = (d) => /^\d{4}-\d{2}-\d{2}/.test(d || '') ? M.dt(d) : d ? '\u2066' + d + '\u2069' : '';
+  const paintState = (d) => { const x = $('#m-state'); if (x) { x.textContent = d ? 'لم يُحفظ بعد' : 'حُفظ'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } };
   const dLong = (d) => d ? `${dayName(d)} ${dt(d)}` : '—';
 
   const head = (title, sub, actions = '') => `<div class="phead">
@@ -273,7 +274,7 @@
     ${next ? `<p class="flow-next ${mine ? 'me' : done ? 'done' : ''}">${mine ? '<b>مطلوب منك:</b> ' : done ? '' : '<b>الخطوة التالية:</b> '}${next}</p>` : ''}</div>`;
 
   M.office = { flow, POSTS, POST_KEYS, myPosts, curClub, clubsMine, clubPicker, bindClubPicker, officeOf, peopleOf, postsTxt, addTask, guideLoad, postItems, pledgeState, signCharter,
-    isHead, leads, leadsOf, centralOnly, canMeet, canTg, canDutyRead, canDutyWrite, live, S, D, T, lines, nowHM, ym, dLong, dayName, head, empty, stat, card, chip, copyText, openPrint, numList, isoWeek, WEEKLY, me, myId, isTop, mine, dt };
+    isHead, leads, leadsOf, centralOnly, canMeet, canTg, canDutyRead, canDutyWrite, live, S, D, T, lines, nowHM, ym, dLong, paintState, dayName, head, empty, stat, card, chip, copyText, openPrint, numList, isoWeek, WEEKLY, me, myId, isTop, mine, dt };
 })();
 
 /* ===================== مكتبي ===================== */
@@ -397,8 +398,8 @@
         <div class="field" style="margin-top:.6rem"><label for="f_wknote">ملاحظة الأسبوع</label><textarea id="f_wknote" ${O.live() ? '' : 'disabled'}>${esc(wk?.note || '')}</textarea></div>
         ${O.live() ? '<button class="btn-s" data-wksave>حفظ</button>' : ''}`, { ic: 'calendar' }) : ''}
       ${showFollow ? O.card('متابعة تنفيذ القرارات', openDec.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>القرار</th><th>المسؤول</th><th>الأجل</th></tr></thead><tbody>
-          ${openDec.sort((a, b) => String(a.due).localeCompare(String(b.due))).map(t => `<tr${t.overdue ? ' class="late"' : ''}><td><b>${esc(t.title)}</b>${t.meeting_title ? `<div class="muted" style="font-size:.74rem">${esc(t.meeting_title)}</div>` : ''}</td>
-            <td>${esc(t.assignee_name)}</td><td>${t.overdue ? `<span class="tag bad">متأخّر · ${esc(O.dt(t.due))}</span>` : esc(t.due || '—')}</td></tr>`).join('')}</tbody></table></div>`
+          ${openDec.sort((a, b) => String(a.due).localeCompare(String(b.due))).map(t => `<tr${t.overdue ? ' class="late"' : ''}><td><b>${esc(t.title)}</b>${t.meeting_title ? `<div class="muted" style="font-size:.74rem">${esc(M.dtIn(t.meeting_title))}</div>` : ''}</td>
+            <td>${esc(t.assignee_name)}</td><td>${t.overdue ? `<span class="tag bad">متأخّر · ${esc(O.dt(t.due))}</span>` : esc(O.dt(t.due) || '—')}</td></tr>`).join('')}</tbody></table></div>`
           : '<p class="muted">لا قرارات مفتوحة. كلّ قرار يُتّخذ في اجتماع يصير مهمّة لها مسؤول وأجل، ويظهر هنا حتى يُنجز.</p>', { ic: 'check', actions: '<button class="btn-2 btn-s" data-go="tasks">كلّ المهامّ</button>' })
         + (M.okModule('manhal') ? O.card('رصد الفتور والانقطاع', alerts.length ? `<p style="margin-top:0">${alerts.length} من الرواحل في دائرة التنبيه في أفواج النادي، ${alerts.filter(a => a.task).length} منهم أُسندت متابعتهم.</p>
           <div class="chips">${alerts.slice(0, 8).map(a => `<span class="tag ${a.task ? 'ok' : 'warn'}">${esc(a.full_name)} · ${esc(a.group_name)}</span>`).join('')}</div>`
@@ -558,7 +559,7 @@
         : `<p>${esc(nz(m.summary, 'لا خلاصة.'))}</p><p class="muted" style="font-size:.82rem">كاتب المحضر: ${esc(nz(m.scribe))} · رئيس الجلسة: ${esc(nz(m.chair))}${m.next_date ? ' · الاجتماع القادم: ' + esc(M.dt(m.next_date)) : ''}</p>`}
         ${m.approved_by ? `<p class="muted" style="font-size:.8rem">اعتمد المحضرَ ${esc(m.approved_by)} في ${esc(O.dt(m.approved_at))}.</p>` : ''}`, { ic: 'book' })}
       </form>
-      ${edit ? `<div class="m-actions"><button data-msave>${icon('check')} حفظ</button>
+      ${edit ? `<div class="m-actions"><span id="m-state" role="status"></span><button data-msave>${icon('check')} حفظ</button>
         ${m.status === STATUS.PLAN ? '<button class="btn-2" data-mheld>حفظ وتسجيل انعقاد الاجتماع</button>' : ''}
         ${m.status === STATUS.HELD && O.isHead(cid) ? '<button class="btn-2" data-mok>اعتماد المحضر</button>' : ''}</div>` : ''}
       ${locked && O.isHead(cid) ? '<div class="m-actions"><button class="btn-link" data-munlock>فكّ اعتماد المحضر للتعديل</button></div>' : ''}`;
@@ -583,13 +584,17 @@
       if (next.status !== STATUS.PLAN) {
         for (const d of next.decisions) if (!d.task_id && d.owner_name) {
           d.task_id = await O.addTask({ club_id: cid, title: d.t, assignee_id: d.owner_id, assignee_name: d.owner_name, due: d.due,
-            reason: 'قرار ' + (m.title || m.kind), meeting_id: m.id, meeting_title: `${m.title || m.kind} (${m.date})`, source: 'meeting' });
+            reason: 'قرار ' + (m.title || m.kind), meeting_id: m.id, meeting_title: `${m.title || m.kind} (${M.dt(m.date, 1)})`, source: 'meeting' });
         }
       }
       next.updated = today(); next.updated_by = O.me();
       await M.docOf('meetings', m.id).set(M.clean(next));
       return next;
     };
+    // من خرج قبل الحفظ سُئل: يحفظ، أو يبقى، أو يخرج
+    const keep = edit ? M.hold({ back: 'meetings', paint: O.paintState, save: async () => {
+      const seen = keep.count(); try { await save(); toast('حُفظ الاجتماع'); keep.clean(seen); return true; } catch (e) { toast(e.message, 'err'); return false; } } }) : null;
+    if (keep) ['input', 'change'].forEach(ev => $('#mform', view).addEventListener(ev, (e) => { if (!/^f_inv/.test(e.target.id)) keep.touch(); }));
     const keepDraft = (mut) => { const r = read(); mut(r); Object.assign(m, r); }; // تعديل محلّي ثمّ إعادة الرسم
     const repaint = async (mut) => { keepDraft(mut); const x = { ...m }; delete x.id; await M.docOf('meetings', m.id).set(M.clean(x)); M.render(); };
     if (edit) {
@@ -600,10 +605,12 @@
       $$('[data-invdel]', view).forEach(b => b.onclick = () => repaint(() => { m.invitees = inv.filter((_, i) => i !== +b.dataset.invdel); }));
       $('[data-invadd]', view).onclick = () => { const n = O.S($('#f_invname', view).value, 120); if (!n) return toast('اكتب الاسم', 'err');
         repaint(() => { m.invitees = [...inv, { key: 'n:' + n, name: n, post: O.S($('#f_invpost', view).value, 80) }]; }); };
-      $('[data-allp]', view).onclick = () => $$('[name=att]', view).forEach(s => { if (!s.value) s.value = 'حاضر'; });
+      $('[data-allp]', view).onclick = () => { $$('[name=att]', view).forEach(s => { if (!s.value) s.value = 'حاضر'; }); keep.touch(); };
       $('[data-msave]', view).onclick = async () => { await save(); toast('حُفظ الاجتماع'); M.render(); };
       const hb = $('[data-mheld]', view);
       if (hb) hb.onclick = async () => { const r = read(); if (!Object.keys(r.att).length) return toast('سجّل الحضور أوّلًا', 'err');
+        const orphan = r.decisions.filter(d => !d.task_id && !d.owner_name).map(d => `«${d.t}»`);
+        if (orphan.length && !(await M.confirmBox(`${orphan.length === 1 ? 'قرار بلا مسؤول' : 'قرارات بلا مسؤول'}: ${orphan.join('، ')}. لن ${orphan.length === 1 ? 'يصير مهمّة، ولن يتابعه' : 'تصير مهامّ، ولن يتابعها'} أحد. أتسجّل الانعقاد على هذه الحال؟`))) return;
         const n = await save({ status: STATUS.HELD }); const k = n.decisions.filter(d => d.task_id).length;
         toast(k ? `سُجّل الانعقاد، وصار ${k === 1 ? 'قرار واحد مهمّة' : k + ' قرارات مهامّ'} لدى المسؤولين` : 'سُجّل انعقاد الاجتماع'); M.render(); };
       const ok = $('[data-mok]', view);
@@ -614,12 +621,12 @@
           await save({ kind: KINDS[v.kind] ? v.kind : m.kind, title: O.S(v.title, 160), date: v.date, time: O.T(v.time), place: O.S(v.place, 160) }); M.render(); } }] });
     }
     const del = $('[data-mdel]', view);
-    if (del) del.onclick = async () => { if (!(await M.confirmBox('حذف هذا الاجتماع المبرمج؟'))) return; await M.docOf('meetings', m.id).delete(); M.go('meetings'); };
+    if (del) del.onclick = async () => { if (!(await M.confirmBox('حذف هذا الاجتماع المبرمج؟'))) return; await M.docOf('meetings', m.id).delete(); keep?.clean(); M.go('meetings'); };
     const ul = $('[data-munlock]', view);
     if (ul) ul.onclick = async () => { const x = { ...m, status: STATUS.HELD }; delete x.id; await M.docOf('meetings', m.id).set(M.clean(x)); M.render(); };
     const summaryText = () => [`${m.title || m.kind} — ${O.dLong(m.date)}${m.place ? ' — ' + m.place : ''}`,
       inv.length ? `الحضور: ${present} من ${inv.length}` : '', '', 'جدول الأعمال:', ...(m.agenda || []).map((a, i) => `${i + 1}. ${a.t}${a.notes ? ' — ' + a.notes : ''}`),
-      (m.decisions || []).length ? '\nالقرارات:' : '', ...(m.decisions || []).map((d, i) => `${i + 1}. ${d.t}${d.owner_name ? ' (' + d.owner_name + (d.due ? '، قبل ' + d.due : '') + ')' : ''}`),
+      (m.decisions || []).length ? '\nالقرارات:' : '', ...(m.decisions || []).map((d, i) => `${i + 1}. ${d.t}${d.owner_name ? ' (' + d.owner_name + (d.due ? '، قبل ' + M.dt(d.due) : '') + ')' : ''}`),
       m.summary ? '\nالخلاصة: ' + m.summary : '', m.next_date ? 'الاجتماع القادم: ' + O.dLong(m.next_date) : ''].filter(x => x !== '').join('\n');
     $('[data-mcopy]', view).onclick = () => O.copyText(summaryText());
     $('[data-mprint]', view).onclick = () => O.openPrint(`محضر ${m.title || m.kind}`, `<p>${esc(m.kind)} · ${esc(O.dLong(m.date))}${m.time ? ' · ' + esc(m.time) : ''}${m.place ? ' · ' + esc(m.place) : ''} · ${esc(M.clubName(cid))}</p>
@@ -1117,10 +1124,10 @@
         const [ls, tr] = await Promise.all([M.rowsOf('lessons'), M.rowsOf('trainees')]);
         const mine = tr.filter(t => t.club_id === cid && t.status !== 'منقطع'), xs = ls.filter(l => !l.module && inMonth(l.date, mo));
         const pres = xs.reduce((n, l) => n + mine.filter(t => ['حاضر', 'متأخر'].includes(l.rows?.[t.id]?.state)).length, 0);
-        return { lines: [`لقاءات مدرسة الرواحل هذا الشهر: ${xs.length}`, `متكوّنو النادي: ${mine.length}`, `مرّات حضورهم: ${pres}`], list: xs.map(l => `${l.title || 'لقاء'} (${l.date})`) }; } },
+        return { lines: [`لقاءات مدرسة الرواحل هذا الشهر: ${xs.length}`, `متكوّنو النادي: ${mine.length}`, `مرّات حضورهم: ${pres}`], list: xs.map(l => `${l.title || 'لقاء'} (${M.dt(l.date)})`) }; } },
     secretary: { t: 'التقرير الإداري', f: [['docs', 'الوثائق والملفّات', ''], ['minutes', 'المحاضر والقرارات', ''], ['mail', 'المراسلات', ''], ['archive', 'الأرشيف والقوائم', 'تحيين قوائم الأعضاء والمربّين والمتربّين']],
       auto: async (cid, mo) => { const ms = (await M.rowsOf('meetings')).filter(x => x.club_id === cid && inMonth(x.date, mo) && x.status !== 'مبرمج');
-        return { lines: [`الاجتماعات المنعقدة: ${ms.length}`, `المحاضر المعتمدة: ${ms.filter(x => x.status === 'معتمد').length}`, `القرارات: ${ms.reduce((n, x) => n + (x.decisions || []).length, 0)}`], list: ms.map(x => `${x.title || x.kind} (${x.date})`) }; } },
+        return { lines: [`الاجتماعات المنعقدة: ${ms.length}`, `المحاضر المعتمدة: ${ms.filter(x => x.status === 'معتمد').length}`, `القرارات: ${ms.reduce((n, x) => n + (x.decisions || []).length, 0)}`], list: ms.map(x => `${x.title || x.kind} (${M.dt(x.date)})`) }; } },
     sabili_lead: { t: 'تقرير هذه سبيلي', f: [['initiatives', 'المبادرات المنفّذة', ''], ['partners', 'الشركاء', 'المساجد والفاعلون المحلّيون'], ['impact', 'أثر المبادرات', ''], ['next', 'الخطوة القادمة', '']],
       auto: async (cid, mo) => { if (!M.okModule('sabili')) return { lines: [], list: [] };
         const xs = (await M.rowsOf('missions')).filter(x => x.club_id === cid);
@@ -1201,14 +1208,18 @@
       ${r.status === RS.RET && r.returned ? `<div class="msg err">أعاده ${esc(r.returned.by)}: ${esc(r.returned.note || '')}</div>` : ''}
       <div class="card" id="crform">${body}</div>
       <div class="m-actions">
-        ${editable ? `<button data-crsave>${icon('check')} حفظ</button><button class="btn-2" data-crup>${gen ? 'رفع إلى المتابع المركزي' : 'رفع إلى رئيس النادي'}</button>` : ''}
+        ${editable ? `<span id="m-state" role="status"></span><button data-crsave>${icon('check')} حفظ</button><button class="btn-2" data-crup>${gen ? 'رفع إلى المتابع المركزي' : 'رفع إلى رئيس النادي'}</button>` : ''}
         ${headRev ? '<button data-crok>استلام واعتماد</button><button class="btn-link bad" data-crret>إعادة للتعديل</button>' : ''}
         ${central ? '<button data-crok>اعتماد نهائي</button><button class="btn-link bad" data-crret>إعادة للتعديل</button>' : ''}
       </div>
       ${(r.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقرير</summary><ul>${r.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> — ${esc(h.by)}: ${esc(h.action)}${h.note ? ' — ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
     const fields = () => { const v = vals($('#crform', view)), o = {}; for (const k in v) o[k] = O.S(v[k], 4000); return o; };
+    const draft = () => persist({ fields: fields(), author: O.me(), author_id: O.myId(), status: r.status || RS.DRAFT });
+    const keep = editable ? M.hold({ back: 'creports', paint: O.paintState, save: async () => {
+      const seen = keep.count(); try { await draft(); toast('حُفظ التقرير'); keep.clean(seen); return true; } catch (e) { toast(e.message, 'err'); return false; } } }) : null;
     if (editable) {
-      $('[data-crsave]', view).onclick = async () => { await persist({ fields: fields(), author: O.me(), author_id: O.myId(), status: r.status || RS.DRAFT }); toast('حُفظ'); M.render(); };
+      $('#crform', view).addEventListener('input', keep.touch);
+      $('[data-crsave]', view).onclick = async () => { await draft(); toast('حُفظ'); M.render(); };
       $('[data-crup]', view).onclick = async () => { const f = fields(); if (!Object.values(f).some(Boolean)) return toast('اكتب شيئًا قبل الرفع', 'err');
         await persist({ fields: f, author: O.me(), author_id: O.myId(), status: gen ? RS.CENTRAL : RS.UP, auto: auto?.lines || null,
           history: [...(r.history || []), stamp(gen ? 'رفعه إلى المتابع المركزي' : 'رفعه إلى رئيس النادي')] }); toast('رُفع التقرير'); M.render(); };
@@ -1221,6 +1232,7 @@
     function retModal(rid2) {
       modal({ title: 'إعادة التقرير للتعديل', body: '<div class="field"><label for="f_note">ما الذي ينبغي تعديله؟</label><textarea id="f_note" name="note"></textarea></div>',
         actions: [{ label: 'إعادة', run: async (b) => { const note = O.S(vals(b).note, 1000); if (!note) throw new Error('اكتب ملاحظة الإعادة');
+          if (keep?.count()) await draft();   // لا يضيع ما كُتب في التقرير العامّ ولم يُحفظ
           const x = await M.oneOf('office_reports', rid2); const { id: _i, ...d } = x;
           await M.docOf('office_reports', rid2).set(M.clean({ ...d, status: RS.RET, returned: { by: O.me(), at: today(), note }, history: [...(d.history || []), stamp('أعاده للتعديل', note)] }));
           toast('أُعيد التقرير'); M.render(); } }] });
@@ -1294,7 +1306,7 @@
     const isNew = !p.id;
     modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '' })}
       <div class="row">${select('النوع', 'kind', KINDS, p.kind || 'إعلان')}${field('تاريخ النشر', 'date', { type: 'date', value: p.date || today() })}${select('الحال', 'status', STATUS, p.status || 'فكرة')}</div>
-      <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: `${a.title} (${a.start || ''})` }))], p.activity_id || '')}
+      <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: a.start ? `${a.title} (${M.dt(a.start)})` : a.title }))], p.activity_id || '')}
       ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.status !== 'نُشرت' || x.id === p.media_id).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' — ' + x.series : ''}` }))], p.media_id || '') : ''}</div>
       <div class="field"><label for="f_text">نصّ المنشور</label><textarea id="f_text" name="text" style="min-height:10rem">${esc(p.text || '')}</textarea></div>
       <label class="chip"><input type="checkbox" name="photos" ${p.photos ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">فيه صور أو مقاطع لأشخاص</label>
@@ -1365,7 +1377,7 @@
     $$('[data-tedit]', view).forEach(b => b.onclick = () => postModal(find(b.dataset.tedit), cid, clubActs, cfg, media));
     const nb = $('[data-tnew]', view); if (nb) nb.onclick = () => postModal({}, cid, clubActs, cfg, media);
     const sm = $('[data-tsum]', view);
-    if (sm) sm.onclick = () => O.copyText([`الحصيلة الإعلامية — ${M.clubName(cid)} — ${M.monthName(mo)}`, ...done.filter(p => String(p.date).startsWith(mo)).map((p, i) => `${i + 1}. ${p.title} (${p.kind}، ${p.date})`)].join('\n'));
+    if (sm) sm.onclick = () => O.copyText([`الحصيلة الإعلامية — ${M.clubName(cid)} — ${M.monthName(mo)}`, ...done.filter(p => String(p.date).startsWith(mo)).map((p, i) => `${i + 1}. ${p.title} (${p.kind}، ${M.dt(p.date)})`)].join('\n'));
     const cf = $('[data-tcfg]', view);
     if (cf) cf.onclick = () => modal({ title: 'قناة تلغرام', body: `${field('رابط القناة أو اسمها', 'tg', { value: cfg.tg || '', placeholder: 'https://t.me/… أو @اسم_القناة' })}
       ${field('وسوم تُضاف إلى كلّ منشور', 'tags', { value: cfg.tags || '', placeholder: '#نادي_… #مرتقى' })}
