@@ -624,6 +624,39 @@ const Murtaqa = (() => {
       .map(m => ({ key: 'm:' + m, name: monthName(m), kind: 'month', start: m + '-01' }));
     return { labels, months };
   }
+  /* شهور النادي على خطّ الزمن، ومعها الشهر الميلاديّ الذي لم تُسجَّل فيه أيّ حصّة: هو أحوج الشهور إلى تقرير.
+     الشهر التربوي ينتهي ببدء الذي بعده أو بمضيّ أربعة أسابيع على أوّل حصصه؛ والشهر الميلاديّ بانقضائه. */
+  const plusDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const nextMonth = (m) => plusDays(m + '-01', 32).slice(0, 7);
+  function clubPeriods(sessions, t0 = today()) {
+    const past = sessions.filter(s => /^\d{4}-\d{2}-\d{2}/.test(s.date || '') && s.date <= t0), per = periodsOf(past), silent = [];
+    const have = new Set(per.months.map(m => m.key.slice(2)));
+    if (per.months.length) for (let m = nextMonth(per.months[0].key.slice(2)); m < t0.slice(0, 7); m = nextMonth(m))
+      if (!have.has(m)) silent.push({ key: 'm:' + m, name: monthName(m), kind: 'month', start: m + '-01', silent: true });
+    const byStart = (a, b) => a.start.localeCompare(b.start), end = (p) => nextMonth(p.start.slice(0, 7)) + '-01';
+    const months = [...per.months, ...silent].map(p => ({ ...p, end: end(p) })).sort(byStart);
+    const labels = per.labels.map((p, i) => { const four = plusDays(p.start, 28), next = per.labels[i + 1]?.start; return { ...p, end: next && next < four ? next : four }; });
+    return { labels, months, line: labels.length ? [...labels, ...months.filter(m => m.silent)].sort(byStart) : months };
+  }
+  // للشهر التربويّ تقريرٌ قد يكون كُتب باسم شهره الميلاديّ
+  const periodRep = (p, reps) => { const keys = p.kind === 'month' ? [p.key] : [p.key, 'm:' + p.start.slice(0, 7)]; return reps.find(x => x.period === p.key) || reps.find(x => keys.includes(x.period)) || null; };
+  // تقرير المتابعة الذي حان وقته: آخر شهر انتهى ولم يُرفع تقريره
+  function cellDue(cid, sessions, cells, t0 = today()) {
+    const gids = new Set(state.groups.filter(g => g.club_id === cid).map(g => g.id));
+    const p = clubPeriods(sessions.filter(s => gids.has(s.group_id)), t0).line.filter(x => x.end <= t0 && x.start >= plusDays(t0, -75)).at(-1);
+    if (!p) return null;
+    const rep = periodRep(p, cells.filter(x => x.club_id === cid));
+    if (rep?.status && rep.status !== 'مسوّدة') return null;
+    return { key: rep?.period || p.key, name: rep?.period_name || p.name, begun: !!rep, late: plusDays(p.end, 7) <= t0 };
+  }
+  // ما تفتحه الخليّة: ما حان تقريره، وإلّا فآخر شهر انتهى، وإلّا فالجاري
+  function cellNow(cid, sessions, cells, t0 = today()) {
+    const gids = new Set(state.groups.filter(g => g.club_id === cid).map(g => g.id)), line = clubPeriods(sessions.filter(s => gids.has(s.group_id)), t0).line;
+    const due = cellDue(cid, sessions, cells, t0); if (due) return { ...due, ended: true };
+    const p = line.filter(x => x.end <= t0).at(-1) || line.at(-1); if (!p) return null;
+    const rep = periodRep(p, cells.filter(x => x.club_id === cid));
+    return { key: rep?.period || p.key, name: rep?.period_name || p.name, ended: p.end <= t0 };
+  }
   const inPeriod = (s, key) => key.startsWith('l:') ? s.month_label === key.slice(2) : String(s.date || '').startsWith(key.slice(2));
   const noteId = (gid, key) => (gid + '_' + key).replace(/[^A-Za-z0-9_-]/g, c => c.charCodeAt(0).toString(36)).slice(0, 120);
 
@@ -795,6 +828,9 @@ const Murtaqa = (() => {
     if (live && st === CR.CENTRAL && (state.admin || has('followup'))) act = 'central';
     return { author, editable: author && (st === CR.DRAFT || st === CR.RET), act,
       officers: officers.map(a => a.name).filter(Boolean), heads: heads.map(a => a.name).filter(Boolean),
+      // السحب: ما دام أحدٌ لم يبتّ فيه بعد رفعه
+      withdraw: live && (asOfficer || (asHead && !officers.length) || (state.admin && !!rep?.author_id && rep.author_id === state.myId))
+        && (st === CR.HEAD || st === CR.CENTRAL) && (rep.history || []).at(-1)?.kind === 'submit',
       next: asHead || !heads.length ? CR.CENTRAL : CR.HEAD };
   }
   // صورة الأرقام: تُحسب حيّةً للمسوّدة، وتُجمَّد لحظة الرفع
@@ -804,6 +840,16 @@ const Murtaqa = (() => {
       rate: g.rate, prev_rate: g.prev_rate, ward: g.ward, members: g.members, alerts: g.alerts,
       noted: !!(g.note && (g.note.wins || g.note.hard || g.note.plan)) })),
     silent: c.silent, overdue: c.overdue });
+  // أرقام التقرير، ومعها ما نُزل إليه من الأفواج في الشهر نفسه
+  async function cellFigures(cid, key) {
+    const [rep, visits, sessions] = await Promise.all([clubReport(cid, key), rowsOf('visits'), rowsOf('sessions')]);
+    const gids = state.groups.filter(g => g.club_id === cid).map(g => g.id), per = clubPeriods(sessions.filter(s => gids.includes(s.group_id)));
+    const p = [...per.labels, ...per.months].find(x => x.key === key) || (key.startsWith('m:') ? { start: key.slice(2) + '-01', end: nextMonth(key.slice(2)) + '-01' } : null);
+    const f = cellSnap(rep);
+    for (const g of f.groups) g.visits = p ? visits.filter(v => v.group_id === g.id && v.date >= p.start && v.date < p.end)
+      .sort((a, b) => a.date.localeCompare(b.date)).map(v => ({ id: v.id, date: v.date, total: v.total ?? null, by: v.by_name || null })) : [];
+    return f;
+  }
   // بريد حساب المربّي في مقعده: صيغة سليمة، ولا يتكرّر بين شخصين
   async function seatMail(v, selfId) {
     const m = String(v || '').trim().toLowerCase().slice(0, 160);
@@ -1573,15 +1619,14 @@ const Murtaqa = (() => {
       const dirs = tasks.filter(t => t.kind === 'cell');
       const clubs = clubsInScope().map(c => {
         const gids = state.groups.filter(g => g.club_id === c.id).map(g => g.id);
-        const per = periodsOf(sessions.filter(s => gids.includes(s.group_id)));
-        const latest = per.labels.length ? per.labels.at(-1) : per.months.at(-1) || null;
+        const latest = cellNow(c.id, sessions, reps);
         const mine = reps.filter(r => r.club_id === c.id).sort((a, b) => String(b.status_at || b.updated).localeCompare(String(a.status_at || a.updated)));
         const lr = latest ? mine.find(r => r.period === latest.key) : null;
         const pw = cellPowers(c.id, lr, acc);
         const open = dirs.filter(t => t.club_id === c.id && t.status === TASK_OPEN);
         return { id: c.id, name: c.name, officers: pw.officers, heads: pw.heads, groups: gids.length,
           latest: latest ? { key: latest.key, name: latest.name } : null,
-          latest_status: latest ? (lr?.status || 'لم يُكتب') : null, latest_at: lr?.status_at || lr?.updated || null,
+          latest_status: latest ? (lr?.status || (latest.ended ? 'لم يُكتب' : 'لم ينتهِ الشهر')) : null, latest_at: lr?.status_at || lr?.updated || null,
           reports: mine.map(r => ({ period: r.period, period_name: r.period_name, status: r.status, at: r.status_at || r.updated })),
           directives_open: open.length, directives_overdue: open.filter(t => t.due && t.due < t0).length };
       });
@@ -1600,26 +1645,32 @@ const Murtaqa = (() => {
       return { clubs, officers, inbox: inboxOf(reps, acc), role: state.user.role,
         counts: Object.fromEntries(Object.values(CR).map(st => [st, reps.filter(r => ids.has(r.club_id) && r.status === st).length])) };
     }
+    // الشهر الذي يُفتح إن لم يُعيَّن شهر
+    if (path === '/cell/now' && method === 'GET') {
+      const cid = String(q.club_id || ''); if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
+      const [ss, reps] = await Promise.all([rowsOf('sessions'), rowsOf('cell_reports')]); return cellNow(cid, ss, reps);
+    }
     if (path === '/cell/report' && method === 'GET') {
       const cid = String(q.club_id || ''), key = String(q.period || '');
       if (!state.clubs.some(c => c.id === cid)) throw new Error('النادي غير موجود');
       if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
       if (!/^[lm]:.+/.test(key)) throw new Error('اختر الشهر');
       const id = crId(cid, key);
-      const [rp, acc, tasks, sessions, hnote] = await Promise.all([oneOf('cell_reports', id), rowsOf('access'), rowsOf('tasks'),
+      const [rp, reps, acc, tasks, sessions, hnote] = await Promise.all([oneOf('cell_reports', id), rowsOf('cell_reports'), rowsOf('access'), rowsOf('tasks'),
         rowsOf('sessions'), oneOf('monthly_notes', noteId('club_' + cid, key))]);
       const pw = cellPowers(cid, rp, acc);
       const frozen = !!(rp && rp.snapshot && (rp.status === CR.HEAD || rp.status === CR.CENTRAL || rp.status === CR.OK));
-      const figures = frozen ? rp.snapshot : cellSnap(await clubReport(cid, key));
+      const figures = frozen ? rp.snapshot : await cellFigures(cid, key);
       const gids = state.groups.filter(g => g.club_id === cid).map(g => g.id);
-      const per = periodsOf(sessions.filter(s => gids.includes(s.group_id)));
-      const list = key.startsWith('l:') ? per.labels : per.months;
-      const i = list.findIndex(x => x.key === key);
+      const per = clubPeriods(sessions.filter(s => gids.includes(s.group_id)));
+      const list = per.line.some(x => x.key === key) ? per.line : per.months;
+      const i = list.findIndex(x => x.key === key), end = list[i]?.end || (key.startsWith('m:') ? nextMonth(key.slice(2)) + '-01' : null), due = cellDue(cid, sessions, reps);
       const prevKey = i > 0 ? list[i - 1].key : null;
       const prevRep = prevKey ? await oneOf('cell_reports', crId(cid, prevKey)) : null;
       const dirs = tasks.filter(t => t.kind === 'cell').map(decoTask);
       const { id: _x, ...report } = rp || { status: CR.DRAFT, groups: {}, history: [] };
-      return { id, club: { id: cid, name: clubName(cid) }, period: { key, name: periodName(key) }, periods: per,
+      return { id, club: { id: cid, name: clubName(cid) }, period: { key, name: periodName(key), ended: !end || end <= today(), last: end ? plusDays(end, -1) : null, silent: !!list[i]?.silent }, periods: { labels: per.labels, months: per.months },
+        due: due && due.key !== key ? due : null,
         report, figures, frozen, powers: pw, rates: GROUP_RATES, statuses: CR,
         prev: prevKey ? { key: prevKey, name: periodName(prevKey), status: prevRep?.status || null } : null,
         directives: dirs.filter(t => t.report_id === id),
@@ -1633,11 +1684,20 @@ const Murtaqa = (() => {
       if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
       if (!/^[lm]:.+/.test(key)) throw new Error('الشهر مطلوب');
       const id = crId(cid, key);
-      const [cur, acc] = await Promise.all([oneOf('cell_reports', id), rowsOf('access')]);
-      const pw = cellPowers(cid, cur, acc);
-      const base = cur ? (({ id: _i, ...r }) => r)(cur) : { club_id: cid, period: key, status: CR.DRAFT, groups: {}, history: [] };
+      const acc = await rowsOf('access'), snap = action === 'submit' ? await cellFigures(cid, key) : null;
+      let pw, base;
+      const load = (cur) => { pw = cellPowers(cid, cur, acc);
+        base = cur ? (({ id: _i, ...r }) => r)(cur) : { club_id: cid, period: key, status: CR.DRAFT, groups: {}, history: [] }; };
       const stamp = (kind, action, note) => ({ at: today(), by: state.user.full_name, role: state.user.role_label, kind, action, note: note || null });
+      if (action === 'withdraw') {
+        await mutate('cell_reports', id, (cur) => { load(cur);
+          if (!pw.withdraw) throw new Error(base.status === CR.DRAFT || base.status === CR.RET ? 'التقرير عندك من قبل' : 'لا يُسحب التقرير بعد أن اعتُمد');
+          const back = (base.history || []).some(h => h.kind === 'return') ? CR.RET : CR.DRAFT;
+          return clean({ ...base, status: back, status_at: today(), submitted: null, snapshot: null, updated: today(), history: [...base.history, stamp('withdraw', 'سحب التقرير ليعدّله', null)] }); });
+        return { ok: true };
+      }
       if (action === 'save' || action === 'submit') {
+        const next = await mutate('cell_reports', id, (cur) => { load(cur);
         if (!pw.editable) throw new Error(pw.author ? 'التقرير في مرحلة المراجعة؛ لا يُعدَّل حتى يُعاد إليك' : 'كتابة هذا التقرير لمتابع النادي');
         const gids = state.groups.filter(g => g.club_id === cid).map(g => g.id);
         const groups = { ...(base.groups || {}) };
@@ -1650,23 +1710,24 @@ const Murtaqa = (() => {
         if (action === 'submit') {
           if (!next.summary) throw new Error('اكتب الحصيلة العامّة قبل الرفع');
           const was = base.status;
-          next.snapshot = cellSnap(await clubReport(cid, key));
+          next.snapshot = snap;
           next.status = pw.next; next.status_at = today(); next.submitted = today();
           next.history = [...(base.history || []), stamp('submit', was === CR.RET ? 'أعاد رفع التقرير بعد التعديل' : 'رفع التقرير', null)];
         }
-        await docOf('cell_reports', id).set(clean(next));
+        return clean(next); });
         return { ok: true, status: next.status };
       }
       if (action === 'review') {
+        const ret = body.decision === 'return', note = S(body.note, 2000);
+        const next = await mutate('cell_reports', id, (cur) => { load(cur);
         if (!pw.act) throw new Error('ليس هذا التقرير في مرحلة تعود إليك');
-        const ret = body.decision === 'return';
-        const note = S(body.note, 2000);
         if (ret && !note) throw new Error('اكتب ملاحظة الإعادة: ما الذي ينبغي تعديله؟');
+        if (Number.isInteger(body.seen) && body.seen !== (base.history || []).length) throw new Error('تغيّر التقرير بعد أن فتحته: أعد فتحه وراجعه، ثمّ قرّر');
         const next = { ...base, status: ret ? CR.RET : pw.act === 'head' ? CR.CENTRAL : CR.OK, status_at: today() };
         next.history = [...(base.history || []), stamp(ret ? 'return' : 'approve',
           ret ? 'أعاده للتعديل' : pw.act === 'head' ? 'اعتمده ورفعه إلى المتابع المركزي' : 'اعتمده اعتمادًا نهائيًّا', note)];
         if (ret) next.returned = { by: state.user.full_name, role: state.user.role_label, at: today(), note };
-        await docOf('cell_reports', id).set(clean(next));
+        return clean(next); });
         const lines = (Array.isArray(body.directives) ? body.directives : String(body.directives || '').split('\n'))
           .map(x => S(x, 300)).filter(Boolean).slice(0, 12);
         const due = /^\d{4}-\d{2}-\d{2}$/.test(body.due || '') ? body.due : daysAgo(-7);
@@ -2891,5 +2952,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

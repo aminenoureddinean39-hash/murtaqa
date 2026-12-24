@@ -201,6 +201,7 @@
           for (let i = 0; i < 6; i++) {
             const [row] = await rest('GET', at + '&select=data,updated_at');
             const n = JSON.parse(JSON.stringify(await fn(row ? row.data : null)));
+            if (!row) { await set(n); return n; }   // أوّل كتابة للوثيقة
             const done = await rest('PATCH', `${at}&updated_at=eq.${enc(row.updated_at)}&select=path`, { body: { data: splitPriv(col, n) }, headers: { prefer: 'return=representation' } });
             invalidate(col); memo.delete('d:' + path);
             if (done?.length) return n;

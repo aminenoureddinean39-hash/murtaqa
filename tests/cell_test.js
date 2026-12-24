@@ -85,19 +85,20 @@ const MOCK = `
   await as('officer');
   console.log('officer nav has cell:', await pg.$$eval('#nav button', b => b.map(x => x.dataset.k).includes('cell')), '| role label:', await pg.$eval('#who', e => e.textContent));
   await M(() => Murtaqa.go('cell')); await shot('cell-board-officer');
+  check('board opens the month that is due, not the running one', /الشهر الأول[\s\S]*لم يُكتب/.test(await pg.innerText('#view')) && await pg.getAttribute('[data-cellrep]', 'data-cellrep') === R(K1));
   // ---------- التذكير بتقرير الشهر ----------
   let ib = await inbox();
   check('inbox (officer): last finished month asked for', ib.includes('اكتب تقرير المتابعة وارفعه') && ib.includes('الشهر الأول') && !ib.includes('الشهر الثاني'), ib);
   await pg.click('.inbox-i:has-text("تقرير المتابعة")'); await pg.waitForSelector('#crform');
   check('inbox opens that month', await M(() => Murtaqa.state.arg) === R(K1));
-  const due = await M((cid) => { const g = Murtaqa.state.groups.find(x => x.club_id === cid).id, f = Murtaqa.office.cellDue;
+  const due = await M((cid) => { const g = Murtaqa.state.groups.find(x => x.club_id === cid).id, f = Murtaqa.cellDue;
     const s = (...d) => d.map(x => ({ group_id: g, date: x })), l = (...d) => d.map(([x, m]) => ({ group_id: g, date: x, month_label: m }));
     const rep = (period, status) => [{ club_id: cid, period, status }];
     return [f(cid, s('2026-11-05', '2026-11-26'), [], '2026-11-30'), f(cid, s('2026-11-05'), [], '2026-12-01'), f(cid, s('2026-11-05'), [], '2026-12-08'),
       f(cid, s('2026-11-05'), rep('m:2026-11', 'مسوّدة'), '2026-12-02'), f(cid, s('2026-11-05'), rep('m:2026-11', 'عند رئيس النادي'), '2026-12-02'),
       f(cid, l(['2026-11-05', 'أ']), [], '2026-12-02'), f(cid, l(['2026-11-05', 'أ']), [], '2026-12-03'), f(cid, l(['2026-11-05', 'أ']), rep('m:2026-11', 'معتمد'), '2026-12-03'),
-      f(cid, s('2026-05-05'), [], '2026-12-03'), f(cid, [], [], '2026-12-03')].map(x => x ? x.key + (x.late ? ' late' : '') + (x.begun ? ' begun' : '') : '-'); }, ids.club);
-  check('due rules', due.join(',') === '-,m:2026-11,m:2026-11 late,m:2026-11 begun,-,-,l:أ,-,-,-', due.join(','));
+      f(cid, s('2026-05-05'), [], '2026-12-03'), f(cid, [], [], '2026-12-03'), f(cid, s('2026-10-05', '2026-12-02'), [], '2026-12-05'), f(cid, s('2026-10-05'), rep('m:2026-11', 'عند رئيس النادي'), '2026-12-05'), f(cid, l(['2026-10-05', 'أ']), [], '2026-12-05')].map(x => x ? x.key + (x.late ? ' late' : '') + (x.begun ? ' begun' : '') : '-'); }, ids.club);
+  check('due rules', due.join(',') === '-,m:2026-11,m:2026-11 late,m:2026-11 begun,-,-,l:أ,-,m:2026-11,-,m:2026-11,-,m:2026-11', due.join(','));
   // ---------- لا يضيع ما كُتب في التقرير ----------
   const sumOf = () => M(async (a) => (await Murtaqa.api.get('/cell/report?club_id=' + a.split('|')[0] + '&period=' + encodeURIComponent(a.split('|')[1]))).report.summary || '', R(K1));
   await M(() => Murtaqa.go('cell')); await pg.waitForTimeout(300);
@@ -202,6 +203,31 @@ const MOCK = `
   await M((a) => Murtaqa.go('cell_report', a), R(K2)); await pg.waitForSelector('#crform');
   console.log('month 2 prev directives:', await pg.$$eval('.card h3', h => h.map(x => x.textContent).filter(t => t.includes('السابق'))), await pg.$$eval('.card:has(h3:text("السابق")) .cr-dir', e => e.length).catch(() => '?'));
   await shot('cell-report-month2');
+  // ---------- شهر لم ينتهِ، والسحب، والنزول، والشهر الصامت ----------
+  await M(async (g) => { await Murtaqa.docOf('visits', 'vk').set({ group_id: g.g1, club_id: g.club, date: '2026-12-05', by_id: 'officer', by_name: 'المتابع ياسين', scores: {}, total: 70 }); await Murtaqa.docOf('visits', 'vold').set({ group_id: g.g2, club_id: g.club, date: '2026-11-05', by_id: 'officer', scores: {}, total: 40 }); Murtaqa.render(); }, ids); await pg.waitForTimeout(500);
+  const vw = await pg.innerText('#view'); check('visits of this month only, per group', /نُزل إلى 1 من 2/.test(vw) && /5 ديسمبر · 70٪/.test(vw) && !/40٪/.test(vw) && /لم يُزر/.test(vw));
+  check('running month announced', /لم ينتهِ «الشهر الثاني» بعد/.test(vw)); await shot('cell-running-month', false);
+  await pg.fill('#f_summary', 'حصيلة مبكّرة'); await pg.click('#cr-submit'); await pg.waitForTimeout(250); check('raising early asks first', /الشهر لم ينتهِ/.test(await pg.innerText('body'))); await pg.click('[data-n]'); await pg.waitForTimeout(250);
+  const S2 = () => M(async (a) => Murtaqa.api.get('/cell/report?club_id=' + a.split('|')[0] + '&period=' + encodeURIComponent(a.split('|')[1])), R(K2));
+  check('and may be put off', (await S2()).report.status !== 'عند رئيس النادي');
+  await pg.click('#cr-submit'); await pg.waitForTimeout(250); await pg.click('[data-y]'); await pg.waitForTimeout(350); await pg.click('[data-y]'); await pg.waitForTimeout(600);
+  let s2 = await S2(); check('raised, visits frozen with it', s2.report.status === 'عند رئيس النادي' && s2.report.snapshot.groups.find(g => g.id === ids.g1).visits.length === 1 && s2.powers.withdraw);
+  await as('head'); await M((a) => Murtaqa.go('cell_report', a), R(K2)); await pg.waitForSelector('#cr-approve'); check('head cannot withdraw', !(await pg.$('#cr-withdraw')) && /ليس|لا يُسحب|عندك/.test(await tryErr((c, k) => Murtaqa.api.post('/cell/report/' + c + '/withdraw', { period: k }), ids.club, K2)));
+  const seen = s2.report.history.length;
+  await as('officer'); await M((a) => Murtaqa.go('cell_report', a), R(K2)); await pg.waitForSelector('#cr-withdraw'); await shot('cell-withdraw', false); await pg.click('#cr-withdraw'); await pg.waitForTimeout(250); await pg.click('[data-y]'); await pg.waitForTimeout(500);
+  s2 = await S2(); check('withdrawn: back to a live draft, text kept', s2.report.status === 'مسوّدة' && !s2.frozen && s2.report.summary === 'حصيلة مبكّرة' && !!(await pg.$('#crform')));
+  await as('head'); check('head: withdrawn report cannot be approved', /ليس هذا التقرير/.test(await tryErr((c, k) => Murtaqa.api.post('/cell/report/' + c + '/review', { period: k, decision: 'approve' }), ids.club, K2)));
+  await as('officer'); await M((c, ) => Murtaqa.api.post('/cell/report/' + c[0] + '/submit', { period: c[1], summary: 'حصيلة ثانية' }), [ids.club, K2]);
+  await as('head'); check('head: an older copy cannot be approved', /تغيّر التقرير بعد أن فتحته/.test(await tryErr((c, k, n) => Murtaqa.api.post('/cell/report/' + c + '/review', { period: k, decision: 'approve', seen: n }), ids.club, K2, seen)));
+  await M((c) => Murtaqa.api.post('/cell/report/' + c[0] + '/review', { period: c[1], decision: 'approve' }), [ids.club, K2]);
+  await as('officer'); check('officer: no withdrawing once approved', /بعد أن اعتُمد/.test(await tryErr((c, k) => Murtaqa.api.post('/cell/report/' + c + '/withdraw', { period: k }), ids.club, K2)));
+  // نادٍ اجتمع في أكتوبر وديسمبر، ولم يجتمع في نوفمبر
+  await M(async (o) => { await Murtaqa.docOf('groups', 'gs').set({ name: 'فوج الصمت', club_id: o, status: 'نشط' }); await Murtaqa.docOf('sessions', 'q1').set({ group_id: 'gs', date: '2026-10-10', rows: {} }); await Murtaqa.docOf('sessions', 'q2').set({ group_id: 'gs', date: '2026-12-10', rows: {} });
+    await Murtaqa.docOf('access', 'off2').set({ name: 'متابع ثانٍ', role: 'club_followup', club_id: o, modules: ['manhal'], status: 'active' }); }, ids.other);
+  await as('off2'); ib = await inbox(); check('month without any session is asked for', /نوفمبر 2026/.test(ib), ib); await pg.click('.inbox-i:has-text("تقرير المتابعة")'); await pg.waitForSelector('#crform');
+  check('and opens, listed among the months, saying so', /لم تُسجَّل في هذا الشهر أيّ حصّة/.test(await pg.innerText('#view')) && await pg.inputValue('#cr-period') === 'm:2026-11'); await shot('cell-silent', false);
+  await M((o) => Murtaqa.go('cell_report', o), ids.other); await pg.waitForTimeout(500); check('no month given: the due one', await pg.inputValue('#cr-period') === 'm:2026-11');
+  await M(async () => { for (const p of ['groups/gs', 'sessions/q1', 'sessions/q2', 'access/off2']) await Murtaqa.docOf(...p.split('/')).delete(); });
   // ---------- 7) المربّي ----------
   await as('mentor');
   console.log('mentor nav has cell:', await pg.$$eval('#nav button', b => b.map(x => x.dataset.k).includes('cell')));

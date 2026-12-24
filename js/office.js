@@ -1909,25 +1909,6 @@
   const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
 
-  /* تقرير المتابعة الذي حان وقته: آخر شهر انتهى وفيه حصص ولم يُرفع تقريره.
-     الشهر التربوي ينتهي ببدء الذي بعده أو بمضيّ أربعة أسابيع على أوّل حصصه؛ والشهر الميلاديّ بانقضائه. */
-  function cellDue(cid, sessions, cells, t0 = today()) {
-    const plus = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-    const gids = new Set(st().groups.filter(g => g.club_id === cid).map(g => g.id));
-    const per = M.periodsOf(sessions.filter(s => gids.has(s.group_id) && s.date && s.date <= t0));
-    const list = per.labels.length ? per.labels : per.months;
-    const ended = list.map((p, i) => {
-      if (p.kind === 'month') return { ...p, end: plus(p.start, 32).slice(0, 7) + '-01' };
-      const four = plus(p.start, 28), next = list[i + 1]?.start;
-      return { ...p, end: next && next < four ? next : four };
-    }).filter(p => p.end <= t0 && p.start >= plus(t0, -75));
-    const p = ended[ended.length - 1]; if (!p) return null;
-    const keys = p.kind === 'month' ? [p.key] : [p.key, 'm:' + p.start.slice(0, 7)];
-    const mine = cells.filter(r => r.club_id === cid && keys.includes(r.period));
-    if (mine.some(r => r.status && r.status !== 'مسوّدة')) return null;
-    return { key: mine[0]?.period || p.key, name: mine[0]?.period_name || p.name, begun: !!mine.length, late: plus(p.end, 7) <= t0 };
-  }
-
   async function collect() {
     if (M.onlyRaheel()) return [];
     const out = [], t0 = today(), allow = M.allowedViews();
@@ -1985,7 +1966,7 @@
       if (r.status === 'عند المتابع المركزي' && (st().admin || M.has('followup'))) out.push({ g: 'appr', t: 'اعتمد تقرير المتابعة اعتمادًا نهائيًّا', s: `${M.clubName(r.club_id)} · ${per}`, urg: 'warn', view: 'cell_report', arg: `${r.club_id}|${r.period || ''}` });
       if (r.status === 'مُعاد للتعديل' && mineClub && M.has('club_followup')) out.push({ g: 'rep', t: 'أُعيد إليك تقرير المتابعة للتعديل', s: per, urg: 'bad', view: 'cell_report', arg: `${r.club_id}|${r.period || ''}` });
     }
-    const cd = cfClub && cellDue(cfClub, sessions, cells);
+    const cd = cfClub && M.cellDue(cfClub, sessions, cells);
     if (cd) out.push({ g: 'rep', t: cd.begun ? 'أكمل تقرير المتابعة وارفعه' : 'اكتب تقرير المتابعة وارفعه', s: cd.name, urg: cd.late ? 'bad' : 'warn', view: 'cell_report', arg: `${cfClub}|${cd.key}` });
     // الإعلام: منشور جاهز حان موعده
     for (const p of posts.filter(x => x.status === 'جاهز' && (x.date || t0) <= t0 && O.canTg(x.club_id) && own(x.club_id)))
@@ -2005,7 +1986,7 @@
     const rank = { bad: 0, warn: 1, '': 2 };
     return out.sort((a, b) => rank[a.urg || ''] - rank[b.urg || '']);
   }
-  M.office.pending = collect; M.office.cellDue = cellDue;
+  M.office.pending = collect;
 
   M.route('inbox', async (view) => {
     const xs = await collect();
