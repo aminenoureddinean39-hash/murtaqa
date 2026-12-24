@@ -400,6 +400,23 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('bottom button saves and clears the mark', /حُفظت/.test(await pg.textContent('#save-state')) && await stOf() === 'متأخر');
   await M(() => Murtaqa.go('hub')); await pg.waitForTimeout(200); check('after saving: no question', !(await ask()));
 
+  // ---------- صدق الأرقام: ما لم يُسجَّل لا يظهر صفرًا، ولا «undefined» ولا تاريخ خام ----------
+  const tr = await M(async () => { const g = Murtaqa.state.scope.groups[0], a = Murtaqa.api, q = '?group_id=' + g + '&period=' + encodeURIComponent('m:2026-01');
+    const one = async () => { const m = await a.get('/reports/monthly' + q), p = await a.get('/reports/parent' + q), f = await a.get('/members/hm1');
+      return { ward: m.summary.ward, n: m.summary.ward_n, pres: m.summary.presents, row: m.rows.find(x => x.id === 'hm1').ward, par: p.members.find(x => x.id === 'hm1').ward.length, prof: f.ward.n }; };
+    const before = await one(); const s = await a.get('/sessions/hs1'), key = Murtaqa.wardFor(s.session.level)[0].key;
+    await a.put('/sessions/hs1', { rows: s.rows.map(r => r.member_id === 'hm1' ? { ...r, state: 'حاضر', ward: { [key]: [1, 1, 1, 1, 1, 1, 1] } } : { ...r, state: 'حاضر' }) });
+    return { before, after: await one() }; });
+  check('ward not recorded: no figure anywhere', tr.before.ward === null && tr.before.n === 0 && tr.before.row === null && tr.before.par === 0 && tr.before.prof === 0, JSON.stringify(tr.before));
+  check('ward recorded for one: counted for that one only', tr.after.n === 1 && tr.after.pres > 1 && tr.after.ward > 0 && tr.after.row === tr.after.ward && tr.after.par > 0, JSON.stringify(tr.after));
+  const raw = []; for (const [v, a] of [['sessions'], ['session', hs], ['group', await M(() => Murtaqa.state.scope.groups[0])], ['monthly', await M(() => Murtaqa.state.scope.groups[0])], ['reports'], ['dashboard'], ['members']]) {
+    await go(v, a); const x = await pg.textContent('#view'); if (/undefined|NaN|\b\d{4}-\d\d-\d\d\b/.test(x)) raw.push(v + ': ' + x.match(/.{12}(undefined|NaN|\d{4}-\d\d-\d\d)/)?.[0]); }
+  check('no raw values or raw dates on the mentor pages', !raw.length, raw.join(' | '));
+  await go('session', hs); await pg.waitForSelector('#att');
+  check('attendance: every box inside the card on phone', await M(() => { const c = document.querySelector('#att').closest('.tw').getBoundingClientRect(); return [...document.querySelectorAll('#att input:not([type=radio]), #att .wtoggle')].every(e => { const r = e.getBoundingClientRect(); return r.left >= c.left && r.right <= c.right; }); }));
+  await go('sessions'); await pg.click('.lite tbody tr td.l1'); await pg.waitForTimeout(300);
+  check('phone list: tapping the row opens the session', await M(() => Murtaqa.state.view) === 'session');
+
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
   log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));

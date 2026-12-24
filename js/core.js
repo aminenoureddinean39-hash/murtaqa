@@ -74,7 +74,7 @@ const Murtaqa = (() => {
   // خطّ بياني لسلسلة واحدة: [{label, value}] القيم نسب مئوية
   function lineChart(points, { h = 150, label = '' } = {}) {
     if (!points.length) return '<div class="empty">لا بيانات بعد.</div>';
-    const w = 600, padX = 34, padY = 18, innerW = w - padX * 2, innerH = h - padY * 2;
+    const w = 600, padX = 48, padY = 20, innerW = w - padX * 2, innerH = h - padY * 2;
     const n = points.length;
     const x = (i) => padX + (n === 1 ? innerW / 2 : (innerW * i) / (n - 1));
     const y = (v) => padY + innerH - (Math.max(0, Math.min(100, v)) / 100) * innerH;
@@ -82,11 +82,11 @@ const Murtaqa = (() => {
     const area = `${d} L${x(n - 1).toFixed(1)},${padY + innerH} L${x(0).toFixed(1)},${padY + innerH} Z`;
     const grid = [0, 50, 100].map(v =>
       `<line class="axis" x1="${padX}" x2="${w - padX}" y1="${y(v)}" y2="${y(v)}"/>
-       <text x="${w - padX + 5}" y="${y(v) + 4}" font-size="10">${v}٪</text>`).join('');
+       <text x="${w - padX + 5}" y="${y(v) + 4}" font-size="17">${v}٪</text>`).join('');
     const dots = points.map((p, i) =>
       `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.4"><title>${esc(p.label)}: ${p.value}٪</title></circle>`).join('');
-    const labels = points.map((p, i) => (n <= 8 || i % 2 === 0)
-      ? `<text x="${x(i).toFixed(1)}" y="${h - 2}" font-size="9.5" text-anchor="middle">${esc(p.short || p.label)}</text>` : '').join('');
+    const labels = points.map((p, i) => (n <= 6 || i % 2 === (n - 1) % 2)
+      ? `<text x="${x(i).toFixed(1)}" y="${h + 3}" font-size="17" text-anchor="middle">${esc(p.short || p.label)}</text>` : '').join('');
     return `<svg class="chart" viewBox="0 0 ${w} ${h + 6}" role="img" aria-label="${esc(label)}">
       ${grid}<path class="area" d="${area}"/><path class="line" d="${d}"/>${dots}${labels}</svg>`;
   }
@@ -188,6 +188,8 @@ const Murtaqa = (() => {
     if (r?.ward) return 0;
     return B(r?.[it.key]);
   }
+  // سُجّل وِرده؟ ما لم يُسجَّل لا يدخل في المعدّل، فلا يظهر من لم يُسأل كأنّه مقصّر
+  const wardRec = (r) => !!r?.ward || state.ward.some(it => B(r?.[it.key]));
   const countAr = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
   // حصيلة بند على مجموعة صفوف (حصص حضرها الراحلة)
   function wardAgg(recs, it) {
@@ -520,6 +522,7 @@ const Murtaqa = (() => {
       marks++;
       if (r.state !== 'حاضر' && r.state !== 'متأخر') continue;
       presents++;
+      if (!wardRec(r)) continue;
       w.n++;
       for (const item of state.ward) w[item.key] = (w[item.key] || 0) + rowFrac(r, item);
     }
@@ -583,6 +586,9 @@ const Murtaqa = (() => {
 
   /* ---------- التقرير الشهري ---------- */
   const AR_MONTHS = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  // «21 ديسمبر»، ومع السنة إن لم تكن سنتنا (أو طُلبت: للأوراق المطبوعة)
+  const dt = (iso, year) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return iso || '';
+    return `${+m[3]} ${AR_MONTHS[+m[2] - 1] || m[2]}${year || m[1] !== today().slice(0, 4) ? ' ' + m[1] : ''}`; };
   const monthName = (ym) => { const [y, m] = ym.split('-'); return `${AR_MONTHS[Number(m) - 1] || m} ${y}`; };
   // الفترات: الشهور التربوية (بالاسم) مرتّبة بأوّل حصة فيها، ثمّ الشهور الميلادية
   function periodsOf(sessions) {
@@ -621,8 +627,9 @@ const Murtaqa = (() => {
     const rows = people.map(m => {
       const recs = ss.map(s => s.rows?.[m.id]).filter(r => r && r.state);
       const c = (st) => recs.filter(r => r.state === st).length;
-      const wardDone = recs.filter(r => PRESENT(r.state)).reduce((a, r) => a + items.reduce((b, it) => b + rowFrac(r, it), 0), 0);
-      const wardMax = recs.filter(r => PRESENT(r.state)).length * items.length;
+      const wrecs = recs.filter(r => PRESENT(r.state) && wardRec(r));
+      const wardDone = wrecs.reduce((a, r) => a + items.reduce((b, it) => b + rowFrac(r, it), 0), 0);
+      const wardMax = wrecs.length * items.length;
       return { id: m.id, full_name: m.full_name, code: m.code, status: m.status, world_stage: m.world_stage,
         total: recs.length, present: c('حاضر'), late: c('متأخر'), excused: c('غائب بعذر'), absent: c('غائب'),
         rate: recs.length ? pct(c('حاضر') + c('متأخر'), recs.length) : null,
@@ -644,7 +651,7 @@ const Murtaqa = (() => {
       prev: prev ? { key: prev.key, name: prev.name, sessions: ps.length, rate: rate(ps) } : null,
       periods: per,
       summary: { sessions: ss.length, rate: rate(ss), marks: t.marks, presents: t.presents, members: people.length,
-        ward: t.w.n ? Math.round(wardItems.reduce((a, x) => a + x.value, 0) / (wardItems.length || 1)) : null,
+        ward: t.w.n ? Math.round(wardItems.reduce((a, x) => a + x.value, 0) / (wardItems.length || 1)) : null, ward_n: t.w.n,
         followups: fus.filter(f => mids.has(f.member_id) && fuIn(f)).length,
         tasks_opened: tIn.filter(x => inside(x.created)).length,
         tasks_closed: tIn.filter(x => x.status === TASK_DONE && inside(x.closed)).length,
@@ -668,7 +675,7 @@ const Murtaqa = (() => {
         const all = mats.reduce((a, m) => a + m.good * 2 + m.mid, 0), mx = mats.reduce((a, m) => a + m.n * 2, 0);
         return { score: mx ? Math.round(all / mx * 100) : null, materials: mats, weak: byM.filter(x => x.low > 0).sort((a, b) => b.low - a.low), notes: ath.map(s => s.review_notes).filter(Boolean) };
       })(),
-      axes: { now: [...coveredNow], never: state.axes.map(a => a.name).filter(n => !coveredEver.has(n)) },
+      axes: { any: state.axes.length > 0, now: [...coveredNow], never: state.axes.map(a => a.name).filter(n => !coveredEver.has(n)) },
       ward: wardItems, rows,
       alerts: alertsFor(people, gs.filter(s => !to || s.date <= to), fus).map(a => ({ full_name: a.full_name, reasons: a.reasons.filter(r => r !== 'تُوبع حديثًا') })).filter(a => a.reasons.length),
       note: note ? { wins: note.wins, hard: note.hard, plan: note.plan, author: note.author, updated: note.updated } : null
@@ -695,7 +702,7 @@ const Murtaqa = (() => {
     const marks = sum(r => r.summary.marks), presents = sum(r => r.summary.presents);
     const pt = tally(prev ? cs.filter(s => inPeriod(s, prev.key)) : []);
     const wardW = met.filter(r => r.summary.ward != null);
-    const ward = wardW.length ? Math.round(wardW.reduce((a, r) => a + r.summary.ward * r.summary.presents, 0) / (wardW.reduce((a, r) => a + r.summary.presents, 0) || 1)) : null;
+    const ward = wardW.length ? Math.round(wardW.reduce((a, r) => a + r.summary.ward * r.summary.ward_n, 0) / (wardW.reduce((a, r) => a + r.summary.ward_n, 0) || 1)) : null;
     const dates = met.flatMap(r => [r.period.from, r.period.to]).filter(Boolean).sort();
     const levels = ['بنيان', 'رواسي', 'رسوخ'].map(lv => {
       const rs = met.filter(r => r.group.level === lv);
@@ -1267,9 +1274,10 @@ const Murtaqa = (() => {
         material_1: s.material_1, material_2: s.material_2, ...(s.rows?.[p[1]] || {}) }));
       const marked = history.filter(h => h.state);
       const presentH = marked.filter(h => PRESENT(h.state));
-      const w = { n: presentH.length };
-      for (const item of state.ward) w[item.key] = presentH.reduce((a, h) => a + rowFrac(h, item), 0);
-      const wardDetail = wardFor(g?.level).map(it => wardAgg(presentH, it));
+      const wardH = presentH.filter(wardRec);
+      const w = { n: wardH.length };
+      for (const item of state.ward) w[item.key] = wardH.reduce((a, h) => a + rowFrac(h, item), 0);
+      const wardDetail = wardFor(g?.level).map(it => wardAgg(wardH, it));
       const followups = (await rowsOf('followups')).filter(f => f.member_id === p[1])
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
       return {
@@ -1858,7 +1866,7 @@ const Murtaqa = (() => {
           const c = (st) => recs.filter(r => r.state === st).length;
           return { id: m.id, full_name: m.full_name, guardian_name: m.guardian_name || null, guardian_phone: m.guardian_phone || null,
             held: ss.length, marked: recs.length, present: c('حاضر'), late: c('متأخر'), excused: c('غائب بعذر'), absent: c('غائب'),
-            ward: pres.length ? items.map(it => wardAgg(pres, it)) : [],
+            ward: pres.some(wardRec) ? items.map(it => wardAgg(pres.filter(wardRec), it)) : [],
             word: mnotes.find(n => n.id === noteId(m.id, key))?.word || '' };
         })
       };
@@ -1978,7 +1986,7 @@ const Murtaqa = (() => {
         byDate[s.date].presents += v.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length;
       }
       const trend = Object.keys(byDate).sort().slice(-10)
-        .map(d => ({ label: d, short: d.slice(5).replace('-', '/'), value: pct(byDate[d].presents, byDate[d].marks) }));
+        .map(d => ({ label: dt(d), short: `${+d.slice(8)}/${+d.slice(5, 7)}`, value: pct(byDate[d].presents, byDate[d].marks) }));
       // العوالم الثلاثة
       const mine = members.filter(m => okGroup(m.group_id));
       const stages = ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية']
@@ -1992,7 +2000,7 @@ const Murtaqa = (() => {
         return { ...c, groups_count: gs.length, ...t };
       }).filter(c => c.groups_count > 0);
       const ward = state.ward.map(it => ({ label: it.label, value: pct(all.w[it.key] || 0, all.w.n || 0) }));
-      return { groups: rows, totals, ward, wardN: all.w.n, trend, stages, clubs, range: { from, to } };
+      return { groups: rows, totals, ward, wardN: all.w.n, trend, stages, clubs, range: { from: from === '2000-01-01' ? null : from, to: to === '2999-12-31' ? null : to } };
     }
 
     throw new Error('طلب غير معروف: ' + method + ' ' + path);
@@ -2444,7 +2452,7 @@ const Murtaqa = (() => {
     polish(view, key);
   }
 
-  /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة، وعدّ الأرقام عند الظهور */
+  /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة */
   const PARENT = { meeting: 'meetings', activity: 'activities', creport: 'creports', group: 'groups', session: 'sessions', visit: 'visits', cell_report: 'cell', monthly: 'reports',
     club_monthly: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', rowdoc: 'hub', lesson: 'library', prep: 'library' };
   function sectionOf(k) {
@@ -2461,18 +2469,10 @@ const Murtaqa = (() => {
       $('.phead', view).insertAdjacentHTML('afterend', `<details class="pg-help"><summary>ما هذه الصفحة؟</summary><p>${esc(help)}${allowedViews().includes('roles') ? ' <button class="btn-link" data-go="roles">الأدوار والمسارات</button>' : ''}</p></details>`);
       const b = $('.pg-help [data-go]', view); if (b) b.onclick = () => go('roles');
     }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    $$('.stat .v', view).forEach(el => {
-      const m = /^(\D*)(\d{1,6})(\D*)$/.exec(el.textContent.trim()); if (!m) return;
-      const to = +m[2]; if (to < 2) return;
-      const t0 = performance.now(), dur = 900;
-      const step = (t) => {
-        const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-        el.textContent = m[1] + Math.round(to * e) + m[3];
-        if (p < 1 && el.isConnected) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
+    // في القوائم المختصرة على الهاتف: السطر كلّه يفتح ما يفتحه زرّه الأوّل
+    if (!view.dataset.rowtap) { view.dataset.rowtap = '1'; view.addEventListener('click', (e) => {
+      const tr = e.target.closest('.lite tbody tr'); if (!tr || e.target.closest('button,a,input,select') || !matchMedia('(max-width:600px)').matches) return;
+      tr.querySelector('[data-go],[data-view]')?.click(); }); }
   }
 
   async function pendingVisit(screen, nm, myId) {
@@ -2814,7 +2814,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(/[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.', 'err');
   });
 
-  return { hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
+  return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };

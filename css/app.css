@@ -10,7 +10,7 @@
   --brand-soft:#E7F0EB; --brand-tint:#F2F7F4;
   --gold:#A67C2E; --gold-soft:#F7EFDD;
   --bg:#FBFAF7; --surface:#fff; --surface-2:#F7F5F0; --line:#E6E1D6; --line-2:#F0ECE3;
-  --ink:#16201C; --ink-2:#55605A; --ink-3:#8B948E;
+  --ink:#16201C; --ink-2:#55605A; --ink-3:#66706A;
   --ok:#1C7A50; --ok-soft:#E4F1EA; --warn:#9A6A12; --warn-soft:#FBF1DC;
   --bad:#95302F; --bad-soft:#FAE9E8;
   --r:16px; --r-s:10px; --r-xs:7px;
@@ -32,7 +32,7 @@
     --brand-soft:#1A2F26; --brand-tint:#16241E;
     --gold:#D4A94F; --gold-soft:#2A2315;
     --bg:#10150F; --surface:#171D19; --surface-2:#1D2420; --line:#2A322D; --line-2:#222A25;
-    --ink:#E9EFEA; --ink-2:#A3AFA8; --ink-3:#76817A;
+    --ink:#E9EFEA; --ink-2:#A3AFA8; --ink-3:#8E9A93;
     --ok:#4FBE8B; --ok-soft:#16281F; --warn:#D7A94B; --warn-soft:#2A2315;
     --bad:#E08A86; --bad-soft:#2C1A19;
     --sh:0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
@@ -44,7 +44,7 @@
     --brand-soft:#1A2F26; --brand-tint:#16241E;
     --gold:#D4A94F; --gold-soft:#2A2315;
     --bg:#10150F; --surface:#171D19; --surface-2:#1D2420; --line:#2A322D; --line-2:#222A25;
-    --ink:#E9EFEA; --ink-2:#A3AFA8; --ink-3:#76817A;
+    --ink:#E9EFEA; --ink-2:#A3AFA8; --ink-3:#8E9A93;
     --ok:#4FBE8B; --ok-soft:#16281F; --warn:#D7A94B; --warn-soft:#2A2315;
     --bad:#E08A86; --bad-soft:#2C1A19;
     --sh:0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
@@ -207,9 +207,9 @@ button svg,.btn svg{width:15px;height:15px}
   border-radius:var(--r-xs);background:var(--surface);color:var(--ink-2);white-space:nowrap;transition:.12s}
 .states label:hover{border-color:var(--brand-3)}
 .states input:checked+label{background:var(--brand);color:#fff;border-color:var(--brand)}
-.states input[value="غائب"]:checked+label{background:var(--bad);border-color:var(--bad);color:#fff}
-.states input[value="غائب بعذر"]:checked+label{background:var(--warn);border-color:var(--warn);color:#fff}
-.states input[value="متأخر"]:checked+label{background:var(--gold);border-color:var(--gold);color:#fff}
+.states input[value="غائب"]:checked+label{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+.states input[value="غائب بعذر"]:checked+label{background:var(--warn);border-color:var(--warn);color:var(--bg)}
+.states input[value="متأخر"]:checked+label{background:var(--gold);border-color:var(--gold);color:var(--bg)}
 .ward{display:flex;gap:.3rem;flex-wrap:wrap}
 .ward label{margin:0;display:inline-flex;align-items:center;gap:.25rem;font-size:.76rem;font-weight:600;color:var(--ink-2);
   cursor:pointer;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:.12rem .5rem;transition:.12s}
@@ -230,7 +230,7 @@ button svg,.btn svg{width:15px;height:15px}
 .msg{padding:.55rem .85rem;border-radius:var(--r-s);font-size:.86rem;margin-bottom:.8rem;font-weight:600}
 .msg.err{background:var(--bad-soft);color:var(--bad)}
 .msg.ok{background:var(--ok-soft);color:var(--ok)}
-.msg.info{background:var(--gold-soft);color:var(--gold)}
+.msg.info{background:var(--gold-soft);color:color-mix(in srgb,var(--gold) 55%,var(--ink))}
 .empty{text-align:center;color:var(--ink-3);padding:2.2rem 1rem;font-size:.9rem}
 .empty b{display:block;color:var(--ink-2);font-size:1rem;margin-bottom:.2rem}
 .muted{color:var(--ink-2);font-size:.84rem}
@@ -359,6 +359,18 @@ button svg,.btn svg{width:15px;height:15px}
 .alert-card>header h3::before{content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--bad);
   box-shadow:0 0 0 4px var(--bad-soft);margin-inline-end:.2rem}
 .alert-card .tag{margin-block:.1rem}
+/* قائمة مختصرة على الهاتف: l1 السطر الأوّل، l2 الثاني، le الطرف، lx للشاشة الواسعة، la زرّ يغني عنه لمس السطر */
+@media(max-width:600px){
+  .lite thead,.lite .lx,.lite .la,.lite td:empty{display:none}
+  .lite tbody tr{display:block;position:relative;padding:.7rem .85rem;padding-inline-end:7.2rem;border-bottom:1px solid var(--line-2);min-height:3.6rem;cursor:pointer}
+  .lite tbody tr:active{background:var(--surface-2)}
+  .lite td{display:inline;border:0;padding:0;margin-inline-end:.45rem;text-align:start}
+  .lite td.l2{font-size:.84rem;color:var(--ink-2)}
+  .lite td.l1+td.l2::before,.lite td.lx+td.l2::before{content:"\A";white-space:pre}
+  .lite td.l2~td.l2::before{content:"· ";white-space:normal}
+  .lite td.le{position:absolute;inset-inline-end:.85rem;top:50%;transform:translateY(-50%);margin:0;white-space:nowrap}
+  .lite td.le .btn-link{padding:.6rem .3rem}
+}
 @media(max-width:600px){
   .stack thead{display:none}
   .stack tr{display:grid;padding-block:.6rem;border-bottom:1px solid var(--line-2)}
@@ -718,7 +730,7 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 
 /* ======================= الحركة ======================= */
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#view>.phead,#view>.card,#view>.grid,#view>.hub,#view>.msg,#view>.tabs2,#view>section{animation:rise .5s var(--ease) both}
+#view>.phead,#view>.card,#view>.grid,#view>.hub,#view>.msg,#view>.tabs2,#view>section{animation:rise .24s var(--ease) both}
 #view>:nth-child(2){animation-delay:.04s} #view>:nth-child(3){animation-delay:.08s}
 #view>:nth-child(4){animation-delay:.12s} #view>:nth-child(n+5){animation-delay:.16s}
 .bar>i{transition:width .9s var(--ease)}
@@ -928,7 +940,7 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 
 /* ======================= لمسات الإخراج ======================= */
 /* عنوان القسم فوق عنوان الصفحة: خطّ ونقطة ذهبيّان */
-.kicker{display:flex;align-items:center;gap:.5rem;font-size:.78rem;font-weight:600;color:var(--gold);letter-spacing:.02em;margin-bottom:.15rem}
+.kicker{display:flex;align-items:center;gap:.5rem;font-size:.78rem;font-weight:600;color:color-mix(in srgb,var(--gold) 78%,var(--ink));letter-spacing:.02em;margin-bottom:.15rem}
 .kicker i{position:relative;width:26px;height:1px;background:currentColor;opacity:.7}
 .kicker i::before{content:"";position:absolute;inset-inline-start:-2px;top:-2.5px;width:6px;height:6px;border-radius:50%;background:currentColor}
 /* زرّ زجاجيّ في الواجهة */
@@ -1276,7 +1288,7 @@ td,th{line-height:1.6}
    وتبقى ألوان المشاريع في اللمسات (الأرقام والتبويب والشعار) لا في المساحات الكبيرة */
 :root[data-theme=dark],:root[data-theme=dark][data-proj]{
     --bg:#111017; --surface:#18171F; --surface-2:#1F1D28; --line:#2C2A36; --line-2:#23212C;
-    --ink:#ECEAF1; --ink-2:#ABA7B7; --ink-3:#7E7A8A;
+    --ink:#ECEAF1; --ink-2:#ABA7B7; --ink-3:#9893A5;
     --night:#16141E; --night-2:#1A1823; --night-3:#14121B; --night-4:#0F0E15;
     --chr-pattern:0; --chr-line:rgba(212,169,79,.14);
     --hub-bg:radial-gradient(900px 380px at 50% -8%, rgba(212,169,79,.10), transparent 62%),linear-gradient(170deg,#13121A 0%,#111017 55%,#0E0D14 100%);
@@ -1294,7 +1306,7 @@ td,th{line-height:1.6}
 @media (prefers-color-scheme: dark){
 :root:not([data-theme=light]),:root:not([data-theme=light])[data-proj]{
     --bg:#111017; --surface:#18171F; --surface-2:#1F1D28; --line:#2C2A36; --line-2:#23212C;
-    --ink:#ECEAF1; --ink-2:#ABA7B7; --ink-3:#7E7A8A;
+    --ink:#ECEAF1; --ink-2:#ABA7B7; --ink-3:#9893A5;
     --night:#16141E; --night-2:#1A1823; --night-3:#14121B; --night-4:#0F0E15;
     --chr-pattern:0; --chr-line:rgba(212,169,79,.14);
     --hub-bg:radial-gradient(900px 380px at 50% -8%, rgba(212,169,79,.10), transparent 62%),linear-gradient(170deg,#13121A 0%,#111017 55%,#0E0D14 100%);
@@ -1482,3 +1494,15 @@ tr.cr-gen td{background:var(--brand-tint)}
 .fmap>b{display:block;font-size:.85rem;margin:0 0 .3rem}
 .fmap .a-status{margin:0}
 .fmap .a-status i{font-style:normal;color:var(--ink-3)}
+
+/* أهداف اللمس على الهاتف: ما يُضغط بالإبهام لا يقلّ عن 36 بكسلًا */
+@media(max-width:600px){
+  .chip{min-height:36px;display:inline-flex;align-items:center}
+  .btn-s{min-height:38px}
+  .btn-link{padding-block:.5rem}
+  .tw>table:not(.stack):not(.lite):not(:has(input,select,textarea)){min-width:max-content}
+  .tw>table:not(.stack):not(.lite):not(:has(input,select,textarea)) td,.tw>table:not(.stack):not(.lite):not(:has(input,select,textarea)) th{max-width:15rem;overflow-wrap:break-word}
+}
+/* حشو الصفحات الفارغة على الهاتف، وتناسق زرّي الترويسة */
+@media(max-width:600px){ .empty{padding:1.3rem .8rem} .who .th-btn{min-width:38px;min-height:38px;justify-content:center} }
+.tag.gold{color:color-mix(in srgb,var(--gold) 70%,var(--ink))}

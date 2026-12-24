@@ -19,7 +19,7 @@
   const AR_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const dayName = (d) => { try { return AR_DAYS[new Date(d + 'T00:00:00').getDay()]; } catch { return ''; } };
   // التاريخ معزول الاتّجاه حتى لا ينقلب في سطر عربي
-  const dt = (d) => d ? '\u2066' + d + '\u2069' : '';
+  const dt = (d) => /^\d{4}-\d{2}-\d{2}/.test(d || '') ? M.dt(d) : d ? '\u2066' + d + '\u2069' : '';
   const dLong = (d) => d ? `${dayName(d)} ${dt(d)}` : '—';
 
   const head = (title, sub, actions = '') => `<div class="phead">
@@ -339,7 +339,7 @@
         ${O.stat('اجتماعات هذا الشهر', cm.filter(m => String(m.date).startsWith(O.ym())).length)}
         ${O.stat('أنشطة قادمة', upAct.length)}
       </div>
-      ${showWeekly ? O.card('التخطيط الأسبوعي', `<p class="muted" style="margin-top:0;font-size:.82rem">أسبوع ${esc(O.dt(O.isoWeek()))}${wk?.by ? ` · آخر تحديث: ${esc(wk.by)} ${esc(wk.at)}` : ''}</p>
+      ${showWeekly ? O.card('التخطيط الأسبوعي', `<p class="muted" style="margin-top:0;font-size:.82rem">هذا الأسبوع${wk?.by ? ` · آخر تحديث: ${esc(wk.by)} ${esc(wk.at)}` : ''}</p>
         <div class="of-week">${O.WEEKLY.map((t, i) => `<label class="chip ${wk?.checks?.[i] ? 'on' : ''}"><input type="checkbox" data-wk="${i}" ${wk?.checks?.[i] ? 'checked' : ''} ${O.live() ? '' : 'disabled'} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
         <div class="field" style="margin-top:.6rem"><label for="f_wknote">ملاحظة الأسبوع</label><textarea id="f_wknote" ${O.live() ? '' : 'disabled'}>${esc(wk?.note || '')}</textarea></div>
         ${O.live() ? '<button class="btn-s" data-wksave>حفظ</button>' : ''}`, { ic: 'calendar' }) : ''}
