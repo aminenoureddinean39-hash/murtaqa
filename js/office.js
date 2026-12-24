@@ -779,6 +779,9 @@
     const txt = (name, v, ph = '') => ed ? `<textarea name="${name}" placeholder="${esc(ph)}">${esc(v || '')}</textarea>` : `<p>${esc(nz(v, '—'))}</p>`;
     let n = 0;
     const sec = (t, body, cls = '') => `<section class="card a-sec ${cls}"><header><h2><span class="a-n">${++n}</span>${esc(t)}</h2></header>${body}</section>`;
+    // هاتف وليّ الراحلة لا يُنسخ في بطاقة النشاط (يقرؤها أعضاء المنظومة): يُجلب من ملفّه لمن يحقّ له وحده
+    const memPh = aw && (a.participants || []).some(p => p.pid) ? new Map((await M.rowsOf('members')).map(m => [m.id, M.canSeePrivate(m.group_id) ? m.guardian_phone || '' : null])) : new Map();
+    const phOf = (p) => p.pid ? memPh.get(p.pid) ?? null : p.gphone || '';
     const goals = a.goals || [], parts = a.participants || [], staff = a.staff || [], prog = a.program || [];
     const g = going(a), consents = g.filter(p => p.consent).length;
     const ratio = staff.length ? Math.ceil(g.length / staff.length) : null;
@@ -812,13 +815,14 @@
             <td>${ed && !p.pid ? `<input name="pt_n" value="${esc(p.name)}" placeholder="الاسم">` : `<b>${esc(p.name)}</b>`}<div class="muted" style="font-size:.72rem">${esc(p.group || (p.pid ? '' : 'من خارج الأفواج'))}</div></td>
             <td>${ed ? `<select name="pt_s">${PSTATE.map(s => `<option ${p.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : `<span class="tag ${p.state === 'مؤكَّد' ? 'ok' : p.state === 'معتذر' ? 'mut' : ''}">${esc(p.state)}</span>`}</td>
             <td><input type="checkbox" name="pt_c" ${p.consent ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td>
-            ${ed ? `<td><input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem"></td>` : ''}
+            ${ed ? `<td>${p.pid ? (phOf(p) === null ? '<span class="muted" style="font-size:.76rem">عند مربّيه</span>' : phOf(p) ? `<span dir="ltr">${esc(phOf(p))}</span>` : '<span class="muted" style="font-size:.76rem">غير مسجَّل</span>')
+              : `<input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem">`}</td>` : ''}
             <td>${ed ? `<input name="pt_t" value="${esc(p.team || '')}" style="max-width:7rem">` : esc(nz(p.team, '—'))}</td>
             ${ed ? `<td><button type="button" class="btn-link bad" data-ptdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لم يُسجَّل مشاركون بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-ptpick>${icon('users')} من الأفواج</button>
           <button type="button" class="btn-link" data-ptadd>${icon('plus')} مشارك من خارج الأفواج</button></div>
-          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف الوليّ لا يظهر إلّا لمن يدير النشاط. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`)}
+          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف وليّ الراحلة يظهر لمربّي فوجه ورئيس ناديه والإدارة وحدهم، ويُعدَّل من ملفّ الراحلة. فإن احتاجه المؤطّر طبع «قائمة المؤطّر» أحدُهم. ولا تكتب هاتف مشارك من خارج الأفواج إلا لحاجة. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`)}
       ${sec('المؤطّرون والمجموعات', `
         ${staff.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>المؤطّر</th><th>دوره</th>${ed ? '<th>الهاتف</th><th></th>' : ''}</tr></thead><tbody>
           ${staff.map((s, i) => `<tr data-sf><td>${ed ? `<input name="sf_n" value="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
@@ -900,7 +904,7 @@
           const old = parts.find(p => p.k === tr.dataset.k) || {};
           return M.clean({ k: tr.dataset.k, pid: tr.dataset.pid || null, name: tr.dataset.pid ? old.name : (O.S($('[name=pt_n]', tr)?.value, 120) || old.name), group: old.group || null,
             state: PSTATE.includes($('[name=pt_s]', tr)?.value) ? $('[name=pt_s]', tr).value : 'مسجَّل', consent: $('[name=pt_c]', tr).checked ? 1 : 0,
-            gphone: O.S($('[name=pt_ph]', tr)?.value, 40), team: O.S($('[name=pt_t]', tr)?.value, 60) });
+            gphone: tr.dataset.pid ? null : O.S($('[name=pt_ph]', tr)?.value, 40), team: O.S($('[name=pt_t]', tr)?.value, 60) });
         }).filter(p => p.name);
         out.staff = $$('[data-sf]', f).map(tr => M.clean({ name: O.S($('[name=sf_n]', tr)?.value, 120), role: O.S($('[name=sf_r]', tr)?.value, 60), phone: O.S($('[name=sf_p]', tr)?.value, 40) })).filter(x => x.name);
         out.program = $$('[data-pg]', f).map(tr => M.clean({ day: +($('[name=pg_d]', tr)?.value || 1), time: O.T($('[name=pg_h]', tr)?.value) || O.S($('[name=pg_h]', tr)?.value, 12), t: O.S($('[name=pg_t]', tr)?.value, 200), who: O.S($('[name=pg_w]', tr)?.value, 120) })).filter(x => x.t);
@@ -945,7 +949,7 @@
             actions: [{ label: 'إضافة', run: async (b) => {
               const picked = mem.filter(m => $(`[name="m_${m.id}"]`, b)?.checked);
               if (!picked.length) throw new Error('اختر مشاركًا واحدًا على الأقلّ');
-              await repaint(r => { for (const m of picked) r.participants.push(M.clean({ k: m.id, pid: m.id, name: m.full_name, group: groups.find(x => x.id === m.group_id)?.name || null, state: 'مسجَّل', consent: 0, gphone: m.guardian_phone || null })); });
+              await repaint(r => { for (const m of picked) r.participants.push(M.clean({ k: m.id, pid: m.id, name: m.full_name, group: groups.find(x => x.id === m.group_id)?.name || null, state: 'مسجَّل', consent: 0 })); });
             } }] });
         };
         // المؤطّرون من حسابات النادي (مربّون وأعضاء المكتب)
@@ -1013,7 +1017,7 @@
     if (pl) pl.onclick = () => O.openPrint('قائمة المؤطّر — ' + a.title, `<p>${esc(a.kind || '')} · ${esc(O.dLong(a.start))}${a.end ? ' ← ' + esc(a.end) : ''} · ${esc(a.place || '')} · التجمّع: ${esc(a.gather_place || '—')} ${esc(a.gather_time || '')}</p>
       <p><b>المؤطّرون:</b> ${staff.map(s => `${esc(s.name)}${s.role ? ' (' + esc(s.role) + ')' : ''}${s.phone ? ' ' + esc(s.phone) : ''}`).join(' · ') || '—'}</p>
       <table><thead><tr><th class="b">#</th><th>المشارك</th><th>المجموعة</th><th>هاتف الوليّ</th><th>الحالة الصحّية (باليد)</th><th class="b">إذن</th><th class="b">انطلق</th><th class="b">عاد</th></tr></thead><tbody>
-      ${[...g].sort((x, y) => String(x.team || '').localeCompare(String(y.team || ''), 'ar') || String(x.name).localeCompare(String(y.name), 'ar')).map((p, i) => `<tr><td class="b">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.team || '')}</td><td>${esc(p.gphone || '')}</td><td style="min-width:9rem"></td><td class="b">${p.consent ? '✓' : '✗'}</td><td class="b"></td><td class="b"></td></tr>`).join('')}</tbody></table>
+      ${[...g].sort((x, y) => String(x.team || '').localeCompare(String(y.team || ''), 'ar') || String(x.name).localeCompare(String(y.name), 'ar')).map((p, i) => `<tr><td class="b">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.team || '')}</td><td>${esc(phOf(p) || '')}</td><td style="min-width:9rem"></td><td class="b">${p.consent ? '✓' : '✗'}</td><td class="b"></td><td class="b"></td></tr>`).join('')}</tbody></table>
       <p style="font-size:.8rem">وثيقة خاصّة بالمؤطّرين: فيها هواتف الأولياء، وتُكتب فيها الحالة الصحّية باليد؛ لا تُنشر ولا تُترك، وتُتلف بعد النشاط.</p>`);
   });
   // ما ينتظر صاحب الحساب في الأنشطة: الاعتماد لمن يعتمد، والتحضير والتقييم لمن يدير البطاقة

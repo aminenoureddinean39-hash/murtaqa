@@ -86,6 +86,8 @@
       clear: () => tx('readwrite', s => s.clear()).catch(() => {}),
     };
   })();
+  // نسخ الجهاز التي حُفظت قبل عزل البيانات الشخصيّة تُمسح مرّة واحدة
+  if (localStorage.getItem('mq_cache_v') !== '2') idb.clear().then(() => { try { localStorage.setItem('mq_cache_v', '2'); } catch { /* لا تخزين */ } });
   /* ---------- المنظومة الحاليّة ----------
      كلّ حساب له مساحة تجريبيّة خاصّة، وقد يكون عضوًا في منظومة أو أكثر؛ والوثائق كلّها تُقرأ وتُكتب في المنظومة الحاليّة. */
   const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join', SEAT_KEY = 'mq_seat';
@@ -145,7 +147,22 @@
   const invalidate = (col) => { for (const k of memo.keys()) if (k === 'c:' + col || k.startsWith('d:' + col + '/')) memo.delete(k); };
   const enc = encodeURIComponent;
 
+  /* البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد) في جدول مستقلّ في الخادم (web-src/private.sql):
+     تصل مدموجةً في وثائقها لمن يحقّ له وحده، وتُرسل عند الحفظ في مفتاح _pii فيعزلها الخادم. */
+  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
+  const loadPriv = async (col, path = null) => (PRIV[col] ? await rest('POST', 'rpc/murtaqa_private', { body: { o: org, c: col, p: path } }) : null) || {};
+  const splitPriv = (col, data) => {
+    if (!PRIV[col]) return data;
+    const d = { ...data }, pii = {};
+    for (const k of PRIV[col]) { if (d[k] != null && d[k] !== '') pii[k] = String(d[k]); delete d[k]; }
+    return { ...d, _pii: pii };
+  };
+
   async function loadCollection(col) {
+    const [rows, priv] = await Promise.all([loadRows(col), loadPriv(col)]);
+    return PRIV[col] ? rows.map(r => priv[r.path] ? { ...r, data: { ...r.data, ...priv[r.path] } } : r) : rows;
+  }
+  async function loadRows(col) {
     const out = []; const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
       const rows = await rest('GET', `docs?select=path,data&org=eq.${enc(org)}&col=eq.${enc(col)}&order=path.asc&limit=${PAGE}&offset=${from}`);
@@ -162,13 +179,16 @@
       const get = async () => {
         const k = 'd:' + path, m = memo.get(k);
         if (m && Date.now() - m.t < TTL) return snap(path, await m.v);
-        const v = readThrough(k, async () => (await rest('GET', `docs?select=data&org=eq.${enc(org)}&path=eq.${enc(path)}`))[0]?.data ?? null);
+        const v = readThrough(k, async () => {
+          const [rows, priv] = await Promise.all([rest('GET', `docs?select=data&org=eq.${enc(org)}&path=eq.${enc(path)}`), loadPriv(col, path)]);
+          return rows[0] ? { ...rows[0].data, ...(priv[path] || {}) } : null;
+        });
         memo.set(k, { t: Date.now(), v }); v.catch(() => memo.delete(k));
         return snap(path, await v);
       };
       const set = async (data) => {
         invalidate(col); memo.delete('d:' + path);
-        await rest('POST', 'docs?on_conflict=org,path', { body: { org, path, data: JSON.parse(JSON.stringify(data ?? {})) },
+        await rest('POST', 'docs?on_conflict=org,path', { body: { org, path, data: splitPriv(col, JSON.parse(JSON.stringify(data ?? {}))) },
           headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
         invalidate(col);
       };

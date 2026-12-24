@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', 'dist'), OUT = path.join(__dirname, 'out');
 const KEY = 'sb_publishable_TESTKEY_abcdefghijklmnop';
-const users = {}, tokens = {}, docs = new Map(), askLog = [], confirmMail = {}; let owner = null; const hits = { refresh: 0, rest: 0 };
+const users = {}, tokens = {}, docs = new Map(), askLog = [], confirmMail = {}, badWrites = []; let owner = null; const hits = { refresh: 0, rest: 0 };
 const sess = (u) => { const at = 'at_' + crypto.randomBytes(8).toString('hex'), rt = 'rt_' + crypto.randomBytes(8).toString('hex');
   tokens[at] = u.id; tokens[rt] = u.id;
   return { access_token: at, refresh_token: rt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
@@ -22,6 +22,15 @@ const canWrite = (uid, o, p) => { const col = p.split('/')[0];
   if (col === 'access') return isAdmin(uid, o);
   if (col === 'access_requests') return (p === 'access_requests/' + uid && o === 'main') || isAdmin(uid, o);
   return isOwner(uid, o) || isMember(uid, o); };
+// البيانات الشخصيّة: القواعد نفسها التي في private.sql (وتُختبر هناك على Postgres فعليّ في tests/private_test.sh)
+const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
+const canPriv = (uid, o, p, d) => { const c = p.split('/')[0], a = isMember(uid, o) ? D('access/' + uid, o) : null;
+  if (isAdmin(uid, o) || ((c === 'access' || c === 'access_requests') && p === c + '/' + uid)) return true;
+  if (!a || !d) return false; const rs = a.roles || [a.role];
+  if (c === 'staff' && d.account_id === uid) return true;
+  if (c === 'members' && rs.some(r => r === 'mentor' || r === 'assistant') && (a.group_ids || []).includes(d.group_id)) return true;
+  return rs.includes('club_manager') && !!a.club_id && a.club_id === (c === 'access' ? d.club_id : D('groups/' + d.group_id, o)?.club_id); };
+const stripPriv = (p, d) => { const r = { ...d }; for (const k of PK[p.split('/')[0]] || []) delete r[k]; return r; };
 const myOrgs = (uid) => {
   const rel = {};
   for (const [id, o] of Object.entries(orgs)) if (isOwner(uid, id)) rel[id] = 'owner';
@@ -38,6 +47,10 @@ const newTrial = (uid) => { const t = Object.keys(orgs).find(id => orgs[id].owne
 function rpcCall(uid, fn, B) {
   const u = users[uid], deny = [403, { code: '42501', message: 'forbidden' }];
   switch (fn) {
+    case 'murtaqa_private': { const out = {};
+      for (const [k, d] of docs) { const [o, p] = k.split('::'), c = p.split('/')[0]; if (o !== B.o || c !== B.c || (B.p && p !== B.p) || !canPriv(uid, o, p, d)) continue;
+        const v = Object.fromEntries(PK[c].filter(x => d[x] != null).map(x => [x, d[x]])); if (Object.keys(v).length) out[p] = v; }
+      return [200, out]; }
     case 'murtaqa_is_owner': return [200, isOwner(uid, B.o || 'main')];
     case 'murtaqa_my_orgs': return [200, myOrgs(uid)];
     case 'murtaqa_start':
@@ -151,13 +164,16 @@ const srv = http.createServer((q, r) => {
           const off = +(u.searchParams.get('offset') || 0), lim = Math.min(+(u.searchParams.get('limit') || 1000), 1000);
           rows = rows.slice(off, off + lim);
           const sel = u.searchParams.get('select');
-          return send(r, 200, rows.map(([p, d]) => sel === 'data' ? { data: d } : { path: p, data: d }));
+          return send(r, 200, rows.map(([p, d]) => sel === 'data' ? { data: stripPriv(p, d) } : { path: p, data: stripPriv(p, d) }));
         }
         if (q.method === 'POST') {
           if (!/^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/.test(B.path)) return send(r, 400, { code: '23514', message: 'check' });
           if (!B.org || u.searchParams.get('on_conflict') !== 'org,path') return send(r, 400, { code: '42P10', message: 'no unique constraint matching' });
           if (!canWrite(uid, B.org, B.path)) return send(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
-          docs.set(K(B.org, B.path), B.data); return send(r, 201);
+          const old = D(B.path, B.org), { _pii, ...nd } = B.data, ks = PK[B.path.split('/')[0]] || [];
+          if (ks.length && !_pii) { badWrites.push(B.path); }
+          const keep = old ? Object.fromEntries(ks.filter(x => old[x] != null).map(x => [x, old[x]])) : {};
+          docs.set(K(B.org, B.path), { ...nd, ...(_pii && canPriv(uid, B.org, B.path, nd) && (!old || canPriv(uid, B.org, B.path, old)) ? _pii : keep) }); return send(r, 201);
         }
         if (q.method === 'DELETE') { const p = eq('path'), o = eq('org'); if (o && canWrite(uid, o, p)) docs.delete(K(o, p)); return send(r, 204); }
       }
@@ -299,6 +315,17 @@ const srv = http.createServer((q, r) => {
   await out(); await signup('عمر الفاروق', 'omar2@x.org', 'pass-8888'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
   { const oid = Object.values(users).find(x => x.email === 'omar2@x.org').id, a = D('access/' + oid);
     check(a?.name === 'عمر' && a.role === 'mentor' && a.group_ids?.includes(seatsIds.gb) && D('staff/' + omarId).account_id === oid && !invites['main::omar2@x.org'], 'mentor email → linked to his group on first login'); }
+  // البيانات الشخصيّة: المربّي يرى رواحل فوجه وحدهم ويعدّلها، وحفظه لا يمسّ غيرها
+  { docs.set(K('main', 'members/pv1'), { full_name: 'خاصّ أ', group_id: seatsIds.gb, phone: '0551', guardian_phone: '0661', status: 'نشط' });
+    docs.set(K('main', 'members/pv2'), { full_name: 'خاصّ ب', group_id: 'gx', phone: '0772', status: 'نشط' });
+    await pg.waitForTimeout(4200);
+    const r = await M(async () => { const m = await Murtaqa.rowsOf('members'); return [m.find(x => x.id === 'pv1'), m.find(x => x.id === 'pv2')]; });
+    check(r[0]?.phone === '0551' && r[0].guardian_phone === '0661' && r[1] && r[1].phone === undefined, 'private data: own group visible, others absent');
+    const cur = r[0]; await M(m => Murtaqa.api.put('/members/pv1', { ...m, phone: '0559', guardian_phone: '' }), cur);
+    check(D('members/pv1').phone === '0559' && !D('members/pv1').guardian_phone && !('_pii' in D('members/pv1')), 'mentor edits and erases private data');
+    await M(async () => { const x = await Murtaqa.oneOf('members', 'pv2'); const { id, ...d } = x; await Murtaqa.docOf('members', id).set({ ...d, notes: 'ن' }); });
+    check(D('members/pv2').phone === '0772' && D('members/pv2').notes === 'ن', 'saving without the right keeps the hidden phone');
+    docs.delete(K('main', 'members/pv1')); docs.delete(K('main', 'members/pv2')); }
   // تأكيد البريد مفعّل: رسالة، ثمّ إعادة إرسال، ثمّ دخول من الرابط مع بقاء الدعوة
   await out(); confirmMail.on = true; await pg.goto('http://localhost:8780/?join=KEEPME'); await pg.waitForSelector('.mq-form');
   await signup('مسجّل جديد', 'conf@x.org', 'pass-6666'); await pg.waitForSelector('.msg.info');
@@ -409,6 +436,7 @@ const srv = http.createServer((q, r) => {
   check(askLog.at(-1)?.web === true && await M(() => !document.querySelector('.lib-wsrc, .lib-ans a[href^="http"]')), 'web ask: documenting searches, no outside links under the answer');
   await shot('w_m_ask');
   await pg.click('#who [data-mq-out]').catch(() => {});
+  check(!badWrites.length, 'every write separates private data ' + badWrites.join(' '));
   console.log('REST calls:', hits.rest);
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await br.close(); srv.close();

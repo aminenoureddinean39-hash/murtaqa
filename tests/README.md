@@ -31,8 +31,8 @@ node tests/run_all.js roles_test       # اختبار واحد
 يحتاج Postgres محلّيًّا وحزمة `pg`:
 
 ```sh
-psql -U postgres -f tests/sync/setup.sql      # يُنشئ قاعدة synct (شغّله وأنت متّصل بقاعدة postgres)
-cd tests/sync && npm i pg && PGPASSWORD=... node sync_test.js
+sh tests/private_test.sh        # قواعد البيانات الشخصيّة على Postgres فعليّ مؤقّت
+sh tests/private_test.sh sync   # المزامنة (تحتاج: npm i pg)
 ```
 
 ## اختبار دالّة المساعد (Deno)

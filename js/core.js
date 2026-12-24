@@ -314,6 +314,15 @@ const Murtaqa = (() => {
     return clean(o);
   }
 
+  // من لا يرى البيانات الشخصيّة لا يغيّرها بالحفظ
+  const memberPrivate = (body, cur, see) => {
+    if (!see && ['birth_date', 'phone', 'guardian_phone', 'address'].some(k => body[k] && String(body[k]) !== String(cur[k] || '')))
+      throw new Error('الهاتف والعنوان وتاريخ الميلاد يكتبها مربّي الفوج أو رئيس ناديه أو الإدارة');
+    return see
+    ? { birth_date: S(body.birth_date, 10), phone: S(body.phone, 40), guardian_phone: S(body.guardian_phone, 40), address: S(body.address, 200) }
+    : { birth_date: cur.birth_date, phone: cur.phone, guardian_phone: cur.guardian_phone, address: cur.address };
+  };
+
   async function newCode(members) {
     const used = new Set(members.map(m => m.code));
     const ab = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -372,6 +381,10 @@ const Murtaqa = (() => {
   // إدارة الفوج نفسه (بياناته وطاقمه وحذف رواحله ونقلهم بين الأفواج): لصفات النادي فما فوقها
   const canManageGroup = (gid) => !state.suspended && state.writable && (state.admin || has('followup')
     || (['club_manager', 'club_followup'].some(has) && okClubLead(groupClub(gid))));
+  // البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد): للإدارة، ورئيس النادي في ناديه؛ وللمربّي ومساعده في رواحل فوجهما.
+  // القاعدة نفسها مفروضة في الخادم (web-src/private.sql)، وهذه للواجهة
+  const canSeeStaffPrivate = (gid) => state.admin || (has('club_manager') && !!state.user.club_id && groupClub(gid) === state.user.club_id);
+  const canSeePrivate = (gid) => canSeeStaffPrivate(gid) || (['mentor', 'assistant'].some(has) && sc().groups.includes(gid));
   const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف رواحل ولا يحذف حصصًا
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
@@ -1144,8 +1157,9 @@ const Murtaqa = (() => {
     if (path === '/staff' && method === 'POST') {
       needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
-      const id = uid(), email = await seatMail(body.email);
-      await docOf('staff', id).set(clean({ name: S(body.name, 120), phone: S(body.phone, 40), email: email || undefined,
+      const see = canSeeStaffPrivate(String(body.group_id));
+      const id = uid(), email = see ? await seatMail(body.email) : null;
+      await docOf('staff', id).set(clean({ name: S(body.name, 120), phone: see ? S(body.phone, 40) : undefined, email: email || undefined,
         role: body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ', group_id: String(body.group_id) }));
       return { ok: true, id, email };
     }
@@ -1153,9 +1167,10 @@ const Murtaqa = (() => {
     if (p[0] === 'staff' && p[1] && method === 'PUT') {
       const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
-      const { id, ...d } = st, email = await seatMail(body.email, id);
+      const see = canSeeStaffPrivate(st.group_id);
+      const { id, ...d } = st, email = see ? await seatMail(body.email, id) : st.email;
       const role = st.account_id ? st.role : body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ';
-      const next = { ...d, name: S(body.name, 120), phone: S(body.phone, 40) || undefined, email: email || undefined, role };
+      const next = { ...d, name: S(body.name, 120), phone: see ? S(body.phone, 40) || undefined : st.phone, email: email || undefined, role };
       if (body.invited !== undefined) next.invited = S(body.invited, 160) || undefined;
       await docOf('staff', id).set(clean(next));
       return { ok: true, id, email };
@@ -1211,9 +1226,8 @@ const Murtaqa = (() => {
       if (!body.group_id) throw new Error('الفوج مطلوب');
       const members = await rowsOf('members');
       await docOf('members', uid()).set(clean({
-        code: await newCode(members), full_name: S(body.full_name, 120), birth_date: S(body.birth_date, 10),
-        phone: S(body.phone, 40), guardian_name: S(body.guardian_name, 120), guardian_phone: S(body.guardian_phone, 40),
-        address: S(body.address, 200), school_level: S(body.school_level, 80), group_id: String(body.group_id),
+        code: await newCode(members), full_name: S(body.full_name, 120), guardian_name: S(body.guardian_name, 120),
+        ...memberPrivate(body, {}, canSeePrivate(String(body.group_id))), school_level: S(body.school_level, 80), group_id: String(body.group_id),
         world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage)
           ? body.world_stage : 'الاستقامة الراشدة',
         assignment: S(body.assignment, 160), join_date: S(body.join_date, 10) || today(),
@@ -1228,8 +1242,7 @@ const Murtaqa = (() => {
       if (body.group_id && String(body.group_id) !== cur.group_id) needWriteIn(canManageGroup(cur.group_id) && canManageGroup(String(body.group_id)));
       await docOf('members', p[1]).set(clean({
         ...cur, id: undefined, full_name: S(body.full_name, 120) || cur.full_name,
-        birth_date: S(body.birth_date, 10), phone: S(body.phone, 40), guardian_name: S(body.guardian_name, 120),
-        guardian_phone: S(body.guardian_phone, 40), address: S(body.address, 200), school_level: S(body.school_level, 80),
+        ...memberPrivate(body, cur, canSeePrivate(cur.group_id)), guardian_name: S(body.guardian_name, 120), school_level: S(body.school_level, 80),
         group_id: body.group_id ? String(body.group_id) : cur.group_id,
         world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage)
           ? body.world_stage : cur.world_stage,
@@ -2480,6 +2493,8 @@ const Murtaqa = (() => {
   };
   const syncErr = (m, code) => Object.assign(new Error(m), { code });
 
+  // وثيقة السحابة كاملة: مع بياناتها الشخصيّة من جدولها المستقلّ
+  const SB_FULL = "(d.data || coalesce((select v.data from public.docs_private v where v.org = d.org and v.path = d.path), '{}'::jsonb))";
   async function sbSql(query) {
     const mcp = await mcpOf();
     if (!mcp) throw syncErr('موصّل Supabase غير متاح في هذا العرض', 'off');
@@ -2557,7 +2572,7 @@ const Murtaqa = (() => {
     const colArr = 'array[' + cols.map(c => "'" + c + "'").join(',') + ']::text[]';
     let last = '';
     for (;;) {
-      const rows = await sbSql(`select path, md5(data::text) h from public.docs where org = 'main' and (col = any(${colArr}) or path = 'config/ward') and path > ${"'" + last.replace(/'/g, "''") + "'"} order by path limit 2000`);
+      const rows = await sbSql(`select d.path, md5(${SB_FULL}::text) h from public.docs d where org = 'main' and (col = any(${colArr}) or path = 'config/ward') and path > ${"'" + last.replace(/'/g, "''") + "'"} order by path limit 2000`);
       for (const x of rows) if (x?.path) R.set(x.path, x.h);
       if (rows.length < 2000) break;
       last = rows[rows.length - 1].path;
@@ -2586,7 +2601,7 @@ const Murtaqa = (() => {
     for (let i = 0; i < need.length;) {
       let n = 60, rows;
       for (;;) {
-        try { rows = await sbSql(`select path, data, md5(data::text) h from public.docs where org = 'main' and path = any(${sqlList(need.slice(i, i + n))})`); break; }
+        try { rows = await sbSql(`select d.path, ${SB_FULL} data, md5(${SB_FULL}::text) h from public.docs d where org = 'main' and path = any(${sqlList(need.slice(i, i + n))})`); break; }
         catch (e) { if (e.code === 'response_too_large' && n > 1) { n = Math.max(1, n >> 2); continue; } throw e; }
       }
       for (const x of rows) fetched.set(x.path, x);
@@ -2620,8 +2635,10 @@ const Murtaqa = (() => {
       const batch = []; let size = 0;
       while (i < items.length && (batch.length === 0 || size + items[i].n < 900000)) { batch.push(items[i]); size += items[i].n; i++; }
       const json = JSON.stringify(batch.map(x => ({ p: x.p, d: x.d })));
-      const rows = await sbSql(`with q as (${QUIET}), x as (select e->>'p' path, e->'d' data from jsonb_array_elements(${dollar(json)}::jsonb) e)
-insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q on conflict (org, path) do update set data = excluded.data returning path, md5(data::text) h`);
+      await sbSql(`with q as (${QUIET}), x as (select e->>'p' path, e->'d' data from jsonb_array_elements(${dollar(json)}::jsonb) e)
+insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q on conflict (org, path) do update set data = excluded.data returning path`);
+      // البصمة تُقرأ بعد الحفظ، لأنّ السحابة تعزل البيانات الشخصيّة عن الوثيقة
+      const rows = await sbSql(`select d.path, md5(${SB_FULL}::text) h from public.docs d where org = 'main' and path = any(${sqlList(batch.map(x => x.p))})`);
       const hs = new Map(rows.map(x => [x.path, x.h]));
       for (const x of batch) if (hs.has(x.p)) { next.set(x.p, [lh.get(x.p), hs.get(x.p)]); st.pushed++; }
       onStep(`رفع إلى السحابة… ${st.pushed} / ${items.length}`);
@@ -2763,5 +2780,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

@@ -1183,7 +1183,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <header><h3>${esc(m.full_name)}</h3><div class="sp">
             ${m.marked ? `<span class="tag ${att === m.held ? 'ok' : att * 2 < m.held ? 'warn' : ''}">${att} من ${m.held}</span>` : '<span class="tag mut">لم يُسجَّل</span>'}</div></header>
           <div class="muted" style="font-size:.82rem;margin-top:-.3rem">${m.guardian_name ? 'الوليّ: ' + esc(m.guardian_name) : 'لم يُسجَّل اسم الوليّ'}
-            ${m.guardian_phone ? ` · <span dir="ltr">${esc(m.guardian_phone)}</span>` : ' · <span class="tag mut">لا هاتف</span>'}</div>
+            ${m.guardian_phone ? ` · <span dir="ltr">${esc(m.guardian_phone)}</span>` : ' · <span class="tag mut">' + (M.canSeePrivate(d.group.id) ? 'لا هاتف' : 'الهاتف عند مربّي الفوج') + '</span>'}</div>
           ${ro ? (m.word ? `<blockquote class="pq">${esc(m.word)}</blockquote>` : '')
             : `<div class="field" style="margin-top:.6rem"><label for="w_${esc(m.id)}">كلمة المربّي إلى الوليّ</label>
               <textarea id="w_${esc(m.id)}" data-word="${esc(m.id)}" placeholder="كلمة قصيرة صادقة: ما لمسته فيه هذا الشهر، وكيف يعينه البيت.">${esc(m.word)}</textarea></div>`}
@@ -2312,11 +2312,13 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     if ($('#add-member')) $('#add-member').onclick = () => memberForm(null, g.id);
     // بطاقة المربّي: اسمه وهاتفه وبريد حسابه. إذا حفظتها الإدارة صار البريد دعوةً تربطه بمقعده عند دخوله
     const canInvite = M.state.admin && !!window.MurtaqaCloud?.seatInvite;
-    const staffForm = (s = {}) => field('الاسم', 'name', { required: true, value: s.name }) + field('الهاتف', 'phone', { value: s.phone }) +
+    const seeStaff = M.canSeeStaffPrivate(g.id);
+    const staffForm = (s = {}) => field('الاسم', 'name', { required: true, value: s.name }) + (!seeStaff
+      ? '<p class="muted" style="font-size:.8rem;margin:.1rem 0 .6rem">هاتف المربّي وبريده يراهما ويكتبهما رئيس النادي وإدارة المنظومة وحدهم.</p>' : field('الهاتف', 'phone', { value: s.phone }) +
       field('البريد الإلكترونيّ الذي يدخل به إلى حسابه', 'email', { type: 'email', value: s.email, placeholder: 'name@gmail.com' }) +
       `<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">${s.account_id ? 'له حساب مربوط بهذا المقعد. تغيير البريد هنا يغيّر المعلومة في بطاقته وحدها، ولا يغيّر بريد دخوله.'
         : canInvite ? 'اختياريّ. إذا سجّل الدخول بهذا البريد رُبط بفوجه وصفته تلقائيًّا، دون طلب ولا موافقة؛ فتأكّد من كتابته.'
-        : 'اختياريّ. تتعرّف به الإدارة على صاحبه حين يطلب الدخول.'}</p>` +
+        : 'اختياريّ. تتعرّف به الإدارة على صاحبه حين يطلب الدخول.'}</p>`) +
       (s.account_id ? '' : select('الصفة', 'role', ['مربٍّ', 'مساعد المربّي'], s.role || 'مربٍّ'));
     const saveStaff = async (b, s) => {
       const v = vals(b);
@@ -2342,16 +2344,17 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   });
 
   /* ===================== الرواحل ===================== */
-  const memberForm = (m, presetGroup) => modal({
+  const privHint = '<p class="muted" style="font-size:.8rem;margin:.1rem 0 .6rem">الهاتف والعنوان وتاريخ الميلاد يراها ويكتبها مربّي الفوج ومساعده ورئيس النادي وإدارة المنظومة وحدهم.</p>';
+  const memberForm = (m, presetGroup) => { const see = m ? M.canSeePrivate(m.group_id) : (presetGroup ? M.canSeePrivate(presetGroup) : M.state.groups.some(g => M.canSeePrivate(g.id))); return modal({
     title: m ? 'تعديل بيانات راحلة' : 'إضافة راحلة',
     body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
       `<div class="row">${select('الفوج', 'group_id', M.groupOptions(), m?.group_id || presetGroup || '')}
-       ${field('تاريخ الميلاد', 'birth_date', { type: 'date', value: m?.birth_date })}</div>
-       <div class="row">${field('هاتف الراحلة', 'phone', { value: m?.phone })}
+       ${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', value: m?.birth_date }) : ''}</div>
+       <div class="row">${see ? field('هاتف الراحلة', 'phone', { value: m?.phone }) : ''}
        ${field('المستوى الدراسي', 'school_level', { value: m?.school_level })}</div>
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
-       ${field('هاتف الوليّ', 'guardian_phone', { value: m?.guardian_phone })}</div>
-       ${field('العنوان', 'address', { value: m?.address })}
+       ${see ? field('هاتف الوليّ', 'guardian_phone', { value: m?.guardian_phone }) : ''}</div>
+       ${see ? field('العنوان', 'address', { value: m?.address }) : privHint}
        <div class="row">${select('المرحلة في خطة العوالم الثلاثة', 'world_stage',
           ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'], m?.world_stage)}
        ${field('التكليف', 'assignment', { value: m?.assignment, placeholder: 'مساعد مربٍّ، مسؤول نشاطات…' })}</div>
@@ -2362,7 +2365,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       if (m) await api.put('/members/' + m.id, vals(b)); else await api.post('/members', vals(b));
       M.render(); toast(m ? 'حُفظ' : 'أُضيف');
     } }]
-  });
+  }); };
 
   M.route('members', async (view, gid) => {
     const members = await api.get('/members' + (gid ? `?group_id=${gid}` : ''));
@@ -2454,7 +2457,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <tr><th>المستوى</th><td>${esc(nz(m.level))}</td></tr>
           <tr><th>المرحلة</th><td><span class="tag">${esc(m.world_stage)}</span></td></tr>
           <tr><th>التكليف</th><td>${esc(nz(m.assignment))}</td></tr>
-          <tr><th>الهاتف</th><td>${esc(nz(m.phone))}</td></tr>
+          ${M.canSeePrivate(m.group_id) ? `<tr><th>الهاتف</th><td>${esc(nz(m.phone))}</td></tr>` : ''}
           <tr><th>الوليّ</th><td>${esc(nz(m.guardian_name))} ${esc(nz(m.guardian_phone, ''))}</td></tr>
           <tr><th>الانتساب</th><td>${esc(nz(m.join_date))}</td></tr>
           <tr><th>الحضور</th><td><b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
