@@ -49,6 +49,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   const shot = async (n, full = true) => { await pg.waitForTimeout(400); await pg.screenshot({ path: `${OUT}/${n}.png`, fullPage: full }); };
   const as = async (role) => { await M((r) => localStorage.setItem('role', r), role); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(250); };
   const go = async (v, a) => { await M(([v, a]) => Murtaqa.go(v, a), [v, a ?? null]); await pg.waitForTimeout(350); };
+  const appr = async () => { await pg.click('[data-aappr]'); await pg.waitForTimeout(250); if (await pg.$('[data-y]')) await pg.click('[data-y]'); };
   const err = async () => (await pg.$$eval('body > .msg', e => e.map(x => x.textContent).join(' | ')).catch(() => ''));
 
   await pg.goto('http://localhost:8772/'); await pg.waitForSelector('#app:not(.hidden)');
@@ -176,7 +177,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('activity saved', a1.goals.length === 2 && a1.safety.consent === 1 && a1.status === 'مقترح');
   check('activities officer cannot approve', !(await pg.$('[data-aappr]')));
   await as('head'); await go('activity', aid);
-  await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  await appr(); await pg.waitForTimeout(400);
   await go('activity', aid);
   check('approved; past date opens evaluation', (await M(async (id) => (await Murtaqa.oneOf('activities', id)).status, aid)) === 'معتمد' && !!(await pg.$('[name=ev_actual]')));
   await pg.fill('[name=ev_actual]', '14'); await pg.selectOption('[name=ev_rating]', 'جيّد'); await pg.selectOption('[name=ev_g0]', 'تحقّق');
@@ -266,7 +267,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await shot('awtad-activity');
   // الرئيس يعتمد، فيبقى ينتظر أوتاد المركزي
   await as('head'); await go('activity', wid);
-  await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  await appr(); await pg.waitForTimeout(400);
   const w2 = await M(async (id) => await Murtaqa.oneOf('activities', id), wid);
   check('overnight: club approved, waits central', w2.status === 'مقترح' && !!w2.club_ok && !w2.central_ok);
   await go('activity', wid); check('head cannot approve twice', !(await pg.$('[data-aappr]')));
@@ -280,7 +281,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await as('other'); await go('activity', wid); check('other club blocked', !!(await pg.$('.msg.err')));
   await as('owner'); await go('awtad');
   check('central sees attention', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('ينتظر اعتماد أوتاد المركزي'));
-  await go('activity', wid); await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  await go('activity', wid); await appr(); await pg.waitForTimeout(400);
   check('central approved', (await M(async (id) => (await Murtaqa.oneOf('activities', id)).status, wid)) === 'معتمد');
   await go('awtad');
   check('attention: consent missing', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('أذونات أولياء ناقصة: 1'));
@@ -357,7 +358,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await shot('inbox-awtad-lead');
   await go('activity', 'anight');
   check('flow on activity: awtad lead asked', (await pg.$eval('.flow-next', e => e.textContent).catch(() => '')).includes('مطلوب منك'));
-  await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  await appr(); await pg.waitForTimeout(400);
   check('awtad lead approves overnight', (await M(async () => (await Murtaqa.oneOf('activities', 'anight')).status)) === 'معتمد');
   await as('owner'); await go('access');
   await pg.click('[data-edit]'); await pg.waitForSelector('.modal #f_preset');
@@ -535,7 +536,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await kind('مبيت'); let xa = await aRow('xa'); check('approved outing turned overnight waits for the central again', xa.status === 'مقترح' && !!xa.club_ok && !xa.central_ok && !xa.approved_by && !(await pg.$('.a-roll')));
   await as('ctr'); await go('inbox'); check('central is asked for the second stage', (await cin()).includes('فيه مبيت (المرحلة الثانية)') && (await cin()).includes('خرجة الغد'));
   await as('act'); await go('activity', 'xa'); await kind('رحلة'); xa = await aRow('xa'); check('back to a day trip: the head approval stands', xa.status === 'معتمد' && xa.approved_by === 'كريم');
-  await kind('مخيّم'); await as('ctr'); await go('activity', 'xa'); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('central approves the camp', (await aRow('xa')).status === 'معتمد' && !!(await aRow('xa')).central_ok);
+  await kind('مخيّم'); await as('ctr'); await go('activity', 'xa'); await appr(); await pg.waitForTimeout(400); check('central approves the camp', (await aRow('xa')).status === 'معتمد' && !!(await aRow('xa')).central_ok);
   await as('act'); await go('activity', 'xb'); for (const n of [1, 2]) { await pg.check(`.a-roll tbody tr:nth-child(${n}) [name=ro]`); await pg.waitForTimeout(200); }
   await pg.check('.a-roll tbody tr:nth-child(1) [name=rb]'); await pg.waitForTimeout(200); check('roll ticks leave nothing unsaved', !/لم يُحفظ/.test(await pg.textContent('#m-state')));
   await pg.click('[data-pt]:nth-child(2) [data-ptdel]'); await pg.waitForTimeout(200); check('someone still out cannot be removed', (await aRow('xb')).participants.length === 2);
@@ -554,10 +555,10 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(300); check('not created without an answer', await M(() => Murtaqa.state.view) === 'awtad' && /هل يبيت/.test(await pg.innerText('.modal')));
   await pg.selectOption('.modal [name=sleep]', 'نعم'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#aform'); const sl = await M(() => Murtaqa.state.arg);
   check('card says they sleep out, ratio 8', /يبيت المشاركون خارج بيوتهم/.test(await pg.innerText('#view')) && /مؤطّر لكلّ 8/.test(await pg.innerText('#view')));
-  await as('head'); await go('activity', sl); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('two-day trip with sleep waits for the central', (await aRow(sl)).status === 'مقترح' && !!(await aRow(sl)).club_ok);
+  await as('head'); await go('activity', sl); await appr(); await pg.waitForTimeout(400); check('two-day trip with sleep waits for the central', (await aRow(sl)).status === 'مقترح' && !!(await aRow(sl)).club_ok);
   const edit = async (o) => { await pg.click('[data-ainfo]'); for (const k in o) await (k === 'end' ? pg.fill(`.modal [name=${k}]`, o[k]) : pg.selectOption(`.modal [name=${k}]`, o[k])); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };
   await as('act'); await go('activity', sl); await edit({ sleep: 'لا' }); check('answer turned to «no»: the head looks again, no silent approval', (await aRow(sl)).status === 'مقترح' && !(await aRow(sl)).club_ok);
-  await as('head'); await go('activity', sl); check('head sees that they go home daily', /يعود المشاركون كلّ يوم/.test(await pg.innerText('#view'))); await pg.click('[data-aappr]'); await pg.waitForTimeout(400); check('without sleep the head approval is enough', (await aRow(sl)).status === 'معتمد');
+  await as('head'); await go('activity', sl); check('head sees that they go home daily', /يعود المشاركون كلّ يوم/.test(await pg.innerText('#view'))); await appr(); await pg.waitForTimeout(400); check('without sleep the head approval is enough', (await aRow(sl)).status === 'معتمد');
   await as('act'); await put('xc', { ...okA, title: 'خرجة امتدّت', start: '2027-02-07', roll: { out: { p1: 1, p2: 1 }, back: {} } }); await go('activity', 'xc'); await edit({ end: '2027-02-08', sleep: 'نعم' }).catch(() => {});
   check('extended overnight on the way: approval again, roll call stays open', (await aRow('xc')).status === 'مقترح' && !!(await pg.$('.a-roll [name=rb]'))); await go('inbox'); check('and those out stay in my tasks', /لم يُسجَّل رجوع 2/.test(await cin()));
   await put('xd', { ...okA, title: 'قديم', start: '2027-02-20', end: '2027-02-22', status: 'مقترح', approved_by: null }); await as('ctr'); await go('activity', 'xd'); check('older multi-day card without an answer needs the central', !!(await pg.$('[data-aappr]')) && /لم يُجب/.test(await pg.innerText('#view')));
@@ -649,6 +650,38 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('creport', `${C}|2027-02|duty`); check('report tells written from told, and the unclosed', /لم يُغلقها أصحابها: 1/.test(await vt()) && /أُبلغ بها المسؤول/.test(await vt()));
   await setD('duty_log', 'old2', { club_id: C, date: '2027-02-05', open: '16:00', status: 'مفتوح', by: 'كمال', by_id: 'kk', checks: {}, visitors: [] });
   await as('sec'); await go('inbox'); check('secretary sees the forgotten duty', /لم تُغلق مداومة كمال/.test(await cin())); await go('duty'); check('and reads any details', !!(await pg.$('[data-dsee=old]')) && !!(await pg.$('#dcard [data-dclose]')));
+
+  // ---------- أوتاد المركزي: بطاقة يعمل عليها أكثر من واحد، والنقص، والإعادة، والتغيير بعد الاعتماد ----------
+  const P = (k, n, x = {}) => ({ k, name: n, state: 'مؤكَّد', consent: 1, ...x }), safe1 = { consent: 1, ratio: 1, aid: 1, transport: 1, site: 1, phones: 1, plan: 1 }, chg = (id, f) => M(async ([id, f]) => { const d = Murtaqa.docOf('activities', id), a = (await d.get()).data(); await d.set(new Function('a', f + ';return a')(a)); }, [id, f]);
+  const camp = { project: 'awtad', club_id: C, kind: 'مخيّم', title: 'مخيّم الاختبار', start: '2027-02-20', end: '2027-02-22', place: 'الغابة', transport: 'حافلة', status: 'مقترح', club_ok: { by: 'الرئيس كريم', at: '2027-02-06' }, goals: ['هدف'], roles: [], roll: {},
+    safety: safe1, program: [{ day: 1, t: 'فقرة' }], logistics: [{ t: 'النقل', done: 0 }], staff: [{ name: 'سالم', role: 'مرافق' }], participants: [P('p1', 'أوّل'), P('p2', 'ثانٍ')], by_id: 'act' };
+  await setD('activities', 'w1', camp); await as('awl'); await go('activity', 'w1'); check('complete card: no gaps listed', !/ينقص البطاقة/.test(await vt()) && !!(await pg.$('[data-aback]')));
+  await chg('w1', "a.participants.push({ k: 'p3', name: 'منضمّ', state: 'مؤكَّد', consent: 0 }); a.place = 'المكان الجديد'"); await pg.click('[data-aappr]'); await pg.waitForTimeout(400);
+  let w = await one('activities', 'w1'); check('approval stops when the card changed meanwhile, nothing erased', w.status === 'مقترح' && w.participants.length === 3 && w.place === 'المكان الجديد' && /عدّل غيرك هذه البطاقة/.test(await err()), JSON.stringify(w).slice(0, 200));
+  check('and shows it with what is missing', /أذونات أولياء ناقصة: 1 من 3/.test(await vt()) && /المكان الجديد/.test(await vt())); await shot('aw-gaps', false);
+  await pg.click('[data-aappr]'); await pg.waitForTimeout(300); check('approving with gaps asks', /اعتماد مع نقص/.test(await pg.innerText('body'))); await pg.click('[data-n]'); check('and may be declined', (await one('activities', 'w1')).status === 'مقترح');
+  await pg.click('[data-aback]'); check('reason suggested from the gaps', /أذونات أولياء ناقصة/.test(await pg.inputValue('.modal [name=why]'))); await pg.fill('.modal [name=why]', ''); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(200); check('no return without a reason', /اكتب السبب/.test(await err()));
+  await pg.fill('.modal [name=why]', 'ينقص إذن منضمّ'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400); w = await one('activities', 'w1'); check('returned to the club', !w.club_ok && w.returned.why === 'ينقص إذن منضمّ' && w.participants.length === 3); await shot('aw-returned', false);
+  await go('inbox'); check('off my list once returned', !/مخيّم الاختبار/.test(await cin()));
+  await as('act'); await go('inbox'); check('activities officer sees it with the reason', /أُعيد للاستكمال من أوتاد المركزي[\s\S]*ينقص إذن منضمّ/.test(await cin()), (await cin()).slice(0, 300));
+  // مسؤول الأنشطة وزميله على البطاقة نفسها
+  await go('activity', 'w1'); await pg.check('[data-k=p3] [name=pt_c]'); await pg.fill('[name=lg_t]', 'النقل بالحافلة');
+  await chg('w1', "a.participants.push({ k: 'p4', name: 'رابع', state: 'مؤكَّد', consent: 1 }); a.participants[0].team = 'أ'; a.logistics[0].done = 1; a.needs = 'خيام'"); await pg.click('[data-asave]'); await pg.waitForTimeout(400); w = await one('activities', 'w1');
+  check('two people save: both kept', w.participants.length === 4 && w.participants[2].consent === 1 && w.participants[0].team === 'أ' && w.logistics.length === 1 && w.logistics[0].t === 'النقل بالحافلة' && w.logistics[0].done === 1 && w.needs === 'خيام', JSON.stringify(w).slice(0, 700));
+  await chg('w1', "a.staff.push({ name: 'مؤطّر الزميل' })"); await pg.click('[data-ptadd]'); await pg.waitForTimeout(400); w = await one('activities', 'w1'); check('adding a row keeps the other man\'s row', w.staff.length === 2 && w.participants.length === 5); await pg.click('tr[data-pt]:last-child [data-ptdel]'); await pg.waitForTimeout(400); check('removing removes only that one', (await one('activities', 'w1')).participants.length === 4);
+  await as('head'); await go('inbox'); check('head sees the return', /أعاده إليك أوتاد المركزي/.test(await cin())); await go('activity', 'w1'); await appr(); await pg.waitForTimeout(400); w = await one('activities', 'w1'); check('head approves again: back to the centre', !!w.club_ok && !w.returned && w.status === 'مقترح');
+  await as('awl'); await go('activity', 'w1'); await appr(); await pg.waitForTimeout(400); check('centre approves', (await one('activities', 'w1')).status === 'معتمد');
+  await as('act'); await go('activity', 'w1'); await pg.click('[data-ainfo]'); await pg.fill('.modal [name=owner]', 'مسؤول آخر'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400); check('changing the owner needs no new approval', (await one('activities', 'w1')).status === 'معتمد');
+  await pg.click('[data-ainfo]'); await pg.fill('.modal [name=end]', '2027-02-25'); await pg.fill('.modal [name=place]', 'مدينة أخرى'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); w = await one('activities', 'w1');
+  check('moved after approval: back to the centre, club approval stays', w.status === 'مقترح' && !w.central_ok && !!w.club_ok && w.recheck.what.length === 2, JSON.stringify(w.recheck));
+  await as('awl'); await go('inbox'); check('centre told what changed', /أعد النظر: تغيّر النشاط بعد اعتمادك[\s\S]*مدينة أخرى/.test(await cin())); await go('activity', 'w1'); await shot('aw-recheck', false); await appr(); await pg.waitForTimeout(400); w = await one('activities', 'w1'); check('approved again, note cleared', w.status === 'معتمد' && !w.recheck);
+  // تعداد من هاتفين
+  await setD('activities', 'w2', { ...camp, kind: 'خرجة', title: 'خرجة التعداد', start: '2027-02-07', end: null, status: 'معتمد' }); await as('act'); await go('activity', 'w2');
+  await chg('w2', "a.roll = { out: { p2: 1 }, back: {} }"); await pg.check('[data-rk=p1] [name=ro]'); await pg.waitForTimeout(400); w = await one('activities', 'w2'); check('two phones ticking: both ticks stay', w.roll.out.p1 === 1 && w.roll.out.p2 === 1 && await pg.isChecked('[data-rk=p2] [name=ro]'), JSON.stringify(w.roll));
+  await pg.check('[data-rk=p1] [name=rb]'); await pg.check('[data-rk=p2] [name=rb]'); await pg.waitForTimeout(300); await chg('w2', 'delete a.roll.back.p2'); await pg.click('[data-adone]'); await pg.waitForTimeout(500);
+  await pg.selectOption('[name=ev_rating]', 'جيّد'); await pg.check('[data-rk=p2] [name=rb]'); await pg.waitForTimeout(300); await chg('w2', 'delete a.roll.back.p2'); await pg.click('[data-aeval]'); await pg.waitForTimeout(400); check('evaluation refused by the latest count', (await one('activities', 'w2')).status === 'منفّذ' && /لم يُسجَّل رجوع: ثانٍ/.test(await err()));
+  await pg.check('[data-rk=p2] [name=rb]'); await pg.waitForTimeout(300); await pg.selectOption('[name=ev_rating]', 'جيّد'); await pg.click('[data-aeval]'); await pg.waitForTimeout(400); w = await one('activities', 'w2'); check('then accepted, suggested number stored', w.status === 'مقيَّم' && w.eval.actual === 2 && w.eval.rating === 'جيّد', JSON.stringify(w.eval));
+  await as('awl'); { const n = await M(async () => (await Murtaqa.api.get('/hub/counts')).awtad[0][0]), real = await M(async () => (await Murtaqa.rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && a.club_id && (a.end || a.start) >= Murtaqa.today()).length); check('home counts the clubs\' activities for the centre', real > 0 && n >= real, n + '/' + real); }
 
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');

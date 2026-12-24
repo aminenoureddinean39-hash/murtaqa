@@ -157,6 +157,7 @@ const srv = http.createServer((q, r) => {
       if (!uid) return send(r, 401, { message: 'JWT expired' });
       hits.rest++;
       if (a.startsWith('rest/v1/rpc/')) { const [c, v] = rpcCall(uid, a.slice(12), B); return send(r, c, v); }
+      const ver = (o, p) => require('crypto').createHash('md5').update(JSON.stringify(docs.get(o + '::' + p) ?? null)).digest('hex');
       if (a === 'rest/v1/docs') {
         const eq = (k) => { const v = u.searchParams.get(k); return v && v.startsWith('eq.') ? v.slice(3) : null; };
         if (q.method === 'GET') {
@@ -168,7 +169,11 @@ const srv = http.createServer((q, r) => {
           const off = +(u.searchParams.get('offset') || 0), lim = Math.min(+(u.searchParams.get('limit') || 1000), 1000);
           rows = rows.slice(off, off + lim);
           const sel = u.searchParams.get('select');
-          return send(r, 200, rows.map(([p, d]) => sel === 'data' ? { data: stripPriv(p, d) } : { path: p, data: stripPriv(p, d) }));
+          return send(r, 200, rows.map(([p, d]) => /updated_at/.test(sel) ? { data: stripPriv(p, d), updated_at: ver(eq('org'), p) } : sel === 'data' ? { data: stripPriv(p, d) } : { path: p, data: stripPriv(p, d) }));
+        }
+        if (q.method === 'PATCH') {
+          const o = eq('org'), p = eq('path'); if (!docs.has(K(o, p)) || !canWrite(uid, o, p) || eq('updated_at') !== ver(o, p)) return send(r, 200, []);
+          const { _pii, ...nd } = B.data; docs.set(K(o, p), nd); return send(r, 200, [{ path: p }]);
         }
         if (q.method === 'POST') {
           if (!/^[A-Za-z0-9_]+\/[A-Za-z0-9_|:.\-]+$/.test(B.path)) return send(r, 400, { code: '23514', message: 'check' });
@@ -235,6 +240,9 @@ const srv = http.createServer((q, r) => {
   check(/أمين المدير/.test(await pg.textContent('#who')) && !!(await pg.$('#who [data-mq-out]')), 'owner enters, header has sign-out');
   check(await M(() => JSON.parse(localStorage.mq_org_pick || '0') === 0 && localStorage.mq_org === 'main') && !!(await pg.$('#who .mq-orgchip')) && !(await pg.$('#mq-orgbar')), 'owner opens the main system by default; org name sits in the header, no bar');
   check(await M(async () => (await Murtaqa.api.get('/clubs')).length) === 0, 'main system does not show trial data');
+  // تعديلان في اللحظة نفسها على وثيقة واحدة: لا يمحو أحدهما الآخر
+  check(await M(async () => { const d = Murtaqa.docOf('activities', 'race'); await d.set({ n: [] });
+    await Promise.all(['a', 'b', 'c'].map(x => Murtaqa.docOf('activities', 'race').mutate(cur => ({ n: [...cur.n, x] })))); const r = (await d.get()).data().n.sort().join(''); await d.delete(); return r; }) === 'abc', 'three writers at once: all kept');
   const ids = await M(async () => {
     const api = Murtaqa.api;
     await api.post('/clubs', { name: 'حي 19 مارس' }); await Murtaqa.loadRefs();

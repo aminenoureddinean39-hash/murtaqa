@@ -696,10 +696,20 @@
   const rollOpen = (a) => ['معتمد', 'منفّذ'].includes(a.status) || (a.status === 'مقترح' && Object.keys(a.roll?.out || {}).length > 0);
   const inDays = (d, n) => d && d >= today() && d <= M.daysAgo(-n);
   // ما يحتاج انتباه رئيس النادي ومسؤول أوتاد في كلّ نشاط
+  // ما ينقص البطاقة عند الاعتماد: يُعرض على المعتمِد ولا يمنعه
+  const gaps = (a) => {
+    if (!isAw(a)) return [];
+    const g = going(a), miss = g.filter(p => !p.consent).length, staff = (a.staff || []).length, sf = SAFETY.filter(([k]) => !a.safety?.[k]).length;
+    return [!g.length && 'لا مشاركين بعد', miss && `أذونات أولياء ناقصة: ${miss} من ${g.length}`, !staff && 'لا مؤطّرين', staff && g.length / staff > ratioMax(a) && `مؤطّر لكلّ ${Math.ceil(g.length / staff)}، والمقترح لكلّ ${ratioMax(a)}`,
+      !O.S(a.place) && 'المكان غير مكتوب', !(a.program || []).length && 'البرنامج غير مكتوب', !O.S(a.transport) && 'وسيلة النقل غير مكتوبة', sf && `بنود السلامة غير المؤشَّرة: ${sf} من ${SAFETY.length}`].filter(Boolean);
+  };
+  // موعد ما فيه مبيت ومكانه: عليهما اعتمد المركزي، فإن تغيّرا أعاد النظر
+  const span = (a) => a.end && a.end !== a.start ? `من ${M.dt(a.start)} إلى ${M.dt(a.end)}` : M.dt(a.start);
+  const moved = (x, y) => [x.start !== y.start || (x.end || x.start) !== (y.end || y.start) ? `الموعد: كان ${span(x)}، وصار ${span(y)}` : '', (x.place || '') !== (y.place || '') ? `المكان: كان «${x.place || '—'}»، وصار «${y.place || '—'}»` : ''].filter(Boolean);
   const attention = (a) => {
     const out = [];
     if (a.status === 'ملغى' || a.status === 'مقيَّم') return out;
-    if (a.status === 'مقترح') out.push(overnight(a) && a.club_ok ? 'ينتظر اعتماد أوتاد المركزي' : 'ينتظر اعتماد رئيس النادي');
+    if (a.status === 'مقترح') out.push(a.returned ? 'أُعيد إلى النادي للاستكمال' : overnight(a) && a.club_ok ? 'ينتظر اعتماد أوتاد المركزي' : 'ينتظر اعتماد رئيس النادي');
     const past = (a.end || a.start || '9') < today();
     if (a.status === 'منفّذ' || (a.status === 'معتمد' && past)) out.push('نُفّذ ولم يُقيَّم');
     if (isAw(a) && rollOpen(a)) {
@@ -861,10 +871,10 @@
     const actNext = () => {
       const past = (a.end || a.start || '9') < today();
       if (a.status === 'ملغى') return { done: true, next: 'أُلغي النشاط.' };
-      if (a.status === 'مقترح') return { mine: canAppr, next: night ? (a.club_ok ? 'يعتمده مسؤول أوتاد المركزي (المرحلة الثانية لما فيه مبيت).' : 'يعتمده رئيس النادي أوّلًا، ثمّ مسؤول أوتاد المركزي.')
+      if (a.status === 'مقترح') return { mine: canAppr, next: a.returned ? 'أعاده أوتاد المركزي: يُستكمل ما نقص، ثمّ يعتمده رئيس النادي من جديد فيرجع إلى المركزي.' : night ? (a.club_ok ? 'يعتمده مسؤول أوتاد المركزي (المرحلة الثانية لما فيه مبيت).' : 'يعتمده رئيس النادي أوّلًا، ثمّ مسؤول أوتاد المركزي.')
         : a.club_id ? 'يعتمده رئيس النادي.' : aw ? 'يعتمده مسؤول أوتاد المركزي.' : 'تعتمده الإدارة.' };
       if (a.status === 'معتمد' && !past) {
-        const miss = attention(a).filter(x => !x.startsWith('ينتظر'));
+        const miss = attention(a).filter(x => !x.startsWith('ينتظر') && !x.startsWith('أُعيد'));
         return { mine: ed, next: `يُستكمل التحضير${miss.length ? ` (${esc(miss.join('، '))})` : ''}، ثمّ يُنفَّذ النشاط ويُضغط «حفظ: نُفّذ النشاط».` };
       }
       if (a.status === 'معتمد' || a.status === 'منفّذ') return { mine: ed, next: 'يُكتب التقييم: الحضور الفعلي، وتحقّق الأهداف، وما نجح وما يُحسَّن، ثمّ «حفظ واعتماد التقييم».' };
@@ -875,7 +885,10 @@
       // سطر «الخطوة التالية» يقول من يعتمد؛ وهنا تفصيل المرحلتين للمبيت، وزرّ الاعتماد لصاحبه
       if (!night && !canAppr) return '';
       const steps = night ? `<span class="${a.club_ok ? 'ok' : ''}">${a.club_ok ? '✓' : '١'} اعتماد رئيس النادي${a.club_ok ? ` (${esc(a.club_ok.by)})` : ''}</span> ← <span>٢ اعتماد أوتاد المركزي</span>` : '';
-      return `<div class="msg info">${night ? '<b>فيه مبيت:</b> يُعتمد على مرحلتين: ' : ''}${steps}${canAppr ? ' <button class="btn-s" data-aappr>اعتماد</button>' : ''}</div>`;
+      const g = canAppr ? gaps(a) : [], back = canAppr && centralCan && night && a.club_id && a.club_ok;
+      return `${a.returned ? `<div class="msg err"><b>أعاده ${esc(a.returned.by)} (${esc(O.dt(a.returned.at))}):</b> ${esc(a.returned.why)}</div>` : ''}${a.recheck ? `<div class="msg err"><b>تغيّر بعد اعتماد أوتاد المركزي (${esc(a.recheck.by)}):</b> ${a.recheck.what.map(esc).join('، ')}</div>` : ''}
+        <div class="msg info">${night ? '<b>فيه مبيت:</b> يُعتمد على مرحلتين: ' : ''}${steps}${g.length ? `<div style="margin-top:.5rem"><b>ينقص البطاقة:</b><ul style="margin:.2rem 0">${g.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${canAppr ? `<div class="m-actions" style="justify-content:flex-start;margin-top:.5rem"><button class="btn-s" data-aappr>اعتماد</button>${back ? '<button class="btn-2 btn-s" data-aback>إعادة إلى النادي</button>' : ''}</div>` : ''}</div>`;
     };
 
     const awSections = () => !aw ? '' : `
@@ -990,8 +1003,51 @@
       $$('[data-rk]', view).forEach(tr => { if ($('[name=ro]', tr).checked) r.out[tr.dataset.rk] = 1; if ($('[name=rb]', tr).checked) r.back[tr.dataset.rk] = 1; });
       return r;
     };
-    const write = async (n) => { delete n.id; await M.docOf('activities', a.id).set(M.clean(n)); };
-    const save = async (patch = {}) => write({ ...a, ...read(), ...(rollOn && ed ? { roll: readRoll() } : {}), ...patch, updated: today(), updated_by: O.me() });
+    /* البطاقة يفتحها أكثر من واحد: لا يُكتب إلا ما غيّره صاحبه منذ فتحها، فوق أحدث نسخة. والتعداد لا يُكتب إلا تأشيرةً تأشيرة */
+    const J = JSON.stringify, same = (x, y) => J(x ?? null) === J(y ?? null);
+    // قوائم بلا معرّف (الترتيبات والمهامّ والمؤطّرون والبرنامج والأهداف والأمتعة)
+    const mergeList = (cur, was, now) => {
+      if (same(was, now)) return cur || []; if (same(cur || [], was)) return now;
+      const out = [...(cur || [])], at = (x) => out.findIndex(y => J(y) === J(x)), name = (x) => typeof x === 'string' ? x : x.t || x.name;
+      if (was.length === now.length) { now.forEach((x, i) => { const w = was[i]; if (same(w, x)) return;
+        let p = at(w); if (p < 0) p = out.findIndex(y => name(y) === name(w)); if (p < 0) return void out.push(x);
+        out[p] = typeof x === 'string' ? x : { ...out[p], ...Object.fromEntries(Object.keys({ ...w, ...x }).filter(k => !same(w[k], x[k])).map(k => [k, x[k] ?? null])) }; }); return out; }
+      const left = was.map(J), add = now.filter(x => { const p = left.indexOf(J(x)); if (p < 0) return true; left.splice(p, 1); return false; });
+      for (const w of left) { const p = out.findIndex(y => J(y) === w); if (p >= 0) out.splice(p, 1); }
+      return [...out, ...add];
+    };
+    const mergePeople = (cur, was, now, roll) => {
+      const W = new Map(was.map(p => [p.k, p])), N = new Map(now.map(p => [p.k, p])), have = new Set((cur || []).map(p => p.k));
+      return [...(cur || []).filter(p => !(W.has(p.k) && !N.has(p.k)) || (roll?.out?.[p.k] && !roll?.back?.[p.k])).map(p => { const w = W.get(p.k), n = N.get(p.k), x = { ...p };
+        if (w && n) for (const k of Object.keys({ ...w, ...n })) if (!same(w[k], n[k])) x[k] = n[k] ?? null;
+        if (x.pid) delete x.gphone; return x; }), ...now.filter(p => !have.has(p.k) && !W.has(p.k))];
+    };
+    const mergeCard = (cur, was, now) => {
+      const n = { ...cur };
+      for (const k of Object.keys(now)) {
+        if (k === 'participants') n[k] = mergePeople(cur[k], was[k], now[k], cur.roll);
+        else if (Array.isArray(now[k])) n[k] = mergeList(cur[k], was[k], now[k]);
+        else if (k === 'safety' || k === 'eval') { const ch = Object.keys(now[k]).filter(x => !same(was[k]?.[x], now[k][x])); if (ch.length) n[k] = { ...(cur[k] || {}), ...Object.fromEntries(ch.map(x => [x, now[k][x]])) }; }
+        else if (!same(was[k], now[k])) n[k] = now[k];
+      }
+      return n;
+    };
+    let base = read(); if (base.eval && !a.eval?.actual) base.eval.actual = null;   // عدد الحاضرين المقترح من التعداد يُحفظ مع أوّل حفظ
+    const latest = (fn) => M.mutate('activities', a.id, (cur) => { if (!cur) throw new Error('حُذف هذا النشاط من جهاز آخر'); const n = fn(cur); delete n.id; return M.clean({ ...n, updated: today(), updated_by: O.me() }); });
+    // patch: ما يُزاد على البطاقة، أو دالّة تُرجعه من أحدث نسخة. ومع تغيير الحال يُشترط ألّا يكون غيرك قد غيّرها قبلك
+    const save = async (patch = {}, mut = null) => {
+      const now = read();
+      const n = await latest((cur) => {
+        let x = mergeCard(cur, base, now);
+        if (mut) { const m = JSON.parse(J(now)); mut(m); x = mergeCard(x, now, m); }
+        const p = typeof patch === 'function' ? patch(x) : patch;
+        if (p.status && cur.status !== a.status) throw Object.assign(new Error(`صار النشاط «${cur.status}» من جهاز آخر، فراجع البطاقة من جديد`), { again: true });
+        return { ...x, ...p };
+      });
+      base = now; return n;
+    };
+    const guarded = async (fn) => { try { await fn(); } catch (e) { toast(e.message, 'err'); if (e.again) M.render(); } };
+    const allBack = (then) => (x) => { const r = rollOf(x), nb = r.out.filter(p => !r.back.includes(p)); if (nb.length) throw Object.assign(new Error(`لم يُسجَّل رجوع: ${nb.map(p => p.name).join('، ')}. أشّر «عاد» لمن وصل، ثمّ ${then}`), { again: true }); };
     // من خرج قبل الحفظ سُئل: يحفظ، أو يبقى، أو يخرج
     const keep = ed ? M.hold({ back: aw ? 'awtad' : 'activities', paint: O.paintState, save: async () => {
       const seen = keep.count(); try { await save(); toast('حُفظت البطاقة'); keep.clean(seen); return true; } catch (e) { toast(e.message, 'err'); return false; } } }) : null;
@@ -1000,9 +1056,9 @@
     const notBack = () => { if (!rollOn) return []; const r = readRoll(); return roll.g.filter(p => r.out[p.k] && !r.back[p.k]); };
     const holdBack = (then) => { const nb = notBack(); if (!nb.length) return false;
       toast(`لم يُسجَّل رجوع: ${nb.map(p => p.name).join('، ')}. أشّر «عاد» لمن وصل، ثمّ ${then}`, 'err'); return true; };
-    const repaint = async (mut) => { const r = read(); mut(r); await write({ ...a, ...r, updated: today(), updated_by: O.me() }); M.render(); };
+    const repaint = (mut) => guarded(async () => { await save({}, mut); M.render(); });
     if (ed) {
-      $('[data-asave]', view).onclick = async () => { await save(); toast('حُفظت البطاقة'); M.render(); };
+      $('[data-asave]', view).onclick = () => guarded(async () => { await save(); toast('حُفظت البطاقة'); M.render(); });
       $('[data-lgadd]', view).onclick = () => repaint(r => r.logistics.push({ t: 'ترتيب جديد' }));
       $('[data-lgdef]', view).onclick = () => repaint(r => { for (const t of (aw ? ['حجز المكان أو المخيّم', 'النقل', 'الإطعام والماء', 'الأغطية والمبيت', 'إعلام الأولياء والإذن', 'حقيبة الإسعاف', 'التصوير والتوثيق'] : ['حجز المكان', 'النقل', 'الوسائل والأدوات', 'الإطعام', 'إعلام الأولياء والإذن', 'التصوير والتوثيق']))
         if ((aw && t === 'الأغطية والمبيت' && !night) || r.logistics.some(x => x.t === t)) continue; else r.logistics.push({ t }); });
@@ -1045,6 +1101,7 @@
             } }] });
         };
       }
+      let taps = 0;
       if (rollOn) $$('[data-rk] input', view).forEach(c => c.onchange = async () => {
         const tr = c.closest('[data-rk]'), cons = $$('[data-pt]', view).find(x => x.dataset.k === tr.dataset.rk)?.querySelector('[name=pt_c]');
         if (c.name === 'ro' && c.checked && cons && !cons.checked) {
@@ -1052,18 +1109,25 @@
           if (!(await M.confirmBox(`لا إذن مسجَّلًا لوليّ «${$('b', tr).textContent}». هل الإذن المكتوب في يدك؟ إن تابعت سُجّل الإذن والانطلاق معًا.`))) return;
           c.checked = cons.checked = true; $('[data-nc]', tr).hidden = true;
         }
-        const seen = keep.count();
-        await write({ ...a, ...read(), roll: readRoll(), updated: today(), updated_by: O.me() });
-        keep.clean(seen);
+        // تأشيرة واحدة فوق أحدث تعداد: مؤطّران من هاتفين لا يمحو أحدهما تأشير الآخر
+        const key = tr.dataset.rk, side = c.name === 'ro' ? 'out' : 'back', on = c.checked; taps++;
+        let n; try {
+          n = await latest((cur) => {
+            const roll = { out: { ...(cur.roll?.out || {}) }, back: { ...(cur.roll?.back || {}) } }; if (on) roll[side][key] = 1; else delete roll[side][key];
+            if (!(cur.participants || []).some(p => p.k === key)) throw new Error('حُذف هذا المشارك من القائمة من جهاز آخر');
+            return { ...cur, roll, participants: cur.participants.map(p => p.k === key && cons?.checked ? { ...p, consent: 1 } : p) };
+          });
+        } catch (e) { c.checked = !on; toast(e.message, 'err'); } finally { taps--; }
+        if (n && !taps) $$('[data-rk]', view).forEach(t => { $('[name=ro]', t).checked = !!n.roll.out[t.dataset.rk]; $('[name=rb]', t).checked = !!n.roll.back[t.dataset.rk]; });
         const r = readRoll(), outN = Object.keys(r.out).length, backN = Object.keys(r.back).length;
         const sp = $$('.a-roll .cr-auto span', view); if (sp[0]) sp[0].textContent = `انطلق: ${outN} من ${roll.g.length}`; if (sp[1]) { sp[1].textContent = `عاد: ${backN} من ${outN}`; sp[1].className = outN && backN < outN ? 'warn' : ''; }
       });
       const dn = $('[data-adone]', view); if (dn) dn.onclick = async () => { if ((a.start || '') > today()) return toast(`موعد النشاط ${O.dLong(a.start)} لم يحن. إن قُدّم فغيّر تاريخه من «التعريف»`, 'err');
-        await save({ status: 'منفّذ' }); toast('سُجّل التنفيذ؛ املأ التقييم'); M.render(); };
+        await guarded(async () => { await save({ status: 'منفّذ' }); toast('سُجّل التنفيذ؛ املأ التقييم'); M.render(); }); };
       const evb = $('[data-aeval]', view); if (evb) evb.onclick = async () => { const r = read(); if (!r.eval?.rating) return toast('اختر التقدير العامّ أوّلًا', 'err');
         if (holdBack('اعتمد التقييم')) return;
-        await save({ status: 'مقيَّم', evaluated_by: O.me(), evaluated_at: today() }); toast('اعتُمد التقييم'); M.render(); };
-      const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (holdBack('ألغِ النشاط')) return; if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await save({ status: 'ملغى' }); M.render(); };
+        await guarded(async () => { await save((x) => { allBack('اعتمد التقييم')(x); return { status: 'مقيَّم', evaluated_by: O.me(), evaluated_at: today() }; }); toast('اعتُمد التقييم'); M.render(); }); };
+      const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (holdBack('ألغِ النشاط')) return; if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await guarded(async () => { await save((x) => { allBack('ألغِ النشاط')(x); return { status: 'ملغى' }; }); M.render(); }); };
       $('[data-ainfo]', view).onclick = () => modal({ title: 'تعريف النشاط', body: `${field('اسم النشاط', 'title', { value: a.title })}
         <div class="row">${aw ? '' : select('المشروع', 'project', Object.keys(PROJ).filter(k => projOk(k) && k !== 'awtad').map(k => ({ v: k, t: PROJ[k] })), a.project)}${select('النوع', 'kind', kindOpts(aw ? 'awtad' : null), a.kind)}</div>
         <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${field('التوقيت', 'time', { value: a.time || '', placeholder: '09:00 – 12:00' })}</div>${sleepField(a.sleep)}
@@ -1072,30 +1136,60 @@
           const kind = KINDS.includes(v.kind) ? v.kind : a.kind;
           let project = aw ? 'awtad' : (PROJ[v.project] ? v.project : a.project);
           if (AW_KINDS.includes(kind)) project = 'awtad'; else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر نوعًا ميدانيًّا');
-          const patch = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: O.S(v.time, 60), place: O.S(v.place, 200), owner: O.S(v.owner, 120), sleep: sleepOf({ ...v, kind }) };
-          // صار فيه مبيت: يلزمه اعتماد أوتاد المركزي ولو كان معتمدًا بصفته الأولى
-          const nx = { ...a, ...patch }, toNight = overnight(nx) && (!night || !a.central_ok), toDay = night && !overnight(nx), re = toNight && a.status === 'معتمد';
-          if (toNight && ['مقترح', 'معتمد'].includes(a.status)) Object.assign(patch, { status: 'مقترح', central_ok: null, approved_by: null, approved_at: null });
-          // وإن عاد نشاطًا من يوم واحد كفاه اعتماد رئيس النادي السابق. أمّا الممتدّ الذي قيل إنّه بلا مبيت فيعيد رئيس النادي النظر فيه
-          let again = false;
-          if (toDay && a.status === 'مقترح' && a.club_ok) {
-            if (multiDay(nx) && !O.isHead(a.club_id)) { patch.club_ok = null; again = true; }
-            else Object.assign(patch, { status: 'معتمد', approved_by: a.club_ok.by, approved_at: a.club_ok.at });
-          }
-          await save(patch); if (project === 'awtad' && !aw) toast('صار نشاطًا ميدانيًّا في أوتاد');
-          if (re) toast(a.club_ok || !a.club_id ? 'في النشاط مبيت: عاد إلى انتظار اعتماد مسؤول أوتاد المركزي' : 'في النشاط مبيت: يعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي');
-          if (again) toast('صار بلا مبيت: يعيد رئيس النادي اعتماده على هذه الصفة'); M.render(); } }] });
+          const form = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: O.S(v.time, 60), place: O.S(v.place, 200), owner: O.S(v.owner, 120), sleep: sleepOf({ ...v, kind }) };
+          const info = Object.fromEntries(Object.entries(form).filter(([k, x]) => !same(x || null, a[k] || null)));
+          let re = false, again = false, what = [], done;
+          done = await save((cur) => {
+            const patch = { ...info }, nx = { ...cur, ...info }; re = again = false; what = [];
+            // صار فيه مبيت: يلزمه اعتماد أوتاد المركزي ولو كان معتمدًا بصفته الأولى
+            const was = overnight(cur), toNight = overnight(nx) && (!was || !cur.central_ok), toDay = was && !overnight(nx); re = toNight && cur.status === 'معتمد';
+            if (toNight && ['مقترح', 'معتمد'].includes(cur.status)) Object.assign(patch, { status: 'مقترح', central_ok: null, approved_by: null, approved_at: null });
+            else if (was && overnight(nx) && cur.status === 'معتمد' && !awCentral() && (what = moved(cur, nx)).length)
+              Object.assign(patch, { status: 'مقترح', central_ok: null, approved_by: null, approved_at: null, recheck: { by: O.me(), at: today(), what } });
+            else if (cur.recheck && cur.status === 'مقترح' && overnight(nx) && !awCentral()) { const m = moved(cur, nx); if (m.length) patch.recheck = { by: O.me(), at: today(), what: [...cur.recheck.what, ...m].slice(-6) }; }
+            // وإن عاد نشاطًا من يوم واحد كفاه اعتماد رئيس النادي السابق. أمّا الممتدّ الذي قيل إنّه بلا مبيت فيعيد رئيس النادي النظر فيه
+            if (toDay && (cur.returned || cur.recheck)) Object.assign(patch, { returned: null, recheck: null });
+            if (toDay && cur.status === 'مقترح' && cur.club_ok) {
+              if (multiDay(nx) && !O.isHead(cur.club_id)) { patch.club_ok = null; again = true; }
+              else Object.assign(patch, { status: 'معتمد', approved_by: cur.club_ok.by, approved_at: cur.club_ok.at });
+            }
+            return patch;
+          });
+          if (project === 'awtad' && !aw) toast('صار نشاطًا ميدانيًّا في أوتاد');
+          if (what.length) toast('تغيّر موعد النشاط أو مكانه: عاد إلى انتظار اعتماد أوتاد المركزي');
+          if (re) toast(done.club_ok || !done.club_id ? 'في النشاط مبيت: عاد إلى انتظار اعتماد مسؤول أوتاد المركزي' : 'في النشاط مبيت: يعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي');
+          if (again) toast('صار بلا مبيت: يعيد رئيس النادي اعتماده على هذه الصفة'); keep?.clean(); M.render(); } }] });
     }
     const ap = $('[data-aappr]', view);
-    if (ap) ap.onclick = async () => {
-      const stamp = { by: O.me(), at: today() }, patch = {};
-      if (headCan || topCan) patch.club_ok = a.club_ok || stamp;
-      if (centralCan || topCan) patch.central_ok = stamp;
-      const clubDone = !!(patch.club_ok || a.club_ok) || !a.club_id;
-      const done = night ? clubDone && !!(patch.central_ok || a.central_ok) : (clubDone || !!patch.central_ok);
-      if (done) Object.assign(patch, { status: 'معتمد', approved_by: O.me(), approved_at: today() });
-      await save(patch); toast(done ? 'اعتُمد النشاط' : 'اعتمده النادي؛ ينتظر اعتماد أوتاد المركزي'); M.render();
-    };
+    // يعتمد المرء ما رآه: إن تغيّرت البطاقة بعد أن فتحها عُرضت عليه من جديد
+    const seenSt = (x) => J([x.status, x.kind, x.start, x.end || null, x.place || null, x.sleep || null, x.club_ok || null, x.returned || null, (x.participants || []).map(p => [p.k, p.state]).sort(), x.transport || null, (x.staff || []).length, gaps(x)]);
+    const unseen = () => Object.assign(new Error('عدّل غيرك هذه البطاقة بعد أن فتحتها: راجعها ثمّ قرّر'), { again: true });
+    const fresh = async () => { if (keep?.count()) await save(); const cur = await latest(x => { if (seenSt(x) !== seen0 && seenSt(mergeCard(a, base0, base)) !== seenSt(x)) throw unseen(); return x; }); return cur; };
+    const seen0 = seenSt(a), base0 = base;
+    if (ap) ap.onclick = () => guarded(async () => {
+      ap.disabled = true;
+      try {
+        const cur = await fresh(), g = gaps(cur), was = seenSt(cur);
+        if (g.length && !(await M.confirmBox(`ينقص البطاقة: ${g.join('، ')}. هل تعتمد النشاط مع ذلك؟`, { title: 'اعتماد مع نقص', yes: 'اعتمد مع النقص', no: 'لا، راجعه أوّلًا' }))) return;
+        let done;
+        await latest((x) => {
+          if (seenSt(x) !== was) throw unseen();
+          const stamp = { by: O.me(), at: today() }, patch = { returned: null };
+          if (headCan || topCan) patch.club_ok = x.club_ok || stamp;
+          if (centralCan || topCan) Object.assign(patch, { central_ok: stamp, recheck: null });
+          const clubDone = !!(patch.club_ok || x.club_ok) || !x.club_id;
+          done = night ? clubDone && !!(patch.central_ok || x.central_ok) : (clubDone || !!patch.central_ok);
+          if (done) Object.assign(patch, { status: 'معتمد', approved_by: O.me(), approved_at: today() });
+          return { ...x, ...patch };
+        });
+        keep?.clean(); toast(done ? 'اعتُمد النشاط' : 'اعتمده النادي؛ ينتظر اعتماد أوتاد المركزي'); M.render();
+      } finally { ap.disabled = false; }
+    });
+    const bk = $('[data-aback]', view);
+    if (bk) bk.onclick = () => modal({ title: 'إعادة إلى النادي', body: `<p style="margin-top:0">يصل السبب إلى مسؤول الأنشطة ورئيس النادي في «مهامّي». فإذا استُكمل النقص اعتمده رئيس النادي من جديد، ثمّ رجع إليك.</p>${area('ما الذي ينقص؟', 'why', gaps(a).join('، '))}`,
+      actions: [{ label: 'إعادة', run: async (b) => { const why = O.S(vals(b).why, 600); if (!why) throw new Error('اكتب السبب ليعرف النادي ما يستكمله');
+        await save((x) => { if (x.club_ok == null) throw Object.assign(new Error('ليس النشاط بانتظارك الآن'), { again: true }); return { status: 'مقترح', club_ok: null, central_ok: null, recheck: null, returned: { by: O.me(), at: today(), why } }; });
+        keep?.clean(); toast('أُعيد إلى النادي'); M.render(); } }] });
     const tg = $('[data-atg]', view);
     if (tg) tg.onclick = async () => { if (!M.hooks.tgFromActivity) return; tg.disabled = true; try { await M.hooks.tgFromActivity(a); } catch (e) { toast(e.message, 'err'); } finally { tg.disabled = false; } };
     const progTxt = () => prog.length ? `<h3>البرنامج</h3><table><thead><tr>${nDays > 1 ? '<th>اليوم</th>' : ''}<th>الوقت</th><th>الفقرة</th><th>المسؤول</th></tr></thead><tbody>${[...prog].sort((x, y) => (x.day || 1) - (y.day || 1) || String(x.time || '').localeCompare(String(y.time || ''))).map(x => `<tr>${nDays > 1 ? `<td>${esc(x.day || 1)}</td>` : ''}<td>${esc(x.time || '')}</td><td>${esc(x.t)}</td><td>${esc(x.who || '')}</td></tr>`).join('')}</tbody></table>` : '';
@@ -1128,13 +1222,15 @@
       if (a.status === 'مقترح') {
         const headCan = O.live() && !!a.club_id && lead(a.club_id) && !a.club_ok;
         const centralCan = O.live() && isAw(a) && awCentral() && (night ? (!!a.club_ok || !a.club_id) : !a.club_id);
-        if (headCan || centralCan) out.push({ g: 'appr', t: night && a.club_ok ? 'اعتمد النشاط الذي فيه مبيت (المرحلة الثانية)' : 'اعتمد النشاط', s: nm,
-          urg: a.start && a.start <= M.daysAgo(-7) ? 'bad' : 'warn', view: 'activity', arg: a.id });
+        if (headCan || centralCan) out.push({ g: 'appr', t: a.returned && headCan ? 'أعاده إليك أوتاد المركزي: أكمله ثمّ اعتمده' : a.recheck && centralCan ? 'أعد النظر: تغيّر النشاط بعد اعتمادك' : night && a.club_ok ? 'اعتمد النشاط الذي فيه مبيت (المرحلة الثانية)' : 'اعتمد النشاط',
+          s: nm + (a.returned && headCan ? ' · ' + a.returned.why : a.recheck && centralCan ? ' · ' + a.recheck.what.join('، ') : ''),
+          urg: (a.returned && headCan) || a.start && a.start <= M.daysAgo(-7) ? 'bad' : 'warn', view: 'activity', arg: a.id });
+        else if (a.returned && canEdit(a) && !awCentral()) out.push({ g: 'act', t: 'أُعيد للاستكمال من أوتاد المركزي', s: nm + ' · ' + a.returned.why, urg: 'bad', view: 'activity', arg: a.id });
         if (!rollOpen(a)) continue;
       }
       if (!canEdit(a)) continue;
       if (a.club_id && O.centralOnly(a.club_id) && !lead(a.club_id) && a.by_id !== O.myId() && !(isAw(a) && M.has('awtad_lead'))) continue;   // تحضيره عند ناديه
-      const items = attention(a).filter(x => !x.startsWith('ينتظر'));
+      const items = attention(a).filter(x => !x.startsWith('ينتظر') && !x.startsWith('أُعيد'));
       if (items.length) out.push({ g: 'act', t: items.join('، '), s: nm + (a.start ? ' · ' + O.dt(a.start) : ''),
         urg: items.some(x => x.includes('رجوع') || x.includes('لم يُقيَّم')) ? 'bad' : 'warn', view: 'activity', arg: a.id });
     }
