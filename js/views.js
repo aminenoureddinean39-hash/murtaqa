@@ -24,9 +24,9 @@
         <td><button class="btn-link" data-prof="${esc(a.id)}"><b>${esc(a.full_name)}</b></button></td>
         ${showGroup ? `<td class="muted">${esc(a.group_name)}<div style="font-size:.74rem">${esc(a.club_name)}</div></td>` : ''}
         <td>${a.reasons.map(r => `<span class="tag ${r === 'تُوبع حديثًا' ? 'ok' : /متتالي/.test(r) ? 'bad' : 'warn'}">${esc(r)}</span>`).join(' ')}</td>
-        <td class="muted">${esc(nz(a.last_seen, 'لم يحضر'))}</td>
-        <td class="muted">${a.last_followup ? esc(a.last_followup) : '<span class="tag mut">لا متابعة</span>'}</td>
-        <td>${a.task ? `<span class="tag gold">عند ${esc(a.task.assignee_name)}${a.task.due ? ' · حتى ' + esc(a.task.due) : ''}</span>`
+        <td class="muted">${esc(M.dt(a.last_seen) || 'لم يحضر')}</td>
+        <td class="muted">${a.last_followup ? esc(M.dt(a.last_followup)) : '<span class="tag mut">لا متابعة</span>'}</td>
+        <td>${a.task ? `<span class="tag gold">عند ${esc(a.task.assignee_name)}${a.task.due ? ' · حتى ' + esc(M.dt(a.task.due)) : ''}</span>`
           : M.readOnly() ? '<span class="muted">—</span>'
           : `<button class="btn-2 btn-s" data-assign-task="${esc(a.id)}" data-nm="${esc(a.full_name)}" data-g="${esc(a.group_id)}"
               data-why="${esc(a.reasons.filter(r => r !== 'تُوبع حديثًا').join('، '))}">إسناد متابعة</button>`}</td>
@@ -191,7 +191,7 @@ img{width:34mm;height:34mm}
       ${reqs.length ? `<div class="card"><header><h3>طلبات دخول جديدة (${reqs.length})</h3></header>
         <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
         <div class="tw"><table class="stack st1"><tbody>${reqs.map(r => `<tr>
-          <td data-l=""><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(r.at || '')}</div>
+          <td data-l=""><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:.74rem">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(M.dt(r.at) || '')}</div>
             ${(() => { const s = guessSeat(r.name, r.email); return !s ? '' : r.email && s.email === r.email.trim().toLowerCase()
               ? `<div style="font-size:.76rem"><span class="tag ok">مطابق ببريده</span> <b>${esc(seatName(s))}</b></div>`
               : `<div style="font-size:.76rem">لعلّه: <b>${esc(seatName(s))}</b></div>`; })()}</td>
@@ -470,7 +470,7 @@ img{width:34mm;height:34mm}
               || '<p class="muted" style="margin:0">يظهر هنا الملتحقون بعد أوّل تسميع مقبول.</p>'}</div>
           <div class="card flat"><header><h3>لم يسمّعوا منذ أسبوعين</h3>${P.quiet.length ? `<span class="tag warn">${P.quiet.length}</span>` : ''}</header>
             ${P.quiet.slice(0, 8).map(x => `<button class="zrow" data-zst="${esc(x.id)}"><span><b>${esc(x.full_name)}</b><small>${esc(x.circle)}</small></span>
-              <em class="muted">${x.last_date ? 'آخر مرّة ' + esc(x.last_date) : 'لم يسمّع بعد'}</em></button>`).join('')
+              <em class="muted">${x.last_date ? 'آخر مرّة ' + esc(M.dt(x.last_date)) : 'لم يسمّع بعد'}</em></button>`).join('')
               || '<p class="muted" style="margin:0">الجميع يسمّع بانتظام.</p>'}</div>
         </div>`;
       $$('[data-newsess]', pane).forEach(b => b.onclick = () => newSess(b.dataset.newsess));
@@ -873,14 +873,14 @@ img{width:34mm;height:34mm}
                 : t.kind === 'cell'
                 ? `<span class="tag gold">توجيه</span> <b>${esc(t.title)}</b>${t.report_id ? `<div><button class="btn-link" style="font-size:.76rem" data-cellrep="${esc(t.club_id)}|${esc(t.period || '')}">من تقرير ${esc(t.period ? t.period.replace(/^[lm]:/, '') : '')}</button></div>` : ''}`
                 : `<button class="btn-link" data-tprof="${esc(t.member_id)}"><b>${esc(t.member_name)}</b></button>`}
-              <div class="muted" style="font-size:.74rem">أُسندت ${esc(t.created)}${t.created_by ? ' — ' + esc(t.created_by) : ''}</div></td>
+              <div class="muted" style="font-size:.74rem">أُسندت ${esc(M.dt(t.created))}${t.created_by ? ' — ' + esc(t.created_by) : ''}</div></td>
             <td class="muted">${esc(t.group_name)}<div style="font-size:.74rem">${esc(t.club_name)}</div></td>
             <td>${t.mine ? '<span class="tag ok">أنت</span>' : esc(t.assignee_name)}</td>
             <td>${esc(nz(t.reason))}${t.note ? `<div class="muted" style="font-size:.78rem">${esc(t.note)}</div>` : ''}</td>
             <td>${t.status === M.TASK_OPEN ? dueTag(t)
-              : t.status === M.TASK_DONE ? `<span class="tag ok">أُنجزت ${esc(t.closed || '')}</span>
+              : t.status === M.TASK_DONE ? `<span class="tag ok">أُنجزت ${esc(M.dt(t.closed) || '')}</span>
                   <div class="muted" style="font-size:.78rem;max-width:22rem">${esc(nz(t.outcome, ''))}</div>`
-              : `<span class="tag mut">أُلغيت ${esc(t.closed || '')}</span>`}</td>
+              : `<span class="tag mut">أُلغيت ${esc(M.dt(t.closed) || '')}</span>`}</td>
             <td style="white-space:nowrap">${t.status === M.TASK_OPEN && !M.readOnly() ? `
               <button class="btn-s" data-tclose="${esc(t.id)}">${icon('check')} ${t.kind === 'cell' || t.kind === 'office' ? 'إنجاز' : 'إغلاق بمتابعة'}</button>
               <button class="btn-link" data-tedit="${esc(t.id)}">تعديل</button>
@@ -985,7 +985,7 @@ img{width:34mm;height:34mm}
         <div><b>الصعوبات</b><p>${esc(nz(nt.hard, '—'))}</p></div>
         <div><b>خطة الشهر القادم</b><p>${esc(nz(nt.plan, '—'))}</p></div>
       </div>
-      ${nt.author ? `<p class="mr-m">كتبه ${esc(nt.author)} — ${esc(nt.updated || '')}</p>` : ''}` : ''}
+      ${nt.author ? `<p class="mr-m">كتبه ${esc(nt.author)} — ${esc(M.dt(nt.updated) || '')}</p>` : ''}` : ''}
     </section>`;
   }
 
@@ -1058,7 +1058,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${area('الصعوبات', 'hard', nt.hard || '', 'ما الذي تعثّر، ولماذا؟')}</div>
           ${area('خطة الشهر القادم', 'plan', nt.plan || '', 'ما الذي ستركّز عليه؟')}
           <button type="submit">${icon('check')} حفظ التقييم</button>
-          ${nt.author ? `<span class="muted" style="margin-inline-start:.6rem;font-size:.8rem">آخر حفظ: ${esc(nt.author)} — ${esc(nt.updated || '')}</span>` : ''}
+          ${nt.author ? `<span class="muted" style="margin-inline-start:.6rem;font-size:.8rem">آخر حفظ: ${esc(nt.author)} — ${esc(M.dt(nt.updated) || '')}</span>` : ''}
         </form></div>`}`;
     $('#period').onchange = (e) => { sessionStorage.setItem('mr_' + gid, e.target.value); M.render(); };
     $('#dl').onclick = () => saveMonthly([r], `تقرير ${r.group.name} — ${r.period.name}`);
@@ -1301,7 +1301,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <div><b>قرارات ومتابعات</b><p>${esc(nz(nt.decisions, '—'))}</p></div>
         <div><b>ما يحتاجه النادي من الإدارة العامة</b><p>${esc(nz(nt.needs, '—'))}</p></div>
       </div>
-      ${nt.author ? `<p class="mr-m">كتبه ${esc(nt.author)} — ${esc(nt.updated || '')}</p>` : ''}
+      ${nt.author ? `<p class="mr-m">كتبه ${esc(nt.author)} — ${esc(M.dt(nt.updated) || '')}</p>` : ''}
     </section>`;
   }
 
@@ -1345,7 +1345,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <div class="row">${area('قرارات ومتابعات', 'decisions', nt.decisions || '', 'ما الذي قرّرته؟ زيارة فوج، دعم مربٍّ، تعديل موعد…')}
           ${area('ما يحتاجه النادي من الإدارة العامة', 'needs', nt.needs || '', 'مربّون، مادّة، مكان، تكوين…')}</div>
           <button type="submit">${icon('check')} حفظ التقييم</button>
-          ${nt.author ? `<span class="muted" style="margin-inline-start:.6rem;font-size:.8rem">آخر حفظ: ${esc(nt.author)} — ${esc(nt.updated || '')}</span>` : ''}
+          ${nt.author ? `<span class="muted" style="margin-inline-start:.6rem;font-size:.8rem">آخر حفظ: ${esc(nt.author)} — ${esc(M.dt(nt.updated) || '')}</span>` : ''}
         </form></div>` : ''}`;
     if ($('#club')) $('#club').onchange = (e) => M.go('club_monthly', e.target.value);
     $('#period').onchange = (e) => { sessionStorage.setItem('cr_' + cid, e.target.value); M.render(); };
@@ -1409,7 +1409,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     view.innerHTML = head('النزول الميداني', 'استمارة متابعة الأفواج التربوية: المكان والزمان، المربّي، دفتر المربّي، المتربّون',
       M.state.suspended ? '' : `<button id="vnew">${icon('plus')} استمارة نزول جديدة</button>`) + `
       ${rows.length ? `<div class="grid g4">
-        <div class="card stat"><div class="k">الاستمارات</div><div class="v">${rows.length}</div><div class="s">آخرها ${esc(rows[0].date || '—')}</div></div>
+        <div class="card stat"><div class="k">الاستمارات</div><div class="v">${rows.length}</div><div class="s">آخرها ${esc(M.dt(rows[0].date) || '—')}</div></div>
         <div class="card stat"><div class="k">متوسّط النتيجة</div><div class="v">${tot ?? '—'}${tot != null ? '٪' : ''}</div><div class="s">${tot != null ? esc(M.visitBand(tot)[1]) : ''}</div></div>
         <div class="card stat"><div class="k">الأفواج المزورة</div><div class="v">${new Set(rows.map(r => r.group_id)).size}</div><div class="s">من ${M.state.groups.length} فوج</div></div>
         <div class="card stat"><div class="k">أضعف الأقسام</div><div class="v" style="font-size:1.25rem">${weak ? esc(weak.s.t) : '—'}</div><div class="s">${weak ? weak.a + '٪' : ''}</div></div>
@@ -1423,7 +1423,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </div>
       <div class="card"><header><h3>الاستمارات</h3></header><div class="tw"><table class="stack"><thead><tr>
         <th>التاريخ</th><th>الفوج</th><th>المربّي</th><th>المتابِع</th><th>النتيجة</th><th></th></tr></thead><tbody>
-        ${rows.map(r => `<tr><td>${esc(r.date || '—')}</td><td><b>${esc(r.group_name)}</b><div class="muted" style="font-size:.74rem">${esc(r.club_name)}</div></td>
+        ${rows.map(r => `<tr><td>${esc(M.dt(r.date) || '—')}</td><td><b>${esc(r.group_name)}</b><div class="muted" style="font-size:.74rem">${esc(r.club_name)}</div></td>
           <td>${esc(r.mentor_name || '—')}</td><td>${esc(r.by_name || '—')}</td><td>${vBand(r.total)}</td>
           <td><button class="btn-link" data-v="${esc(r.id)}">عرض</button></td></tr>`).join('')}
       </tbody></table></div></div>`
@@ -1443,7 +1443,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       small{color:#555}@media print{body{margin:0}}</style></head><body>
       <h1>استمارة متابعة الأفواج التربوية</h1>
       <table class="meta"><tr><td><b>الفوج:</b> ${esc(v.group_name)}</td><td><b>النادي:</b> ${esc(v.club_name)}</td><td><b>المربّي:</b> ${esc(v.mentor_name || '—')}</td><td><b>المتابع:</b> ${esc(v.by_name || '—')}</td></tr>
-      <tr><td><b>التاريخ:</b> ${esc(v.date || '—')}</td><td><b>يوم اللقاء:</b> ${esc(v.day || '—')}</td><td><b>التوقيت:</b> ${esc(v.start || '—')} – ${esc(v.end || '—')}</td><td><b>الحضور:</b> ${v.present ?? '—'} / ${v.enrolled ?? '—'}</td></tr></table>
+      <tr><td><b>التاريخ:</b> ${esc(M.dt(v.date) || '—')}</td><td><b>يوم اللقاء:</b> ${esc(v.day || '—')}</td><td><b>التوقيت:</b> ${esc(v.start || '—')} – ${esc(M.dt(v.end) || '—')}</td><td><b>الحضور:</b> ${v.present ?? '—'} / ${v.enrolled ?? '—'}</td></tr></table>
       ${M.VISIT_SECTIONS.map((s, n) => `<h2>${n + 1}. ${esc(s.t)} — ${v.sections?.[s.k] ?? '—'}${v.sections?.[s.k] != null ? '٪' : ''}</h2><table>
         ${s.items.map(it => `<tr><th>${esc(it.t)}<br><small>${esc(it.i)}</small></th><td>${lab(v.scores?.[s.k + '.' + it.k])}</td></tr>`).join('')}
         ${v.notes?.[s.k] ? `<tr><th>ملاحظات أخرى</th><td>${esc(v.notes[s.k])}</td></tr>` : ''}</table>`).join('')}
@@ -1518,7 +1518,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${b.clubs.length ? `<div class="tw"><table class="stack"><thead><tr><th>النادي</th><th>متابع النادي</th><th>رئيس النادي</th>
           <th>آخر شهر</th><th>حال تقريره</th><th>التوجيهات المفتوحة</th><th></th></tr></thead><tbody>
           ${b.clubs.map(c => `<tr>
-            <td><b>${esc(c.name)}</b><div class="muted" style="font-size:.74rem">${c.groups} فوج</div></td>
+            <td><b>${esc(c.name)}</b><div class="muted" style="font-size:.74rem">${N.group(c.groups)}</div></td>
             <td>${c.officers.length ? esc(c.officers.join('، ')) : '<span class="tag mut">لا متابع</span>'}</td>
             <td>${c.heads.length ? esc(c.heads.join('، ')) : '<span class="tag mut">لا رئيس</span>'}</td>
             <td>${c.latest ? esc(c.latest.name) : '<span class="muted">لا حصص</span>'}</td>
@@ -1558,12 +1558,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     return `<div class="cr-steps">
       <div class="cr-st ${s1} ${ret ? 'ret' : ''}"><i>1</i><b>متابع النادي</b>
         <small>${esc(r.author_name || d.powers.officers.join('، ') || 'لم يُسنَد بعد')}</small>
-        <small>${sub ? 'رُفع ' + esc(sub.at) : st === 'مُعاد للتعديل' ? 'أُعيد إليه' : 'يكتب الآن'}</small></div>
+        <small>${sub ? 'رُفع ' + esc(M.dt(sub.at)) : st === 'مُعاد للتعديل' ? 'أُعيد إليه' : 'يكتب الآن'}</small></div>
       <div class="cr-st ${s2}"><i>2</i><b>رئيس النادي</b>
         <small>${esc(d.powers.heads.join('، ') || 'لا رئيس مسجَّل')}</small>
-        <small>${skipHead ? 'يُتجاوَز: يرفع مباشرة' : headOk ? 'اعتمده ' + esc(headOk.at) : st === 'عند رئيس النادي' ? 'بانتظاره' : ''}</small></div>
+        <small>${skipHead ? 'يُتجاوَز: يرفع مباشرة' : headOk ? 'اعتمده ' + esc(M.dt(headOk.at)) : st === 'عند رئيس النادي' ? 'بانتظاره' : ''}</small></div>
       <div class="cr-st ${s3}"><i>3</i><b>المتابع المركزي</b><small>${centralOk ? esc(centralOk.by) : ''}</small>
-        <small>${centralOk ? 'اعتمده ' + esc(centralOk.at) : st === 'عند المتابع المركزي' ? 'بانتظاره' : ''}</small></div>
+        <small>${centralOk ? 'اعتمده ' + esc(M.dt(centralOk.at)) : st === 'عند المتابع المركزي' ? 'بانتظاره' : ''}</small></div>
     </div>`;
   }
 
@@ -1584,7 +1584,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const dirRow = (t) => `<div class="cr-dir ${t.status === M.TASK_DONE ? 'done' : t.overdue ? 'late' : ''}">
       <span class="tag ${t.status === M.TASK_DONE ? 'ok' : t.status === M.TASK_CANCEL ? 'mut' : t.overdue ? 'bad' : 'gold'}">${t.status === M.TASK_OPEN ? (t.overdue ? 'متأخّر' : 'مفتوح') : esc(t.status)}</span>
       <div><b>${esc(t.title)}</b>
-        <div class="muted" style="font-size:.78rem">إلى ${esc(t.assignee_name)}${t.group_id ? ' · ' + esc(t.group_name) : ''} · ${esc(t.reason || '')} · ${t.status === M.TASK_OPEN ? 'حتى ' + esc(t.due || '—') : esc(t.closed || '')}</div>
+        <div class="muted" style="font-size:.78rem">إلى ${esc(t.assignee_name)}${t.group_id ? ' · ' + esc(t.group_name) : ''} · ${esc(t.reason || '')} · ${t.status === M.TASK_OPEN ? 'حتى ' + esc(M.dt(t.due) || '—') : esc(M.dt(t.closed) || '')}</div>
         ${t.outcome ? `<div class="cr-out">${esc(t.outcome)}</div>` : ''}</div>
       ${t.status === M.TASK_OPEN && t.mine ? `<button class="btn-s" data-tclose="${esc(t.id)}">إنجاز</button>` : ''}</div>`;
 
@@ -1593,9 +1593,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
        <button class="btn-2" id="cr-dl">${icon('download')} تنزيل</button>`) + `
       <div class="card cr-top">
         <div class="toolbar" style="margin:0"><div class="field"><label>الشهر</label>${periodSelect(d.periods, key, 'cr-period')}</div>
-          <div class="cr-state">${crTag(st)}${d.frozen ? `<span class="muted" style="font-size:.78rem">الأرقام كما كانت يوم الرفع ${esc(F.at || '')}</span>` : '<span class="muted" style="font-size:.78rem">الأرقام حيّة، وتُجمَّد عند الرفع</span>'}</div></div>
+          <div class="cr-state">${crTag(st)}${d.frozen ? `<span class="muted" style="font-size:.78rem">الأرقام كما كانت يوم الرفع ${esc(M.dt(F.at) || '')}</span>` : '<span class="muted" style="font-size:.78rem">الأرقام حيّة، وتُجمَّد عند الرفع</span>'}</div></div>
         ${cellStepper(d)}
-        ${ret ? `<div class="msg err" style="margin:.8rem 0 0"><b>أعاده ${esc(ret.by)} (${esc(ret.role)}) في ${esc(ret.at)}:</b> ${esc(ret.note || '')}</div>` : ''}
+        ${ret ? `<div class="msg err" style="margin:.8rem 0 0"><b>أعاده ${esc(ret.by)} (${esc(ret.role)}) في ${esc(M.dt(ret.at))}:</b> ${esc(ret.note || '')}</div>` : ''}
         ${!pw.author && !pw.act && (st === 'مسوّدة' || st === 'مُعاد للتعديل') ? `<div class="msg info" style="margin:.8rem 0 0">لم يُرفع هذا التقرير بعد. يكتبه ${esc(pw.officers.join('، ') || 'متابع النادي')}.</div>` : ''}
       </div>
 
@@ -1625,7 +1625,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </div>
 
       <div class="card"><header><h3>${icon('book')} تقرير متابع النادي</h3>
-        ${r.author_name ? `<span class="muted" style="font-size:.8rem">${esc(r.author_name)}${r.updated ? ' — ' + esc(r.updated) : ''}</span>` : ''}</header>
+        ${r.author_name ? `<span class="muted" style="font-size:.8rem">${esc(r.author_name)}${r.updated ? ' — ' + esc(M.dt(r.updated)) : ''}</span>` : ''}</header>
         ${ed ? `<form id="crform">
             ${area('الحصيلة العامّة للشهر', 'summary', r.summary || '', 'كيف كان الشهر في أفواج النادي؟ ما الصورة العامّة؟')}
             <div class="row">${area('ما تحقّق', 'strengths', r.strengths || '', 'انتظام، مبادرات، أثر ظاهر…')}
@@ -1653,7 +1653,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
       ${(r.history || []).length ? `<div class="card"><header><h3>مسار التقرير</h3></header><ol class="cr-log">
         ${r.history.map(x => `<li class="${esc(x.kind)}"><b>${esc(x.by)}</b> <span class="muted">(${esc(x.role)})</span> ${esc(x.action)}
-          <span class="muted">— ${esc(x.at)}</span>${x.note ? `<div class="cs-note">${esc(x.note)}</div>` : ''}</li>`).join('')}</ol></div>` : ''}
+          <span class="muted">— ${esc(M.dt(x.at))}</span>${x.note ? `<div class="cs-note">${esc(x.note)}</div>` : ''}</li>`).join('')}</ol></div>` : ''}
 
       ${ed || pw.act ? `<div class="cr-bar">
         ${ed ? `<button class="btn-2" id="cr-save">حفظ المسوّدة</button>
@@ -1746,8 +1746,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     <div><b>مواطن الخلل</b><p>${esc(nz(r.concerns, '—'))}</p></div>
     <div><b>المقترحات</b><p>${esc(nz(r.proposals, '—'))}</p></div></div>
   ${d.directives.length ? `<h3>التوجيهات</h3><table class="mr-t"><tbody>${d.directives.map(t => `<tr><td>${esc(t.title)}</td><td>${esc(t.assignee_name)}</td>
-    <td>${esc(t.status)}${t.status === M.TASK_OPEN ? ' — حتى ' + esc(t.due || '') : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-  ${(r.history || []).length ? `<h3>مسار التقرير</h3>${r.history.map(x => `<p class="mr-m">${esc(x.at)} — ${esc(x.by)} (${esc(x.role)}): ${esc(x.action)}${x.note ? ' — «' + esc(x.note) + '»' : ''}</p>`).join('')}` : ''}
+    <td>${esc(t.status)}${t.status === M.TASK_OPEN ? ' — حتى ' + esc(M.dt(t.due) || '') : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+  ${(r.history || []).length ? `<h3>مسار التقرير</h3>${r.history.map(x => `<p class="mr-m">${esc(M.dt(x.at))} — ${esc(x.by)} (${esc(x.role)}): ${esc(x.action)}${x.note ? ' — «' + esc(x.note) + '»' : ''}</p>`).join('')}` : ''}
 </section></body></html>`;
     M.saveFile(`${title}.html`.replace(/[\\/:*?"<>|]/g, '-'), html);
   }
@@ -2166,7 +2166,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${['بنيان', 'رواسي', 'رسوخ'].map(x => `<button class="chip ${lv === x ? 'on' : ''}" data-lv="${x}">${x}</button>`).join('')}
       </div>
       ${sections.length ? sections.map(({ c, gs }) => `<section class="club-sec">
-        <h3 class="club-h">${esc(c.name)} <span class="muted">· ${gs.length} فوج</span></h3>
+        <h3 class="club-h">${esc(c.name)} <span class="muted">· ${N.group(gs.length)}</span></h3>
         <div class="grid g3">${gs.map(g => `
         <button class="tile" data-go="group" data-arg="${g.id}">
           <h3>${esc(g.name)} ${g.status === 'متوقف' ? '<span class="tag bad">متوقف</span>' : ''}</h3>
@@ -2467,7 +2467,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <tr><th>التكليف</th><td>${esc(nz(m.assignment))}</td></tr>
           ${M.canSeePrivate(m.group_id) ? `<tr><th>الهاتف</th><td>${esc(nz(m.phone))}</td></tr>` : ''}
           <tr><th>الوليّ</th><td>${esc(nz(m.guardian_name))} ${esc(nz(m.guardian_phone, ''))}</td></tr>
-          <tr><th>الانتساب</th><td>${esc(nz(m.join_date))}</td></tr>
+          <tr><th>الانتساب</th><td>${esc(M.dt(m.join_date) || '—')}</td></tr>
           <tr><th>الحضور</th><td><b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
             <span class="muted">(${d.stats.present} من ${d.stats.total})</span></td></tr>
         </tbody></table></div>
@@ -2483,12 +2483,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           : `<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span class="muted">لا مهمّة مفتوحة.</span>
             ${M.readOnly() ? '' : `<button class="btn-2 btn-s" style="margin-inline-start:auto" id="new-task">إسناد متابعة</button>`}</div>`}
         ${mtasks.filter(t => t.status !== M.TASK_OPEN).length ? `<div class="muted" style="font-size:.78rem;margin-top:.5rem">
-          سابقًا: ${mtasks.filter(t => t.status !== M.TASK_OPEN).map(t => `${esc(t.status)} ${esc(t.closed || '')} (${esc(t.assignee_name)})`).join(' • ')}</div>` : ''}
+          سابقًا: ${mtasks.filter(t => t.status !== M.TASK_OPEN).map(t => `${esc(t.status)} ${esc(M.dt(t.closed) || '')} (${esc(t.assignee_name)})`).join(' • ')}</div>` : ''}
       </fieldset>
       ${zad ? `<fieldset class="zad-in"><legend>${icon('mushaf')} في الزاد — ${esc(zad.circle)}</legend>
         <div class="zrow" style="cursor:default"><span><b>${esc(zad.text)}</b><small>${zad.pct}٪ من القرآن · رواية ${esc(zad.riwaya)}${zad.month_ayahs ? ' · +' + esc(zad.month_text) + ' هذا الشهر' : ''}</small></span>
           ${zadStrip(zad.strip)}<button class="btn-link" data-zgo="${esc(zad.id)}">الملفّ</button></div>
-        ${zad.last_hifz ? `<div class="muted" style="font-size:.8rem;margin-top:.3rem">آخر حفظ: ${esc(zad.last_hifz)}${zad.last_date ? ' — ' + esc(zad.last_date) : ''}</div>` : ''}</fieldset>` : ''}
+        ${zad.last_hifz ? `<div class="muted" style="font-size:.8rem;margin-top:.3rem">آخر حفظ: ${esc(zad.last_hifz)}${zad.last_date ? ' — ' + esc(M.dt(zad.last_date)) : ''}</div>` : ''}</fieldset>` : ''}
       ${d.ward.n ? `<fieldset><legend>وِرد المحاسبة — حصيلته في ${d.ward.n === 1 ? 'أسبوع واحد' : d.ward.n === 2 ? 'أسبوعين' : d.ward.n + (d.ward.n <= 10 ? ' أسابيع' : ' أسبوعًا')}</legend>${M.barChart(wardRows)}
         <div class="wd-txt">${(d.wardDetail || []).map(it => `<span><b>${esc(it.label)}</b> ${wardShort(it)}</span>`).join('')}</div></fieldset>` : ''}
       ${m.notes ? `<fieldset><legend>ملاحظات</legend><div style="white-space:pre-wrap">${esc(m.notes)}</div></fieldset>` : ''}

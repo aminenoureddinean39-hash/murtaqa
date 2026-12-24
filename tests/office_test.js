@@ -443,6 +443,15 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('sessions'); await pg.click('.lite tbody tr td.l1'); await pg.waitForTimeout(300);
   check('phone list: tapping the row opens the session', await M(() => Murtaqa.state.view) === 'session');
 
+  // ---------- رئيس النادي: لا تاريخ خام في صفحاته ----------
+  await as('head'); const rawH = [];
+  const hgid = await M(async () => { const g = Murtaqa.state.groups[0].id, D = Murtaqa.daysAgo; await Murtaqa.docOf('members', 'hz').set({ full_name: 'غائب مثال', group_id: g, status: 'نشط' });
+    for (const [i, n, st] of [['z1', 20, 'حاضر'], ['z2', 6, 'غائب'], ['z3', 5, 'غائب']]) await Murtaqa.docOf('sessions', i).set({ group_id: g, date: D(n), rows: { hz: { state: st } } }); return g; });
+  for (const [v, a] of [['hub'], ['dashboard'], ['groups'], ['group', hgid], ['inbox'], ['tasks'], ['club_monthly'], ['cell']]) { await go(v, a); const x = await pg.innerText('#view');
+    if (v === 'dashboard') check('head: absent member listed', x.includes('غائب مثال'));
+    if (/undefined|NaN|\b\d{4}-\d\d-\d\d\b/.test(x)) rawH.push(v + ': ' + x.match(/.{0,12}(undefined|NaN|\d{4}-\d\d-\d\d)/)?.[0]); }
+  check('head: no raw values or dates', !rawH.length, rawH.join(' | '));
+
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
   log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
