@@ -265,16 +265,17 @@ const Murtaqa = (() => {
       { k: 'title', t: 'الثغر / المهمّة', type: 'text', req: 1, col: 1 },
       { k: 'kind', t: 'النوع', type: 'select', opts: ['متابعة مدرسة قرآنية', 'اتّفاق مع إدارة', 'شراكة مع مسجد أو جمعية', 'مبادرة مستمرّة', 'أخرى'], col: 1 },
       { k: 'owner', t: 'الراحلة المكلَّف', type: 'text', col: 1 },
-      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
-      { k: 'due', t: 'الموعد', type: 'date', col: 1 },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['مسنَد', 'جارٍ', 'أُنجز', 'متعثّر'], col: 1 },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
+      { k: 'due', t: 'الموعد', type: 'date', col: 1, must: 1 },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['مسنَد', 'جارٍ', 'أُنجز', 'متعثّر'], col: 1, must: 1, def: 'مسنَد' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
-    media: { module: 'sabili', label: 'المادّة الإعلامية', fields: [
+    media: { module: 'sabili', label: 'المادّة الإعلامية', shared: 1, fields: [   // shared: يقرؤها كلّ من له المشروع، ولا يغيّرها إلا ناديها
       { k: 'title', t: 'العنوان', type: 'text', req: 1, col: 1 },
       { k: 'series', t: 'السلسلة', type: 'select', opts: ['فتية عظماء', 'أنوار الفتح', 'مكارم'], col: 1 },
       { k: 'owner', t: 'المُعِدّ', type: 'text', col: 1 },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'date', t: 'التاريخ', type: 'date', col: 1 },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['فكرة', 'قيد الإعداد', 'جاهزة', 'نُشرت'], col: 1 },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['فكرة', 'قيد الإعداد', 'جاهزة', 'نُشرت'], col: 1, def: 'فكرة' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     // ----- مركز النور -----
     centers: { module: 'nour', label: 'المركز', fields: [
@@ -315,6 +316,16 @@ const Murtaqa = (() => {
     }
     return clean(o);
   }
+
+  const entCheck = (name, o) => {
+    for (const f of entFields(name)) if (f.must && !o[f.k]) throw new Error(f.t + ' مطلوب' + (f.k === 'status' ? 'ة' : ''));
+    if (name === 'missions') { if (o.status === MISSION_DONE) o.done_at = o.done_at || today(); else delete o.done_at; }   // يوم الإنجاز، ليُحسب الثغر في شهره
+    return o;
+  };
+  const MISSION_DONE = 'أُنجز';
+  // اليوم الذي يُحسب فيه إنجاز الثغر، والثغر الذي فات موعده ولم يُنجز
+  const missionDone = (m) => m.status === MISSION_DONE ? (m.done_at || m.due || '') : '';
+  const missionLate = (m) => m.status !== MISSION_DONE && !!m.due && m.due < today();
 
   // من لا يرى البيانات الشخصيّة لا يغيّرها بالحفظ
   const memberPrivate = (body, cur, see) => {
@@ -968,7 +979,7 @@ const Murtaqa = (() => {
       const clubScoped = entFields(name).some(f => f.k === 'club_id');
       if (p.length === 1 && method === 'GET') {
         let rows = await rowsOf(name);
-        if (clubScoped && !seesAll()) rows = rows.filter(r => okClub(r.club_id));
+        if (clubScoped && !ENT[name].shared && !seesAll()) rows = rows.filter(r => okClub(r.club_id));
         for (const k in q) if (q[k]) rows = rows.filter(r => String(r[k] || '') === q[k]);
         const key = entFields(name)[0]?.k || 'id';
         return rows.sort((a, b) => String(a[key] || '').localeCompare(String(b[key] || ''), 'ar'));
@@ -977,13 +988,13 @@ const Murtaqa = (() => {
         needWriteIn(!clubScoped || okClub(S(body.club_id, 60)));
         const first = entFields(name)[0];
         if (first?.req && !S(body[first.k])) throw new Error(first.t + ' مطلوب');
-        await docOf(name, uid()).set(entSanitize(name, body));
+        await docOf(name, uid()).set(entCheck(name, entSanitize(name, body)));
         return { ok: true };
       }
       if (p.length === 2 && method === 'PUT') {
         const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
-        needWriteIn(!clubScoped || okClub(cur.club_id));
-        await docOf(name, p[1]).set(entSanitize(name, body, cur));
+        needWriteIn(!clubScoped || (okClub(cur.club_id) && (body.club_id === undefined || okClub(S(body.club_id, 60)))));
+        await docOf(name, p[1]).set(entCheck(name, entSanitize(name, body, cur)));
         return { ok: true };
       }
       if (p.length === 2 && method === 'DELETE') {
@@ -2852,5 +2863,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, rolesOf, has, onlyRaheel, periodsOf, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

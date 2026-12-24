@@ -63,6 +63,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
     acc('head', { name: 'الرئيس كريم', role: 'club_manager', roles: ['club_manager'], club_id: club });
     acc('sec', { name: 'الكاتب سمير', role: 'secretary', roles: ['secretary'], club_id: club });
     acc('act', { name: 'منشّط الأنشطة', role: 'activities', roles: ['activities'], club_id: club });
+    acc('sab', { name: 'طارق', role: 'sabili_lead', roles: ['sabili_lead'], club_id: club, modules: ['sabili'] });
     acc('media', { name: 'الإعلامي مراد', role: 'media', roles: ['media'], club_id: club });
     acc('duty', { name: 'المداوم نبيل', role: 'duty', roles: ['duty'], club_id: club });
     acc('mentor', { name: 'المربّي سالم', role: 'mentor', roles: ['mentor'], group_ids: [g1], club_id: club });
@@ -581,6 +582,25 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.selectOption('.modal [name=status]', 'منشور'); check('published early takes today', (await pg.inputValue('.modal [name=date]')) === '2027-02-07');
   await pg.fill('.modal [name=date]', '2027-03-01'); await pg.click(X); await pg.waitForTimeout(200); check('no publishing in the future', (await pRow('pd')).status === 'جاهز');
   await pg.fill('.modal [name=date]', '2027-02-07'); await pg.click(X); await pg.waitForTimeout(400); check('saved, window closed without asking', (await pRow('pd')).status === 'منشور' && (await pRow('pd')).text === 'نصّ طويل' && !(await pg.$('.modal-bg')));
+
+  // ---------- هذه سبيلي: مواعيد الثغور، وما لا يُحفظ ناقصًا، وأرقام الشهر، وموادّ النوادي ----------
+  await as('sab'); const C = await M(() => Murtaqa.state.user.club_id), one = (c, id) => M(([c, id]) => Murtaqa.oneOf(c, id), [c, id]), setD = (c, id, o) => M(async ([c, id, o]) => { await Murtaqa.docOf(c, id).set(o); }, [c, id, o]);
+  await setD('clubs', 'cx', { name: 'نادي الجوار' }); await M(() => sessionStorage.setItem('tab_sabili', 'missions'));
+  await setD('missions', 'z1', { title: 'ثغر فائت', club_id: C, owner: 'سعد', due: '2027-02-01', status: 'جارٍ' }); await setD('missions', 'z2', { title: 'ثغر قادم', club_id: C, due: '2027-02-20', status: 'مسنَد' });
+  await setD('missions', 'z3', { title: 'ثغر قديم', club_id: C, due: '2026-11-10', status: 'أُنجز' }); await setD('missions', 'z4', { title: 'ثغر الجوار', club_id: 'cx', due: '2027-01-01', status: 'جارٍ' });
+  await setD('media', 'n1', { title: 'مادّة الجوار', club_id: 'cx', status: 'نُشرت' });
+  await go('inbox'); check('overdue thaghr in my tasks, mine only', /ثغر فات موعده: ثغر فائت/.test(await cin()) && !/ثغر قادم|ثغر الجوار|ثغر قديم/.test(await cin()), (await cin()).slice(0, 300));
+  await go('sabili'); const vt = () => pg.innerText('#view'); check('overdue first and marked', /ثغر فائت[\s\S]*فات موعده[\s\S]*ثغر قادم[\s\S]*ثغر قديم/.test(await vt()) && !/ثغر الجوار/.test(await vt())); await shot('sabili', false);
+  check('phone: edit is within the screen', await pg.evaluate(() => { const b = document.querySelector('[data-eid]').getBoundingClientRect(); return innerWidth > 600 || (b.left >= 0 && b.right <= innerWidth); }));
+  await pg.click('[data-add]'); check('new thaghr: my club and «assigned» filled, no other club offered', (await pg.inputValue('.modal [name=club_id]')) === C && (await pg.inputValue('.modal [name=status]')) === 'مسنَد' && !(await pg.$('.modal [name=club_id] option[value=cx]')));
+  await pg.fill('.modal [name=title]', 'ثغر جديد'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(200); check('no saving without a due date', /الموعد مطلوب/.test(await err()) && !!(await pg.$('.modal [name=due]')));
+  await pg.fill('.modal [name=due]', '2027-02-25'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400); check('then saved', /ثغر جديد/.test(await vt()));
+  await pg.click('[data-eid=z1]'); await pg.selectOption('.modal [name=status]', 'أُنجز'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400); check('done day recorded', (await one('missions', 'z1')).done_at === '2027-02-07'); await go('inbox'); check('and it leaves my tasks', !/ثغر فائت/.test(await cin()));
+  await setD('activities', 'zi', { ...okA, club_id: C, project: 'sabili', kind: 'دعوي', title: 'محاضرة المسجد', start: '2027-02-03', status: 'منفّذ' }); await go('creport', `${C}|2027-02|sabili_lead`);
+  check('report: this month only, initiatives counted', /المبادرات المنفّذة في الشهر: 1/.test(await vt()) && /الثغور المنجزة في الشهر: 1/.test(await vt()), (await vt()).slice(0, 400));
+  await go('sabili'); await pg.click('[data-mt=media]'); await pg.waitForTimeout(300); check('another club material: read only', /مادّة الجوار/.test(await vt()) && !(await pg.$('[data-eid=n1]')) && /للاطّلاع/.test(await vt()));
+  check('and refused underneath', await M(async () => { try { await Murtaqa.api.put('/media/n1', { title: 'x', club_id: 'cx' }); return false; } catch { return true; } }));
+  await pg.click('[data-add]'); await pg.fill('.modal [name=title]', 'مادّتنا'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400); check('my material belongs to my club', await M(async (c) => (await Murtaqa.rowsOf('media')).some(m => m.title === 'مادّتنا' && m.club_id === c), C));
 
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');

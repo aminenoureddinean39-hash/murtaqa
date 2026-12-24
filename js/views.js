@@ -346,12 +346,17 @@ img{width:34mm;height:34mm}
     const refs = {};
     for (const f of fields) if (f.type === 'ref') refs[f.k] = await refRows(f.ref);
     const cols = fields.filter(f => f.col);
+    if (opts.sort) rows.sort(opts.sort);
+    // سجلّ نادٍ آخر يُقرأ ولا يُغيَّر، ولا يُختار في السجلّ الجديد إلا ناديك
+    const mayEdit = (r) => !fields.some(f => f.k === 'club_id') || M.okClub(r.club_id);
+    const choices = (f, v) => f.ref === 'clubs' ? refs[f.k].filter(x => M.okClub(x.id) || x.id === v) : refs[f.k];
+    const firstVal = (f) => f.def === 'club' ? (choices(f).length === 1 ? choices(f)[0].id : M.state.user?.club_id || '') : f.def || '';
 
     const cell = (r, f) => {
       const v = r[f.k];
       if (v == null || v === '') return '<span class="muted">—</span>';
       if (f.type === 'ref') return esc(refLabel(refs[f.k], v));
-      if (f.type === 'date') return esc(M.dt(v) || '—');
+      if (f.type === 'date') return esc(M.dt(v) || '—') + (opts.late && opts.late(r) && f.k === 'due' ? ' <span class="tag bad">فات موعده</span>' : '');
       if (f.type === 'select') return `<span class="tag ${/أُنجز|نشط|جاهزة|نُشرت/.test(v) ? 'ok'
         : /متعثّر|متوقّف|منقطع/.test(v) ? 'bad' : 'mut'}">${esc(v)}</span>`;
       return esc(String(v));
@@ -359,20 +364,20 @@ img{width:34mm;height:34mm}
 
     box.innerHTML = `${opts.hideAdd || M.readOnly() ? '' :
         `<div style="margin-bottom:.7rem"><button class="btn-2 btn-s" data-add>${icon('plus')} إضافة ${esc(label)}</button></div>`}
-      ${rows.length ? `<div class="tw"><table><thead><tr>
+      ${rows.length ? `<div class="tw"><table class="stack st1"><thead><tr>
         ${cols.map(f => `<th>${esc(f.t)}</th>`).join('')}${M.readOnly() ? '' : '<th></th>'}</tr></thead><tbody>
         ${rows.map(r => `<tr>${cols.map((f, i) => `<td>${i === 0 ? `<b>${cell(r, f)}</b>` : cell(r, f)}</td>`).join('')}
           ${M.readOnly() ? '' : `<td style="white-space:nowrap">
-            <button class="btn-link" data-eid="${r.id}">تعديل</button>
-            <button class="btn-link bad" data-did="${r.id}">حذف</button></td>`}</tr>`).join('')}
+            ${mayEdit(r) ? `<button class="btn-link" data-eid="${r.id}">تعديل</button>
+            <button class="btn-link bad" data-did="${r.id}">حذف</button>` : '<span class="muted">للاطّلاع</span>'}</td>`}</tr>`).join('')}
       </tbody></table></div>` : empty(`لا ${esc(label)} بعد`, opts.emptyHint || '')}`;
 
     const formHtml = (r = {}) => fields.map(f => {
-      const v = r[f.k] ?? (opts.filter && opts.filter[f.k]) ?? '';
+      const v = r[f.k] ?? (opts.filter && opts.filter[f.k]) ?? (r.id ? '' : firstVal(f));
       if (f.type === 'area') return area(f.t, f.k, v);
       if (f.type === 'select') return select(f.t, f.k, ['', ...f.opts], v);
       if (f.type === 'ref') return select(f.t, f.k,
-        [{ v: '', t: '—' }, ...refs[f.k].map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
+        [{ v: '', t: '—' }, ...choices(f, v).map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
       return field(f.t, f.k, { value: v, type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text', required: f.req });
     }).join('');
 
@@ -744,10 +749,12 @@ img{width:34mm;height:34mm}
     const { tab, pane } = modulePage(view, { key: 'sabili', title: 'هذه سبيلي',
       sub: 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين',
       tabs: [{ k: 'missions', t: 'الثغور' }, { k: 'media', t: 'المادّة الإعلامية' }] });
+    const rank = (m) => M.missionLate(m) ? 0 : m.status === 'أُنجز' ? 2 : 1;
     if (tab.k === 'missions') return entityPane(pane, 'missions',
-      { emptyHint: 'الثغر تكليفٌ مستمرّ يُسنَد إلى راحلة بموعدٍ وحالة، فالتدريب على العطاء عملٌ لا كلام. أمّا الفعاليات (محاضرة، مبادرة، خرجة) فتُسجَّل بطاقةَ نشاط في رزنامة الأنشطة أو في أوتاد.' });
+      { late: M.missionLate, sort: (a, b) => rank(a) - rank(b) || (rank(a) === 2 ? String(b.due || '').localeCompare(String(a.due || '')) : String(a.due || '9').localeCompare(String(b.due || '9'))),
+        emptyHint: 'الثغر تكليفٌ مستمرّ يُسنَد إلى راحلة بموعدٍ وحالة، فالتدريب على العطاء عملٌ لا كلام. أمّا الفعاليات (محاضرة، مبادرة، خرجة) فتُسجَّل بطاقةَ نشاط في رزنامة الأنشطة أو في أوتاد.' });
     return entityPane(pane, 'media',
-      { emptyHint: 'السلاسل الثلاث: فتية عظماء (القدوات)، أنوار الفتح (ميادين العزّ)، مكارم (الآداب). وتُنشر المادّة في قناة النادي من صفحة «الإعلام»، فتصير هنا «نُشرت» تلقائيًّا.' });
+      { emptyHint: 'السلاسل الثلاث: فتية عظماء (القدوات)، أنوار الفتح (ميادين العزّ)، مكارم (الآداب). وتُنشر المادّة في قناة النادي من صفحة «الإعلام»، فتصير هنا «نُشرت» تلقائيًّا. وموادّ النوادي الأخرى تظهر لك للاطّلاع.' });
   });
 
   /* ===================== مركز النور ===================== */
