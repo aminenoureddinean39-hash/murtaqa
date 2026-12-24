@@ -854,14 +854,14 @@ img{width:34mm;height:34mm}
 
     view.innerHTML = head('المتابعة', 'كلّ تنبيه يُسنَد إلى من يتولّاه، ويُغلَق بمتابعة مكتوبة') + `
       <div class="grid g4" style="margin-bottom:1rem">
-        ${stat('مهامّي المفتوحة', mineN)}
+        ${stat('المسندة إليّ', mineN)}
         ${stat('المفتوحة في نطاقي', open.length)}
         ${stat('المتأخّرة', open.filter(t => t.overdue).length, 'تجاوزت موعدها', open.some(t => t.overdue) ? 'gold' : '')}
         ${stat('أُنجزت هذا الشهر', all.filter(t => t.status === M.TASK_DONE && String(t.closed || '').startsWith(m0)).length)}
       </div>
       <div class="card">
         <div class="chips" style="margin-bottom:.5rem">
-          ${chip('who', 'mine', who, 'مهامّي')}${chip('who', 'all', who, 'كلّ المهامّ في نطاقي')}
+          ${chip('who', 'mine', who, 'المسندة إليّ')}${chip('who', 'all', who, 'كلّ المهامّ في نطاقي')}
           <span style="width:1px;background:var(--line);margin-inline:.3rem"></span>
           ${chip('st', M.TASK_OPEN, st, 'مفتوحة')}${chip('st', M.TASK_DONE, st, 'أُنجزت')}${chip('st', M.TASK_CANCEL, st, 'أُلغيت')}${chip('st', 'all', st, 'الكلّ')}
         </div>
@@ -2032,7 +2032,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
       ${M.state.myOpen ? `<div class="msg info" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
         <b>لديك ${M.state.myOpen === 1 ? 'مهمّة متابعة مفتوحة' : M.state.myOpen === 2 ? 'مهمّتا متابعة مفتوحتان' : M.state.myOpen + ' مهامّ متابعة مفتوحة'}</b>
-        <button class="btn-s" style="margin-inline-start:auto" data-go="tasks">افتح مهامّي</button></div>` : ''}
+        <button class="btn-s" style="margin-inline-start:auto" data-go="tasks">افتحها</button></div>` : ''}
       <div class="card alert-card"><header><h3>يحتاجون متابعة</h3>
         <div class="sp"><span class="tag ${alerts.length ? 'bad' : 'ok'}">${alerts.length || 'لا أحد'}</span></div></header>
         ${alerts.length ? alertsTable(alerts, { limit: 8 })
