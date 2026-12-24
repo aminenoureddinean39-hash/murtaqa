@@ -2699,6 +2699,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <td><input data-note value="${esc(r.note || '')}" placeholder="—" ${ro ? 'disabled' : ''}></td>
           </tr>`).join('')}</tbody></table></div>`
           : empty('لا رواحل في هذا الفوج', 'أضف رواحل الفوج ليظهروا في كشف الحضور.')}
+        ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button><span id="save-state" role="status"></span></div>`}
       </div>`;
 
     const collect = () => $$('#att tbody tr.att-row').map(tr => {
@@ -2731,7 +2732,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         $$('[data-wk]', row).forEach(c => { const on = w[c.dataset.wk][+c.dataset.wi]; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
         $$('[data-ws]', row).forEach(c => { const on = w[c.dataset.ws] === +c.dataset.si; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
         btn.innerHTML = `${chip(mid)}<span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span>`;
-        touched[mid] = true;
+        touched[mid] = true; keep?.touch();
       };
       if (ro) return;
       $$('[data-wk]', row).forEach(c => c.onclick = () => { w[c.dataset.wk][+c.dataset.wi] = !w[c.dataset.wk][+c.dataset.wi]; redraw(); });
@@ -2796,8 +2797,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${items.map(() => '<td class="b"></td>').join('')}<td></td></tr>`).join('')}</tbody></table>`;
       M.saveFile(`كشف-${s.group_name}-${s.date}.html`, printable(`كشف حضور — ${s.group_name}`, body));
     };
-    if ($('#save')) $('#save').onclick = async (e) => {
-      e.target.disabled = true;
+    const saveBtns = $$('#save, #save2');
+    const saveSession = async () => {
+      saveBtns.forEach(b => b.disabled = true);
+      let ok = false;
+      const seen = keep.count();   // ما يُعدَّل أثناء الحفظ يبقى «غير محفوظ»
       try {
         const v = vals($('#sform')), k = M.sessionKind(v.session_no);
         // حقل النشاط واحدٌ في البيانات: الترفيهيّ في الحصة التربوية، وعنوان النشاط في التكميلية
@@ -2805,21 +2809,26 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         for (const n of ['activity', 'act_type', 'act_place', 'act_goal', 'sermon', 'material_1', 'material_2', 'axis_1', 'axis_2']) if (!(n in v)) delete v[n];
         const body = { ...v, rows: collect() };
         if ($('#impf')) Object.assign(body, vals($('#impf')), { impact: collectImpact() });
-        await api.put('/sessions/' + id, body); toast('حُفظت الحصة');
-        if ((k === 'athar') !== (kind === 'athar')) M.go('session', id);
+        await api.put('/sessions/' + id, body); toast('حُفظت الحصة'); keep.clean(seen); ok = true;
+        if ((k === 'athar') !== (kind === 'athar') && !document.getElementById('leave-ask')) M.go('session', id);
       }
       catch (err) { toast(err.message, 'err'); }
-      e.target.disabled = false;
+      saveBtns.forEach(b => b.disabled = false);
+      return ok;
     };
+    const keep = ro ? null : M.hold({ save: saveSession, paint: (d) => { const x = $('#save-state');
+      if (x) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } });
+    saveBtns.forEach(b => b.onclick = saveSession);
+    if (keep) ['input', 'change'].forEach(ev => $$('#sform, #att, #imp', view).forEach(x => x.addEventListener(ev, keep.touch)));
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف هذه الحصة وحضورها؟'))) return;
-      await api.del('/sessions/' + id); toast('حُذفت'); M.go('group', s.group_id);
+      await api.del('/sessions/' + id); keep.clean(); toast('حُذفت'); M.go('group', s.group_id);
     };
     if ($('#all-present')) $('#all-present').onclick = () => {
       $$('#att tbody tr.att-row').forEach(tr => {
         const r = $(`input[name="st_${tr.dataset.m}"][value="حاضر"]`, tr); if (r) r.checked = true;
       });
-      recount();
+      recount(); keep.touch();
     };
     if ($('#scan')) $('#scan').onclick = () => modal({
       title: 'تسجيل الحضور بالرمز',
