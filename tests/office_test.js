@@ -23,7 +23,7 @@ const MOCK = `
       delete: async () => { delete store[p]; persist(); } }),
     collection: (c) => ({ get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(c + '/') && k.split('/').length === 2).map(snap) }) })
   };
-  const names = { owner: 'المدير', head: 'الرئيس كريم', sec: 'الكاتب سمير', act: 'منشّط الأنشطة', media: 'الإعلامي مراد', duty: 'المداوم نبيل', mentor: 'المربّي سالم', other: 'رئيس آخر', awl: 'مسؤول أوتاد المركزي' };
+  const names = { owner: 'المدير', head: 'الرئيس كريم', sec: 'الكاتب سمير', act: 'منشّط الأنشطة', media: 'الإعلامي مراد', duty: 'المداوم نبيل', mentor: 'المربّي سالم', other: 'رئيس آخر', awl: 'مسؤول أوتاد المركزي', ctr: 'المركزي حمزة' };
   const user = { me: async () => ({ name: names[role] }), isOwner: async () => role === 'owner', id: async () => role };
   window.__saved = [];
   const dl = { save: async (o) => { window.__saved.push(o); } };
@@ -451,6 +451,37 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
     if (v === 'dashboard') check('head: absent member listed', x.includes('غائب مثال'));
     if (/undefined|NaN|\b\d{4}-\d\d-\d\d\b/.test(x)) rawH.push(v + ': ' + x.match(/.{0,12}(undefined|NaN|\d{4}-\d\d-\d\d)/)?.[0]); }
   check('head: no raw values or dates', !rawH.length, rawH.join(' | '));
+
+  // ---------- المتابع المركزي: ما يخصّه وحده، ومن تأخّر ----------
+  await as('owner'); await pg.clock.setFixedTime('2027-02-10T10:00:00Z');
+  await M(async (ids) => { const D = (c, i, v) => Murtaqa.docOf(c, i).set(v);
+    await D('access', 'ctr', { name: 'المركزي حمزة', role: 'followup', roles: ['followup'], modules: ['manhal', 'awtad'], status: 'active' });
+    await D('clubs', 'c3', { name: 'نادي بلا رئيس' }); await D('groups', 'g3', { name: 'فوج س', club_id: 'c3', status: 'نشط' });
+    await D('clubs', 'c4', { name: 'نادٍ لم يبدأ' }); await D('groups', 'g4', { name: 'فوج ص', club_id: 'c4', status: 'نشط' });
+    await D('sessions', 'cs1', { group_id: ids.g1, date: '2027-01-12', rows: {} }); await D('sessions', 'cs3', { group_id: 'g3', date: '2027-01-12', rows: {} }); await D('sessions', 'cs4', { group_id: 'g4', date: '2027-02-03', rows: {} });
+    for (const [k, c] of [['h', ids.club], ['n', 'c3']]) {
+      await D('meetings', 'cm' + k, { club_id: c, kind: 'اجتماع دوري', title: 'محضر-' + k, date: '2027-02-01', status: 'منعقد' }); await D('meetings', 'cp' + k, { club_id: c, kind: 'اجتماع دوري', title: 'فائت-' + k, date: '2027-02-02', status: 'مبرمج' });
+      await D('activities', 'ca' + k, { club_id: c, project: 'manhal', kind: 'نشاط رياضي', title: 'نشاط-' + k, start: '2027-02-20', status: 'مقترح' }); await D('activities', 'cr' + k, { club_id: c, project: 'manhal', kind: 'نشاط رياضي', title: 'تحضير-' + k, start: '2027-02-15', status: 'معتمد' });
+      await D('tg_posts', 'ct' + k, { club_id: c, title: 'منشور-' + k, date: '2027-02-01', status: 'جاهز' });
+    } }, ids);
+  await as('ctr'); await go('inbox'); const cin = () => pg.$$eval('.inbox-i', e => e.map(x => x.innerText.replace(/\s+/g, ' ')).join(' | '));
+  let ci = await cin();
+  check('central inbox: nothing that belongs to a present head', !/-h\b/.test(ci), ci);
+  check('central inbox: club without a head still reaches the central', ['محضر-n', 'فائت-n', 'نشاط-n', 'تحضير-n', 'منشور-n'].every(x => ci.includes(x)), ci);
+  check('central inbox: late clubs in one line, not-started club left out', /ناديان لم يرفعا التقرير العامّ/.test(ci) && ci.includes('نادي بلا رئيس') && !ci.includes('نادٍ لم يبدأ'), ci);
+  await shot('inbox-central'); await pg.click('.inbox-i:has-text("لم يرفعا")'); await pg.waitForTimeout(400);
+  check('late line opens the reports of that month', await M(() => Murtaqa.state.view) === 'creports' && /جانفي 2027/.test(await pg.textContent('[data-cmo].on, [data-cmo][aria-pressed=true]').catch(() => '')));
+  await go('creport', `${ids.club}|2027-01|general`); let ct = await pg.innerText('#view');
+  check('general report at the head: central reads only', !ct.includes('مطلوب منك') && !(await pg.$('[data-crup]')) && !(await pg.$('#crform textarea')));
+  await go('creport', 'c3|2027-01|general'); check('no head: central can write it', !!(await pg.$('[data-crup]')));
+  await M((c) => sessionStorage.setItem('mq-oclub', c), ids.club); await go('ceval', '2027-Q1'); ct = await pg.innerText('#view');
+  check('evaluation at the head: central reads only', !ct.includes('مطلوب منك') && !(await pg.$('[data-ceup]')) && ct.includes('الأندية في هذه الفترة'));
+  await M(() => sessionStorage.setItem('mq-oclub', 'c3')); await go('ceval', '2027-Q1'); check('no head: central can evaluate', !!(await pg.$('[data-ceup]')));
+  await go('activity', 'cah'); check('central can still open a club activity', (await pg.innerText('#view')).includes('نشاط-h'));
+  await as('head'); await go('inbox'); ci = await cin();
+  check('the head keeps his own items', ['محضر-h', 'فائت-h', 'نشاط-h'].every(x => ci.includes(x)) && !ci.includes('لم يرفع'), ci);
+  await pg.clock.setFixedTime('2027-02-07T10:00:00Z'); await as('ctr'); await go('inbox'); ci = await cin();
+  check('first week: no club is late yet', !/لم يرفع|لم يُرفع/.test(ci), ci);
 
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');

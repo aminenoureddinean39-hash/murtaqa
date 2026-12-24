@@ -459,7 +459,7 @@ img{width:34mm;height:34mm}
             <div class="zc-f"><div><b>${c.students}</b><span>ملتحق</span></div>
               <div><b>${c.month_ayahs ? esc(c.month_text) : '—'}</b><span>هذا الشهر</span></div>
               <div><b>${c.month_rate == null ? '—' : c.month_rate + '٪'}</b><span>الحضور</span></div></div>
-            <div class="zc-a"><span class="muted" style="font-size:.78rem">${c.last ? 'آخر جلسة ' + esc(c.last) : 'لا جلسات بعد'}</span>
+            <div class="zc-a"><span class="muted" style="font-size:.78rem">${c.last ? 'آخر جلسة ' + esc(M.dt(c.last)) : 'لا جلسات بعد'}</span>
               ${M.readOnly() ? '' : `<button class="btn-s" data-newsess="${esc(c.id)}">${icon('plus')} جلسة</button>`}</div>
           </div>`).join('')}</div>`
           : empty('لا حلقات بعد', 'ابدأ بإنشاء حلقة من لسان «الحلقات»، ثمّ أضف ملتحقيها.')}
@@ -1536,7 +1536,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${b.officers.map(o => `<tr><td><b>${esc(o.name)}</b></td><td class="muted">${esc(o.club_name)}</td>
             <td class="num">${o.written}</td><td class="num">${o.approved}</td><td class="num">${o.pending}</td>
             <td class="num">${o.returns ? `<span class="tag warn">${o.returns}</span>` : '0'}</td>
-            <td class="muted">${o.last ? esc(o.last) : '—'}</td>
+            <td class="muted">${o.last ? esc(M.dt(o.last)) : '—'}</td>
             <td>${o.directives_open ? `${o.directives_open} مفتوح${o.directives_overdue ? ` <span class="tag bad">${o.directives_overdue} متأخّر</span>` : ''}` : '<span class="muted">لا مفتوح</span>'}
               ${o.directives_done ? `<span class="muted" style="font-size:.76rem"> · أنجز ${o.directives_done}</span>` : ''}</td></tr>`).join('')}
         </tbody></table></div></div>` : ''}`;
