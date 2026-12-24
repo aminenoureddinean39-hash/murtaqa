@@ -1161,9 +1161,11 @@
     training: { t: 'تقرير التكوين', f: [['courses', 'الدورات المنجزة', 'في مدرسة الرواحل وخارجها'], ['attendance', 'الحضور', ''], ['skills', 'المهارات المكتسبة', ''], ['needs', 'الاحتياجات التكوينية', 'وفق نتائج المتابعة']],
       auto: async (cid, mo) => { if (!M.okModule('rawahil')) return { lines: [], list: [] };
         const [ls, tr] = await Promise.all([M.rowsOf('lessons'), M.rowsOf('trainees')]);
-        const mine = tr.filter(t => t.club_id === cid && t.status !== 'منقطع'), xs = ls.filter(l => !l.module && inMonth(l.date, mo));
-        const pres = xs.reduce((n, l) => n + mine.filter(t => ['حاضر', 'متأخر'].includes(l.rows?.[t.id]?.state)).length, 0);
-        return { lines: [`لقاءات مدرسة الرواحل هذا الشهر: ${xs.length}`, `متكوّنو النادي: ${mine.length}`, `مرّات حضورهم: ${pres}`], list: xs.map(l => `${l.title || 'لقاء'} (${M.dt(l.date)})`) }; } },
+        // المدرسة مشتركة: لا يُحسب للنادي إلا لقاء سُجّل فيه أحد متكوّنيه
+        const all = tr.filter(t => t.club_id === cid), on = all.filter(t => t.status !== 'منقطع').length, rec = (l) => all.map(t => l.rows?.[t.id]).filter(x => x?.state);
+        const xs = ls.filter(l => !l.module && inMonth(l.date, mo) && rec(l).length), rs = xs.flatMap(rec), pres = rs.filter(x => ['حاضر', 'متأخر'].includes(x.state)), pc = (n, d) => d ? ` (${Math.round(n / d * 100)}٪)` : '';
+        return { lines: [`لقاءات سُجّل فيها متكوّنو النادي: ${xs.length}`, `متكوّنو النادي: ${on}`, `الحضور: ${pres.length} من ${rs.length}${pc(pres.length, rs.length)}`, `أتمّوا الكتاب: ${pres.filter(x => x.book).length} من ${pres.length}`, `أتمّوا المادّة المسموعة: ${pres.filter(x => x.audio).length} من ${pres.length}`],
+          list: xs.map(l => `${l.title || 'لقاء'} (${M.dt(l.date)})`) }; } },
     secretary: { t: 'التقرير الإداري', f: [['docs', 'الوثائق والملفّات', ''], ['minutes', 'المحاضر والقرارات', ''], ['mail', 'المراسلات', ''], ['archive', 'الأرشيف والقوائم', 'تحيين قوائم الأعضاء والمربّين والمتربّين']],
       auto: async (cid, mo) => { const ms = (await M.rowsOf('meetings')).filter(x => x.club_id === cid && inMonth(x.date, mo) && x.status !== 'مبرمج');
         return { lines: [`الاجتماعات المنعقدة: ${ms.length}`, `المحاضر المعتمدة: ${ms.filter(x => x.status === 'معتمد').length}`, `القرارات: ${ms.reduce((n, x) => n + (x.decisions || []).length, 0)}`], list: ms.map(x => `${x.title || x.kind} (${M.dt(x.date)})`) }; } },

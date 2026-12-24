@@ -111,6 +111,8 @@ const Murtaqa = (() => {
     if (!rowsCache.has(name)) rowsCache.set(name, load());
     return (await rowsCache.get(name)).map(r => ({ ...r }));
   };
+  const SCHOOL = 'central';   // لقاء أنشأته الإدارة أو المتابع المركزي
+  const myLesson = (d) => okClub(d.club_id);
   async function cached(fn) {
     const outer = !rowsCache; if (outer) rowsCache = new Map();
     try { return await fn(); } finally { if (outer) rowsCache = null; }
@@ -255,10 +257,10 @@ const Murtaqa = (() => {
     // ----- مدرسة الرواحل -----
     trainees: { module: 'rawahil', label: 'المتكوّن', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
-      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
-      { k: 'cohort', t: 'الفوج', type: 'select', opts: ['فوج الخميس', 'فوج السبت'], col: 1 },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
+      { k: 'cohort', t: 'الفوج', type: 'select', opts: ['فوج الخميس', 'فوج السبت'], col: 1, must: 1 },
       { k: 'phone', t: 'الهاتف', type: 'text', col: 1 },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1 },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     // ----- هذه سبيلي -----
     missions: { module: 'sabili', label: 'الثغر', fields: [
@@ -1022,6 +1024,7 @@ const Murtaqa = (() => {
         const doc = { date: body.date, rows: {}, recorder: state.user.full_name };
         for (const k of ['title', 'track', 'presenter', 'reading', 'listening', 'notes', 'circle_id', 'cohort'])
           if (body[k] !== undefined) doc[k] = S(body[k], 500);
+        if (name === 'lessons') { doc.club_id = seesAll() ? SCHOOL : state.user?.club_id || sc().clubs[0] || SCHOOL; doc.by_id = state.myId || null; }
         await docOf(name, id).set(clean(doc));
         return { ok: true, id };
       }
@@ -1029,17 +1032,20 @@ const Murtaqa = (() => {
         const d = await oneOf(name, p[1]); if (!d) throw new Error('السجلّ غير موجود');
         let people = await rowsOf(cfg.people);
         if (cfg.parent && d[cfg.parent]) people = people.filter(x => x[cfg.parent] === d[cfg.parent]);
-        if (name === 'lessons' && d.cohort) people = people.filter(x => !x.cohort || x.cohort === d.cohort);
-        people = people.filter(x => x.status !== 'منقطع')
+        const has = (x) => !!d.rows?.[x.id]?.state;   // من سُجّل له شيء يبقى في الكشف ولو انقطع بعدها أو تغيّر فوجه
+        if (name === 'lessons') people = people.filter(x => okClub(x.club_id) && (!d.cohort || !x.cohort || x.cohort === d.cohort || has(x)));
+        people = people.filter(x => x.status !== 'منقطع' || (name === 'lessons' && has(x)))
           .sort((a, b) => String(a.full_name || a.name).localeCompare(String(b.full_name || b.name), 'ar'));
-        return { doc: d, rows: people.map(x => ({ person_id: x.id, name: x.full_name || x.name, ...(d.rows?.[x.id] || {}) })) };
+        return { doc: d, may_edit: name !== 'lessons' || myLesson(d), rows: people.map(x => ({ person_id: x.id, name: x.full_name || x.name, club_id: x.club_id || null, ...(d.rows?.[x.id] || {}) })) };
       }
       if (p.length === 2 && method === 'PUT') {
         needWrite();
         const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
-        const rows = { ...(cur.rows || {}) };
+        const rows = { ...(cur.rows || {}) }, school = name === 'lessons', mineP = school ? new Set((await rowsOf('trainees')).filter(x => okClub(x.club_id)).map(x => x.id)) : null;
         for (const r of (body.rows || [])) {
-          if (!r.person_id) continue;
+          if (!r.person_id || (school && !mineP.has(r.person_id))) continue;
+          // من لم يُؤشَّر لا يُكتب غائبًا: يبقى بلا تسجيل
+          if (school && !r.state) { delete rows[r.person_id]; continue; }
           rows[r.person_id] = clean({
             state: ['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].includes(r.state) ? r.state : 'غائب',
             from: S(r.from, 80), to: S(r.to, 80), review: S(r.review, 120),
@@ -1047,12 +1053,25 @@ const Murtaqa = (() => {
           });
         }
         const next = { ...cur, rows }; delete next.id;
-        for (const k of ['title', 'track', 'presenter', 'reading', 'listening', 'notes'])
+        if (!school || myLesson(cur)) for (const k of ['title', 'track', 'presenter', 'reading', 'listening', 'notes', ...(school ? ['cohort'] : [])])
           if (Object.prototype.hasOwnProperty.call(body, k)) next[k] = S(body[k], 500);
+        if (school && myLesson(cur) && body.date !== undefined) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) throw new Error('التاريخ مطلوب');
+          next.date = body.date;
+        }
         await docOf(name, p[1]).set(clean(next));
         return { ok: true };
       }
-      if (p.length === 2 && method === 'DELETE') { needWrite(); await docOf(name, p[1]).delete(); return { ok: true }; }
+      if (p.length === 2 && method === 'DELETE') {
+        needWrite();
+        if (name === 'lessons' && !seesAll()) {
+          const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
+          if (!isMeeting(cur) || !myLesson(cur)) throw new Error('هذا اللقاء أنشأه غير ناديك، فلا يُحذف من هنا');
+          const others = (await rowsOf('trainees')).some(x => !okClub(x.club_id) && cur.rows?.[x.id]?.state);
+          if (others) throw new Error('سجّل فيه نادٍ آخر حضور متكوّنيه، فلا تحذفه إلا الإدارة أو المتابع المركزي');
+        }
+        await docOf(name, p[1]).delete(); return { ok: true };
+      }
     }
 
     /* --- الإعدادات --- */
