@@ -626,6 +626,30 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await setD('lessons', 'ly', { date: '2027-02-05', title: 'لا يخصّنا', cohort: 'فوج السبت', club_id: 'cx', rows: { r9: { state: 'حاضر' } } }); await go('creport', `${C}|2027-02|training`);
   check('report counts my club only', /سُجّل فيها متكوّنو النادي: 2/.test(await vt()) && /الحضور: 3 من 4/.test(await vt()), (await vt()).slice(0, 500));
 
+  // ---------- المداومة: ما نُسي مفتوحًا، والحفظ، والبلاغ الواحد، والتذكير، وتفاصيل السجلّ ----------
+  await as('duty'); const dLogs = () => M(() => Murtaqa.rowsOf('duty_log')), fTasks = async () => (await M(() => Murtaqa.rowsOf('tasks'))).filter(t => t.source === 'duty'), t00 = (await fTasks()).length, foot = (s) => pg.click(`#modal-root .foot button:has-text("${s}")`);
+  await setD('office_cfg', C, { ...(await one('office_cfg', C) || {}), duty: [{ day: 'الأحد', from: '00:00', to: '23:59', who: 'المداوم نبيل' }, { day: 'السبت', from: '09:00', who: 'المداوم نبيل' }] });
+  for (const l of (await dLogs()).filter(l => l.club_id === C && l.date === '2027-02-07')) await setD('duty_log', l.id, { ...l, date: '2027-02-01' });
+  await setD('duty_log', 'old', { club_id: C, date: '2027-02-04', open: '16:00', status: 'مفتوح', by: 'كمال', by_id: 'kk', checks: {}, visitors: [{ n: 'زائر كمال', p: 'سؤال' }], handover: 'تسليم كمال' });
+  await go('inbox'); check('my duty today is in my tasks, another man\'s forgotten one is not', (await cin()).match(/مداومتك اليوم/g)?.length === 1 && !/كمال/.test(await cin()), (await cin()).slice(0, 300));
+  await go('duty'); check('forgotten duty: day named, opening not blocked', /بقيت مداومة كمال \(الخميس 4 فيفري|بقيت مداومة كمال \(الخميس/.test(await vt()) && !!(await pg.$('[data-dopen]'))); await shot('duty-stale', false);
+  await pg.click('[data-dopen]'); await pg.click('[data-y]'); await pg.waitForSelector('#dcard'); const old = await one('duty_log', 'old');
+  check('closed as «not closed by its owner», nothing invented', old.status === 'مُغلق' && old.unclosed === 1 && !old.close && !old.closed_safe && old.handover === 'تسليم كمال', JSON.stringify(old));
+  check('only my own duties open in the register', !(await pg.$('[data-dsee=old]')) && (await pg.$$('[data-dsee]')).length >= 1 && !/زائر كمال/.test(await vt()));
+  await go('inbox'); check('reminder now is to close', /المقرّ مفتوح: أغلقه قبل انصرافك/.test(await cin()) && !/مداومتك اليوم/.test(await cin())); await go('duty');
+  await pg.fill('#f_needs', 'ورق'); await pg.fill('#f_vn', 'زائر بلا ضغط تسجيل'); await M(() => Murtaqa.go('inbox')); await pg.waitForTimeout(200); check('leaving asks first', !!(await pg.$('#leave-ask'))); await pg.click('#leave-ask [data-b]');
+  await pg.click('[data-dsave]'); await pg.waitForTimeout(400); let cur = (await dLogs()).find(l => l.status === 'مفتوح'); check('save keeps the typed visitor too', cur.needs === 'ورق' && cur.visitors.length === 1 && /زائر بلا ضغط/.test(await pg.innerText('#dcard')) && (await pg.inputValue('#f_vn')) === '');
+  await pg.fill('#f_faults', 'مصباح'); await pg.check('[name=safe]'); await pg.click('[data-dclose]'); await pg.waitForSelector('#modal-root .modal'); check('closing with an untold fault stops', /لم يُبلَّغ به أحد/.test(await pg.innerText('#modal-root')) && (await one('duty_log', cur.id)).status === 'مفتوح'); await foot('إغلاق دون إبلاغ'); await pg.waitForTimeout(500);
+  cur = await one('duty_log', cur.id); check('may close without telling, and it shows', cur.status === 'مُغلق' && !cur.reported && (await fTasks()).length === t00);
+  await go('duty'); await pg.click('[data-dopen]'); await pg.waitForSelector('#dcard'); await pg.fill('#f_faults', 'قفل الباب'); await pg.click('[data-dreport]'); await foot('إبلاغ'); await pg.waitForTimeout(500);
+  await pg.click('[data-dreport]'); await pg.waitForTimeout(300); check('told once only', !(await pg.$('#modal-root .modal')) && (await fTasks()).length === t00 + 1);
+  await pg.fill('#f_faults', 'قفل الباب والنافذة'); await pg.check('[name=safe]'); await pg.click('[data-dclose]'); await pg.waitForTimeout(600); const ts = await fTasks();
+  check('changed fault updates the same task, then closes', ts.length === t00 + 1 && ts.some(t => t.note === 'قفل الباب والنافذة') && !(await dLogs()).some(l => l.club_id === C && l.status === 'مفتوح'));
+  await pg.click(`[data-dsee="${(await dLogs()).find(l => l.faults === 'قفل الباب والنافذة').id}"]`); check('details window', /تفقّد المقرّ[\s\S]*قفل الباب والنافذة/.test(await pg.innerText('#modal-root'))); await shot('duty-details', false); await pg.click('#modal-root .foot [data-x]');
+  await go('creport', `${C}|2027-02|duty`); check('report tells written from told, and the unclosed', /لم يُغلقها أصحابها: 1/.test(await vt()) && /أُبلغ بها المسؤول/.test(await vt()));
+  await setD('duty_log', 'old2', { club_id: C, date: '2027-02-05', open: '16:00', status: 'مفتوح', by: 'كمال', by_id: 'kk', checks: {}, visitors: [] });
+  await as('sec'); await go('inbox'); check('secretary sees the forgotten duty', /لم تُغلق مداومة كمال/.test(await cin())); await go('duty'); check('and reads any details', !!(await pg.$('[data-dsee=old]')) && !!(await pg.$('#dcard [data-dclose]')));
+
   check('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   log(fails ? `FAILED: ${fails}` : 'ALL OK');
   log('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
