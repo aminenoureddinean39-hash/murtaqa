@@ -141,6 +141,14 @@ const Murtaqa = (() => {
       progress(Math.min(items.length, i + size));
     }
   };
+  /* وثائق من مجموعات مختلفة لا معنى لبعضها دون بعض [{path, data}]: في الموقع طلبٌ واحد، تُحفظ كلّها أو لا يُحفظ منها شيء.
+     وفي غيره واحدة بعد أخرى، ويُمحى ما كُتب إن تعثّر ما بعده */
+  const setTogether = async (items) => {
+    if (db.setMany) return db.setMany(items);
+    const done = [];
+    try { for (const x of items) { const d = db.doc(x.path), s = await d.get(); await d.set(x.data); done.push([d, s.exists ? s.data() : null]); } }
+    catch (e) { for (const [d, was] of done.reverse()) await (was ? d.set(was) : d.delete()).catch(() => {}); throw e; }
+  };
   /* تعديل وثيقة على أحدث نسخها: fn(النسخة الحاليّة أو null) تُرجع النسخة الجديدة. والتعديلات المتتابعة من الجهاز نفسه تُصَفّ */
   const mutQ = new Map();
   const mutate = (name, id, fn) => {
@@ -433,6 +441,12 @@ const Murtaqa = (() => {
     : { birth_date: cur.birth_date, phone: cur.phone, guardian_phone: cur.guardian_phone, address: cur.address };
   };
 
+  // بطاقة متربٍّ جديدة، جاهزة للحفظ
+  const newMember = async (body) => clean({
+    code: await newCode(await rowsOf('members')), full_name: S(body.full_name, 120), guardian_name: S(body.guardian_name, 120),
+    ...memberPrivate(body, {}, canSeePrivate(String(body.group_id))), school_level: S(body.school_level, 80), group_id: String(body.group_id),
+    world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage) ? body.world_stage : 'الاستقامة الراشدة',
+    assignment: S(body.assignment, 160), join_date: S(body.join_date, 10) || today(), status: 'نشط', notes: S(body.notes, 2000) });
   async function newCode(members) {
     const used = new Set(members.map(m => m.code));
     const ab = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -463,6 +477,9 @@ const Murtaqa = (() => {
   const CLUB_HEADS = ['club_manager', 'club_followup'];
   // صاحب صفة «متربٍّ» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
+  // أهل الميدان وحدهم: مربّي الفوج ومساعده ومعلّم الحلقة، دون صفة أخرى. شاشاتهم عمل اليوم وحده
+  const fieldOnly = () => !state.admin && !!state.user && ['mentor', 'assistant', 'circle_teacher'].some(has)
+    && (state.user.roles || []).every(r => ['mentor', 'assistant', 'circle_teacher', 'raheel'].includes(r));
   // صاحب صفات المكتب وحدها (دون صفة تربوية): لا يرى صفحات الأفواج والمتربّين
   const officeOnly = () => !state.admin && !!state.user && (state.user.roles || []).some(r => OFFICE_ROLES.includes(r))
     && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || r === 'raheel' || r === 'circle_teacher');
@@ -1573,15 +1590,7 @@ const Murtaqa = (() => {
       needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
-      const members = await rowsOf('members'), mid = uid();
-      await docOf('members', mid).set(clean({
-        code: await newCode(members), full_name: S(body.full_name, 120), guardian_name: S(body.guardian_name, 120),
-        ...memberPrivate(body, {}, canSeePrivate(String(body.group_id))), school_level: S(body.school_level, 80), group_id: String(body.group_id),
-        world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage)
-          ? body.world_stage : 'الاستقامة الراشدة',
-        assignment: S(body.assignment, 160), join_date: S(body.join_date, 10) || today(),
-        status: 'نشط', notes: S(body.notes, 2000)
-      }));
+      const mid = uid(); await docOf('members', mid).set(await newMember(body));
       return { ok: true, id: mid };
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'PUT') {
@@ -2089,11 +2098,15 @@ const Murtaqa = (() => {
       if (!zadWrite(c) || !canManageGroup(gid)) throw new Error('الضمّ إلى الفوج لرئيس النادي ومتابعه والإدارة');
       const old = st.member_id && await oneOf('members', st.member_id);
       if (old && (old.status || 'نشط') === 'نشط') throw new Error('هو في فوج من قبل: ' + (groupOf(old.group_id)?.name || ''));
-      const see = canSeePrivate(gid), r = await routeApi('POST', '/members', {}, { full_name: st.full_name, group_id: gid, notes: S(body.notes, 500),
-        ...(see ? { birth_date: st.birth_date, guardian_phone: st.guardian_phone } : {}) });
-      const next = { ...st, member_id: r.id, joined: today() }; delete next.id; delete next.nom; delete next.nom_off;
-      try { await docOf('students', st.id).set(clean(next)); } catch (e) { await docOf('members', r.id).delete().catch(() => {}); throw e; }   // لا بطاقة بلا ربط
-      return { ok: true, id: r.id };
+      // معرّف البطاقة من معرّف الطالب: فلو أُعيد الضمّ بعد انقطاع، أو ضمّه اثنان معًا، لم تُفتح له بطاقتان
+      const see = canSeePrivate(gid), mid = st.member_id ? uid() : 'z' + st.id, next = { ...st, member_id: mid, joined: today() };
+      delete next.id; delete next.nom; delete next.nom_off;
+      const card = await newMember({ full_name: st.full_name, group_id: gid, notes: S(body.notes, 500), ...(see ? { birth_date: st.birth_date, guardian_phone: st.guardian_phone } : {}) });
+      await setTogether([{ path: 'members/' + mid, data: card }, { path: 'students/' + st.id, data: clean(next) }]);   // معًا: لا بطاقة بلا ربط
+      // ثمّ يُقرأ ما حُفظ فعلًا: فلا يُقال «ضُمّ» إلا وهو في الفوج
+      const [m1, s1] = await Promise.all([oneOf('members', mid), oneOf('students', st.id)]).catch(() => []);
+      if (m1?.group_id !== gid || s1?.member_id !== mid) throw new Error('لم يتأكّد حفظ الضمّ. افتح صفحة الفوج: فإن لم تجد اسمه فيها فأعد المحاولة.');
+      return { ok: true, id: mid, full_name: st.full_name, group: groupOf(gid).name, circle: c?.name || '' };
     }
     if (p[0] === 'zad' && p[1] === 'session' && p[2]) {
       if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
@@ -2662,7 +2675,8 @@ const Murtaqa = (() => {
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
-  const TABS = ['hub', 'inbox', 'dashboard', 'sessions', 'zad'];   // والباقي كلّه في «المزيد»
+  // والباقي كلّه في «المزيد». والمربّي أحوج إلى أسماء متربّيه منه إلى لوحة الأرقام
+  const TABS = ['hub', 'inbox', 'dashboard', 'sessions', 'zad'], FIELD_TABS = ['hub', 'sessions', 'zad', 'members', 'inbox'];
 
   /* عمل لم يُحفظ في الصفحة المفتوحة: hold({ save }) تُرجع أداة تعلّم التعديل والحفظ، ويُسأل صاحبها قبل الخروج.
      وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
@@ -2778,7 +2792,7 @@ const Murtaqa = (() => {
       $$(`#nav button[data-in="${k}"]`).forEach(b => b.classList.toggle('nav-hid', open));
       try { const m = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); m[k] = open; localStorage.setItem('mq-navfold', JSON.stringify(m)); } catch { /* لا تخزين */ }
     });
-    $('#tabbar').innerHTML = TABS.filter(k => allow.includes(k) && (NAV.find(x => x.k === k).only?.() ?? true)).map(k => {
+    $('#tabbar').innerHTML = (fieldOnly() ? FIELD_TABS : TABS).filter(k => allow.includes(k) && (NAV.find(x => x.k === k).only?.() ?? true)).slice(0, fieldOnly() ? 4 : 5).map(k => {
       const n = NAV.find(x => x.k === k);
       return `<button data-k="${k}">${icon(n.i)}<span>${n.t}</span></button>`;
     }).join('') + `<button data-more aria-haspopup="dialog">${icon('menu')}<span>المزيد</span></button>`;
@@ -2790,8 +2804,20 @@ const Murtaqa = (() => {
     $('#who [data-theme-btn]').onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
     paintTheme();
     window.MurtaqaCloud?.decorate?.($('#who'));
+    paintOrg();
     const br = $('.brand');
     if (br) { br.dataset.proj = ''; br.onclick = () => go('hub'); paintMod(state.view, state.arg); }
+  }
+
+  /* أين أنا؟ سطر ثابت تحت الرأس في كلّ صفحة: اسم المنظومة، وتنبيه إن كانت بياناتها وهميّة، فلا تُكتب بيانات حقيقيّة في غير مكانها */
+  const orgNow = () => window.MurtaqaCloud?.orgNow ? window.MurtaqaCloud.orgNow() : { name: 'نسخة Claude', note: 'بياناتها منفصلة عن الموقع', kind: 'trial' };
+  function paintOrg() {
+    const bar = $('.topbar'), o = orgNow(); $('#orgline')?.remove(); if (!bar || !o) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'orgline'; b.className = 'orgline' + (o.kind ? ' ' + o.kind : '');
+    b.innerHTML = `<i aria-hidden="true"></i><b>${esc(o.name)}</b>${o.note ? `<span>${esc(o.note)}</span>` : ''}`;
+    b.setAttribute('aria-label', `المنظومة الحاليّة: ${o.name}${o.note ? '، ' + o.note : ''}`);
+    if (window.MurtaqaCloud?.accountSheet) b.onclick = () => window.MurtaqaCloud.accountSheet(); else b.disabled = true;
+    bar.appendChild(b);
   }
 
   /* الوضعان: النهاري والليلي. يتبع الجهاز حتى يختار المستخدم، ثم يُحفظ اختياره */
@@ -3305,5 +3331,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

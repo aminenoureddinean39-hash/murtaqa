@@ -249,7 +249,7 @@ const srv = http.createServer((q, r) => {
   await post('/test/owner', { email: 'owner@x.org' });
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/أمين المدير/.test(await pg.textContent('#who')) && !!(await pg.$('#who [data-mq-out]')), 'owner enters, header has sign-out');
-  check(await M(() => JSON.parse(localStorage.mq_org_pick || '0') === 0 && localStorage.mq_org === 'main') && !!(await pg.$('#who .mq-orgchip')) && !(await pg.$('#mq-orgbar')), 'owner opens the main system by default; org name sits in the header, no bar');
+  check(await M(() => JSON.parse(localStorage.mq_org_pick || '0') === 0 && localStorage.mq_org === 'main') && !!(await pg.$('#orgline')) && !(await pg.$('#mq-orgbar')), 'owner opens the main system by default; org name sits in the header, no bar');
   check(await M(async () => (await Murtaqa.api.get('/clubs')).length) === 0, 'main system does not show trial data');
   // تعديلان في اللحظة نفسها على وثيقة واحدة: لا يمحو أحدهما الآخر
   check(await M(async () => { const d = Murtaqa.docOf('activities', 'race'); await d.set({ n: [] });
@@ -267,7 +267,19 @@ const srv = http.createServer((q, r) => {
     return { club, g1, members: ms.length };
   });
   check(ids.members === 2, 'writes and reads through REST');
+  // الضمّ من الحلقة إلى الفوج: بطاقة المتربّي وربط الطالب في طلب حفظ واحد، والهاتف معزول في كليهما
+  { const posts = [], on = (q) => { if (q.method() === 'POST' && /rest\/v1\/docs/.test(q.url())) posts.push(JSON.parse(q.postData())); }; 
+    await M(async (c) => { await Murtaqa.docOf('circles', 'jc').set({ name: 'حلقة الضمّ', club_id: c, status: 'نشطة' }); await Murtaqa.docOf('students', 'js').set({ full_name: 'طالب الضمّ', circle_id: 'jc', status: 'نشط', guardian_phone: '0550000009' }); }, ids.club);
+    pg.on('request', on); const r = await M((g) => Murtaqa.api.post('/zad/promote', { student_id: 'js', group_id: g }), ids.g1); pg.off('request', on);
+    const p = [].concat(posts[0] || []).map(x => x.path).sort().join();
+    check(posts.length === 1 && p === 'members/' + r.id + ',students/js' && [].concat(posts[0]).every(x => x.data._pii?.guardian_phone === '0550000009' && !x.data.guardian_phone) && r.group === 'فوج الأنصار', 'join: one all-or-nothing save, phones kept apart ' + p);
+    check(await M(async (id) => { try { await Murtaqa.api.post('/zad/promote', { student_id: 'js', group_id: id }); return false; } catch (e) { return /في فوج من قبل/.test(e.message); } }, ids.g1), 'join: not twice');
+    const ol = await M(() => { const e = document.querySelector('#orgline'); return e && { t: e.innerText, trial: e.classList.contains('trial') }; }); check(ol && !ol.trial && ol.t.trim().length > 2, 'org name on every page ' + JSON.stringify(ol));
+    await M(async (id) => { for (const x of ['members/' + id, 'students/js', 'circles/jc']) await Murtaqa.docOf(...x.split('/')).delete(); }, r.id); }
   await M(() => Murtaqa.go('dashboard')); await pg.waitForTimeout(800); await shot('w_dash');
+  for (const [w, h] of [[390, 844], [820, 1180], [1000, 700], [1200, 700]]) { await pg.setViewportSize({ width: w, height: h }); await pg.waitForTimeout(150);
+    const b = await M(() => { const r = document.querySelector('#orgline').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 && r.height > 15 && r.left >= -1 && r.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }); check(b, 'org name in sight at ' + w + '×' + h); }
+  await pg.setViewportSize({ width: 1200, height: 860 });
   // ترقيم الصفحات: 1200 وثيقة إضافية
   await post('/test/bulk', { n: 1200, g: ids.g1 }); await pg.waitForTimeout(4200);
   const n = await M(async () => (await Murtaqa.api.get('/members')).length);
@@ -334,7 +346,7 @@ const srv = http.createServer((q, r) => {
   check(await rawWrite('main', 'access_requests/evil') === 403, 'no forged join requests');
   // يطلب تحويل مساحته إلى منظومة
   const mentorTrial = await M(() => localStorage.mq_org);
-  await pg.click('#who [data-mq-org]'); await pg.waitForSelector('[data-adm] [data-req]', { timeout: 5000 }).catch(() => {});
+  await pg.click('#orgline'); await pg.waitForSelector('[data-adm] [data-req]', { timeout: 5000 }).catch(() => {});
   await pg.fill('[data-req] input[name=nm]', 'جمعية النور'); await pg.click('[data-req] button'); await pg.waitForTimeout(500);
   check(orgs[mentorTrial]?.req === 'pending', 'trial owner requests a real system');
   await pg.click('.mq-me [data-x]');

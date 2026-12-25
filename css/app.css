@@ -1577,7 +1577,7 @@ tr.cr-gen td{background:var(--brand-tint)}
 .eye button{display:block;text-align:start;padding:.7rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;cursor:pointer}
 .eye b{display:block;font-size:1.5rem;line-height:1.2} .eye span{font-size:.8rem;color:var(--ink-2);line-height:1.5}
 .eye .bad b{color:var(--bad)} .eye .warn b{color:color-mix(in srgb,var(--gold) 78%,var(--ink))} .eye .ok b{color:var(--ok)}
-.today:not(:empty)+.hub{margin:0;border-radius:22px;padding-top:2.2rem}
+.today:not(:empty)~.hub{margin:0;border-radius:22px;padding-top:2.2rem}
 .save-end{border-top:0;margin:0 0 1rem;padding-top:0}
 
 /* التاريخ الهجريّ تحت الميلاديّ */
@@ -1599,3 +1599,42 @@ td .hj{white-space:nowrap;min-height:0}
 .rdy-g>summary{cursor:pointer;display:flex;align-items:center;gap:.6rem;min-height:36px}
 .rdy-g>summary .tag{margin-inline-start:auto}
 .rdy-g[open]>summary{margin-bottom:.4rem}
+
+/* ===================== سطر المنظومة، وأبواب العمل، وتأكيد الحفظ ===================== */
+.orgline{display:flex;align-items:center;justify-content:center;gap:.45rem;width:100%;margin:0;padding:.28rem .9rem;border:0;border-top:1px solid var(--chr-line);border-radius:0;box-shadow:none;
+  background:color-mix(in srgb,var(--brand-2) 9%,var(--surface));color:var(--ink);font-size:.78rem;line-height:1.5;min-height:0;cursor:pointer}
+.orgline:hover{background:color-mix(in srgb,var(--brand-2) 15%,var(--surface));color:var(--ink)}
+.orgline:disabled{opacity:1;cursor:default}
+.orgline i{flex:none;width:8px;height:8px;border-radius:50%;background:#3E8F81}
+.orgline b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orgline span{color:var(--ink-2);white-space:nowrap}
+.orgline.trial{background:color-mix(in srgb,var(--gold) 24%,var(--surface))}
+.orgline.trial i{background:#B8862B}
+@media (min-width:1100px){.topbar{display:flex;flex-direction:column}.topbar .in{height:auto;flex:1 1 0;min-height:0;width:100%}.orgline{flex:none;flex-wrap:wrap;gap:0 .45rem;padding:.5rem .9rem}}
+@media print{.orgline{display:none}}
+
+.doors{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem;margin:0 0 1.2rem}
+.doors button{display:flex;align-items:center;justify-content:flex-start;gap:.7rem;min-height:3.6rem;padding:.7rem .9rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);box-shadow:none;font-size:.95rem;font-weight:600;text-align:start}
+.doors button:hover{border-color:var(--brand-2);color:var(--ink);background:var(--surface)}
+.doors svg{width:22px;height:22px;flex:none;color:var(--brand-2)}
+@media (max-width:720px){.doors{grid-template-columns:repeat(2,1fr)}}
+
+/* الشاشة الأولى لأهل الميدان: لا لافتة، والمشاريع سطر مطويّ */
+.hub.lite{background:none;color:inherit;padding:0!important;min-height:0}
+.hub.lite::before,.hub.lite::after{display:none}
+.hub.lite>.hub-logo,.hub.lite>h2,.hub.lite>.pill-cta{display:none}
+.hub.lite .mods-x{margin-top:.4rem}
+/* وفي الهاتف تُختصر اللافتة لغيرهم: المشاريع أوّلًا */
+@media (max-width:640px){.today:not(:empty)~.hub:not(.lite){padding-top:1.2rem}
+  .today:not(:empty)~.hub:not(.lite)>.hub-logo,.today:not(:empty)~.hub:not(.lite)>h2,.today:not(:empty)~.hub:not(.lite)>.pill-cta{display:none}
+  .today:not(:empty)~.hub:not(.lite)::before{display:none}}
+
+.more-x{margin:0 0 1rem}
+.more-x>summary{cursor:pointer;padding:.8rem 1rem;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);font-weight:600}
+.more-x[open]>summary{margin-bottom:1rem}
+
+.saved{text-align:center;padding:.4rem 0}
+.saved p{margin:.5rem 0 0}
+.saved-i{display:inline-grid;place-items:center;width:54px;height:54px;border-radius:50%;background:color-mix(in srgb,var(--ok,#1F7A55) 16%,var(--surface));color:var(--ok,#1F7A55)}
+.saved-i svg{width:28px;height:28px}
+.field[hidden]{display:none}
