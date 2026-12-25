@@ -541,7 +541,7 @@
   async function demoBar() {
     if ((await loadCollection('clubs').catch(() => [0])).length || $('#mq-orgbar')) return;
     const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
-    b.innerHTML = `<span><b>منظومة تجريبيّة فارغة</b> — املأها بنوادٍ وأفواج ورواحل وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
+    b.innerHTML = `<span><b>منظومة تجريبيّة فارغة</b> — املأها بنوادٍ وأفواج ومتربّين وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
       <span class="mq-orgbar-a"><button type="button" class="btn-s" data-fill>املأها بالبيانات التجريبيّة</button></span>`;
     const btn = $('[data-fill]', b), t0 = btn.textContent;
     btn.onclick = async () => {

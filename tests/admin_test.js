@@ -115,7 +115,7 @@ const MOCK = `
 
   // 2) حذف النادي وإيقافه
   await go('clubs'); await pg.click('[data-del=c1]'); await pg.waitForSelector('.modal'); const m1 = await modal(); await shot('adm_club_block');
-  check('club with data: counts shown, no delete', /الحصص\s*2/.test(m1) && /الرواحل\s*1/.test(m1) && /الاجتماعات\s*1/.test(m1) && /كريم/.test(m1) && !/حذف نهائيًّا/.test(m1), m1);
+  check('club with data: counts shown, no delete', /الحصص\s*2/.test(m1) && /المتربّون\s*1/.test(m1) && /الاجتماعات\s*1/.test(m1) && /كريم/.test(m1) && !/حذف نهائيًّا/.test(m1), m1);
   check('and refused in the API', /أوقفه/.test((await api('del', '/clubs/c1')).err || '') && !!(await D('clubs/c1')));
   await act(); check('stop from there', (await D('clubs/c1')).status === 'متوقف' && (await D('clubs/c1')).commune === 'أ');
   check('stopped club: last, tagged', /نادي النور\s*متوقّف/.test(await pg.$$eval('#view .card', e => e.at(-1).innerText)));

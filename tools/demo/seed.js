@@ -1,5 +1,5 @@
 /* يصنع بيانات منظومة تجريبيّة كاملة: node tools/demo/seed.js [تاريخ اليوم] → tools/demo/seed.json
-   الأسماء والأرقام كلّها خياليّة. تُدخَل الأفواج والرواحل بأداة «الإدخال الجماعيّ» نفسها، وتمرّ التقارير بمساراتها في التطبيق،
+   الأسماء والأرقام كلّها خياليّة. تُدخَل الأفواج والمتربّين بأداة «الإدخال الجماعيّ» نفسها، وتمرّ التقارير بمساراتها في التطبيق،
    فتخرج السجلّات بأشكالها الصحيحة. */
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -52,11 +52,11 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
   const T = (rows) => rows.map(r => r.join('\t')).join('\n');
   await at(day(70)); await pg.goto('http://localhost:8795/'); await pg.waitForSelector('#app:not(.hidden)');
 
-  /* 1) الأفواج ثمّ الرواحل بأداة الإدخال */
+  /* 1) الأفواج ثمّ المتربّين بأداة الإدخال */
   await M(() => Murtaqa.go('groups')); await pg.click('#bulk');
   await pg.fill('.modal [name=text]', T([['الفوج', 'النادي', 'المستوى', 'يوم اللقاء', 'الساعة', 'المكان', 'المربّي'], ...GROUPS])); await act();
   for (const k of await pg.$$eval('[data-need]', e => e.map(x => x.dataset.need))) await pg.selectOption(`[data-need="${k}"]`, 'new');
-  await act(); await pg.waitForSelector('.modal .btn-danger'); await act();   // «إدخال الرواحل»
+  await act(); await pg.waitForSelector('.modal .btn-danger'); await act();   // «إدخال المتربّين»
   await pg.fill('.modal [name=text]', T([['الاسم واللقب', 'الفوج', 'النادي', 'تاريخ الميلاد', 'المستوى الدراسي', 'اسم الولي', 'هاتف الولي'], ...MEMBERS])); await act(); await act();
   await pg.waitForSelector('.modal .btn-danger');
   const n = await M(() => ['clubs', 'groups', 'staff', 'members'].map(c => Object.keys(window.__store).filter(k => k.startsWith(c + '/')).length).join());
@@ -130,7 +130,7 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
   const PER = 'l:الشهر الأول', RATES = ['متميّز', 'جيّد', 'جيّد', 'يحتاج دعمًا'];
   const cell = async (who, cid) => { await as(who); const gs = ids.groups.filter(g => g.club === cid);
     await api('post', `/cell/report/${cid}/submit`, { period: PER, groups: Object.fromEntries(gs.map((g, i) => [g.id, { rating: RATES[i], note: ['حضور ثابت ومادّة محضّرة.', 'يحسن ضبط وقت البداية.', 'الوِرد في تحسّن.', 'يحتاج مربّيه إلى مساعد.'][i] }])),
-      summary: 'انتظمت حصص الشهر الأوّل في أفواج النادي، وارتفع الحضور في النصف الثاني منه.', strengths: 'التزام المربّين بالموعد، وتحضير مكتوب للمادّة.', concerns: 'تكرّر غياب بعض الرواحل أيّام الاختبارات.', proposals: 'لقاء مع الأولياء، وتكوين قصير في إدارة الحوار.' }); };
+      summary: 'انتظمت حصص الشهر الأوّل في أفواج النادي، وارتفع الحضور في النصف الثاني منه.', strengths: 'التزام المربّين بالموعد، وتحضير مكتوب للمادّة.', concerns: 'تكرّر غياب بعض المتربّين أيّام الاختبارات.', proposals: 'لقاء مع الأولياء، وتكوين قصير في إدارة الحوار.' }); };
   await at(day(18)); await cell('demo-nOff', ids.nour); await at(day(16)); await as('demo-nHead');
   await api('post', `/cell/report/${ids.nour}/review`, { period: PER, decision: 'approve', note: 'تقرير واضح.', directives: ['زيارة فوج الثبات قبل نهاية الشهر', 'الاتّصال بأولياء من تكرّر غيابهم'], due: day(-5) });
   await at(day(14)); await as('demo-central'); await api('post', `/cell/report/${ids.nour}/review`, { period: PER, decision: 'approve', note: 'أحسنتم؛ واصلوا العناية بالغائبين.' });
@@ -187,7 +187,7 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
     const pt = (names, ok) => ids.members.filter(m => names.includes(m.gname)).slice(0, 18).map((m, i) => ({ k: m.id, pid: m.id, name: m.name, group: m.gname, state: i % 9 === 8 ? 'معتذر' : 'مؤكَّد', consent: i < ok ? 1 : 0, team: ['أ', 'ب', 'ج'][i % 3] }));
     const actv = (o) => { const id = nid(); put('activities', id, { club_id: nour, owner: P.nAct, by_id: 'demo-nAct', created: d(30), created_by: P.nAct, goals: [], logistics: [], roles: [], safety: {}, ...o }); return id; };
     const LG = (n) => ['الإعلان', 'تجهيز المكان', 'الضيافة', 'التوثيق'].map((t, i) => ({ t, owner: P.nAct, done: i < n ? 1 : 0 })), okd = { approved_by: P.nHead, approved_at: d(25) };
-    const quiz = actv({ title: 'مسابقة «اعرف نبيّك ﷺ»', project: 'club', kind: 'مسابقة', start: d(11), place: 'قاعة النور', status: 'مقيَّم', goals: ['تحبيب السيرة إلى الفتيان', 'إحياء روح التنافس الشريف'], target: 'أفواج بنيان ورواسي', expected: 40, logistics: LG(4), safety: safe(7), roles: [{ t: 'التقديم', who: 'راحلتان من فوج الروّاد' }], youth: 'تولّى الرواحل الاستقبال والتوقيت.', ...okd,
+    const quiz = actv({ title: 'مسابقة «اعرف نبيّك ﷺ»', project: 'club', kind: 'مسابقة', start: d(11), place: 'قاعة النور', status: 'مقيَّم', goals: ['تحبيب السيرة إلى الفتيان', 'إحياء روح التنافس الشريف'], target: 'أفواج بنيان ورواسي', expected: 40, logistics: LG(4), safety: safe(7), roles: [{ t: 'التقديم', who: 'متربّيان من فوج الروّاد' }], youth: 'تولّى المتربّون الاستقبال والتوقيت.', ...okd,
       eval: { actual: 37, rating: 'ممتاز', goals: ['تحقّق', 'تحقّق'], good: 'تفاعل كبير، وأسئلة متدرّجة.', bad: 'تأخّرت البداية ربع ساعة.', rec: 'تُعاد كلّ شهرين.' } });
     const trip = actv({ title: 'رحلة إلى الواحة', project: 'awtad', kind: 'رحلة', start: d(26), place: 'واحة النخيل', status: 'مقيَّم', goals: ['تقوية الأخوّة', 'التأمّل في خلق الله'], target: 'فوج الهمّة وفوج الروّاد', expected: 18, logistics: LG(4), safety: safe(7), ...okd, participants: pt(['الهمّة', 'الروّاد'], 18), staff: [{ name: P.nAct, role: 'مسؤول النشاط' }, { name: P.nOff, role: 'مسعف' }],
       program: [{ day: 1, time: '08:00', t: 'الانطلاق', who: P.nAct }, { day: 1, time: '10:00', t: 'مسير وتأمّل', who: P.nOff }, { day: 1, time: '13:00', t: 'الصلاة والغداء' }, { day: 1, time: '17:00', t: 'العودة' }], gather_place: 'أمام المقرّ', gather_time: '07:45', return_time: '18:00', transport: 'حافلة مرخّصة', packing: ['قارورة ماء', 'قبّعة', 'سجّادة'],
@@ -211,7 +211,7 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
     [['مدير', P.nHead], ['مسؤول النشاطات', P.nAct], ['معلّم القرآن', P.nOff], ['مسؤول الخدمات', P.nDuty]].forEach(x => put('center_staff', nid(), { name: x[1], role: x[0], center_id: 'demo-c1' }));
     ids.members.slice(20, 34).forEach((m, i) => put('campers', nid(), { full_name: m.name, center_id: 'demo-c1', age: 11 + i % 5 }));
     // المداومة
-    [[19, P.nDuty, 0], [15, P.nDuty, 0], [12, P.nSec, 0], [8, P.nDuty, 1], [5, P.nSec, 0], [1, P.nDuty, 0]].forEach(([n, w, f], i) => put('duty_log', nid(), { club_id: nour, date: d(n), open: '16:05', close: '20:10', status: 'مُغلق', by: w, by_id: w === P.nSec ? 'demo-nSec' : 'demo-nDuty', checks: { clean: 1, rooms: 1, props: 1 }, visitors: [{ n: ids.members[i * 7].name, p: 'حضور الحصّة', t: '17:20' }, { n: 'وليّ أحد الرواحل', p: 'استفسار', t: '18:05' }],
+    [[19, P.nDuty, 0], [15, P.nDuty, 0], [12, P.nSec, 0], [8, P.nDuty, 1], [5, P.nSec, 0], [1, P.nDuty, 0]].forEach(([n, w, f], i) => put('duty_log', nid(), { club_id: nour, date: d(n), open: '16:05', close: '20:10', status: 'مُغلق', by: w, by_id: w === P.nSec ? 'demo-nSec' : 'demo-nDuty', checks: { clean: 1, rooms: 1, props: 1 }, visitors: [{ n: ids.members[i * 7].name, p: 'حضور الحصّة', t: '17:20' }, { n: 'وليّ أحد المتربّين', p: 'استفسار', t: '18:05' }],
       calls: 'اتّصال وليّ يسأل عن موعد الحصّة.', needs: i % 2 ? 'ماء للضيافة.' : null, faults: f ? 'تعطّل مكيّف القاعة الكبرى.' : null, reported: f ? P.nHead : null, handover: 'المفتاح عند ' + w + '، والقاعة الصغرى جاهزة.' }));
     // التخطيط الأسبوعيّ والتقارير والتقييم
     put('weekly', nour + '_' + X.office.isoWeek(), { club_id: nour, week: X.office.isoWeek(), checks: [true, true, true, false, false], note: 'الأولويّة لأذونات الخرجة.', by: P.nHead, at: d(1) });

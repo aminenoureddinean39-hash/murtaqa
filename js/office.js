@@ -299,7 +299,7 @@
       <b class="next-t">${t}</b>${sub ? `<p class="muted">${sub}</p>` : ''}<div class="next-b">${btn}</div></div>`;
     const reg = (d, t = 'تسجيل الحصة') => `<button data-reg="${esc(g.id)}" data-date="${d}">${icon('plus')} ${t}</button>`;
     const grp = `<button class="btn-2" data-tg="group" data-ta="${esc(g.id)}">الفوج</button>`;
-    if (bare) return box('warn', 'حصّة ينقصها الحضور', `حصّة ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}`, 'فُتحت الحصّة ولم يُؤشَّر حضور الرواحل بعد.', `<button data-tg="session" data-ta="${esc(last.id)}">${icon('check')} أكمل الحضور</button>${grp}`);
+    if (bare) return box('warn', 'حصّة ينقصها الحضور', `حصّة ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}`, 'فُتحت الحصّة ولم يُؤشَّر حضور المتربّين بعد.', `<button data-tg="session" data-ta="${esc(last.id)}">${icon('check')} أكمل الحضور</button>${grp}`);
     if (due && !rec) return back === 0 ? box('warn', 'حصّتك اليوم', `${esc(g.meeting_day)} ${esc(M.dt(due))}${esc(time)}`, '', reg(due) + grp)
       : box('bad', 'حصّة لم تُسجَّل', `حصّة ${esc(g.meeting_day)} ${esc(M.dt(due))}`, 'مضى موعدها ولم تُسجَّل. إن لم تنعقد فلا يلزمك شيء.', reg(due) + grp);
     const seen = last ? `<button class="btn-2" data-tg="session" data-ta="${esc(last.id)}">آخر حصّة</button>` : '';
@@ -325,9 +325,9 @@
     const meet = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
     const late = oversees ? ov.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10))).length : 0;
     const eye = !oversees ? '' : !ov.groups.length
-      ? `<div class="card"><h2>${icon('grid')} ابدأ من هنا</h2><p class="muted">لا أفواج في نطاقك بعد. النادي أوّلًا، ثمّ أفواجه، ثمّ رواحلها.</p>${M.allowedViews().includes('clubs') ? '<button data-tg="clubs">النوادي</button>' : ''}</div>`
+      ? `<div class="card"><h2>${icon('grid')} ابدأ من هنا</h2><p class="muted">لا أفواج في نطاقك بعد. النادي أوّلًا، ثمّ أفواجه، ثمّ متربّيها.</p>${M.allowedViews().includes('clubs') ? '<button data-tg="clubs">النوادي</button>' : ''}</div>`
       : `<div class="card"><h2>${icon('chart')} يحتاج انتباهك</h2><div class="eye">
-        <button data-tg="dashboard" class="${alerts.length ? 'bad' : 'ok'}"><b>${alerts.length}</b><span>${alerts.length ? 'من الرواحل يحتاجون متابعة' : 'لا راحلة يحتاج متابعة'}</span></button>
+        <button data-tg="dashboard" class="${alerts.length ? 'bad' : 'ok'}"><b>${alerts.length}</b><span>${alerts.length ? 'من المتربّين يحتاجون متابعة' : 'لا أحد من المتربّين يحتاج متابعة'}</span></button>
         <button data-tg="dashboard" class="${late ? 'warn' : 'ok'}"><b>${late}</b><span>${late ? 'من الأفواج تأخّر تسجيل حصصه' : 'لا فوج تأخّر تسجيله'}</span></button></div></div>`;
     el.innerHTML = hi + `<div class="today-g">
       ${teach.map(g => sessionCard(g, sess)).join('')}
@@ -402,7 +402,7 @@
           ${openDec.sort((a, b) => String(a.due).localeCompare(String(b.due))).map(t => `<tr${t.overdue ? ' class="late"' : ''}><td><b>${esc(t.title)}</b>${t.meeting_title ? `<div class="muted" style="font-size:.74rem">${esc(M.dtIn(t.meeting_title))}</div>` : ''}</td>
             <td>${esc(t.assignee_name)}</td><td>${t.overdue ? `<span class="tag bad">متأخّر · ${esc(O.dt(t.due))}</span>` : esc(O.dt(t.due) || '—')}</td></tr>`).join('')}</tbody></table></div>`
           : '<p class="muted">لا قرارات مفتوحة. كلّ قرار يُتّخذ في اجتماع يصير مهمّة لها مسؤول وأجل، ويظهر هنا حتى يُنجز.</p>', { ic: 'check', actions: '<button class="btn-2 btn-s" data-go="tasks">كلّ المهامّ</button>' })
-        + (M.okModule('manhal') ? O.card('رصد الفتور والانقطاع', alerts.length ? `<p style="margin-top:0">${alerts.length} من الرواحل في دائرة التنبيه في أفواج النادي، ${alerts.filter(a => a.task).length} منهم أُسندت متابعتهم.</p>
+        + (M.okModule('manhal') ? O.card('رصد الفتور والانقطاع', alerts.length ? `<p style="margin-top:0">${alerts.length} من المتربّين في دائرة التنبيه في أفواج النادي، ${alerts.filter(a => a.task).length} منهم أُسندت متابعتهم.</p>
           <div class="chips">${alerts.slice(0, 8).map(a => `<span class="tag ${a.task ? 'ok' : 'warn'}">${esc(a.full_name)} · ${esc(a.group_name)}</span>`).join('')}</div>`
           : '<p class="muted">لا أحد في دائرة التنبيه.</p>', { ic: 'bell', actions: M.allowedViews().includes('dashboard') ? '<button class="btn-2 btn-s" data-go="dashboard">اللوحة</button>' : '' }) : '') : ''}
       <h2 class="of-h">${O.isTop() || M.has('club_manager') ? 'صفات المكتب' : 'صفتي وواجباتي'}</h2>
@@ -861,7 +861,7 @@
     const txt = (name, v, ph = '') => ed ? `<textarea name="${name}" placeholder="${esc(ph)}">${esc(v || '')}</textarea>` : `<p>${esc(nz(v, '—'))}</p>`;
     let n = 0;
     const sec = (t, body, cls = '') => `<section class="card a-sec ${cls}"><header><h2><span class="a-n">${++n}</span>${esc(t)}</h2></header>${body}</section>`;
-    // هاتف وليّ الراحلة لا يُنسخ في بطاقة النشاط (يقرؤها أعضاء المنظومة): يُجلب من ملفّه لمن يحقّ له وحده
+    // هاتف وليّ المتربّي لا يُنسخ في بطاقة النشاط (يقرؤها أعضاء المنظومة): يُجلب من ملفّه لمن يحقّ له وحده
     const memPh = aw && (a.participants || []).some(p => p.pid) ? new Map((await M.rowsOf('members')).map(m => [m.id, M.canSeePrivate(m.group_id) ? m.guardian_phone || '' : null])) : new Map();
     const phOf = (p) => p.pid ? memPh.get(p.pid) ?? null : p.gphone || '';
     const goals = a.goals || [], parts = a.participants || [], staff = a.staff || [], prog = a.program || [];
@@ -907,7 +907,7 @@
           </tbody></table></div>` : '<p class="muted">لم يُسجَّل مشاركون بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-ptpick>${icon('users')} من الأفواج</button>
           <button type="button" class="btn-link" data-ptadd>${icon('plus')} مشارك من خارج الأفواج</button></div>
-          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف وليّ الراحلة يظهر لمربّي فوجه ورئيس ناديه والإدارة وحدهم، ويُعدَّل من ملفّ الراحلة. فإن احتاجه المؤطّر طبع «قائمة المؤطّر» أحدُهم. ولا تكتب هاتف مشارك من خارج الأفواج إلا لحاجة. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`)}
+          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف وليّ المتربّي يظهر لمربّي فوجه ورئيس ناديه والإدارة وحدهم، ويُعدَّل من ملفّ المتربّي. فإن احتاجه المؤطّر طبع «قائمة المؤطّر» أحدُهم. ولا تكتب هاتف مشارك من خارج الأفواج إلا لحاجة. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`)}
       ${sec('المؤطّرون والمجموعات', `
         ${staff.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>المؤطّر</th><th>دوره</th>${ed ? '<th>الهاتف</th><th></th>' : ''}</tr></thead><tbody>
           ${staff.map((s, i) => `<tr data-sf><td>${ed ? `<input name="sf_n" value="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
@@ -950,7 +950,7 @@
       ${rollSec()}
       <form id="aform">
       ${sec('الأهداف', `${ed ? `<textarea name="goals" placeholder="كلّ سطر هدف: ما الذي نريد أن يتحقّق في المشاركين؟">${esc(goals.join('\n'))}</textarea>` : goals.length ? O.numList(goals) : '<p class="muted">لم تُكتب الأهداف.</p>'}`)}
-      ${sec('الفئة المستهدفة واحتياجاتها', `<div class="row">${ed ? field('الفئة', 'target', { value: a.target || '', placeholder: 'رواحل فوج…، أولياء، عموم الشباب' }) + field('العدد المتوقّع', 'expected', { type: 'number', value: a.expected || '' })
+      ${sec('الفئة المستهدفة واحتياجاتها', `<div class="row">${ed ? field('الفئة', 'target', { value: a.target || '', placeholder: 'متربّو فوج…، أولياء، عموم الشباب' }) + field('العدد المتوقّع', 'expected', { type: 'number', value: a.expected || '' })
         : `<p><b>الفئة:</b> ${esc(nz(a.target))}</p><p><b>العدد المتوقّع:</b> ${esc(nz(a.expected))}</p>`}</div>${ed ? area('الاحتياجات (الوسائل، الأماكن…)', 'needs', a.needs || '') : `<p><b>الاحتياجات:</b> ${esc(nz(a.needs))}</p>`}`)}
       ${awSections()}
       ${sec('الترتيبات اللوجستية', `<div class="tw"><table class="stack st1"><thead><tr><th>الترتيب</th><th>المسؤول</th><th>تمّ</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
@@ -960,7 +960,7 @@
       ${sec('توزيع مهامّ التنظيم وإشراك المتربّين', `<div class="tw"><table class="stack st1"><thead><tr><th>المهمّة</th><th>من يتولّاها</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
         ${(a.roles || []).map((x, i) => `<tr data-rl><td>${ed ? `<input name="rl_t" value="${esc(x.t)}">` : esc(x.t)}</td><td>${ed ? `<input name="rl_w" value="${esc(x.who || '')}">` : esc(nz(x.who))}</td>${ed ? `<td><button type="button" class="btn-link bad" data-rldel="${i}">×</button></td>` : ''}</tr>`).join('')}
         </tbody></table></div>${ed ? `<button type="button" class="btn-2 btn-s" data-rladd>${icon('plus')} مهمّة</button>` : ''}
-        <h3 class="a-h3">إشراك المتربّين في التنظيم وتحمّل المسؤولية</h3>${txt('youth', a.youth, 'من الرواحل يتولّى الاستقبال، التوقيت، الترتيب، التوثيق…')}`)}
+        <h3 class="a-h3">إشراك المتربّين في التنظيم وتحمّل المسؤولية</h3>${txt('youth', a.youth, 'من المتربّين يتولّى الاستقبال، التوقيت، الترتيب، التوثيق…')}`)}
       ${sec('السلامة والانضباط', `${aw ? `<p class="muted" style="font-size:.8rem;margin:0 0 .4rem">أذونات الأولياء المسجّلة: ${consents} من ${g.length}${ratio ? ` · مؤطّر لكلّ ${ratio}` : ''}</p>` : ''}
         <div class="a-safe">${SAFETY.map(([k, t]) => `<label class="chip ${a.safety?.[k] ? 'on' : ''}"><input type="checkbox" name="sf_${k}" ${a.safety?.[k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
         ${txt('safety_note', a.safety_note, 'ملاحظات السلامة والانضباط')}`)}
@@ -1074,12 +1074,12 @@
         $$('[data-sfdel]', view).forEach(b => b.onclick = () => repaint(r => r.staff.splice(+b.dataset.sfdel, 1)));
         $('[data-pgadd]', view).onclick = () => repaint(r => r.program.push({ day: 1, t: 'فقرة' }));
         $$('[data-pgdel]', view).forEach(b => b.onclick = () => repaint(r => r.program.splice(+b.dataset.pgdel, 1)));
-        // المشاركون من رواحل أفواج النادي
+        // المشاركون من متربّي أفواج النادي
         $('[data-ptpick]', view).onclick = async () => {
           const groups = st().groups.filter(x => !a.club_id || x.club_id === a.club_id);
           const gids = new Set(groups.map(x => x.id)), have = new Set(parts.map(p => p.pid).filter(Boolean));
           const mem = (await M.rowsOf('members')).filter(m => gids.has(m.group_id) && m.status !== 'منقطع' && !have.has(m.id));
-          if (!mem.length) return toast('لا رواحل آخرين في أفواج النادي', 'err');
+          if (!mem.length) return toast('لا متربّين آخرين في أفواج النادي', 'err');
           modal({ title: 'المشاركون من الأفواج', body: groups.filter(gr => mem.some(m => m.group_id === gr.id)).map(gr => `<details open class="a-pick"><summary><b>${esc(gr.name)}</b> <button type="button" class="btn-link" data-pall="${esc(gr.id)}">الكلّ</button></summary>
             ${mem.filter(m => m.group_id === gr.id).map(m => `<label><input type="checkbox" name="m_${esc(m.id)}" data-g="${esc(gr.id)}" style="width:auto"> ${esc(m.full_name)}</label>`).join('')}</details>`).join(''),
             onOpen: (b) => $$('[data-pall]', b).forEach(x => x.onclick = (e) => { e.preventDefault(); $$(`[data-g="${x.dataset.pall}"]`, b).forEach(c => c.checked = true); }),
@@ -1761,7 +1761,7 @@
     return {
       edu: [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length + (weeks && groups.length ? ` من ${weeks * groups.length} متوقّعة` : '')],
         ['انتظام الحصص', pcTxt(pc(ss.length, weeks * groups.length))], ['نسبة الحضور', pcTxt(pc(pres, marks))],
-        ['الرواحل النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length]],
+        ['المتربّون النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length]],
       mentors: [['المربّون ومساعدوهم', mentorsAcc.length], ['النزول الميداني', vs.length], ['متوسّط تقييم النزول', pcTxt(vAvg)], ['متكوّنو النادي في الرواحل', tr.length]],
       org: [['الاجتماعات المنعقدة', held.length], ['المحاضر المعتمدة', held.filter(m => m.status === 'معتمد').length],
         ['القرارات المستحقّة', ts.length], ['أُنجز منها', `${tDone.length} (${pcTxt(pc(tDone.length, ts.length))})`], ['متأخّرة', tLate.length], ['أسابيع التخطيط المسجّلة', wk.length]],
@@ -2016,7 +2016,7 @@
   const M = Murtaqa, O = M.office;
   const { esc, $, $$, icon } = M;
   const R = [
-    { k: 'mentor', sees: 'فوجه ورواحله وحصصه، والمكتبة والتحضير.',
+    { k: 'mentor', sees: 'فوجه ومتربّيه وحصصه، والمكتبة والتحضير.',
       week: ['يسجّل الحصّة: الحضور والموادّ والمحاور', 'يتابع الغائبين والمتعثّرين من «المتابعة»'],
       month: ['يكتب ملاحظات الشهر في تقرير الفوج'], from: 'توجيهات متابع النادي', to: 'متابع النادي (بما يسجّله من حصص)' },
     { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
@@ -2089,7 +2089,7 @@
     tg: 'سجلّ الإعلام: المنشورات من الفكرة إلى النشر في القناة، مرتبطة بالأنشطة. ولا تُنشر صور الأشخاص قبل موافقة الأولياء.',
     duty: 'المداومة: جدولها، وفتحها وإغلاقها، والزوّار، والأعطال التي تصير مهامّ.',
     guide: 'دليل النادي: مرجع الصفات والمهامّ والمعايير. تحرّره الإدارة ويُحفظ سجلّ تعديلاته.',
-    tasks: 'المهامّ المسندة: متابعة الرواحل، وقرارات الاجتماعات، وتوجيهات الخليّة، وخطط التحسين. تُغلق بنتيجتها.',
+    tasks: 'المهامّ المسندة: متابعة المتربّين، وقرارات الاجتماعات، وتوجيهات الخليّة، وخطط التحسين. تُغلق بنتيجتها.',
     cell: 'الخليّة: متابعة الأفواج وتقرير المتابعة الشهريّ بدورته من متابع النادي إلى الرئيس إلى المتابع المركزي.',
     visits: 'النزول الميدانيّ: استمارة تقيس اللقاء والمربّي والمتربّين بسلّم واحد من أربع درجات.',
     access: 'الصلاحيات: لكلّ شخص صفته ونطاقه. ابدأ بقالب جاهز ثمّ عدّل ما يلزم.' };

@@ -75,7 +75,7 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     await pg.evaluate(() => Murtaqa.go('group', 'g1')); await pg.waitForTimeout(600);
     ok(!(await pg.$('#add-member')) && !!(await pg.$('#edit-meet')), 'في صفحة فوجه: لا زرّ لإضافة راحلة، وله زرّ موعد اللقاء ومكانه');
     await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(600);
-    ok(!(await pg.$('#add')), 'ولا زرّ «إضافة راحلة» في صفحة الرواحل');
+    ok(!(await pg.$('#add')), 'ولا زرّ «إضافة متربٍّ» في صفحة المتربّين');
   });
 
   console.log('مساعد المربّي:');
