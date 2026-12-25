@@ -102,6 +102,13 @@ select t_yes($q$ update docs set data = data || '{"place":"م"}' where path = 'c
 select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'circles/q3' $q$, 'head: circle without a club');
 select t_no($q$ update docs set data = data || '{"club_id":"n2"}' where path = 'circles/q1' $q$, 'head: no handing over to another club');
 select t_ok((select count(*) from jsonb_object_keys(murtaqa_private('main','students'))) = 2, 'head sees phones of his club circles');
+-- الضمّ من الحلقة إلى الفوج: بطاقة المتربّي وربط الطالب في طلب واحد، يُحفظان معًا أو لا يُحفظ شيء
+select t_yes($q$ insert into docs (org, path, data) values ('main','members/zu1','{"full_name":"أ","group_id":"f1","_pii":{"guardian_phone":"0551"}}'), ('main','students/u1','{"full_name":"أ","circle_id":"q1","member_id":"zu1","_pii":{"guardian_phone":"0551"}}')
+  on conflict (org, path) do update set data = excluded.data $q$, 'head: joins a student in one save');
+select t_ok((select data->>'member_id' from docs where path = 'students/u1') = 'zu1' and (select data->>'group_id' from docs where path = 'members/zu1') = 'f1', 'joined: card and link together');
+select t_no($q$ insert into docs (org, path, data) values ('main','members/zu9','{"full_name":"ب","group_id":"f1"}'), ('main','students/u2','{"full_name":"ب","circle_id":"q2","member_id":"zu9"}')
+  on conflict (org, path) do update set data = excluded.data $q$, 'head: a student of another club');
+select t_ok(not exists (select 1 from docs where path = 'members/zu9'), 'refused link leaves no stray card');
 select t_as(6);  -- أنشطة ن1
 select t_no($q$ delete from docs where path = 'students/u1' $q$, 'activities: no students');
 select t_as(1);

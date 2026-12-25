@@ -531,8 +531,17 @@ img{width:34mm;height:34mm}
         modal({ title: 'ضمّ ' + x.full_name + ' إلى فوج', body: (x.same ? `<div class="msg" style="margin-top:0">في الأفواج متربٍّ بالاسم نفسه${x.same.group ? ` (فوج «${esc(x.same.group)}»)` : ''}. إن كان هو نفسه فلا تضمّه من هنا، بل اربط الملفّين.</div>` : '')
             + select('الفوج', 'group_id', [{ v: '', t: '— اختر —' }, ...mine.map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }))], '')
             + '<p class="muted" style="margin:0;font-size:.82rem">تُفتح له بطاقة متربٍّ في الفوج مربوطة بملفّه القرآنيّ. ويبقى في حلقته كما هو. واستأذن وليّه قبل الضمّ.</p>',
-          actions: [{ label: 'ضمّه', run: async (b) => { const v = vals(b); if (!v.group_id) throw new Error('اختر الفوج'); await api.post('/zad/promote', { student_id: x.id, group_id: v.group_id }); toast('ضُمّ إلى الفوج'); M.render(); } }] }); });
+          actions: [{ label: 'ضمّه', run: async (b) => { const v = vals(b); if (!v.group_id) throw new Error('اختر الفوج'); const r = await api.post('/zad/promote', { student_id: x.id, group_id: v.group_id }); M.render(); joined(r, v.group_id); return true; } }] }); });
     });
+  }
+
+  // تأكيدٌ لا يفوت: من ضُمّ، وإلى أين، وفي أيّ منظومة، وبابٌ يُرى منه
+  function joined(r, gid) {
+    const o = M.orgNow();
+    modal({ title: 'تمّ الحفظ', body: `<div class="saved"><span class="saved-i">${icon('check')}</span>
+        <p><b>${esc(r.full_name)}</b> صار من متربّي فوج <b>${esc(r.group)}</b>${r.circle ? `، وهو باقٍ في <b>${esc(r.circle)}</b>` : ''}.</p>
+        ${o ? `<p class="muted">حُفظ في: ${esc(o.name)}${o.note ? ` (${esc(o.note)})` : ''}</p>` : ''}</div>`,
+      actions: [{ label: 'افتح الفوج', run: async () => { sessionStorage.setItem('gtab', 'members'); M.go('group', gid); } }] });
   }
 
   M.route('zad', async (view) => {
@@ -2105,6 +2114,19 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     v.addEventListener('error', viaBlob, { once: true }); if (v.error) viaBlob();
   });
 
+  // أبواب العمل اليوميّ لكلّ صفة: أربعة على الأكثر [الصفحة، الاسم، الأيقونة، اللسان]
+  const quickOf = () => {
+    const A = M.allowedViews(), g = M.state.scope?.groups || [], has = M.has;
+    const l = M.teacherOnly() ? [['zad', 'طلبة حلقتي', 'users', 'students'], ['zad', 'تقدّم الطلبة', 'chart', 'prog'], ['zad', 'جلسات التسميع', 'calendar', 'rec'], ['zad', 'الترشيح للفوج', 'flag', 'out']]
+      : M.fieldOnly() ? [g.length === 1 ? ['group', 'فوجي', 'layers', g[0]] : ['groups', 'أفواجي', 'layers'], ['tasks', 'متابعة الغائبين', 'check'], ['library', 'تحضير الحصّة', 'book'], has('circle_teacher') ? ['zad', 'حلقتي', 'mushaf', 'home'] : g.length === 1 ? ['monthly', 'التقرير الشهريّ', 'chart', g[0]] : ['sessions', 'الحصص', 'calendar']]
+      : M.state.admin ? [['clubs', 'النوادي', 'building'], ['groups', 'الأفواج', 'layers'], ['reports', 'التقارير', 'chart'], ['access', 'الصلاحيات', 'users']]
+      : has('followup') ? [['clubs', 'النوادي', 'building'], ['groups', 'الأفواج', 'layers'], ['cell', 'الخليّة', 'path'], ['reports', 'التقارير', 'chart']]
+      : has('club_manager') ? [['groups', 'الأفواج', 'layers'], ['meetings', 'الاجتماعات', 'users'], ['activities', 'الأنشطة', 'flag'], ['club_monthly', 'تقرير النادي', 'chart']]
+      : has('club_followup') ? [['groups', 'الأفواج', 'layers'], ['tasks', 'متابعة المتربّين', 'check'], ['visits', 'النزول الميداني', 'clip'], ['cell', 'الخليّة', 'path']]
+      : M.officeOnly() ? [['office', 'مكتبي', 'brief'], ['meetings', 'الاجتماعات', 'users'], ['activities', 'الأنشطة', 'flag'], ['creports', 'تقريري', 'clip']] : [];
+    return l.filter(([v]) => A.includes(v));
+  };
+
   M.route('hub', async (view) => {
     let t = { groups: 0, members: 0, sessions: 0, marks: 0, presents: 0 }, ov = null;
     let counts = {};
@@ -2114,9 +2136,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     // المشروع مفتوح لمن تُفتح له صفحته حقًّا، ولا يُعرض عدد لمن لا يرى أصحابه: فالصفر عنده يوهم بأنّه لا شيء
     const open = (k) => M.okModule(k) && M.allowedViews().includes(k === 'manhal' ? 'dashboard' : k);
 
+    // أهل الميدان: عمل اليوم وأبوابه، والمشاريع مطويّة تحتها. ولغيرهم اللوحة الجامعة
+    const field = M.fieldOnly(), quick = quickOf(), quickHtml = quick.length ? `<nav class="doors" aria-label="أبواب عملك">${quick.map(([, t, ic], i) => `<button type="button" data-q="${i}">${icon(ic)}<span>${esc(t)}</span></button>`).join('')}</nav>` : '';
     view.innerHTML = `
-      <section class="today" id="hub-office"></section>
-      <section class="hub">
+      <section class="today" id="hub-office"></section>${quickHtml}
+      <section class="hub${field ? ' lite' : ''}">
         <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="مُرتقى" onerror="this.remove()">
         <h2>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h2>
         ${M.teacherOnly() ? `<button class="pill-cta" data-go="zad"><span>افتح حلقتي</span><i aria-hidden="true"></i></button>`
@@ -2124,7 +2148,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           : M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
         <div id="hub-ops"></div>
-        ${[true, false].map(mine => { const l = MODULES.map(m => ({ ...m, mine: open(m.k) })).filter(m => m.mine === mine); return !l.length ? '' : `${mine ? '' : `<details class="mods-x"><summary>مشاريع أخرى في المنظومة (${l.length})</summary>`}<div class="mods">
+        ${(field ? [null] : [true, false]).map(mine => { const l = MODULES.map(m => ({ ...m, mine: open(m.k) })).filter(m => mine === null || m.mine === mine); return !l.length ? '' : `${mine ? '' : `<details class="mods-x"><summary>${field ? 'مشاريع المنظومة' : 'مشاريع أخرى في المنظومة'} (${l.length})</summary>`}<div class="mods">
           ${l.map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
               ${m.mine ? '' : `<span class="lock" title="خارج صلاحيتك">${icon('lock')}</span>`}
@@ -2138,6 +2162,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         </div>${mine ? '' : '</details>'}`; }).join('')}
       </section>`;
 
+    $$('[data-q]', view).forEach(b => b.onclick = () => { const [v, , , arg] = quick[+b.dataset.q]; if (v === 'zad' && arg) sessionStorage.setItem('tab_zad', arg); M.go(v, v === 'zad' ? null : arg); });
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
     opsLoad().then(P => {
       const el = $('#hub-ops', view); if (!P || !el) return;
@@ -2198,7 +2223,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const [r, alerts, agenda] = await Promise.all([
       api.get('/reports/overview'), api.get('/alerts').catch(() => []), api.get('/agenda').catch(() => [])
     ]);
-    const t = r.totals;
+    const t = r.totals, field = M.fieldOnly();
     const canClubs = M.allowedViews().includes('clubs');
     const late = r.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10)))
       .sort((a, b) => String(a.last_session || '').localeCompare(String(b.last_session || ''))).slice(0, 6);
@@ -2239,6 +2264,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           </tbody></table></div>` : empty('لا مواعيد مسجَّلة', 'حدّد يوم اللقاء لكلّ فوج لتظهر مواعيده هنا.')}
       </div>
 
+      ${field ? '<details class="more-x"><summary>الرسوم والأرقام التفصيليّة</summary>' : ''}
       <div class="grid g2">
         <div class="card"><header><h3>اتّجاه الحضور</h3>
           <div class="sp muted">${r.trend.length ? 'آخر ' + N.sess(r.trend.length) : ''}</div></header>
@@ -2258,7 +2284,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               ${bar(s.count, t.members)}</div>`).join('')}</div>`
             : empty('لا متربّين بعد', 'أضف أفواجك ومتربّيها ليظهر توزيعهم هنا.')}</div>
 
-        <div class="card"><header><h3>أفواج تأخّر تسجيل حصصها</h3></header>
+        ${field ? '' : `<div class="card"><header><h3>أفواج تأخّر تسجيل حصصها</h3></header>
           ${late.length ? `<div class="tw"><table><tbody>
             ${late.map(g => `<tr>
               <td><button class="btn-link" data-go="group" data-arg="${g.id}">${esc(g.name)}</button>
@@ -2266,10 +2292,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               <td>${g.last_session ? `<span class="muted">${esc(M.dt(g.last_session))}</span>`
                 : '<span class="tag bad">لا حصص</span>'}</td>
               <td class="num">${g.marks ? pct(g.presents, g.marks) + '٪' : '—'}</td></tr>`).join('')}
-            </tbody></table></div>` : r.groups.length ? '<p class="muted" style="margin:0">كلّ الأفواج سجّلت حصّة في الأيّام العشرة الأخيرة.</p>' : empty('لا أفواج بعد', 'ابدأ بإضافة نادٍ ثمّ فوج تربوي.')}</div>
+            </tbody></table></div>` : r.groups.length ? '<p class="muted" style="margin:0">كلّ الأفواج سجّلت حصّة في الأيّام العشرة الأخيرة.</p>' : empty('لا أفواج بعد', 'ابدأ بإضافة نادٍ ثمّ فوج تربوي.')}</div>`}
       </div>
+      ${field ? '</details>' : ''}
 
-      ${!r.clubs.length && !canClubs ? '' : `<div class="card"><header><h3>النوادي</h3>
+      ${field || (!r.clubs.length && !canClubs) ? '' : `<div class="card"><header><h3>النوادي</h3>
         ${canClubs ? '<div class="sp"><button class="btn-2 btn-s" data-go="clubs">إدارة النوادي</button></div>' : ''}</header>
         ${r.clubs.length ? `<div class="grid g3">${r.clubs.map(c => `
           <${canClubs ? 'button data-go="clubs"' : 'div'} class="tile">
@@ -2660,6 +2687,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   }); };
 
   M.route('members', async (view, gid) => {
+    const few = M.fieldOnly() && (M.state.scope?.groups || []).length < 2;   // فوج واحد: يكفيه البحث بالاسم
     const members = await api.get('/members' + (gid ? `?group_id=${gid}` : ''));
     const f = { q: '', club: '', level: '', stage: '' };
     view.innerHTML = head('المتربّون', ((a) => !members.length ? '' : a === members.length ? N.member(a) : `${N.member(members.length)}، النشطون منهم ${a}`)(members.filter(m => m.status === 'نشط').length),
@@ -2669,11 +2697,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <div class="toolbar">
         <div class="field" style="min-width:190px"><label for="q">بحث</label>
           <input id="q" placeholder="اسم أو رمز"></div>
-        <div class="field"><label for="club">النادي</label><select id="club">
+        <div class="field"${few ? ' hidden' : ''}><label for="club">النادي</label><select id="club">
           <option value="">الكلّ</option>${M.state.clubs.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></div>
-        <div class="field"><label for="level">المستوى</label><select id="level">
+        <div class="field"${few ? ' hidden' : ''}><label for="level">المستوى</label><select id="level">
           <option value="">الكلّ</option>${['بنيان', 'رواسي', 'رسوخ'].map(x => `<option>${x}</option>`).join('')}</select></div>
-        <div class="field"><label for="stage">المرحلة</label><select id="stage"><option value="">الكلّ</option>
+        <div class="field"${few ? ' hidden' : ''}><label for="stage">المرحلة</label><select id="stage"><option value="">الكلّ</option>
           ${['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].map(x => `<option>${x}</option>`).join('')}</select></div>
       </div>
       <div id="list"></div>`;

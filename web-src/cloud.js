@@ -255,10 +255,10 @@
     },
     // دفعة وثائق من مجموعة واحدة في طلب واحد: تُحفظ كلّها أو لا يُحفظ منها شيء
     setMany: async (items) => {
-      const col = items[0].path.split('/')[0]; invalidate(col);
-      await rest('POST', 'docs?on_conflict=org,path', { body: items.map(x => ({ org, path: x.path, data: splitPriv(col, JSON.parse(JSON.stringify(x.data))) })),
+      const cOf = (x) => x.path.split('/')[0], fresh = () => { for (const x of items) { invalidate(cOf(x)); memo.delete('d:' + x.path); } }; fresh();   // وقد تكون من مجموعات مختلفة
+      await rest('POST', 'docs?on_conflict=org,path', { body: items.map(x => ({ org, path: x.path, data: splitPriv(cOf(x), JSON.parse(JSON.stringify(x.data))) })),
         headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
-      invalidate(col);
+      fresh();
     },
     collection(col) {
       return { get: async () => {
@@ -330,21 +330,14 @@
   }
 
   // أزرار «تثبيت» و«خروج» في رأس التطبيق وفي شاشات الانتظار
+  // ما يُكتب في سطر المنظومة الثابت (js/core.js: paintOrg)
+  const orgNow = () => { const o = curOrg(); if (!o) return null;
+    return o.kind === 'trial' ? { name: 'مساحتك التجريبيّة', note: 'لا يراها غيرك', kind: 'trial' } : { name: o.name, note: /^demo/.test(o.id) ? 'بيانات وهميّة للتجربة' : '', kind: /^demo/.test(o.id) ? 'trial' : '' }; };
   function decorate(root) {
     if (!root || $('.mq-acts', root)) return;
     const s = document.createElement('span'); s.className = 'mq-acts';
     s.innerHTML = `<button type="button" class="btn-2 btn-s" data-mq-bell aria-label="الإشعارات" title="الإشعارات"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span>الإشعارات</span></button>${standalone() ? '' : '<button type="button" class="btn-2 btn-s" data-mq-install>تثبيت</button>'}<button type="button" class="btn-2 btn-s" data-mq-me>حسابي</button><button type="button" class="btn-2 btn-s" data-mq-out>خروج</button>`;
     root.appendChild(s);
-    // اسم المنظومة الحاليّة شارةً صغيرة في الشريط العلويّ؛ لمسها يفتح «حسابي» وفيه التبديل
-    const o = root.id === 'who' ? curOrg() : null;
-    if (o && (o.kind === 'trial' || orgs.length > 1)) {
-      const c = document.createElement('button'); c.type = 'button'; c.dataset.mqOrg = '';
-      c.className = 'btn-2 btn-s mq-orgchip' + (o.kind === 'trial' ? ' trial' : '');
-      c.title = 'المنظومة الحاليّة — اضغط للتبديل'; c.setAttribute('aria-label', 'المنظومة الحاليّة: ' + (o.kind === 'trial' ? 'مساحتك التجريبيّة' : o.name) + '. اضغط للتبديل');
-      c.innerHTML = `<i aria-hidden="true"></i><span>${o.kind === 'trial' ? 'مساحتك التجريبيّة' : esc(o.name)}</span>`;
-      c.addEventListener('click', accountSheet);
-      s.prepend(c);
-    }
     $('[data-mq-bell]', s)?.addEventListener('click', bellSheet);
     $('[data-mq-install]', s)?.addEventListener('click', installHelp);
     $('[data-mq-out]', s).addEventListener('click', signOut);
@@ -596,8 +589,7 @@
       if (full && !(await Murtaqa.confirmBox('يُحذف كلّ ما في «منظومة العرض» وحدها، ومنه ما أضفتَه أنت فيها، وتحلّ محلّه البيانات الجديدة. ولا تُمسّ أيّ منظومة أخرى.', { title: 'تحديث بيانات العرض', yes: 'نعم، حدّثها' }))) return;
       btn.disabled = true;
       try {
-        const r = await fetch('demo/seed.json'); if (!r.ok) throw new Error('تعذّر تنزيل البيانات التجريبيّة');
-        const all = await r.json(), by = {}; let n = 0;
+        const all = await fetch('demo/seed.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => { throw new Error('لم تُنزَّل البيانات التجريبيّة، ولم يتغيّر شيء. تحقّق من الإنترنت ثمّ أعد المحاولة.'); }), by = {}; let n = 0;
         for (const x of all) (by[x.p.split('/')[0]] ||= []).push({ id: x.p.slice(x.p.indexOf('/') + 1), data: x.d });
         const keep = new Set(all.map(x => x.p));
         if (full) { btn.textContent = 'جارٍ إخلاء القديم…';
@@ -882,7 +874,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
+  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

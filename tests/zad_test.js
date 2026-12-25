@@ -125,7 +125,16 @@ const MOCK = `
     await as('zhead'); await M(() => Murtaqa.go('inbox')); await pg.waitForTimeout(600); check(/طالب رُشّح للفوج[\s\S]*المجدّ المواظب/.test(await pg.innerText('#view')), 'head: nomination in my tasks');
     await pg.click('.inbox-i:has-text("رُشّح للفوج")'); await pg.waitForTimeout(600); check((await pg.$$('.zo')).length === 1, 'opens on the nominated'); await shot('z_outside');
     await pg.click('[data-join]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(200); check(!!(await pg.$('.modal [name=group_id]')), 'a group must be chosen');
-    await pg.selectOption('.modal [name=group_id]', ids.g1); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
+    // تعثّر الحفظ الثاني: لا تبقى بطاقة بلا ربط
+    const half = await M(async (g) => { const st = window.__store, was = st['students/p1'], n0 = (await Murtaqa.rowsOf('members')).length;
+      Object.defineProperty(st, 'students/p1', { configurable: true, enumerable: true, get: () => was, set: () => { throw new Error('انقطع'); } });
+      const e = await Murtaqa.api.post('/zad/promote', { student_id: 'p1', group_id: g }).then(() => '', x => x.message);
+      Object.defineProperty(st, 'students/p1', { configurable: true, enumerable: true, writable: true, value: was });
+      return { e, same: (await Murtaqa.rowsOf('members')).length === n0 }; }, ids.g1);
+    check(half.e === 'انقطع' && half.same, 'join cut half-way: no stray card ' + JSON.stringify(half));
+    await pg.selectOption('.modal [name=group_id]', ids.g1); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(600);
+    check(/تمّ الحفظ[\s\S]*المجدّ المواظب[\s\S]*فوج الأنصار/.test(await pg.innerText('.modal')), 'saved: says who and where'); await shot('z_saved');
+    await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); check(/المجدّ المواظب/.test(await pg.innerText('#view')) && await M(() => Murtaqa.state.view) === 'group', 'saved: opens the group with his name');
     const m1 = await M(async () => { const s = (await Murtaqa.docOf('students', 'p1').get()).data(), m = (await Murtaqa.docOf('members', s.member_id).get()).data(); return { s, m }; });
     check(m1.m?.full_name === 'المجدّ المواظب' && m1.m.group_id === ids.g1 && m1.m.guardian_phone === '0550000001' && !!m1.m.code && !m1.s.nom && !!m1.s.joined && m1.s.circle_id === 'zc9', 'joined: member card linked, stays in the circle');
     d = await out(); check(!of('p1') && d.joined === 1, 'off the outside list, counted as joined');

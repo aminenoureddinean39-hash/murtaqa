@@ -153,6 +153,12 @@ const srv = http.createServer((q, r) => {
   const mods = await M(() => ({ all: document.querySelectorAll('.mods .mod').length, locked: document.querySelectorAll('.mods .mod.locked').length }));
   check(mods.all === 6 && mods.locked === 5, `mentor sees all 6 projects, 5 locked (${mods.all}/${mods.locked})`);
   await shot('r_hub_mentor');
+  // الشاشة الأولى لأهل الميدان: عمل اليوم وأبوابه، بلا لافتة، وكلّ باب يفتح
+  const doors = await M(() => [...document.querySelectorAll('.doors [data-q]')].map(b => b.innerText.trim()));
+  check(doors.length === 4 && !(await pg.isVisible('.hub .hub-logo')) && !(await pg.isVisible('.mods .mod')), 'mentor home: four doors, projects folded: ' + doors.join('|'));
+  for (let i = 0; i < doors.length; i++) { await M(() => Murtaqa.go('hub')); await pg.waitForTimeout(350); await pg.click(`[data-q="${i}"]`); await pg.waitForTimeout(450);
+    check(await M(() => Murtaqa.state.view) !== 'hub' && !(await pg.$('#view .msg.err')) && (await pg.innerText('#view')).trim().length > 20, 'door opens: ' + doors[i] + ' → ' + await M(() => Murtaqa.state.view)); }
+  await M(() => Murtaqa.go('hub')); await pg.waitForTimeout(400);
   await pg.click('.mods-x > summary'); await pg.click('.mods .mod.locked'); await pg.waitForTimeout(300);
   check(/ليس ضمن صلاحيتك/.test(await pg.textContent('body')), 'tapping a locked project explains it');
   check(await M(() => Murtaqa.state.view) === 'hub', 'locked project does not open');
