@@ -97,7 +97,15 @@ const MOCK = (role) => `
   // backup roundtrip
   const bk = await M(() => Murtaqa.api.get('/backup'));
   const n0 = Object.values(bk.data).reduce((a, x) => a + x.length, 0);
-  await M(async () => { const c = Murtaqa.state.clubs[0].id; for (const g of Murtaqa.state.groups.filter(g => g.club_id === c)) await Murtaqa.api.del('/groups/' + g.id); });
+  await M(async () => { const c = Murtaqa.state.clubs[0].id; const gs = Murtaqa.state.groups.filter(g => g.club_id === c), ids = new Set(gs.map(g => g.id));
+    // الفوج العامر لا يُحذف؛ فنُفرغه من القاعدة ثمّ نحذفه
+    let stopped = 0; for (const g of gs) await Murtaqa.api.del('/groups/' + g.id).catch(() => stopped++);
+    console.log('non-empty groups protected:', stopped > 0 ? 'ok' : 'FAIL');
+    const mids = new Set();
+    for (const [k, v] of Object.entries(window.__store)) if (ids.has(v.group_id)) { if (k.startsWith('members/')) mids.add(k.slice(8)); if (!/^(groups|staff)\//.test(k)) await Murtaqa.docOf(...k.split('/')).delete(); }
+    for (const [k, v] of Object.entries(window.__store)) { if (k.startsWith('followups/') && mids.has(v.member_id)) await Murtaqa.docOf(...k.split('/')).delete();
+      if (k.startsWith('access/') && (v.group_ids || []).some(x => ids.has(x))) await Murtaqa.docOf(...k.split('/')).set({ ...v, group_ids: [] }); }
+    for (const g of gs) await Murtaqa.api.del('/groups/' + g.id); });
   const after = await M(() => Object.keys(window.__store).filter(k => /^(groups|members|sessions|staff|followups)\//.test(k)).length);
   console.log('cascade delete leftovers:', after);
   const rs = await M((b) => Murtaqa.api.post('/backup', b), bk);

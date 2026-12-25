@@ -285,13 +285,12 @@
   const st = () => M.state;
 
   /* «اليوم»: أوّل ما يراه كلّ مستخدم. حصّته القادمة، ثمّ ما ينتظره، ثمّ ما يحتاج انتباه المسؤول */
-  const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
   const myTeach = () => (st().admin || M.readOnly() || !['mentor', 'assistant'].some(M.has) || !M.allowedViews().includes('sessions')) ? []
     : st().groups.filter(g => (st().scope?.groups || []).includes(g.id) && g.status !== 'متوقف' && !M.clubOff(g.club_id)).slice(0, 3);
   // حال حصّة الفوج الآن: ما لم يُسجَّل، ثمّ ما ينقصه الحضور، ثمّ الموعد القادم
   const sessionCard = (g, all) => {
     const ss = all.filter(x => x.group_id === g.id).sort((a, b) => String(b.date).localeCompare(String(a.date))), last = ss[0];
-    const target = DAYS[(g.meeting_day || '').trim()], time = g.meeting_time ? ' · ' + g.meeting_time : '';
+    const target = M.dayIdx(g.meeting_day), time = g.meeting_time ? ' · ' + g.meeting_time : '';
     const back = target === undefined ? null : (new Date().getDay() - target + 7) % 7, due = back === null ? null : M.daysAgo(back);
     const rec = due && ss.some(x => x.date >= due);
     const bare = last && last.date >= M.daysAgo(7) && last.date <= today() && !Object.keys(last.rows || {}).length;
@@ -1907,7 +1906,6 @@
   const st = () => M.state;
   const G = { req: ['طلبات دخول تنتظرك', 'users'], appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
     late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], duty: ['المداومة', 'key'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
-  const DAYS = { 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6 };
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
 
   async function collect() {
@@ -1934,7 +1932,7 @@
     if (!st().admin && O.live() && myC && allow.includes('duty')) {
       const [cfg, dl] = await Promise.all([M.oneOf('office_cfg', myC).catch(() => null), safe(() => M.rowsOf('duty_log'))]);
       const logs = dl.filter(l => l.club_id === myC), my = (l) => l.by_id === O.myId(), now = O.nowHM(), dt0 = { g: 'duty', view: 'duty' };
-      const slots = (cfg?.duty || []).filter(s => s.who === O.me() && DAYS[s.day] === new Date(t0 + 'T12:00:00').getDay()).sort((a, b) => String(a.from || '').localeCompare(String(b.from || '')));
+      const slots = (cfg?.duty || []).filter(s => s.who === O.me() && M.dayIdx(s.day) === new Date(t0 + 'T12:00:00').getDay()).sort((a, b) => String(a.from || '').localeCompare(String(b.from || '')));
       for (const s of slots.slice(logs.filter(l => my(l) && l.date === t0).length)) { const past = s.to && s.to < now;
         out.push({ ...dt0, t: past ? 'لم تُسجَّل مداومتك اليوم' : 'مداومتك اليوم', s: [s.from && 'من ' + s.from, s.to && 'إلى ' + s.to].filter(Boolean).join(' '), urg: past ? 'bad' : 'warn' }); }
       const keeper = M.has('secretary') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('secretary')));
@@ -1980,11 +1978,11 @@
     if (sessions.length || mineG.size) {
       const now = new Date(); now.setHours(0, 0, 0, 0);
       for (const g of st().groups.filter(x => mineG.has(x.id) && x.status !== 'متوقف' && !M.clubOff(x.club_id))) {
-        const target = DAYS[(g.meeting_day || '').trim()]; if (target === undefined) continue;
+        const target = M.dayIdx(g.meeting_day); if (target === undefined) continue;
         const diff = (now.getDay() - target + 7) % 7, d = new Date(now); d.setDate(d.getDate() - diff);
         const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         if (sessions.some(x => x.group_id === g.id && x.date >= iso)) continue;
-        out.push({ g: 'ses', t: diff ? `لم تُسجَّل حصّة ${g.meeting_day}` : 'سجّل حصّة اليوم', s: `${g.name}${g.meeting_time ? ' · ' + g.meeting_time : ''} · ${O.dt(iso)}`, urg: diff ? 'bad' : 'warn', view: 'group', arg: g.id });
+        out.push({ g: 'ses', t: diff ? `لم تُسجَّل حصّة ${M.fixDay(g.meeting_day)}` : 'سجّل حصّة اليوم', s: `${g.name}${g.meeting_time ? ' · ' + g.meeting_time : ''} · ${O.dt(iso)}`, urg: diff ? 'bad' : 'warn', view: 'group', arg: g.id });
       }
     }
     const rank = { bad: 0, warn: 1, '': 2 };

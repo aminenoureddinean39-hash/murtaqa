@@ -1,0 +1,117 @@
+// يوم اللقاء بأيّ رسم، والبحث المتسامح، والحذف الآمن، وما لا يُحسب صفرًا
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]); const f = path.join(ROOT, u === '/' ? 'index.html' : u);
+  try { const b = fs.readFileSync(f); r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
+const PORT = () => srv.address().port;
+
+const today = new Date(), iso = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const SEED = {
+  'clubs/c1': { name: 'نادي الفلاح' },
+  'groups/g1': { name: 'فوج الأنصار', club_id: 'c1', level: 'بنيان', gender: 'ذكور', status: 'نشط', meeting_day: 'الاربعاء', notes: 'ملاحظة' },
+  'groups/g2': { name: 'فوج البراء', club_id: 'c1', level: 'بنيان', gender: 'ذكور', status: 'نشط', meeting_day: 'الجمعة والسبت' },
+  'members/m1': { code: 'MR-A1', full_name: 'أنس بن علي', group_id: 'g1', status: 'نشط', phone: '0550000001' },
+  'members/m2': { code: 'MR-A2', full_name: 'إسحاق فاطمي', group_id: 'g1', status: 'نشط' },
+  'axes/a1': { name: 'معرفة الله', active: 1, sort_order: 1 }, 'axes/a2': { name: 'محور قديم', active: 0, sort_order: 2 },
+  'sessions/s1': { group_id: 'g1', date: iso(9), session_no: 1, axis_1: 'محور قديم', material_1: 'مادّة', rows: { m1: { state: 'حاضر', ward: { fajr: [1, 1, 1, 1, 1, 1, 1].map(Boolean) } } } }
+};
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? '  ✓ ' : '  FAIL ') + m); if (!c) fails++; };
+
+async function as(br, access, fn) {
+  const pg = await br.newPage();
+  const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await pg.addInitScript(([seed, acc]) => {
+    sessionStorage.setItem('mq-intro', '1');
+    const s = JSON.parse(JSON.stringify(seed)); s['access/u1'] = acc;
+    const snap = p => ({ exists: !!s[p], id: p.split('/').slice(1).join('/'), data: () => JSON.parse(JSON.stringify(s[p] || {})) });
+    window.claude = { use: async n => n === 'db' ? { doc: p => ({ get: async () => snap(p), set: async v => { s[p] = JSON.parse(JSON.stringify(v)); },
+      update: async v => { s[p] = { ...s[p], ...v }; }, delete: async () => { delete s[p]; } }),
+      collection: c => ({ get: async () => ({ docs: Object.keys(s).filter(k => k.startsWith(c + '/')).map(snap) }) }) }
+      : n === 'user' ? { me: async () => ({ name: 'مستخدم' }), isOwner: async () => acc.owner === true, id: async () => 'u1' } : null };
+  }, [SEED, access]);
+  await pg.goto(`http://localhost:${PORT()}/`);
+  await pg.waitForFunction(() => typeof Murtaqa !== 'undefined' && Murtaqa.state.ready, null, { timeout: 15000 });
+  const T = (code) => pg.evaluate(async (code) => { try { return { ok: true, v: await (new Function('M', 'api', 'return (async()=>{' + code + '})()'))(Murtaqa, Murtaqa.api) }; }
+    catch (e) { return { ok: false, e: e.message }; } }, code);
+  await fn(T, pg);
+  ok(!errs.length, 'بلا أخطاء في الصفحة' + (errs.length ? ': ' + errs[0] : ''));
+  await pg.close();
+}
+
+
+(async () => {
+  const br = await chromium.launch();
+  console.log('إدارة المنظومة:');
+  await as(br, { owner: true, role: 'admin', name: 'إدارة', status: 'active' }, async (T, pg) => {
+    const go = async (v, a) => { await pg.evaluate(([v, a]) => Murtaqa.go(v, a), [v, a]); await pg.waitForTimeout(350); };
+    const foot = async (t) => { await pg.click(`.modal .foot button:text-is("${t}")`); await pg.waitForTimeout(400); };
+    const title = () => pg.textContent('.modal header h3').catch(() => '');
+    // يوم اللقاء
+    const days = (await T(`return ['الاربعاء','يوم الاربعاء','أربعاء','الإثنين','اثنين','الجمعة ','سبت','الجمعه','كلّ أسبوع',''].map(M.dayIdx)`)).v;
+    ok(JSON.stringify(days) === JSON.stringify([3, 3, 3, 1, 1, 5, 6, 5, null, null]), 'يُعرف اليوم بأيّ رسم كُتب ' + JSON.stringify(days));
+    ok((await T(`return (await api.get('/agenda')).some(x => x.arg === 'g1')`)).v, '«الاربعاء» بلا همزة تظهر في المواعيد');
+    await go('group', 'g1'); await pg.click('#edit-group');
+    ok(await pg.$eval('.modal [name=meeting_day]', e => e.tagName === 'SELECT' && e.value) === 'الأربعاء', 'اليوم قائمة، وقيمته القديمة مصحّحة');
+    await foot('حفظ');
+    ok((await T(`return (await api.get('/groups/g1')).group.meeting_day`)).v === 'الأربعاء', 'وتُحفظ مصحّحة');
+    await go('group', 'g2'); await pg.click('#edit-group');
+    ok(await pg.$eval('.modal [name=meeting_day]', e => e.value) === 'الجمعة والسبت', 'وما لا يُعرف يبقى كما كُتب');
+    await pg.evaluate(() => { document.querySelector('#modal-root').innerHTML = ''; });
+    // البحث
+    await go('members');
+    const found = async (q) => { await pg.fill('#q', q); await pg.waitForTimeout(80); return pg.$$eval('#list tbody tr', r => r.length); };
+    ok(await found('انس علي') === 1 && await found('اسحاق') === 1 && await found('فاطمى') === 1 && await found('زيد') === 0, 'البحث لا تعوقه الهمزة ولا الترتيب');
+    ok((await T(`return (await api.get('/search?q=' + encodeURIComponent('انصار'))).length + (await api.get('/search?q=' + encodeURIComponent('اسحاق'))).length`)).v === 2, 'وكذلك البحث العامّ');
+    // الحصص دفعات
+    await T(`for (let i = 0; i < 30; i++) await M.docOf('sessions', 'x' + i).set({ group_id: 'g2', date: '2025-01-' + String(i + 1).padStart(2, '0'), rows: {} })`);
+    await go('sessions');
+    const vis = () => pg.$$eval('#view tbody tr, main tbody tr', r => new Set(r.filter(x => x.offsetParent !== null)).size);
+    const v1 = await vis(); await pg.click('#more-ses'); await pg.waitForTimeout(100); const v2 = await vis();
+    ok(v1 === 25 && v2 === 31, `الحصص الطويلة تُعرض دفعات (${v1} ثمّ ${v2})`);
+    await T(`for (let i = 0; i < 30; i++) await M.docOf('sessions', 'x' + i).delete()`);
+    // المحور المحذوف
+    await go('session', 's1');
+    ok(await pg.$eval('#sform [name=axis_1]', e => e.value) === 'محور قديم', 'المحور المحذوف باقٍ في حصّته');
+    await pg.click('#save'); await pg.waitForTimeout(400);
+    ok((await T(`return (await api.get('/sessions/s1')).session.axis_1`)).v === 'محور قديم', 'ولا يمحوه الحفظ');
+    // بند لا يخصّ المستوى
+    ok((await T(`const w = (await api.get('/reports/overview')).ward.map(x => x.label), all = M.state.ward.filter(x => x.levels && !x.levels.includes('بنيان')).map(x => x.label); return all.length > 0 && all.every(l => !w.includes(l)) && w.length > 0`)).v, 'بند لا يخصّ مستوى الفوج لا يظهر صفرًا');
+    // الحذف
+    ok(!(await T(`return api.del('/members/m1')`)).ok, 'من له حضور لا يُحذف');
+    await go('members'); await pg.click('[data-ed=m1]'); await foot('حذف');
+    ok((await title()).startsWith('لا يُحذف'), 'وتبيّن النافذة السبب');
+    await foot('اجعله منقطعًا');
+    const m1 = (await T(`return (await api.get('/members/m1')).member`)).v;
+    ok(m1.status === 'منقطع' && m1.phone === '0550000001', 'وتُغيَّر حالته ولا تضيع بياناته');
+    ok(!(await T(`return api.del('/groups/g1')`)).ok, 'الفوج العامر لا يُحذف');
+    await go('group', 'g1'); await pg.click('#edit-group'); await foot('حذف الفوج');
+    ok((await title()).startsWith('لا يُحذف'), 'وتُعرض سجلّاته');
+    await foot('إيقاف الفوج');
+    const g1 = (await T(`return (await api.get('/groups/g1')).group`)).v;
+    ok(g1.status === 'متوقف' && g1.notes === 'ملاحظة' && g1.meeting_day === 'الأربعاء', 'ويُوقف مع بقاء بياناته');
+    ok(!(await T(`return api.del('/members/m2')`)).ok, 'ومن سُجّل غائبًا كذلك');
+    await T(`await api.post('/members', { full_name: 'أُضيف خطأً', group_id: 'g1' })`);
+    const mx = (await T(`return (await api.get('/members')).find(m => m.full_name === 'أُضيف خطأً').id`)).v;
+    await go('members'); await pg.click(`[data-view="${mx}"]`); await pg.waitForTimeout(300); await pg.click('#mp-edit'); await foot('حذف');
+    ok((await title()).startsWith('حذف المتربّي'), 'يُفتح التعديل والحذف من الملفّ');
+    await foot('حذف نهائيًّا');
+    ok(!(await T(`return api.get('/members/${mx}')`)).ok, 'المضاف خطأً يُحذف');
+    await go('group', 'g2'); await pg.click('#edit-group'); await foot('حذف الفوج');
+    await pg.fill('.modal [name=sure]', 'غيره'); await foot('حذف نهائيًّا');
+    ok((await T(`return api.get('/groups/g2')`)).ok, 'لا يُحذف الفوج باسم غير مطابق');
+    await pg.fill('.modal [name=sure]', 'فوج البراء'); await foot('حذف نهائيًّا');
+    ok(!(await T(`return api.get('/groups/g2')`)).ok, 'والفوج الفارغ يُحذف بعد كتابة اسمه');
+  });
+  console.log('المربّي:');
+  await as(br, { role: 'mentor', roles: ['mentor'], name: 'مربٍّ', club_id: 'c1', group_ids: ['g1'], status: 'active' }, async (T, pg) => {
+    ok(!(await T(`return api.get('/members/m2/usage')`)).ok && !(await T(`return api.del('/members/m2')`)).ok, 'لا يحذف متربّيًا');
+    await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(350); await pg.click('[data-ed=m2]');
+    ok(!(await pg.$('.modal .foot .btn-danger')), 'ولا يظهر له زرّ الحذف');
+  });
+  await br.close(); srv.close();
+  console.log(fails ? `FAIL ${fails}` : 'ERRORS: none'); process.exit(fails ? 1 : 0);
+})();

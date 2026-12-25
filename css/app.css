@@ -201,6 +201,7 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
 
 /* ===== الحضور ===== */
 .att-row td{padding:.4rem .5rem}
+.att-code{font-family:monospace;font-size:.74rem}
 .save-foot{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding-top:.9rem;margin-top:.6rem;border-top:1px solid var(--line-2)}
 @media (max-width:720px){.save-foot #save2,.save-foot #save3{flex:1 1 100%;justify-content:center;padding-block:.8rem}}
 .states{display:flex;gap:.18rem;position:relative}
@@ -365,11 +366,16 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
 @media(max-width:600px){
   .lite thead,.lite .lx,.lite .la,.lite td:empty{display:none}
   .lite tbody tr{display:block;position:relative;padding:.7rem .85rem;padding-inline-end:7.2rem;border-bottom:1px solid var(--line-2);min-height:3.6rem;cursor:pointer}
+  .lite tbody tr[hidden]{display:none}
   .lite tbody tr:active{background:var(--surface-2)}
   .lite td{display:inline;border:0;padding:0;margin-inline-end:.45rem;text-align:start}
   .lite td.l2{font-size:.84rem;color:var(--ink-2)}
   .lite td.l1+td.l2::before,.lite td.lx+td.l2::before{content:"\A";white-space:pre}
   .lite td.l2~td.l2::before{content:"· ";white-space:normal}
+  .lite td .hj{display:inline;margin-inline-start:.35rem}
+  .lite td.l2.cut{display:block;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lite:has(.cut),.lite:has(.cut) tbody{display:block;width:100%}
+  .lite td.l2.cut::before{content:none!important}
   .lite td.le{position:absolute;inset-inline-end:.85rem;top:50%;transform:translateY(-50%);margin:0;white-space:nowrap}
   .lite td.le .btn-link{padding:.6rem .3rem}
 }
@@ -393,6 +399,7 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
   .stack.st1 td .tag{white-space:nowrap}
   /* كشف الحضور: الاسم، ثمّ الحالات، ثمّ الوِرد والملاحظة */
   #att thead{display:none}
+  #att .att-code{display:none}
   #att tr.att-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.45rem .6rem;padding:.7rem .75rem;border-bottom:1px solid var(--line-2)}
   #att tr.att-row td{border:0;padding:0}
   #att tr.att-row td:nth-child(1),#att tr.att-row td:nth-child(2){grid-column:1/-1}
