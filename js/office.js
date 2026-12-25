@@ -2020,6 +2020,12 @@
         if (zm.length) out.push({ g: 'zad', t: say(zm, 'حلقة لم تُسجَّل جلستها', 'حلقتان لم تُسجَّل جلستاهما', 'حلقات لم تُسجَّل جلساتها'), s: list(zm), urg: 'bad', view: 'zad' });
       }
     }
+    // طلبة رُشّحوا من الحلقات إلى الأفواج: لرئيس ناديهم، وللإدارة إن لم يكن للنادي رئيس
+    if (allow.includes('zad') && st().groups.some(g => M.canManageGroup(g.id))) {
+      const nm = ((await safe(() => M.api.get('/zad/outside'))).students || []).filter(x => x.nom && x.may && (M.has('club_manager') && !st().admin ? x.club_id === myC : (st().admin || M.has('followup')) && (!x.club_id || own(x.club_id))));
+      if (nm.length) out.push({ g: 'appr', t: nm.length === 1 ? 'طالب رُشّح للفوج' : nm.length === 2 ? 'طالبان رُشّحا للفوج' : `${nm.length} ${nm.length < 11 ? 'طلبة رُشّحوا' : 'طالبًا رُشّحوا'} للفوج`, s: nm.slice(0, 4).map(x => `${x.full_name} (${x.circle})`).join('، ') + (nm.length > 4 ? '…' : ''), urg: 'warn',
+        run: () => { sessionStorage.setItem('tab_zad', 'out'); sessionStorage.setItem('zad_stage', 'nom'); sessionStorage.removeItem('zad_circle'); M.go('zad'); } });
+    }
     // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
     const mineG = new Set(st().scope?.groups || []);
     if (sessions.length || mineG.size) {

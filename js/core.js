@@ -1143,6 +1143,20 @@ const Murtaqa = (() => {
       last_date: rows.at(-1)?.date || null, last_hifz: lastH ? rangeText(lastH.hifz, rw) : null, last_grade: lastH?.grade || null,
       surahs_done: cov.surahs.filter((c, i) => c === QR(rw).surahs[i][1]).length };
   }
+  /* من الحلقة إلى الفوج: الحلقة باب مفتوح، والفوج يُنتقى له المواظب المتقن الذي فيه سمات الراحلة.
+     ثلاث علامات يحسبها السجلّ من آخر 12 جلسة، والرابعة رأي المعلّم. لا رقم يختزل الطالب، والقرار لأهله. */
+  const TRAITS = [['mubadir', 'المبادرة', 'يقوم بالعمل قبل أن يُطلب منه'], ['amana', 'حمل المسؤوليّة', 'إذا كُلّف بأمر أتمّه'], ['khuluq', 'حسن الخلق', 'مع معلّمه وأقرانه'],
+    ['athar', 'التأثير', 'يسمع له أقرانه ويقتدون به'], ['himma', 'علوّ الهمّة', 'يطلب الزيادة ويصبر على الصعب']];
+  const nameKey = (v) => String(v || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+  function zadSigns(st, rows) {
+    const last = rows.slice(-12), att = last.filter(r => PRESENT(r.state)), fresh = last.filter(accepted).length;
+    const gr = last.flatMap(r => [r.hifz && r.grade, r.rev && r.rgrade]).filter(Boolean), top = gr.filter(g => g === 'ممتاز' || g === 'جيّد جدًّا').length;
+    const signs = { n: last.length, att: att.length, fresh, gr: gr.length, top, steady: last.length >= 6 && att.length / last.length >= .8,
+      going: last.length >= 6 && !!att.length && fresh / att.length >= .6, good: gr.length >= 4 && top / gr.length >= .6 };
+    const k = [signs.steady, signs.going, signs.good].filter(Boolean).length, tr = (st.traits || []).filter(x => TRAITS.some(t => t[0] === x));
+    return { signs, traits: tr, traits_at: st.traits_at || null, traits_by: st.traits_by || null, nom: st.nom || null, nom_off: st.nom_off || null,
+      stage: last.length < 6 ? 'few' : k === 3 ? (tr.length >= 3 ? 'ready' : 'hard') : k === 2 ? 'near' : 'path' };
+  }
   // اقتراح بداية الحفظ الجديد: الآية التالية لآخر ما سُمِّع، أو السورة التالية في اتّجاه حفظه
   function zadSuggest(rw, rows) {
     const hs = rows.filter(r => Array.isArray(r.hifz));
@@ -1559,8 +1573,8 @@ const Murtaqa = (() => {
       needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
-      const members = await rowsOf('members');
-      await docOf('members', uid()).set(clean({
+      const members = await rowsOf('members'), mid = uid();
+      await docOf('members', mid).set(clean({
         code: await newCode(members), full_name: S(body.full_name, 120), guardian_name: S(body.guardian_name, 120),
         ...memberPrivate(body, {}, canSeePrivate(String(body.group_id))), school_level: S(body.school_level, 80), group_id: String(body.group_id),
         world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage)
@@ -1568,7 +1582,7 @@ const Murtaqa = (() => {
         assignment: S(body.assignment, 160), join_date: S(body.join_date, 10) || today(),
         status: 'نشط', notes: S(body.notes, 2000)
       }));
-      return { ok: true };
+      return { ok: true, id: mid };
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'PUT') {
       const cur = await oneOf('members', p[1]); if (!cur) throw new Error('المتربّي غير موجود');
@@ -2051,6 +2065,36 @@ const Murtaqa = (() => {
           month_text: gainText(cs.reduce((a, c) => a + c.month, 0), cs.reduce((a, c) => a + c.month_ayahs, 0)),
           quarters: out.reduce((a, x) => a + x.quarters, 0) } };
     }
+    if (path === '/zad/outside' && method === 'GET') {
+      if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
+      const [students, circles, recs, members] = await Promise.all([rowsOf('students'), rowsOf('circles'), rowsOf('circle_sessions'), rowsOf('members').catch(() => [])]);
+      const vis = circles.filter(zadOk), act = new Map(members.filter(m => (m.status || 'نشط') === 'نشط').map(m => [m.id, m]));
+      const taken = new Set(students.map(s => s.member_id).filter(Boolean)), byName = new Map();
+      for (const m of act.values()) if (!taken.has(m.id)) byName.set(nameKey(m.full_name), m);
+      const live = students.filter(s => (s.status || 'نشط') !== 'منقطع' && vis.some(c => c.id === s.circle_id));
+      const order = ['ready', 'hard', 'near', 'path', 'few'];
+      const out = live.filter(s => !act.has(s.member_id)).map(s => { const c = vis.find(x => x.id === s.circle_id), rows = zadRowsOf(s.id, s.circle_id, recs), same = byName.get(nameKey(s.full_name));
+        return { ...zadSummary(s, c, rows), ...zadSigns(s, rows), club_id: c.club_id || null, may: zadWrite(c), was: !!s.member_id,
+          same: !same ? null : okModule('manhal') && okGroup(same.group_id) ? { id: same.id, group: groupOf(same.group_id)?.name || '—' } : { hidden: 1 } }; })
+        .sort((a, b) => !!b.nom - !!a.nom || order.indexOf(a.stage) - order.indexOf(b.stage) || b.traits.length - a.traits.length || b.month_ayahs - a.month_ayahs || a.full_name.localeCompare(b.full_name, 'ar'));
+      return { students: out, total: live.length, inside: live.length - out.length, joined: live.filter(s => s.joined && act.has(s.member_id)).length,
+        circles: vis.filter(c => c.status !== 'متوقّفة').map(c => { const l = live.filter(s => s.circle_id === c.id), o = out.filter(s => s.circle_id === c.id).length; return { id: c.id, name: c.name, total: l.length, out: o }; }).filter(c => c.total) };
+    }
+    // ضمّ الطالب إلى فوج: بطاقة متربٍّ باسمه، مربوطة بملفّه في الحلقة. وهو باقٍ في حلقته
+    if (path === '/zad/promote' && method === 'POST') {
+      if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
+      const gid = String(body.group_id || ''), st = await oneOf('students', String(body.student_id || '')); if (!st) throw new Error('الطالب غير موجود');
+      const c = await oneOf('circles', st.circle_id);
+      if (!groupOf(gid)) throw new Error('اختر الفوج');
+      if (!zadWrite(c) || !canManageGroup(gid)) throw new Error('الضمّ إلى الفوج لرئيس النادي ومتابعه والإدارة');
+      const old = st.member_id && await oneOf('members', st.member_id);
+      if (old && (old.status || 'نشط') === 'نشط') throw new Error('هو في فوج من قبل: ' + (groupOf(old.group_id)?.name || ''));
+      const see = canSeePrivate(gid), r = await routeApi('POST', '/members', {}, { full_name: st.full_name, group_id: gid, notes: S(body.notes, 500),
+        ...(see ? { birth_date: st.birth_date, guardian_phone: st.guardian_phone } : {}) });
+      const next = { ...st, member_id: r.id, joined: today() }; delete next.id; delete next.nom; delete next.nom_off;
+      try { await docOf('students', st.id).set(clean(next)); } catch (e) { await docOf('members', r.id).delete().catch(() => {}); throw e; }   // لا بطاقة بلا ربط
+      return { ok: true, id: r.id };
+    }
     if (p[0] === 'zad' && p[1] === 'session' && p[2]) {
       if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
       const sess = await oneOf('circle_sessions', p[2]); if (!sess) throw new Error('الجلسة غير موجودة');
@@ -2101,7 +2145,11 @@ const Murtaqa = (() => {
           const mid = S(body.member_id, 80);
           if (mid && mid !== st.member_id) { const m = await oneOf('members', mid); if (!m || !okGroup(m.group_id)) throw new Error('المتربّي غير موجود في نطاقك'); }
           next.member_id = mid || undefined;
+          if (mid) { delete next.nom; delete next.nom_off; }
         }
+        if (Array.isArray(body.traits)) Object.assign(next, { traits: TRAITS.map(t => t[0]).filter(k => body.traits.includes(k)), traits_at: today(), traits_by: state.user?.full_name });
+        if (body.nom === true) { next.nom = clean({ at: today(), by: state.user?.full_name, by_id: state.me?.id }); delete next.nom_off; }
+        if (body.nom === false) { delete next.nom; next.nom_off = body.later ? today() : undefined; }
         await docOf('students', st.id).set(clean(next));
         return { ok: true };
       }
@@ -3255,7 +3303,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    zadWrite, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    zadWrite, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

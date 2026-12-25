@@ -102,6 +102,38 @@ const MOCK = `
   console.log('  ilyas after UI save:', JSON.stringify(after.rows.find(r => r.student_id === ids.I)));
   await M((id) => Murtaqa.go('zad_student', id), ids.A); await pg.waitForSelector('.zmap'); await shot('z_student');
   await M((id) => Murtaqa.go('zad_student', id), ids.Y); await pg.waitForSelector('.zmap'); await shot('z_student_y');
+  // من الحلقة إلى الفوج: من خارج الأفواج، والترشيح، والضمّ
+  { const out = () => M(async () => { const d = await Murtaqa.api.get('/zad/outside'); return { ...d, students: d.students.map(x => ({ id: x.id, n: x.full_name, stage: x.stage, nom: !!x.nom, same: x.same, tr: x.traits.length })) }; });
+    const as = async (r) => { await M(r => localStorage.setItem('role', r), r); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(300); };
+    const tab = async (t) => { await M(t => { sessionStorage.setItem('tab_zad', t); sessionStorage.removeItem('zad_circle'); sessionStorage.removeItem('zad_stage'); Murtaqa.go('zad'); }, t); await pg.waitForTimeout(500); };
+    await M(async (ids) => { const D = (c, i, v) => Murtaqa.docOf(c, i).set(v);
+      await D('circles', 'zc9', { name: 'حلقة الاختبار', club_id: ids.club, status: 'نشطة', riwaya: 'ورش' });
+      for (const [i, n] of [['p1', 'المجدّ المواظب'], ['p2', 'كثير الغياب'], ['p3', 'جديد لم يكمل'], ['p4', 'أحمد بن عليّ الثاني']]) await D('students', i, { full_name: n, circle_id: 'zc9', status: 'نشط', guardian_phone: i === 'p1' ? '0550000001' : undefined });
+      await D('members', 'twin', { full_name: 'احمد بن علي الثاني', group_id: ids.g1, status: 'نشط', code: 'TWIN01' });
+      for (let k = 1; k <= 8; k++) await D('circle_sessions', 'zq' + k, { circle_id: 'zc9', date: '2026-11-0' + k, rows: { p1: { state: 'حاضر', hifz: [2, k * 5, 2, k * 5 + 4], grade: 'ممتاز' }, p2: k % 2 ? { state: 'غائب' } : { state: 'حاضر' }, ...(k > 6 ? { p3: { state: 'حاضر', hifz: [114, 1, 114, 3], grade: 'ممتاز' } } : {}), p4: { state: 'حاضر', hifz: [3, k, 3, k], grade: 'مقبول' } } });
+      await D('access', 'tch', { name: 'الشيخ عمر', role: 'circle_teacher', roles: ['circle_teacher'], circle_ids: ['zc9'], modules: ['zad'], status: 'active' });
+      await D('access', 'zhead', { name: 'رئيس الزاد', role: 'club_manager', roles: ['club_manager'], club_id: ids.club, modules: ['manhal', 'zad'], status: 'active' }); }, ids);
+    let d = await out(); const of = (i) => d.students.find(x => x.id === i);
+    check(of('p1').stage === 'hard' && of('p2').stage === 'path' && of('p3').stage === 'few' && of('p4').stage === 'near', 'outside: stages from the record ' + JSON.stringify(d.students));
+    check(of('p4').same?.id === 'twin' && !d.students.some(x => x.id === ids.A && x.same === undefined), 'outside: same name in a group is pointed out, not guessed');
+    await as('tch'); await tab('out'); check((await pg.$$('.zo')).length === 4 && !(await pg.$('[data-join]')), 'teacher: own circle only, cannot join to a group');
+    check(!/الأنصار/.test(await pg.innerText('#pane')), 'teacher: group of the namesake not shown');
+    await pg.click('[data-s=p1] [data-tr]'); for (const i of [0, 1, 4]) await pg.click(`.modal .zo-t >> nth=${i}`); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
+    check(/جاهز للفوج/.test(await pg.innerText('[data-s=p1]')) && /المبادرة، حمل المسؤوليّة، علوّ الهمّة/.test(await pg.innerText('[data-s=p1]')), 'teacher marks the traits: ready');
+    await pg.click('[data-s=p1] [data-nom]'); await pg.waitForTimeout(400); check(/رشّحه للفوج الشيخ عمر/.test(await pg.innerText('[data-s=p1]')) && !!(await pg.$('[data-s=p1] [data-unnom]')), 'teacher nominates');
+    check(await M(async (g) => { try { await Murtaqa.api.post('/zad/promote', { student_id: 'p1', group_id: g }); return false; } catch { return true; } }, ids.g1), 'teacher cannot promote even by request');
+    await as('zhead'); await M(() => Murtaqa.go('inbox')); await pg.waitForTimeout(600); check(/طالب رُشّح للفوج[\s\S]*المجدّ المواظب/.test(await pg.innerText('#view')), 'head: nomination in my tasks');
+    await pg.click('.inbox-i:has-text("رُشّح للفوج")'); await pg.waitForTimeout(600); check((await pg.$$('.zo')).length === 1, 'opens on the nominated'); await shot('z_outside');
+    await pg.click('[data-join]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(200); check(!!(await pg.$('.modal [name=group_id]')), 'a group must be chosen');
+    await pg.selectOption('.modal [name=group_id]', ids.g1); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
+    const m1 = await M(async () => { const s = (await Murtaqa.docOf('students', 'p1').get()).data(), m = (await Murtaqa.docOf('members', s.member_id).get()).data(); return { s, m }; });
+    check(m1.m?.full_name === 'المجدّ المواظب' && m1.m.group_id === ids.g1 && m1.m.guardian_phone === '0550000001' && !!m1.m.code && !m1.s.nom && !!m1.s.joined && m1.s.circle_id === 'zc9', 'joined: member card linked, stays in the circle');
+    d = await out(); check(!of('p1') && d.joined === 1, 'off the outside list, counted as joined');
+    await M(() => Murtaqa.go('inbox')); await pg.waitForTimeout(400); check(!/رُشّح للفوج/.test(await pg.innerText('#view')), 'nomination gone from my tasks');
+    await tab('out'); await pg.click('[data-s=p4] [data-same]'); await pg.click('[data-y]'); await pg.waitForTimeout(400); d = await out(); check(!of('p4'), 'namesake linked');
+    await M(() => Murtaqa.docOf('members', 'twin').update({ status: 'منقطع' })); d = await out(); check(!!of('p4'), 'left his group: back on the list');
+    const mob = { width: 390, height: 844 }; await pg.setViewportSize(mob); await tab('out'); check(await M(() => document.documentElement.scrollWidth - innerWidth) <= 1, 'outside: fits the phone'); await shot('z_m_outside'); await pg.setViewportSize({ width: 1200, height: 900 });
+    await as('owner'); }
   // ملفّ الراحلة في المنهل
   await M(() => Murtaqa.go('members')); await pg.waitForTimeout(700);
   const prof = await pg.$('[data-prof], tr[data-id] button, .member-link');
