@@ -892,7 +892,7 @@ img{width:34mm;height:34mm}
     const shown = all.filter(t => (who === 'all' || t.mine) && (st === 'all' || t.status === st));
     const chip = (k, v, cur, t) => `<button class="chip ${cur === v ? 'on' : ''}" data-${k}="${v}">${t}</button>`;
 
-    view.innerHTML = head('المتابعة', 'كلّ تنبيه يُسنَد إلى من يتولّاه، ويُغلَق بمتابعة مكتوبة') + `
+    view.innerHTML = head('متابعة المتربّين', 'كلّ تنبيه يُسنَد إلى من يتولّاه ويُغلَق بمتابعة مكتوبة، ومعه ما أُسند من قرارات وتوجيهات') + `
       <div class="grid g4" style="margin-bottom:1rem">
         ${stat('المسندة إليّ', mineN)}
         ${stat('المفتوحة في نطاقي', open.length)}
@@ -1750,7 +1750,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           : area('ملاحظة مع الاعتماد', 'note', '', 'اختياري: كلمة تشجيع أو تنبيه')) +
         area('توجيهات للمتابع', 'directives', '', 'كلّ سطر توجيه مستقلّ يصير مهمّة عند المتابع بموعد. مثال:\nزيارة فوج الفتح قبل نهاية الشهر') +
         field('موعد التوجيهات', 'due', { type: 'date', value: M.daysAgo(-7) }) +
-        `<p class="muted" style="margin:0;font-size:.8rem">تظهر التوجيهات في «المتابعة» عند ${esc(r.author_name || 'المتابع')}، وفي تقرير الشهر القادم تحت «ما وُجِّه في التقرير السابق».</p>`,
+        `<p class="muted" style="margin:0;font-size:.8rem">تظهر التوجيهات في «متابعة المتربّين» عند ${esc(r.author_name || 'المتابع')}، وفي تقرير الشهر القادم تحت «ما وُجِّه في التقرير السابق».</p>`,
       actions: [{ label: decision === 'return' ? 'إعادة' : 'اعتماد', run: async (bx) => {
         const v = vals(bx);
         if (decision === 'return' && !v.note.trim()) throw new Error('اكتب ملاحظة الإعادة');
