@@ -162,6 +162,7 @@ const Murtaqa = (() => {
   // درجات التقدير من الأدنى (0) إلى الأعلى
   const SCALE_DEFAULT = ['لم يُنجَز', 'قليل', 'جيّد', 'كثير جدًّا'];
   const scaleMax = () => Math.max(1, (state.scale || SCALE_DEFAULT).length - 1);
+  const hjAdj = (v) => [-2, -1, 1, 2].includes(+v) ? +v : 0;
   const WARD_MODES = ['daily', 'percent', 'scale'], isP = (v) => !!v && typeof v === 'object' && typeof v.p === 'number';
   const modeOf = (it) => WARD_MODES.includes(it.mode) ? it.mode : (it.key === 'dawah' ? 'scale' : 'daily');
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -647,6 +648,27 @@ const Murtaqa = (() => {
   // «21 ديسمبر»، ومع السنة إن لم تكن سنتنا (أو طُلبت: للأوراق المطبوعة)
   const dt = (iso, year) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return iso || '';
     return `${+m[3]} ${AR_MONTHS[+m[2] - 1] || m[2]}${year || m[1] !== today().slice(0, 4) ? ' ' + m[1] : ''}`; };
+  /* التاريخ الهجريّ: يُحسب من الميلاديّ بتقويم أمّ القرى ولا يُحفظ، فلا يختلفان أبدًا.
+     والرؤية المحلّيّة قد تخالفه يومًا، فللإدارة ضبطه من الإعدادات (state.hijri: من -2 إلى 2). */
+  const HJ_MONTHS = ['محرّم', 'صفر', 'ربيع الأوّل', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوّال', 'ذو القعدة', 'ذو الحجّة'];
+  const HJ_FMT = (() => { try { const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    return /^islamic/.test(f.resolvedOptions().calendar) ? f : null; } catch { return null; } })();
+  const hijri = (iso, adj = state.hijri || 0) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m || !HJ_FMT || +m[1] < 1900 || +m[1] > 2076) return '';
+    const p = {}; for (const x of HJ_FMT.formatToParts(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + adj)))) p[x.type] = x.value;
+    return HJ_MONTHS[p.month - 1] ? `${+p.day} ${HJ_MONTHS[p.month - 1]} ${+p.year} هـ` : ''; };
+  const withHijri = (txt, iso) => { const h = hijri(iso); return h ? `${txt} · ${h}` : txt; };
+  // تحت كلّ خانة تاريخ في التطبيق كلّه: يظهر الهجريّ فور ضبط الميلاديّ ويتبعه إن تغيّر
+  const hijriHint = (inp) => { let s = inp.nextElementSibling;
+    if (!s?.classList?.contains('hj')) { s = document.createElement('small'); s.className = 'hj'; s.setAttribute('aria-live', 'polite'); inp.after(s); }
+    const t = hijri(inp.value); if (s.textContent !== t) s.textContent = t; };
+  function hijriWatch() {
+    const sel = 'input[type="date"]', on = (e) => { if (e.target.matches?.(sel)) hijriHint(e.target); };
+    document.addEventListener('input', on, true); document.addEventListener('change', on, true);
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(sel)) hijriHint(n); else n.querySelectorAll(sel).forEach(hijriHint); } })
+      .observe(document.body, { childList: true, subtree: true });
+    document.querySelectorAll(sel).forEach(hijriHint);
+  }
   // نصوص خُزّن فيها التاريخ بصيغته الرقمية (مثل عنوان الاجتماع داخل المهمّة) تُعرض مقروءة
   const dtIn = (s) => String(s ?? '').replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => dt(d));
   const monthName = (ym) => { const [y, m] = ym.split('-'); return `${AR_MONTHS[Number(m) - 1] || m} ${y}`; };
@@ -1199,7 +1221,7 @@ const Murtaqa = (() => {
       const RENAMED = { dawah: ['الدعوة الفردية', 'الكلمة الطيبة'], birr_walidayn: ['قبلة للوالدين', 'أثر البر'] };
       const rn = (it) => RENAMED[it.key] && it.label === RENAMED[it.key][0] ? { ...it, label: RENAMED[it.key][1] } : it;
       return { items: Array.isArray(x.items) && x.items.length ? x.items.map(rn) : WARD_DEFAULT,
-        scale: Array.isArray(x.scale) && x.scale.length >= 2 ? x.scale : SCALE_DEFAULT };
+        scale: Array.isArray(x.scale) && x.scale.length >= 2 ? x.scale : SCALE_DEFAULT, hijri: hjAdj(x.hijri) };
     }
     if (path === '/config/ward' && method === 'PUT') {
       needWrite();
@@ -1211,7 +1233,7 @@ const Murtaqa = (() => {
         : (x.items || WARD_DEFAULT);
       const scale = Array.isArray(body.scale) ? body.scale.map(v => S(v, 30)).filter(Boolean) : (x.scale || SCALE_DEFAULT);
       if (scale.length < 2) throw new Error('درجتان على الأقلّ في التقدير');
-      await db.doc('config/ward').set({ items, scale });
+      await db.doc('config/ward').set(clean({ items, scale, hijri: hjAdj(body.hijri ?? x.hijri) || undefined }));
       return { ok: true };
     }
 
@@ -1978,7 +2000,7 @@ const Murtaqa = (() => {
       const data = {};
       for (const c of BACKUP_COLS) data[c] = await rowsOf(c);
       const w = await db.doc('config/ward').get();
-      return { app: 'murtaqa', version: 1, exported: today(), data, config: { ward: w.exists ? w.data().items : null, scale: w.exists ? w.data().scale || null : null } };
+      return { app: 'murtaqa', version: 1, exported: today(), data, config: { ward: w.exists ? w.data().items : null, scale: w.exists ? w.data().scale || null : null, hijri: w.exists ? hjAdj(w.data().hijri) : 0 } };
     }
     if (path === '/backup' && method === 'POST') {
       if (!state.admin) throw new Error('هذه للإدارة العامة');
@@ -1994,7 +2016,7 @@ const Murtaqa = (() => {
         }
       }
       if (Array.isArray(body.config?.ward) && body.config.ward.length)
-        await db.doc('config/ward').set(clean({ items: body.config.ward, scale: Array.isArray(body.config.scale) ? body.config.scale : undefined }));
+        await db.doc('config/ward').set(clean({ items: body.config.ward, scale: Array.isArray(body.config.scale) ? body.config.scale : undefined, hijri: hjAdj(body.config.hijri) || undefined }));
       return { ok: true, count: n };
     }
 
@@ -2387,6 +2409,7 @@ const Murtaqa = (() => {
     state.axes = axes.filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     state.ward = (Array.isArray(ward?.items) && ward.items.length ? ward.items : WARD_DEFAULT).map(it => ({ ...it, mode: modeOf(it) }));
     state.scale = Array.isArray(ward?.scale) && ward.scale.length >= 2 ? ward.scale : SCALE_DEFAULT;
+    state.hijri = hjAdj(ward?.hijri);
   }
   const groupOptions = () => state.groups.map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }));
   const axisOptions = () => [{ v: '', t: '—' }, ...state.axes.map(a => ({ v: a.name, t: a.name }))];
@@ -2953,7 +2976,9 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     return { can, meta };
   }
 
+  let hjOn = false;
   async function boot() {
+    if (!hjOn) { hjOn = true; hijriWatch(); }
     const screen = $('#boot');
     db = await claude.use('db').catch(() => null);
     userCap = await claude.use('user').catch(() => null);
@@ -3031,7 +3056,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(/[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.', 'err');
   });
 
-  return { dt, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
+  return { dt, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
