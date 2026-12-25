@@ -473,8 +473,26 @@ const srv = http.createServer((q, r) => {
   check(askLog.at(-1)?.web === true && await M(() => !document.querySelector('.lib-wsrc, .lib-ans a[href^="http"]')), 'web ask: documenting searches, no outside links under the answer');
   await shot('w_m_ask');
   // منظومة العرض: فارغة فيُعرض ملؤها، وتُملأ بدفعات، ولا يمسّ ذلك غيرها. وأداة الإدخال فيها وحدها
-  const rest0 = (o) => JSON.stringify([...docs].filter(([k]) => !k.startsWith('demo1::')).sort()), before = rest0(), nSeed = require('../tools/demo/seed.json').length;
-  check(await M(() => Murtaqa.bulk.on()) === false, 'bulk entry hidden outside the demo org');
+  const rest0 = (o) => JSON.stringify([...docs].filter(([k]) => !k.startsWith('demo1::')).sort()), nSeed = require('../tools/demo/seed.json').length;
+  // أداة الإدخال: في main وفي منظومات العرض وحدها
+  const onIn = (o) => M(o => { const C = window.MurtaqaCloud, f = C.orgId; C.orgId = () => o; const r = Murtaqa.bulk.on(); C.orgId = f; return r; }, o);
+  check(await onIn('main') && await onIn('demo1') && !await onIn('inbiath') && !await onIn('main2') && !await onIn(null), 'bulk entry open in main and demo orgs only');
+  const was = await M(() => [localStorage.mq_org, localStorage.mq_org_pick]);
+  await M(() => { localStorage.mq_org = 'main'; localStorage.mq_org_pick = '1'; }); await pg.goto('http://localhost:8780/'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(500);
+  const mainMs = () => [...docs].filter(([k]) => k.startsWith('main::members/')), n0 = mainMs().length;
+  await M(() => Murtaqa.go('members')); await pg.waitForSelector('#bulk', { timeout: 5000 }); await pg.click('#bulk');
+  const g0 = await M(() => Murtaqa.state.groups.find(g => Murtaqa.canManageGroup(g.id)).id);
+  await pg.fill('.modal [name=text]', 'الاسم الكامل\tهاتف الولي\tتاريخ الميلاد\nتجربة أولى\t550000071\t12/03/2012\nتجربة ثانية\t550000072\t');
+  await pg.selectOption('.modal [name=group]', g0); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('[data-sum]'); await shot('w_bulk_main');
+  await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('.modal .btn-danger', { timeout: 8000 });
+  const newM = mainMs().filter(([, v]) => /^تجربة /.test((v.data || v).full_name || ''));
+  // الخادم الوهميّ يجمع الخاصّ مع السجلّ، وbadWrites ترصد كلّ كتابة لم تفصله
+  check(mainMs().length === n0 + 2 && newM.length === 2 && !badWrites.length, 'bulk in main: saved, private fields sent apart ' + badWrites.join(' '));
+  check(await M(async () => (await Murtaqa.api.get('/members')).some(m => m.guardian_phone === '0550000071' && m.birth_date === '2012-03-12')), 'bulk in main: private fields readable by the admin');
+  await pg.click('.modal .btn-danger'); await pg.waitForTimeout(700);
+  check(mainMs().length === n0, 'bulk in main: undo removes the batch only');
+  await M(w => { w[0] == null ? delete localStorage.mq_org : localStorage.mq_org = w[0]; w[1] == null ? delete localStorage.mq_org_pick : localStorage.mq_org_pick = w[1]; }, was);
+  const before = rest0();
   orgs.demo1 = { name: 'منظومة العرض', owner: orgs[trialId].owner, kind: 'org', join_code: 'DEMOCODE', at: 9 };
   await M(() => { localStorage.mq_org = 'demo1'; localStorage.mq_org_pick = '1'; }); await pg.goto('http://localhost:8780/');
   await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForSelector('#mq-orgbar [data-fill]', { timeout: 5000 }); await shot('w_demo_empty');
