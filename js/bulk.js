@@ -7,8 +7,8 @@
   const MAX = 500, LEVELS = ['بنيان', 'رواسي', 'رسوخ'];
   const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 
-  // الأداة مفتوحة الآن في المنظومات التجريبيّة وحدها (معرّفها يبدأ بـ demo)
-  const on = () => window.MURTAQA_LABS === true || /^demo/.test(window.MurtaqaCloud?.orgId?.() || '');
+  // الأداة مفتوحة في المنظومة الأولى (main) وفي منظومات العرض (معرّفها يبدأ بـ demo)، ومغلقة في غيرهما
+  const on = () => window.MURTAQA_LABS === true || /^(main$|demo)/.test(window.MurtaqaCloud?.orgId?.() || '');
 
   /* ---------- القراءة ---------- */
   const tidy = (v) => String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[\s\u00A0]+/g, ' ').trim();
