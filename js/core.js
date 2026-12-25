@@ -214,8 +214,11 @@ const Murtaqa = (() => {
   }
   // سُجّل وِرده؟ ما لم يُسجَّل لا يدخل في المعدّل، فلا يظهر من لم يُسأل كأنّه مقصّر
   const wardRec = (r) => !!r?.ward || state.ward.some(it => B(r?.[it.key]));
+  // «5 متربّين» و«12 متربّيًا»: المعدود يتبع عدده
+  const memUnit = (n) => { const r = n % 100; return n === 2 ? 'متربّيان' : r >= 3 && r <= 10 ? 'متربّين' : r >= 11 ? 'متربّيًا' : 'متربٍّ'; };
+  const memCount = (n) => n === 1 ? 'متربٍّ واحد' : n === 2 ? 'متربّيان' : `${n} ${memUnit(n)}`;
   const countAr = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
-  // حصيلة بند على مجموعة صفوف (حصص حضرها الراحلة)
+  // حصيلة بند على مجموعة صفوف (حصص حضرها المتربّي)
   function wardAgg(recs, it) {
     let days = 0, daysOf = 0, chk = 0, chkOf = 0; const sc = [];
     for (const r of recs) {
@@ -291,7 +294,7 @@ const Murtaqa = (() => {
     missions: { module: 'sabili', label: 'الثغر', fields: [
       { k: 'title', t: 'الثغر / المهمّة', type: 'text', req: 1, col: 1 },
       { k: 'kind', t: 'النوع', type: 'select', opts: ['متابعة مدرسة قرآنية', 'اتّفاق مع إدارة', 'شراكة مع مسجد أو جمعية', 'مبادرة مستمرّة', 'أخرى'], col: 1 },
-      { k: 'owner', t: 'الراحلة المكلَّف', type: 'text', col: 1 },
+      { k: 'owner', t: 'المتربّي المكلَّف', type: 'text', col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'due', t: 'الموعد', type: 'date', col: 1, must: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['مسنَد', 'جارٍ', 'أُنجز', 'متعثّر'], col: 1, must: 1, def: 'مسنَد' },
@@ -377,7 +380,7 @@ const Murtaqa = (() => {
   /* ======== الصلاحيات والنطاق ======== */
   const ROLES = {
     admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-    mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة',
+    mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'متربٍّ',
     // مسؤول أوتاد المركزي: يرى نشاطات الأندية الميدانية كلّها، ويعتمد المبيت والمخيّم في مرحلته الثانية
     awtad_lead: 'مسؤول أوتاد المركزي',
     // مكتب النادي (دليل إدارة النادي التربوي): كلّ صفة مربوطة بنادي صاحبها
@@ -386,12 +389,12 @@ const Murtaqa = (() => {
   };
   const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
     'awtad_lead', 'module_lead', 'mentor', 'assistant', 'raheel'];
-  // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والرواحل
+  // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين
   const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
   const CLUB_HEADS = ['club_manager', 'club_followup'];
-  // صاحب صفة «راحلة» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
+  // صاحب صفة «متربٍّ» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
-  // صاحب صفات المكتب وحدها (دون صفة تربوية): لا يرى صفحات الأفواج والرواحل
+  // صاحب صفات المكتب وحدها (دون صفة تربوية): لا يرى صفحات الأفواج والمتربّين
   const officeOnly = () => !state.admin && !!state.user && (state.user.roles || []).some(r => OFFICE_ROLES.includes(r))
     && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || r === 'raheel');
   // عضو مكتب نادٍ: رئيسه ومتابعه وأصحاب صفات المكتب، والإدارة والمتابع المركزي على كلّ النوادي
@@ -418,15 +421,15 @@ const Murtaqa = (() => {
     return !!(g && sc().clubLevel && sc().clubs.includes(g.club_id));
   };
   const groupClub = (gid) => state.groups.find(x => x.id === gid)?.club_id;
-  // إدارة الفوج نفسه (بياناته وطاقمه وحذف رواحله ونقلهم بين الأفواج): لصفات النادي فما فوقها
+  // إدارة الفوج نفسه (بياناته وطاقمه وحذف متربّيه ونقلهم بين الأفواج): لصفات النادي فما فوقها
   const canManageGroup = (gid) => !state.suspended && state.writable && (state.admin || has('followup')
     || (['club_manager', 'club_followup'].some(has) && okClubLead(groupClub(gid))));
-  // البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد): للإدارة، ورئيس النادي في ناديه؛ وللمربّي ومساعده في رواحل فوجهما.
+  // البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد): للإدارة، ورئيس النادي في ناديه؛ وللمربّي ومساعده في متربّي فوجهما.
   // القاعدة نفسها مفروضة في الخادم (web-src/private.sql)، وهذه للواجهة
   const canSeeStaffPrivate = (gid) => state.admin || (has('club_manager') && !!state.user.club_id && groupClub(gid) === state.user.club_id);
   const canSeePrivate = (gid) => canSeeStaffPrivate(gid) || (['mentor', 'assistant'].some(has) && sc().groups.includes(gid));
   const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
-  // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف رواحل ولا يحذف حصصًا
+  // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف متربّين ولا يحذف حصصًا
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
   const okModule = (k) => seesAll() || sc().modules.includes(k);
   const isMeeting = (r) => !r.module; // لقاء حضور في مدرسة الرواحل، لا مادّة من مقرّر المكتبة
@@ -583,7 +586,7 @@ const Murtaqa = (() => {
   }
 
   // ما في النادي من أشخاص وسجلّات: يُعرض قبل حذفه، ويمنع الحذف ما دام فيه شيء
-  const CLUB_RECS = { members: 'الرواحل', sessions: 'الحصص', trainees: 'المتكوّنون', meetings: 'الاجتماعات', activities: 'الأنشطة', cell_reports: 'تقارير المتابعة',
+  const CLUB_RECS = { members: 'المتربّون', sessions: 'الحصص', trainees: 'المتكوّنون', meetings: 'الاجتماعات', activities: 'الأنشطة', cell_reports: 'تقارير المتابعة',
     office_reports: 'تقارير المكتب', club_evals: 'التقييمات', visits: 'استمارات النزول', duty_log: 'سجلّات المداومة', tg_posts: 'منشورات الإعلام', missions: 'الثغور', tasks: 'المهامّ' };
   async function clubUsage(cid) {
     if (!state.clubs.some(c => c.id === cid)) throw new Error('النادي غير موجود');
@@ -600,7 +603,7 @@ const Murtaqa = (() => {
     return { groups: gs.length, group_ids: [...gids], people: people.map(a => a.name || 'مستخدم'), records, blocked: !!(people.length || records.length) };
   }
 
-  // حذف فوج بكلّ ما يتعلّق به: حصصه ورواحله ومتابعاتهم وطاقمه
+  // حذف فوج بكلّ ما يتعلّق به: حصصه ومتربّيه ومتابعاتهم وطاقمه
   async function dropGroup(gid) {
     const [members, sessions, staff, fus] = await Promise.all([
       rowsOf('members'), rowsOf('sessions'), rowsOf('staff'), rowsOf('followups')]);
@@ -1053,7 +1056,7 @@ const Murtaqa = (() => {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
       const [ts, acc] = await Promise.all([rowsOf('tasks'), rowsOf('access')]);
       return ts.filter(t => t.status === TASK_OPEN && t.assignee_id === p[1]).map(decoTask).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')))
-        .map(t => ({ id: t.id, title: t.title || 'متابعة ' + (t.member_name || 'راحلة'), due: t.due || null, overdue: t.overdue, club_name: t.club_name,
+        .map(t => ({ id: t.id, title: t.title || 'متابعة ' + (t.member_name || 'متربٍّ'), due: t.due || null, overdue: t.overdue, club_name: t.club_name,
           people: taskPeople(t.club_id || groupOf(t.group_id)?.club_id, acc, p[1]) }));
     }
     if (p[0] === 'access' && p[1] && p.length === 2 && method === 'PUT') {
@@ -1373,7 +1376,7 @@ const Murtaqa = (() => {
       await docOf('staff', p[1]).delete(); return { ok: true };
     }
 
-    /* --- الرواحل --- */
+    /* --- المتربّين --- */
     // استمارات النزول: يملؤها كلّ من له حساب؛ ويراها صاحبها، ومن يتولّى الفوج أو ناديه، والمتابع المركزي
     if (path === '/visits' || p[0] === 'visits') {
       const mine = (v) => !!state.myId && v.by_id === state.myId;
@@ -1413,9 +1416,9 @@ const Murtaqa = (() => {
         .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar'));
     }
     if (path === '/members' && method === 'POST') {
-      // إضافة الرواحل لصفات النادي فما فوقها؛ المربّي يعدّل بيانات رواحل فوجه ولا يضيف
+      // إضافة المتربّين لصفات النادي فما فوقها؛ المربّي يعدّل بيانات متربّي فوجه ولا يضيف
       needWriteIn(canManageGroup(String(body.group_id)));
-      if (!S(body.full_name)) throw new Error('اسم الراحلة مطلوب');
+      if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
       const members = await rowsOf('members');
       await docOf('members', uid()).set(clean({
@@ -1429,9 +1432,9 @@ const Murtaqa = (() => {
       return { ok: true };
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'PUT') {
-      const cur = await oneOf('members', p[1]); if (!cur) throw new Error('الراحلة غير موجود');
+      const cur = await oneOf('members', p[1]); if (!cur) throw new Error('المتربّي غير موجود');
       needWriteIn(okGroup(cur.group_id) && !assistantOnly());
-      // نقل الراحلة إلى فوجٍ آخر: لمن يدير الفوجين معًا
+      // نقل المتربّي إلى فوجٍ آخر: لمن يدير الفوجين معًا
       if (body.group_id && String(body.group_id) !== cur.group_id) needWriteIn(canManageGroup(cur.group_id) && canManageGroup(String(body.group_id)));
       await docOf('members', p[1]).set(clean({
         ...cur, id: undefined, full_name: S(body.full_name, 120) || cur.full_name,
@@ -1451,7 +1454,7 @@ const Murtaqa = (() => {
       await docOf('members', p[1]).delete(); return { ok: true };
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'GET') {
-      const m = await oneOf('members', p[1]); if (!m) throw new Error('الراحلة غير موجود');
+      const m = await oneOf('members', p[1]); if (!m) throw new Error('المتربّي غير موجود');
       if (!okGroup(m.group_id)) throw new Error('هذا خارج نطاقك');
       const g = groupOf(m.group_id);
       const sessions = (await rowsOf('sessions')).filter(s => s.group_id === m.group_id)
@@ -1653,11 +1656,11 @@ const Murtaqa = (() => {
       return { ok: true, id };
     }
     if (path === '/tasks' && method === 'POST') {
-      const m = await oneOf('members', String(body.member_id || '')); if (!m) throw new Error('الراحلة غير موجود');
+      const m = await oneOf('members', String(body.member_id || '')); if (!m) throw new Error('المتربّي غير موجود');
       needWriteIn(okGroup(m.group_id));
       if (!S(body.assignee_name)) throw new Error('اختر من يتولّى المتابعة');
       if ((await rowsOf('tasks')).some(t => t.member_id === m.id && t.status === TASK_OPEN))
-        throw new Error('لهذه الراحلة مهمّة متابعة مفتوحة؛ أغلقها أو عدّلها أوّلًا');
+        throw new Error('لهذا المتربّي مهمّة متابعة مفتوحة؛ أغلقها أو عدّلها أوّلًا');
       const id = uid();
       await docOf('tasks', id).set(clean({
         member_id: m.id, member_name: m.full_name, group_id: m.group_id,
@@ -1939,7 +1942,7 @@ const Murtaqa = (() => {
         if (Array.isArray(body.prior)) next.prior = [...new Set(body.prior.map(Number).filter(h => Number.isInteger(h) && h >= 1 && h <= 60))].sort((a, b) => a - b);
         if (Object.prototype.hasOwnProperty.call(body, 'member_id')) {
           const mid = S(body.member_id, 80);
-          if (mid) { const m = await oneOf('members', mid); if (!m || !okGroup(m.group_id)) throw new Error('الراحلة غير موجود في نطاقك'); }
+          if (mid) { const m = await oneOf('members', mid); if (!m || !okGroup(m.group_id)) throw new Error('المتربّي غير موجود في نطاقك'); }
           next.member_id = mid || undefined;
         }
         await docOf('students', st.id).set(clean(next));
@@ -1969,7 +1972,7 @@ const Murtaqa = (() => {
         member: member && okModule('manhal') && okGroup(member.group_id) ? { id: member.id, full_name: member.full_name, group: groupOf(member.group_id)?.name || '—' } : null };
     }
     if (p[0] === 'zad' && p[1] === 'member' && p[2] && method === 'GET') {
-      // ملفّ الشخص الواحد: ما في الزاد لراحلة من المنهل
+      // ملفّ الشخص الواحد: ما في الزاد لمتربٍّ من المنهل
       if (!okModule('zad')) return null;
       const [students, circles, recs] = await Promise.all([rowsOf('students'), rowsOf('circles'), rowsOf('circle_sessions')]);
       const st = students.find(x => x.member_id === p[2]); if (!st) return null;
@@ -2077,7 +2080,7 @@ const Murtaqa = (() => {
       };
     }
     if (p[0] === 'member_notes' && p[1] && method === 'PUT') {
-      const m = await oneOf('members', p[1]); if (!m) throw new Error('الراحلة غير موجود');
+      const m = await oneOf('members', p[1]); if (!m) throw new Error('المتربّي غير موجود');
       needWriteIn(okGroup(m.group_id));
       if (!/^[lm]:.+/.test(body.period || '')) throw new Error('الشهر مطلوب');
       await docOf('member_notes', noteId(m.id, body.period)).set(clean({ member_id: m.id, period: body.period,
@@ -2148,7 +2151,7 @@ const Murtaqa = (() => {
         for (const m of (await rowsOf('members')).filter(x => okGroup(x.group_id)))
           if (hit(m.full_name) || String(m.code).toUpperCase() === needle.toUpperCase()) {
             const g = groupOf(m.group_id);
-            push('راحلة', m.full_name, g ? `${g.name} · ${clubName(g.club_id)}` : '', 'members', m.group_id);
+            push('متربٍّ', m.full_name, g ? `${g.name} · ${clubName(g.club_id)}` : '', 'members', m.group_id);
           }
         for (const g of state.groups.filter(x => okGroup(x.id))) if (hit(g.name)) push('فوج', g.name, g.club_name || clubName(g.club_id), 'group', g.id);
         for (const c of state.clubs.filter(x => okClub(x.id))) if (hit(c.name)) push('نادٍ', c.name, c.commune || '', 'clubs');
@@ -2440,7 +2443,7 @@ const Murtaqa = (() => {
     { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'مهامّي', i: 'bell' },
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
-    { k: 'members', t: 'الرواحل', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
+    { k: 'members', t: 'المتربّون', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
     { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' },
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
     { k: 'office', t: 'مكتبي', i: 'brief', sec: 'مكتب النادي' }, { k: 'meetings', t: 'الاجتماعات', i: 'users' },
@@ -3056,7 +3059,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(/[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.', 'err');
   });
 
-  return { dt, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
+  return { dt, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };

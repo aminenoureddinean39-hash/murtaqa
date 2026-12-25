@@ -40,7 +40,7 @@ html = re.sub(r'\s*<meta name="claude:search"[^>]*>', '', html)
 html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
 html = html.replace('<link rel="stylesheet" href="css/app.css">', '\n'.join([
-  '<meta name="description" content="مُرتقى: منظومة متابعة العمل التربوي — الأفواج والرواحل والحصص والمشاريع وخليّة المتابعة.">',
+  '<meta name="description" content="مُرتقى: منظومة متابعة العمل التربوي — الأفواج والمتربّين والحصص والمشاريع وخليّة المتابعة.">',
   '<link rel="manifest" href="manifest.webmanifest">',
   '<link rel="icon" href="icons/icon.svg" type="image/svg+xml">',
   '<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">',

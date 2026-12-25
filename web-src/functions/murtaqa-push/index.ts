@@ -80,7 +80,7 @@ async function admins(org: string) {
 // إشعار صاحب الإسناد: صلاحية أُسندت أو عُدّلت، أو مهمّة متابعة أُسندت إليه
 const ROLES: Record<string, string> = {
   admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'راحلة'
+  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'متربٍّ'
 };
 const UUID = /^[0-9a-f-]{36}$/;
 async function nameOf(org: string, col: string, id?: string) {

@@ -1,4 +1,4 @@
-/* مُرتقى — الإدخال الجماعيّ للأفواج والرواحل
+/* مُرتقى — الإدخال الجماعيّ للأفواج والمتربّين
    يلصق المستخدم قائمة من Excel أو من رسالة، فيقرؤها التطبيق ويعرضها عليه: ما الذي سيُضاف، وما المكرّر، وما ينقصه بيان.
    ولا يُحفظ شيء قبل موافقته، ويمكنه التراجع عن الدفعة بعد حفظها مباشرة. */
 (() => {
@@ -66,7 +66,7 @@
   /* ---------- الأعمدة ---------- */
   const F = {
     members: [
-      { k: 'full_name', t: 'الاسم الكامل', h: ['الاسم', 'الاسم الكامل', 'الاسم واللقب', 'الاسم و اللقب', 'اللقب والاسم', 'اللقب و الاسم', 'الأسماء', 'اسم الراحلة', 'الراحلة', 'اسم الفرد', 'اسم الطالب'] },
+      { k: 'full_name', t: 'الاسم الكامل', h: ['الاسم', 'الاسم الكامل', 'الاسم واللقب', 'الاسم و اللقب', 'اللقب والاسم', 'اللقب و الاسم', 'الأسماء', 'اسم المتربي', 'المتربي', 'اسم الراحلة', 'الراحلة', 'اسم الفرد', 'اسم الطالب'] },
       { k: 'last_name', t: 'اللقب (في عمود وحده)', h: ['اللقب'] },
       { k: 'group', t: 'الفوج', h: ['الفوج', 'اسم الفوج', 'المجموعة'] },
       { k: 'club', t: 'النادي', h: ['النادي', 'اسم النادي'] },
@@ -74,7 +74,7 @@
       { k: 'school_level', t: 'المستوى الدراسي', h: ['المستوى الدراسي', 'المستوى', 'السنة الدراسية', 'القسم'] },
       { k: 'guardian_name', t: 'اسم الوليّ', h: ['اسم الولي', 'الولي', 'ولي الأمر'] },
       { k: 'guardian_phone', t: 'هاتف الوليّ', h: ['هاتف الولي', 'رقم الولي', 'رقم هاتف الولي'] },
-      { k: 'phone', t: 'هاتف الراحلة', h: ['الهاتف', 'هاتف الراحلة', 'رقم الهاتف'] },
+      { k: 'phone', t: 'هاتف المتربّي', h: ['الهاتف', 'هاتف المتربي', 'هاتف الراحلة', 'رقم الهاتف'] },
       { k: 'address', t: 'العنوان', h: ['العنوان', 'السكن', 'الحي'] },
       { k: 'notes', t: 'ملاحظات', h: ['ملاحظات', 'ملاحظة'] }
     ],
@@ -196,8 +196,8 @@
   }
 
   /* ---------- الواجهة ---------- */
-  const T = { members: { t: 'إدخال الرواحل جماعيًّا', one: 'راحلة' }, groups: { t: 'إدخال الأفواج جماعيًّا', one: 'فوج' } };
-  const cnt = (kind, n) => kind === 'members' ? M.countAr(n, 'راحلة واحدة', 'راحلتان', 'رواحل', 'راحلة') : M.countAr(n, 'فوج واحد', 'فوجان', 'أفواج', 'فوجًا');
+  const T = { members: { t: 'إدخال المتربّين جماعيًّا', one: 'متربٍّ' }, groups: { t: 'إدخال الأفواج جماعيًّا', one: 'فوج' } };
+  const cnt = (kind, n) => kind === 'members' ? M.memCount(n) : M.countAr(n, 'فوج واحد', 'فوجان', 'أفواج', 'فوجًا');
   const drafts = {};   // ما لُصق ولم يُحفظ يبقى إن أُغلقت النافذة خطأً
   const opts = (list, cur, first) => `<option value="">${esc(first)}</option>` + list.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
   const gOpts = (list) => list.map(g => ({ v: g.id, t: `${g.name} — ${M.clubName(g.club_id)}` }));
@@ -206,7 +206,7 @@
 
   function open(kind, preset) {
     if (!on() || !(kind === 'members' ? M.canAddMembers() : M.canAddGroup())) return;
-    if (kind === 'members' && !usableGroups().length) return toast('أضف الأفواج أوّلًا، ثمّ رواحلها', 'err');
+    if (kind === 'members' && !usableGroups().length) return toast('أضف الأفواج أوّلًا، ثمّ متربّيها', 'err');
     const d = drafts[kind] ||= { text: '', group: '', club: '', level: '' };
     if (preset && usableGroups().some(g => g.id === preset)) d.group = preset;
     modal({ title: T[kind].t, wide: true,
@@ -228,7 +228,7 @@
           if (t.includes('\uFFFD')) t = new TextDecoder('windows-1256').decode(buf);
           $('[name=text]', b).value = t; keep();
         };
-        $('[data-tpl]', b).onclick = () => M.saveFile(kind === 'members' ? 'نموذج-الرواحل.csv' : 'نموذج-الأفواج.csv', '\uFEFF' + SAMPLE[kind].join(';') + '\r\n');
+        $('[data-tpl]', b).onclick = () => M.saveFile(kind === 'members' ? 'نموذج-المتربّين.csv' : 'نموذج-الأفواج.csv', '\uFEFF' + SAMPLE[kind].join(';') + '\r\n');
       },
       actions: [{ label: 'عرض القائمة', run: async (b) => {
         Object.assign(d, M.vals(b));
@@ -304,9 +304,9 @@
   function finish(kind, made) {
     const n = made[kind].length, can = kind === 'members' || M.state.admin;   // حذف الأفواج للإدارة وحدها
     modal({ title: 'تمّ الحفظ', body: `<p style="margin-top:0">أُضيف <b>${cnt(kind, n)}</b>${made.staff ? `، ومعها أسماء ${made.staff.length} من المربّين` : ''}${made.clubs ? `، و${made.clubs.length === 1 ? 'نادٍ جديد' : made.clubs.length + ' نوادٍ جديدة'}` : ''}.</p>
-        ${kind === 'groups' ? '<p>والخطوة التالية: أدخل الرواحل، ثمّ اكتب بريد كلّ مربٍّ في «الطاقم» ليُربط بفوجه.</p>' : ''}
+        ${kind === 'groups' ? '<p>والخطوة التالية: أدخل المتربّين، ثمّ اكتب بريد كلّ مربٍّ في «الطاقم» ليُربط بفوجه.</p>' : ''}
         ${can ? '<p class="muted" style="margin-bottom:0;font-size:.84rem">إن أخطأت القائمة فتراجع الآن: يُحذف ما أُضيف في هذه الدفعة وحدها.</p>' : ''}`,
-      actions: [...(kind === 'groups' ? [{ label: 'إدخال الرواحل', run: async () => { setTimeout(() => open('members')); } }] : []),
+      actions: [...(kind === 'groups' ? [{ label: 'إدخال المتربّين', run: async () => { setTimeout(() => open('members')); } }] : []),
         ...(can ? [{ label: 'تراجع عن الدفعة', cls: 'btn-danger', run: async () => {
           // لا يُتراجع عن شيء بدأ العمل عليه بعد حفظه
           const ids = new Set(made[kind]), ses = await M.rowsOf('sessions');

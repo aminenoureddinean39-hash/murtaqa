@@ -94,10 +94,10 @@ const MOCK = `
   check('already there, repeated and nameless are refused', t1.some(x => /احمد بن على.*مسجَّل/.test(x)) && t1.some(x => /مكرّر/.test(x)) && t1.some(x => /بلا اسم/.test(x)), t1.join(' | '));
   const need = await pg.$$eval('[data-need]', e => e.map(x => x.dataset.need));
   check('two unclear groups asked once each', need.length === 2);
-  check('only the clear rows would be saved', /راحلتان/.test(await sum()), await sum());
+  check('only the clear rows would be saved', /متربّيان/.test(await sum()), await sum());
   await pg.selectOption(`[data-need="${need[0]}"]`, 'g2'); await pg.selectOption(`[data-need="${need[1]}"]`, 'skip');
-  check('choice applied', /3 رواحل/.test(await sum()) && (await tags()).some(x => /تركتَ فوجه/.test(x)), await sum());
-  await pg.click('[data-row="2"]'); check('row can be unticked', /راحلتان/.test(await sum())); await pg.click('[data-row="2"]');
+  check('choice applied', /3 متربّين/.test(await sum()) && (await tags()).some(x => /تركتَ فوجه/.test(x)), await sum());
+  await pg.click('[data-row="2"]'); check('row can be unticked', /متربّيان/.test(await sum())); await pg.click('[data-row="2"]');
   check('nothing written before saving', (await all('members')).length === 1);
   await act(); await pg.waitForTimeout(200);
   let ms = await all('members'); const sal = ms.find(m => m.full_name === 'سالم بن عمر') || {};
