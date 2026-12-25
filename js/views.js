@@ -2001,8 +2001,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           : M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
         <div id="hub-ops"></div>
-        <div class="mods">
-          ${MODULES.map(m => ({ ...m, mine: open(m.k) })).sort((a, b) => b.mine - a.mine).map(m => `
+        ${[true, false].map(mine => { const l = MODULES.map(m => ({ ...m, mine: open(m.k) })).filter(m => m.mine === mine); return !l.length ? '' : `${mine ? '' : `<details class="mods-x"><summary>مشاريع أخرى في المنظومة (${l.length})</summary>`}<div class="mods">
+          ${l.map(m => `
             <button class="mod${m.mine ? '' : ' locked'}" ${m.mine ? `data-mod="${m.k}"` : `data-locked="${esc(m.nm)}" aria-label="${esc(m.nm)} — خارج صلاحيتك"`}>
               ${m.mine ? '' : `<span class="lock" title="خارج صلاحيتك">${icon('lock')}</span>`}
               <span class="sq${m.logo ? ' has-logo' : ''}" style="background:linear-gradient(145deg,${m.g});--glow:${m.glow}">${m.logo
@@ -2012,7 +2012,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               <span class="ds">${esc(m.ds)}</span>
               ${m.mine && counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
             </button>`).join('')}
-        </div>
+        </div>${mine ? '' : '</details>'}`; }).join('')}
       </section>`;
 
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
@@ -2165,6 +2165,54 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     bindProfiles(view);
   });
 
+  /* ===================== جاهزيّة النادي =====================
+     ما يلزم قبل أن يبدأ النادي عمله على التطبيق، وما أُنجز منه؛ يُحسب ممّا سُجّل ولا يُحفظ. */
+  const readiness = async (cids) => {
+    const [acc, staff, members, sessions] = await Promise.all(['access', 'staff', 'members', 'sessions'].map(c => M.rowsOf(c)));
+    const live = acc.filter(a => a.status !== 'suspended');
+    return cids.map(cid => {
+      const who = (r) => live.filter(a => a.club_id === cid && M.rolesOf(a).includes(r)).map(a => a.name || 'مستخدم');
+      const heads = who('club_manager'), offs = who('club_followup');
+      const club = [{ t: 'رئيس النادي', ok: heads.length > 0, s: heads.join('، ') || 'لم يُسنَد بعد', go: 'access' },
+        { t: 'متابع النادي', ok: offs.length > 0, s: offs.join('، ') || 'لم يُسنَد بعد', go: 'access' }];
+      const gs = M.state.groups.filter(g => g.club_id === cid && g.status !== 'متوقف').map(g => {
+        const mentors = live.filter(a => M.rolesOf(a).includes('mentor') && (a.group_ids || []).includes(g.id)).map(a => a.name || 'مستخدم');
+        const card = staff.find(x => x.group_id === g.id), n = members.filter(m => m.group_id === g.id && m.status === 'نشط').length;
+        const ses = sessions.filter(x => x.group_id === g.id).length;
+        return { id: g.id, name: g.name, items: [
+          { t: 'المربّي', ok: mentors.length > 0, s: mentors.join('، ') || (card ? `${card.name}: بلا حساب بعد` : 'لم يُسجَّل بعد'), tab: 'staff' },
+          { t: 'يوم اللقاء', ok: M.dayIdx(g.meeting_day) !== undefined, s: g.meeting_day ? M.fixDay(g.meeting_day) + (M.dayIdx(g.meeting_day) === undefined ? ': اختر يومًا واحدًا' : g.meeting_time ? ' · ' + g.meeting_time : '') : 'لم يُحدَّد' },
+          { t: 'المتربّون', ok: n > 0, s: n ? N.member(n) : 'لم يُضَف أحد', tab: 'members' },
+          { t: 'أوّل حصّة', ok: ses > 0, s: ses ? N.sess(ses) : 'لم تُسجَّل', tab: 'sessions' }] };
+      });
+      const all = [...club, { ok: gs.length > 0 }, ...gs.flatMap(g => g.items)], done = all.filter(x => x.ok).length;
+      return { cid, club, groups: gs, done, of: all.length, left: all.length - done, pct: pct(done, all.length) };
+    });
+  };
+  M.readiness = readiness;
+  M.route('ready', async (view, cid) => {
+    const mine = M.state.clubs.filter(c => M.okClubLead(c.id));
+    const c = mine.find(x => x.id === cid) || (mine.length === 1 ? mine[0] : null);
+    if (!c) { view.innerHTML = head('جاهزيّة النادي', 'اختر النادي') + `<div class="card"><div class="chips">${mine.map(x => `<button class="chip" data-go="ready" data-arg="${esc(x.id)}">${esc(x.name)}</button>`).join('') || 'لا نادي في نطاقك.'}</div></div>`; return; }
+    const [r] = await readiness([c.id]);
+    const line = (x, btn) => `<li class="${x.ok ? 'ok' : 'no'}">${icon(x.ok ? 'check' : 'flag')}<span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>${x.ok ? '' : btn}</li>`;
+    const canG = (id) => M.canManageGroup(id) || M.canEditMeeting(id);
+    view.innerHTML = head('جاهزيّة ' + c.name, r.left ? `اكتمل ${r.done} من ${r.of}` : 'النادي جاهز للعمل', `${M.allowedViews().includes('clubs') ? `<button class="btn-2" data-go="clubs">${icon('back')} النوادي</button>` : ''}`) + `
+      <div class="card">${bar(r.done, r.of)}<p class="muted" style="margin:.6rem 0 0">${r.left ? 'ما بقي مؤشَّر بعلامة، وبجانبه الزرّ الذي يوصلك إلى موضعه.' : 'كلّ ما يلزم للبدء مكتمل: الأشخاص والمواعيد والمتربّون وأوّل حصّة.'}</p></div>
+      <div class="card"><header><h3>إدارة النادي</h3></header><ul class="rdy">${r.club.map(x => line(x, M.state.admin ? '<button class="btn-link" data-go="access">أسنِد</button>' : '<small class="muted">تضبطه الإدارة</small>')).join('')}</ul></div>
+      ${r.groups.length ? [...r.groups].sort((a, b) => a.items.every(x => x.ok) - b.items.every(x => x.ok)).map(g => { const left = g.items.filter(x => !x.ok).length;
+        // المكتمل مطويّ، فلا يزاحم ما بقي
+        return `<details class="card rdy-g" ${left ? 'open' : ''}><summary><b>${esc(g.name)}</b> <span class="tag ${left ? 'warn' : 'ok'}">${left ? 'بقي ' + left : 'جاهز'}</span></summary>
+        <ul class="rdy">${g.items.map(x => line(x, canG(g.id) ? `<button class="btn-link" data-rdy="${esc(g.id)}" data-tab2="${x.tab || ''}">${x.tab ? 'أكمل' : 'حدّد اليوم'}</button>` : '')).join('')}</ul></details>`; }).join('')
+        : `<div class="card">${empty('لا أفواج في النادي بعد', 'أضف أوّل فوج من صفحة «الأفواج».')}<div style="text-align:center"><button data-go="groups">الأفواج</button></div></div>`}`;
+    $$('[data-rdy]', view).forEach(b => b.onclick = async () => {
+      if (b.dataset.tab2) { sessionStorage.setItem('gtab', b.dataset.tab2); return M.go('group', b.dataset.rdy); }
+      const g = M.state.groups.find(x => x.id === b.dataset.rdy);
+      modal({ title: 'موعد لقاء ' + g.name, body: `<div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` + field('المكان', 'place', { value: g.place }),
+        actions: [{ label: 'حفظ', run: async (x) => { await api.put('/groups/' + g.id, { ...g, ...vals(x) }); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
+    });
+  });
+
   /* ===================== النوادي ===================== */
   M.route('clubs', async (view) => {
     const clubs = await api.get('/clubs');
@@ -2186,9 +2234,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${bar(c.presents, c.marks)}
           ${c.notes ? `<p class="muted" style="margin:.6rem 0 0">${esc(c.notes)}</p>` : ''}
           <button class="btn-link" style="margin-top:.5rem" data-go="club_monthly" data-arg="${esc(c.id)}">${icon('chart')} التقرير الشهري</button>
+          ${M.clubOff(c.id) ? '' : `<button class="btn-link" style="margin-top:.5rem" data-go="ready" data-arg="${esc(c.id)}">${icon('check')} الجاهزيّة <span data-rc="${esc(c.id)}"></span></button>`}
         </div>`).join('')}</div>`
         : empty('لا نوادي بعد', 'أضف أوّل نادٍ لتبدأ بناء الهيكل.'));
 
+    if (M.allowedViews().includes('ready')) readiness(clubs.filter(c => !M.clubOff(c.id)).map(c => c.id)).then(l => l.forEach(r => { const x = $(`[data-rc="${r.cid}"]`, view); if (x) x.innerHTML = `<span class="tag ${r.left ? 'warn' : 'ok'}">${r.left ? r.pct + '٪' : 'مكتملة'}</span>`; })).catch(() => {});
     const form = (c = {}) => field('اسم النادي', 'name', { value: c.name, required: true }) +
       field('البلدية', 'commune', { value: c.commune }) + area('ملاحظات', 'notes', c.notes || '');
     if ($('#add')) $('#add').onclick = () => modal({ title: 'إضافة نادٍ', body: form(),
@@ -2650,6 +2700,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   const noGroupMsg = () => modal({ title: 'لم يُسنَد إليك فوجٌ بعد',
     body: `<p style="margin-top:0">يسجّل المربّي حصص فوجه وموادّها بنفسه، ولكنّ حسابك لم يُربط بفوجٍ بعد.</p>
       <p style="margin-bottom:0">اطلب من رئيس النادي أو الإدارة: <b>الصلاحيات ← إسناد نطاق ← الأفواج</b>، وتأشير فوجك. فإذا حُفظ ظهر لك زرّ «تسجيل حصة» على فوجك مباشرة.</p>` });
+  // خانة الشهر التربويّ: تقترح الأسماء، وتقبل اسمًا خاصًّا
+  const monthList = (root, labels) => { const i = $('[name=month_label]', root); if (!i) return;
+    const l = document.createElement('datalist'); l.id = 'edu-months'; l.innerHTML = [...new Set([...labels.filter(Boolean), ...M.EDU_MONTHS.map(x => M.fixMonth(x, labels))])].map(x => `<option value="${esc(x)}">`).join('');
+    i.after(l); i.setAttribute('list', 'edu-months'); i.autocomplete = 'off'; };
   const newSession = M.newSession = (presetGroup, presetDate) => {
     const opts = myGroupOptions();
     if (!opts.length) return M.state.groups.length ? noGroupMsg() : toast('أضف فوجًا أوّلًا', 'err');
@@ -2662,12 +2716,15 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       onOpen: async (b) => {
         // اقتراح الشهر ورقم الحصة التالية من آخر حصص الفوج
         let all = []; try { all = await api.get('/sessions'); } catch { return; }
+        const labels = [...new Set(all.map(x => x.month_label).filter(Boolean))];
+        monthList(b, labels);
         const suggest = () => {
           const gid = $('[name=group_id]', b).value, mine = all.filter(x => x.group_id === gid && x.month_label);
-          if (!mine.length) return;
+          if (!mine.length) { if (!all.some(x => x.group_id === gid)) $('[name=month_label]', b).value = M.fixMonth(M.EDU_MONTHS[0], labels); return; }
           const last = mine[0].month_label, used = new Set(mine.filter(x => x.month_label === last).map(x => +x.session_no));
           const next = [1, 2, 3, 4, 5, 6].find(n => !used.has(n));
-          if (!next) return;
+          // اكتملت حصص الشهر الستّ: الشهر الذي يليه
+          if (!next) { const nm = M.nextEduMonth(last); if (nm) { $('[name=month_label]', b).value = M.fixMonth(nm, labels); $('[name=session_no]', b).value = '1'; } return; }
           $('[name=month_label]', b).value = last; $('[name=session_no]', b).value = String(next);
         };
         $('[name=group_id]', b).onchange = suggest; suggest();
@@ -2897,6 +2954,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     $$('#att input[type=radio]').forEach(r => r.onchange = recount);
 
     // ما يظهر من الاستمارة بحسب نوع الحصة
+    monthList($('#sform'), []);
+    api.get('/sessions').then(l => { const o = $('#edu-months'); if (o) o.remove(); if ($('#sform')) monthList($('#sform'), [...new Set(l.map(x => x.month_label).filter(Boolean))]); }).catch(() => {});
+    // ما فُتحت به الصفحة: يُرسل عند الحفظ ما غيّره هذا الجهاز وحده، فيبقى ما سجّله غيره
+    const base = { f: { ...s }, imp: JSON.parse(JSON.stringify(s.impact || {})), r: Object.fromEntries(d.rows.map(r => [r.member_id, { state: r.state || '', note: r.note || '' }])) };
+    const same = (a, b) => String(a ?? '') === String(b ?? '');
     const showKind = (k) => {
       $$('#sform [data-k]').forEach(x => { x.hidden = x.dataset.k !== k; $$('input,select,textarea', x).forEach(i => i.disabled = ro || x.dataset.k !== k); });
       const tag = $('#kind-tag'); if (tag) { tag.textContent = M.SESSION_KIND_T[k]; tag.className = 'tag ' + (k === 'tarbawi' ? 'mut' : 'ok'); }
@@ -2954,9 +3016,19 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         const blank = $$('#att tbody tr.att-row').filter(tr => !$('input[type=radio]:checked', tr)), rowsN = $$('#att tbody tr.att-row').length;
         const none = rowsN > 0 && blank.length === rowsN;
         if (none && blank.some(tr => touched[tr.dataset.m] || $('[data-note]', tr).value.trim())) throw new Error('أشّر حضور المتربّين أوّلًا، ثمّ احفظ ما سجّلته لهم من وِرد أو ملاحظة');
-        const body = { ...v, rows: none ? [] : collect() };
-        if ($('#impf')) Object.assign(body, vals($('#impf')), { impact: collectImpact() });
-        await api.put('/sessions/' + id, body);
+        if ($('#impf')) Object.assign(v, vals($('#impf')));
+        const body = Object.fromEntries(Object.entries(v).filter(([n, x]) => !same(x, base.f[n])));
+        const blanks = new Set(blank.map(tr => tr.dataset.m)), wards = {};
+        const rows = none ? [] : collect().filter(o => { const w = base.r[o.member_id]; return touched[o.member_id] || !w || o.state !== w.state || !same(o.note, w.note); })
+          .map(o => { const n = { ...o }; if (blanks.has(o.member_id)) n.blank = true; if (touched[o.member_id]) wards[o.member_id] = JSON.stringify(o.ward); else delete n.ward; return n; });
+        if (rows.length) body.rows = JSON.parse(JSON.stringify(rows));
+        const imp1 = $('#impf') ? collectImpact() : null, iset = {};
+        if (imp1) $$('[data-imp]').forEach(x => { const m = x.dataset.imp, k = x.dataset.mk; if (!same(imp1[m]?.[k], base.imp[m]?.[k])) (iset[m] ||= {})[k] = imp1[m]?.[k] ?? null; });
+        if (Object.keys(iset).length) body.impact_set = iset;
+        if (Object.keys(body).length) await api.put('/sessions/' + id, body);
+        Object.assign(base.f, v); if (imp1) base.imp = imp1;
+        for (const o of rows) { base.r[o.member_id] = { state: o.state, note: o.note || '' };
+          const r = d.rows.find(y => y.member_id === o.member_id); if (r && wards[o.member_id]) { r.ward = JSON.parse(wards[o.member_id]); if (JSON.stringify(wardState[o.member_id]) === wards[o.member_id]) delete touched[o.member_id]; } }
         if (!none) blank.forEach(tr => { const x = $('input[value="غائب"]', tr); if (x) x.checked = true; });
         toast(none ? 'حُفظ المضمون، ولم يُؤشَّر الحضور بعد' : blank.length ? `حُفظت الحصة، وسُجّل غائبًا من لم تؤشّر حضوره (${blank.length})` : 'حُفظت الحصة'); keep.clean(seen); ok = true;
         if ((k === 'athar') !== (kind === 'athar') && !document.getElementById('leave-ask')) M.go('session', id);
@@ -3143,6 +3215,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const ward = M.state.ward;
     view.innerHTML = head('الإعدادات', 'المحاور وبنود وِرد المحاسبة') + `
       <div id="sync-slot"></div>
+      ${M.state.admin && window.MurtaqaCloud?.adminLog ? `<details class="card" id="log-c"><summary><b>سجلّ الإدارة</b> <span class="muted">من غيّر الصلاحيات والهيكل، ومن حذف</span></summary><div id="log-b"><p class="muted">نقرأ السجلّ…</p></div></details>` : ''}
       <div class="card"><header><h3>المحاور</h3>
         ${M.readOnly() ? '' : `<div class="sp"><button class="btn-2 btn-s" id="add-axis">${icon('plus')} محور</button></div>`}</header>
         <p class="muted" style="margin-top:0">تظهر في قوائم المادّتين عند تسجيل الحصة.</p>
@@ -3194,6 +3267,21 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <p class="muted" style="margin-bottom:0">تُفتح بالرابط من أيّ جهاز بلا تنزيل، والبيانات محفوظة
         في قاعدة بيانات التطبيق وتبقى بعد إغلاق الصفحة.</p>
       </div>`;
+    const lc = $('#log-c', view);
+    if (lc) lc.ontoggle = async () => {
+      if (!lc.open || lc.dataset.done) return; lc.dataset.done = 1;
+      const C = { access: 'صلاحية', access_requests: 'طلب دخول', clubs: 'نادي', groups: 'فوج', members: 'متربٍّ', staff: 'بطاقة مربٍّ', sessions: 'حصّة', axes: 'محور', visits: 'استمارة نزول', activities: 'نشاط', meetings: 'اجتماع', lessons: 'درس', config: 'إعدادات الورد', guide: 'دليل النادي' };
+      const O = { insert: 'أضاف', update: 'عدّل', delete: 'حذف' };
+      const F = { name: 'الاسم', role: 'الصفة', roles: 'الصفات', club_id: 'النادي', group_ids: 'الأفواج', group_id: 'الفوج', modules: 'المشاريع', status: 'الحالة', meeting_day: 'يوم اللقاء', meeting_time: 'التوقيت', place: 'المكان', level: 'المستوى', commune: 'البلدية', notes: 'الملاحظات', items: 'البنود', scale: 'سلّم التقدير', account_id: 'الحساب المرتبط' };
+      const el = $('#log-b', view);
+      try {
+        const rows = await window.MurtaqaCloud.adminLog();
+        el.innerHTML = rows.length ? `<ul class="rdy">${rows.map(r => { const f = [...new Set((r.fields || []).map(k => F[k]).filter(Boolean))]; const d = new Date(r.at);
+          return `<li class="${r.op === 'delete' ? 'no' : 'ok'}"><span><b>${esc(r.who)}</b> ${O[r.op]} ${esc(C[r.col] || r.col)}${r.label && r.label !== r.who ? ` «${esc(r.label)}»` : ''}${f.length ? ` <span class="muted">(${esc(f.join('، '))})</span>` : ''}
+            <small>${esc(M.dt(M.isoOf ? M.isoOf(d) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`))} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</small></span></li>`; }).join('')}</ul>
+          <p class="muted" style="font-size:.8rem">يُحفظ السجلّ ستّة أشهر. وتُسجَّل فيه أسماء الخانات التي تغيّرت لا قيمها.</p>` : '<p class="muted">لا شيء بعد. يبدأ السجلّ من يوم تفعيله، ولا يعرف ما قبله.</p>';
+      } catch (e) { delete lc.dataset.done; el.innerHTML = `<p class="muted">تعذّرت قراءة السجلّ: ${esc(e.message)}</p>`; }
+    };
     if (M.state.admin && !window.MurtaqaCloud && M.syncInfo) syncCard($('#sync-slot', view));
 
     const saveWard = async (items) => { await api.put('/config/ward', { items }); await M.loadRefs(); M.render(); toast('حُفظ'); };

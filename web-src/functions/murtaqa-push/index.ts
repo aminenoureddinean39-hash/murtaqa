@@ -2,6 +2,7 @@
 // - GET  ?op=key          : المفتاح العامّ لاشتراك المتصفّح (عامّ، لا سرّ فيه)
 // - POST {op:'test'}      : إشعار تجريبي لأجهزة المستخدم نفسه (برمز دخوله)
 // - POST {type:'request'} : من قاعدة البيانات وحدها (بمفتاح سرّيّ داخلي) عند طلب انضمام جديد
+// - POST {type:'remind'}  : من جدولة القاعدة كلّ صباح: يُذكَّر مربّي الفوج بحصّة اليوم إن لم تُسجَّل
 // - POST {type:'access'|'task'|'visit'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
 import webpush from 'npm:web-push@3.6.7';
 
@@ -135,6 +136,41 @@ async function assigned(body: { type: string; path?: string; org?: string; op?: 
   });
 }
 
+// تذكير يوم الحصّة: إشعار واحد لكلّ مربٍّ، ولو تعدّدت أفواجه. اليوم بتوقيت الجزائر
+const DAYS = ['احد', 'اثنين', 'ثلاثاء', 'اربعاء', 'خميس', 'جمعه', 'سبت'];
+const normDay = (v: unknown) => String(v || '').trim().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/^يوم\s+/, '').replace(/^ال/, '').replace(/^ا?لا?ثنين$/, 'اثنين');
+type Row = { org: string; path: string; data: Record<string, unknown> };
+async function all(q: string) {   // الخادم يعيد ألف صفّ في المرّة
+  const out: Row[] = [];
+  for (let off = 0; ; off += 1000) {
+    const r = (await rest(`docs?${q}&order=org,path&limit=1000&offset=${off}`)) as Row[]; out.push(...r);
+    if (r.length < 1000) return out;
+  }
+}
+async function remind() {
+  const now = new Date(Date.now() + 3600e3), day = DAYS[now.getUTCDay()], iso = now.toISOString().slice(0, 10);
+  const [groups, clubs, access, done] = await Promise.all([all('col=eq.groups&select=org,path,data'), all('col=eq.clubs&select=org,path,data'),
+    all('col=eq.access&select=org,path,data'), all(`col=eq.sessions&data->>date=eq.${iso}&select=org,path,data`)]);
+  const off = new Set(clubs.filter(c => c.data?.status === 'متوقف').map(c => c.org + '|' + c.path.split('/')[1]));
+  const has = new Set(done.map(s => s.org + '|' + s.data?.group_id));
+  const to = new Map<string, { id: string; org: string; name: string; time: string }[]>();
+  for (const g of groups) {
+    const id = g.path.split('/')[1], d = g.data || {};
+    if (d.status === 'متوقف' || normDay(d.meeting_day) !== day || has.has(g.org + '|' + id) || off.has(g.org + '|' + d.club_id)) continue;
+    for (const a of access) {
+      const x = a.data || {}, uid = a.path.split('/')[1];
+      if (a.org !== g.org || x.status === 'suspended' || !UUID.test(uid)) continue;
+      const rs = (Array.isArray(x.roles) && x.roles.length ? x.roles : [x.role || 'mentor']) as string[];
+      if (!rs.includes('mentor') || !(Array.isArray(x.group_ids) && (x.group_ids as string[]).includes(id))) continue;
+      to.set(uid, [...(to.get(uid) || []), { id, org: g.org, name: String(d.name || 'الفوج').slice(0, 60), time: String(d.meeting_time || '').slice(0, 20) }]);
+    }
+  }
+  let sent = 0;
+  for (const [uid, gs] of to) sent += (await sendTo([uid], { title: gs.length === 1 ? 'حصّة اليوم' : 'حصص اليوم',
+    body: gs.map(g => g.name + (g.time ? ` — ${g.time}` : '')).join('، ') + '. سجّل الحضور والورد في وقتهما.', url: SITE, tag: 'ses-' + iso })).sent;
+  return { people: to.size, sent };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
@@ -148,6 +184,7 @@ Deno.serve(async (req) => {
     if (hook) {
       const want = await priv('hook');
       if (!want || hook !== want) return json({ error: 'forbidden' }, 403);
+      if (body.type === 'remind') return json(await remind());
       if (body.type === 'access' || body.type === 'task' || body.type === 'visit') return json(await assigned(body));
       // طلب منظومة جديدة: إلى مالك المنصّة
       if (body.type === 'org_request') {

@@ -107,6 +107,8 @@ const MOCK = `
   await pg.click('#new'); await pg.waitForTimeout(250);
   const opts = await M(() => [...document.querySelectorAll('.modal select[name=group_id] option')].map(o => o.textContent));
   ok(opts.length === 1 && opts[0].includes('فوج الأنصار'), 'session modal lists own group only: ' + opts.join('|'));
+  ok(await pg.$eval('.modal [name=month_label]', e => e.value) === 'الشهر الأول', 'first session proposes the first month');
+  await pg.fill('.modal [name=month_label]', '');
   await pg.fill('.modal input[name=date]', '2026-12-15');
   await pg.click('.modal .foot button[data-i="0"]'); await pg.waitForTimeout(400);
   ok(await M(() => Murtaqa.state.view) === 'session', 'mentor created session');

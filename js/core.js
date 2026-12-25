@@ -25,6 +25,12 @@ const Murtaqa = (() => {
   const WEEK = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   // يوم اللقاء يُعرف وإن كُتب «الاربعاء» أو «يوم الجمعة» أو «سبت»؛ وما لا يُعرف: undefined
   const dayIdx = (v) => { const n = normAr(v).replace(/^يوم /, '').replace(/^ال/, ''); const i = WEEK.findIndex(d => normAr(d).replace(/^ال/, '') === n); return i < 0 ? undefined : i; };
+  // الشهر التربويّ: «الشهر الاول» و«شهر 1» و«الأوّل» شهرٌ واحد. وما سُمّي في المنظومة من قبل يُتبع رسمه، والاسم الخاصّ يبقى كما كُتب
+  const ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
+  const EDU_MONTHS = ORD.map(x => 'الشهر ' + x);
+  const monKey = (v) => { const n = normAr(v).replace(/^(ال)?شهر /, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); const i = /^\d+$/.test(n) ? +n - 1 : ORD.findIndex(o => normAr(o) === n); return i >= 0 && i < 12 ? i : n; };
+  const fixMonth = (v, known = []) => { if (!v) return v; const k = monKey(v); return known.find(x => x && monKey(x) === k) || (typeof k === 'number' ? EDU_MONTHS[k] : v); };
+  const nextEduMonth = (v) => { const k = monKey(v); return typeof k === 'number' && k < 11 ? EDU_MONTHS[k + 1] : ''; };
   const fixDay = (v) => { const i = dayIdx(v); return i === undefined ? v : WEEK[i]; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const bar = (a, b, cls = '') => `<div class="bar ${cls}" title="${pct(a, b)}٪"><i style="width:${pct(a, b)}%"></i></div>`;
@@ -1555,7 +1561,7 @@ const Murtaqa = (() => {
         throw new Error('توجد حصة مسجَّلة لهذا الفوج في هذا التاريخ');
       const id = uid();
       await docOf('sessions', id).set(clean({
-        group_id: String(body.group_id), date: body.date, month_label: S(body.month_label, 60),
+        group_id: String(body.group_id), date: body.date, month_label: fixMonth(S(body.month_label, 60), (await rowsOf('sessions')).map(s => s.month_label)),
         session_no: N(body.session_no), material_1: null, axis_1: null, material_2: null, axis_2: null,
         guiding_word: null, sermon: null, activity: null, duration_min: null, notes: null,
         rows: {}, recorder: state.user.full_name
@@ -1578,11 +1584,17 @@ const Murtaqa = (() => {
         rows: members.map(m => ({ member_id: m.id, full_name: m.full_name, code: m.code, ...(s.rows?.[m.id] || {}) })) };
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'PUT') {
-      const cur = await oneOf('sessions', p[1]); if (!cur) throw new Error('الحصة غير موجودة');
-      needWriteIn(okGroup(cur.group_id));
+      const cur0 = await oneOf('sessions', p[1]); if (!cur0) throw new Error('الحصة غير موجودة');
+      needWriteIn(okGroup(cur0.group_id));
+      const allSes = body.month_label || body.impact || body.impact_set ? await rowsOf('sessions') : [];
+      const memIds = body.impact || body.impact_set ? new Set((await rowsOf('members')).filter(m => m.group_id === cur0.group_id).map(m => m.id)) : null;
+      // على أحدث نسخة في الخادم: المربّي ومساعده يسجّلان الحصّة نفسها من جهازين، فلا يمحو أحدهما عمل الآخر
+      await mutate('sessions', p[1], (cur) => {
+      if (!cur) throw new Error('حُذفت هذه الحصة من جهاز آخر');
       const rows = { ...(cur.rows || {}) };
       for (const r of (body.rows || [])) {
         if (!r.member_id) continue;
+        if (r.blank && cur.rows?.[r.member_id]?.state) continue;   // لم يؤشّره هذا الجهاز، وسجّله غيره
         const o = { state: ['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].includes(r.state) ? r.state : 'غائب', note: S(r.note, 300) };
         const prev = cur.rows?.[r.member_id] || {};
         if (r.ward && typeof r.ward === 'object') o.ward = cleanWard(r.ward);
@@ -1592,9 +1604,9 @@ const Murtaqa = (() => {
       }
       const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
       const keep = (k, f = (v) => S(v, 400)) => (has(k) ? f(body[k]) : cur[k]);
-      await docOf('sessions', p[1]).set(clean({
+      return clean({
         ...cur, id: undefined, rows,
-        month_label: keep('month_label', v => S(v, 60)), session_no: keep('session_no', N),
+        month_label: keep('month_label', v => fixMonth(S(v, 60), allSes.filter(x => x.id !== p[1]).map(x => x.month_label))), session_no: keep('session_no', N),
         material_1: keep('material_1', v => S(v, 200)), axis_1: keep('axis_1', v => S(v, 120)),
         material_2: keep('material_2', v => S(v, 200)), axis_2: keep('axis_2', v => S(v, 120)),
         guiding_word: keep('guiding_word', v => S(v, 2000)), sermon: keep('sermon', v => S(v, 2000)),
@@ -1603,14 +1615,16 @@ const Murtaqa = (() => {
         review_notes: keep('review_notes', v => S(v, 2000)),
         act_type: keep('act_type', v => (ACT_TYPES.includes(v) ? v : null)), act_place: keep('act_place', v => S(v, 200)),
         act_goal: keep('act_goal', v => S(v, 600)),
-        impact: has('impact') ? await (async () => {
+        impact: has('impact') || has('impact_set') ? (() => {
           const no = has('session_no') ? N(body.session_no) : cur.session_no;
           if (sessionKind(no) !== 'athar') return cur.impact || null;
-          const keys = new Set(monthMaterials({ ...cur, id: p[1], session_no: no, month_label: has('month_label') ? S(body.month_label, 60) : cur.month_label }, await rowsOf('sessions')).map(m => m.key));
-          const mids = new Set((await rowsOf('members')).filter(m => m.group_id === cur.group_id).map(m => m.id));
-          const v = cleanImpact(body.impact, keys, mids); return Object.keys(v).length ? v : null;
+          const keys = new Set(monthMaterials({ ...cur, id: p[1], session_no: no, month_label: has('month_label') ? S(body.month_label, 60) : cur.month_label }, allSes).map(m => m.key));
+          let src = body.impact;
+          if (has('impact_set')) { src = JSON.parse(JSON.stringify(cur.impact || {})); for (const [m, o] of Object.entries(body.impact_set || {})) src[m] = { ...(src[m] || {}), ...o }; }
+          const v = cleanImpact(src, keys, memIds); return Object.keys(v).length ? v : null;
         })() : cur.impact
-      }));
+      });
+      });
       return { ok: true };
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'DELETE') {
@@ -1625,9 +1639,8 @@ const Murtaqa = (() => {
       const m = (await rowsOf('members')).find(x => x.code === code);
       if (!m) throw new Error('رمز غير معروف');
       if (m.group_id !== s.group_id) throw new Error(`${m.full_name} ليس من هذا الفوج`);
-      const rows = { ...(s.rows || {}) };
-      rows[m.id] = { ...(rows[m.id] || {}), state: 'حاضر' };
-      await docOf('sessions', p[1]).update({ rows });
+      await mutate('sessions', p[1], (cur) => { if (!cur) throw new Error('حُذفت هذه الحصة من جهاز آخر');
+        return clean({ ...cur, id: undefined, rows: { ...(cur.rows || {}), [m.id]: { ...(cur.rows?.[m.id] || {}), state: 'حاضر' } } }); });
       return { ok: true, member: { id: m.id, full_name: m.full_name } };
     }
 
@@ -2468,7 +2481,7 @@ const Murtaqa = (() => {
     rawahil: ['مدرسة الرواحل', 'تكوين المربّين'], sabili: ['هذه سبيلي', ''], nour: ['مركز النور التربوي', 'المحاضن والمواسم التربوية'],
     awtad: ['أوتاد', 'للنشاطات والرحلات'] };
   const VIEW_MOD = { dashboard: 'manhal', sessions: 'manhal', members: 'manhal', groups: 'manhal', reports: 'manhal', session: 'manhal',
-    group: 'manhal', monthly: 'manhal', parents: 'manhal', club_monthly: 'manhal', cell: 'manhal', cell_report: 'manhal',
+    group: 'manhal', monthly: 'manhal', parents: 'manhal', club_monthly: 'manhal', ready: 'manhal', cell: 'manhal', cell_report: 'manhal',
     zad: 'zad', zad_session: 'zad', zad_student: 'zad', rawahil: 'rawahil', sabili: 'sabili', nour: 'nour', awtad: 'awtad' };
   const modOf = (view, arg) => view === 'rowdoc' ? (String(arg || '').startsWith('circle_sessions:') ? 'zad' : 'rawahil') : (VIEW_MOD[view] || 'murtaqa');
   const modLogo = (k, cls = 'logo') => `<img class="${cls}" src="logos/${k}-mark.webp" alt="" onerror="this.remove()">`;
@@ -2563,7 +2576,7 @@ const Murtaqa = (() => {
     if (tg) v.push('tg'); if (duty) v.push('duty');
     if (okModule('manhal')) v.push('dashboard', 'sessions', 'members', 'groups', 'reports', 'session', 'group', 'monthly', 'parents');
     if (state.admin || state.scope.all) v.push('clubs');
-    if (okModule('manhal') && (state.admin || state.scope.all || (state.scope.clubLevel && state.scope.clubs.length))) v.push('club_monthly');
+    if (okModule('manhal') && (state.admin || state.scope.all || (state.scope.clubLevel && state.scope.clubs.length))) v.push('club_monthly', 'ready');
     if (okModule('manhal') && (state.admin || ['followup', 'club_followup', 'club_manager'].some(has))) v.push('cell', 'cell_report');
     if (state.admin) v.push('settings', 'access');
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
@@ -2740,7 +2753,7 @@ const Murtaqa = (() => {
 
   /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة */
   const PARENT = { meeting: 'meetings', activity: 'activities', creport: 'creports', group: 'groups', session: 'sessions', visit: 'visits', cell_report: 'cell', monthly: 'reports',
-    club_monthly: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', rowdoc: 'hub', lesson: 'library', prep: 'library' };
+    club_monthly: 'clubs', ready: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', rowdoc: 'hub', lesson: 'library', prep: 'library' };
   function sectionOf(k) {
     const key = PARENT[k] || k; let sec = 'مُرتقى';
     for (const n of NAV) { if (n.sec) sec = n.sec; if (n.k === key) return ['hub', 'dashboard', 'tasks'].includes(key) ? 'مُرتقى' : sec; }
@@ -3103,7 +3116,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   });
 
   return { dt, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
-    field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, dayIdx, fixDay, normAr, finder,
+    field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, normAr, finder,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
