@@ -823,7 +823,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet, orgId: () => org };
+  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
   addEventListener('DOMContentLoaded', () => {
     if (!configured) {

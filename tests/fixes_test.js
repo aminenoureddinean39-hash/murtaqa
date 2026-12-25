@@ -78,6 +78,27 @@ async function as(br, access, fn) {
     ok(await pg.$eval('#sform [name=axis_1]', e => e.value) === 'محور قديم', 'المحور المحذوف باقٍ في حصّته');
     await pg.click('#save'); await pg.waitForTimeout(400);
     ok((await T(`return (await api.get('/sessions/s1')).session.axis_1`)).v === 'محور قديم', 'ولا يمحوه الحفظ');
+    // جهازان على الحصّة نفسها
+    await go('session', 's1');
+    await T(`const { id, ...x } = (await api.get('/sessions/s1')).session; await M.docOf('sessions', 's1').set({ group_id: 'g1', date: x.date, session_no: 1, axis_1: x.axis_1, guiding_word: 'كتبها المساعد', material_1: 'مادّة', rows: { ...x.rows, m2: { state: 'متأخر', note: 'من جهاز آخر' } } })`);
+    await pg.fill('#sform [name=material_2]', 'مادّة ثانية'); await pg.click('#save'); await pg.waitForTimeout(400);
+    const two = (await T(`return (await api.get('/sessions/s1')).session`)).v;
+    ok(two.guiding_word === 'كتبها المساعد' && two.material_2 === 'مادّة ثانية' && two.rows.m2.note === 'من جهاز آخر' && two.rows.m1.state === 'حاضر' && !!two.rows.m1.ward, 'حفظان من جهازين لا يمحو أحدهما الآخر ' + JSON.stringify(two));
+    await pg.click('.att-row[data-m=m1] label:has-text("متأخر")'); await pg.click('#save'); await pg.waitForTimeout(400);
+    const th = (await T(`return (await api.get('/sessions/s1')).session.rows`)).v;
+    ok(th.m1.state === 'متأخر' && !!th.m1.ward && th.m2.state === 'متأخر', 'وتغيير الحضور لا يُسقط الوِرد');
+    // الشهر التربويّ
+    ok(JSON.stringify((await T(`return ['الشهر الاول','شهر 1','الأوّل','الشهر الثانى','رمضان',''].map(x => M.fixMonth(x))`)).v) === JSON.stringify(['الشهر الأول', 'الشهر الأول', 'الشهر الأول', 'الشهر الثاني', 'رمضان', '']), 'اسم الشهر واحد مهما اختلف رسمه');
+    await T(`for (let i = 1; i < 7; i++) await M.docOf('sessions', 'z' + i).set({ group_id: 'g2', date: '2026-01-0' + i, month_label: 'الشهر الأوّل', session_no: i, rows: {} })`);
+    await pg.evaluate(() => Murtaqa.newSession('g2')); await pg.waitForTimeout(300);
+    ok(await pg.$eval('.modal [name=month_label]', e => e.value) === 'الشهر الثاني' && await pg.$eval('.modal [name=session_no]', e => e.value) === '1', 'بعد الحصّة السادسة يُقترح الشهر التالي');
+    await pg.evaluate(() => { document.querySelector('#modal-root').innerHTML = ''; });
+    // الجاهزيّة
+    await go('ready', 'c1');
+    const rd = await pg.textContent('#view').catch(() => pg.textContent('main'));
+    ok(/لم يُسنَد بعد/.test(rd) && /الأربعاء/.test(rd) && /اختر يومًا واحدًا/.test(rd) && /اكتمل \d+ من \d+/.test(rd), 'صفحة الجاهزيّة تبيّن ما بقي');
+    await go('clubs'); ok(/٪|مكتملة/.test(await pg.textContent('[data-rc=c1]')), 'ونسبتها في بطاقة النادي');
+    await T(`for (let i = 1; i < 7; i++) await M.docOf('sessions', 'z' + i).delete()`);
     // بند لا يخصّ المستوى
     ok((await T(`const w = (await api.get('/reports/overview')).ward.map(x => x.label), all = M.state.ward.filter(x => x.levels && !x.levels.includes('بنيان')).map(x => x.label); return all.length > 0 && all.every(l => !w.includes(l)) && w.length > 0`)).v, 'بند لا يخصّ مستوى الفوج لا يظهر صفرًا');
     // الحذف

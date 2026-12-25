@@ -316,6 +316,9 @@
     const inOff = M.inOffice() && !st().admin;
     const [all, alerts, sess, ps, meets] = await Promise.all([safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
       teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : []]);
+    // رئيس النادي ومتابعه: ما بقي لتجهيز النادي، ويختفي السطر باكتماله
+    const rc = oversees && !st().admin && ['club_manager', 'club_followup'].some(M.has) && st().user?.club_id && M.allowedViews().includes('ready') ? st().user.club_id : null;
+    const rdy = rc ? await M.readiness([rc]).then(l => l[0]).catch(() => null) : null;
     if (!el.isConnected) return;
     // حصص أفواجي لها بطاقتها، والميثاق له سطره: فلا تتكرّر في القائمة
     const pend = all.filter(x => !(x.g === 'ses' && teach.some(g => g.id === x.arg)));
@@ -335,6 +338,7 @@
           || `<p class="muted" style="margin:0">${teach.length ? 'لا شيء آخر ينتظرك الآن.' : 'لا شيء ينتظرك الآن.'}</p>`}
         ${pend.length ? `<button class="btn-link" data-tg="inbox">${pend.length > 3 ? `كلّ المهامّ (${pend.length})` : 'افتح مهامّي'}</button>` : ''}</div>
       ${eye}
+      ${rdy && rdy.left ? `<button class="ops-hub" data-tg="ready" data-ta="${esc(rc)}"><span class="ops-hub-k">${icon('check')} جاهزيّة النادي</span><b>اكتمل ${rdy.done} من ${rdy.of}</b><span class="muted">افتحها لترى ما بقي وتكمله.</span></button>` : ''}
       ${meet ? `<button class="ops-hub" data-tg="meeting" data-ta="${esc(meet.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(meet.title || meet.kind)} — ${esc(O.dLong(meet.date))}${meet.time ? ' · ' + esc(meet.time) : ''}</b><span class="muted">${esc(meet.place || '')}</span></button>` : ''}
     </div>`;
     $$('[data-tg]', el).forEach(b => b.onclick = () => M.go(b.dataset.tg, b.dataset.ta || null));

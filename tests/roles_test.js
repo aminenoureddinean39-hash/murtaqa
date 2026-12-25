@@ -153,7 +153,7 @@ const srv = http.createServer((q, r) => {
   const mods = await M(() => ({ all: document.querySelectorAll('.mods .mod').length, locked: document.querySelectorAll('.mods .mod.locked').length }));
   check(mods.all === 6 && mods.locked === 5, `mentor sees all 6 projects, 5 locked (${mods.all}/${mods.locked})`);
   await shot('r_hub_mentor');
-  await pg.click('.mods .mod.locked'); await pg.waitForTimeout(300);
+  await pg.click('.mods-x > summary'); await pg.click('.mods .mod.locked'); await pg.waitForTimeout(300);
   check(/ليس ضمن صلاحيتك/.test(await pg.textContent('body')), 'tapping a locked project explains it');
   check(await M(() => Murtaqa.state.view) === 'hub', 'locked project does not open');
   await M(() => Murtaqa.go('groups')); await pg.waitForTimeout(600);
