@@ -210,6 +210,10 @@ const Murtaqa = (() => {
   const B = (v) => (v ? 1 : 0);
   const needWrite = () => { if (!state.writable) throw new Error('هذه النسخة مفتوحة لديك للاطّلاع فقط'); };
 
+  // المحاور الأصليّة: لمنظومة لم تضبط قائمتها بعد، فلا يقف المربّي أمام قائمة فارغة
+  const AXES_DEFAULT = ['الاستهداء بالقرآن', 'الاستهداء بالسنة', 'مع الحبيب (السيرة النبوية)', 'تحديات الجيل', 'المعارف المقدسية', 'الهدي النبوي والأخلاق', 'ميادين العزّ',
+    'التاريخ الإسلامي والسياقات الإصلاحية', 'القدوات', 'الفقه المالكي', 'العقيدة', 'قصص القرآن', 'معرفة الله', 'البناء التزكوي', 'البناء المهاري'];
+  const axesOr = (rows) => rows.length ? rows : AXES_DEFAULT.map((name, i) => ({ id: 'axd' + (i + 1), name, sort_order: i + 1, active: 1 }));
   const WARD_DEFAULT = [
     { key: 'fajr', label: 'صلاة الصبح', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'daily' },
     { key: 'prayers', label: 'بقية الصلوات', levels: ['بنيان', 'رواسي', 'رسوخ'], mode: 'percent' },
@@ -1627,15 +1631,18 @@ const Murtaqa = (() => {
 
     /* --- المحاور --- */
     if (path === '/axes' && method === 'GET')
-      return (await rowsOf('axes')).filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      return axesOr(await rowsOf('axes')).filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     if (path === '/axes' && method === 'POST') {
       needWrite();
       if (!S(body.name)) throw new Error('اسم المحور مطلوب');
       const ax = await rowsOf('axes');
+      if (!ax.length) for (const a of axesOr([])) { await docOf('axes', a.id).set({ name: a.name, sort_order: a.sort_order, active: 1 }); ax.push(a); }   // أوّل تعديل على القائمة الأصليّة يحفظها كلّها
       await docOf('axes', uid()).set({ name: S(body.name, 120), sort_order: ax.length + 1, active: 1 });
       return { ok: true };
     }
-    if (p[0] === 'axes' && p[1] && method === 'DELETE') { needWrite(); await docOf('axes', p[1]).update({ active: 0 }); return { ok: true }; }
+    if (p[0] === 'axes' && p[1] && method === 'DELETE') { needWrite();
+      if (!(await rowsOf('axes')).length) for (const a of axesOr([])) await docOf('axes', a.id).set({ name: a.name, sort_order: a.sort_order, active: 1 });
+      await docOf('axes', p[1]).update({ active: 0 }); return { ok: true }; }
 
     /* --- الحصص --- */
     if (path === '/sessions' && method === 'GET') {
@@ -2559,7 +2566,7 @@ const Murtaqa = (() => {
     state.clubs = clubs.sort((a, b) => off(a) - off(b) || a.name.localeCompare(b.name, 'ar'));
     state.groups = groups.map(g => ({ ...g, club_name: clubs.find(c => c.id === g.club_id)?.name || '—' }))
       .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
-    state.axes = axes.filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    state.axes = axesOr(axes).filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     state.ward = (Array.isArray(ward?.items) && ward.items.length ? ward.items : WARD_DEFAULT).map(it => ({ ...it, mode: modeOf(it) }));
     state.scale = Array.isArray(ward?.scale) && ward.scale.length >= 2 ? ward.scale : SCALE_DEFAULT;
     state.hijri = hjAdj(ward?.hijri);

@@ -580,21 +580,32 @@
   // المساحة التجريبيّة وحدها لها شريط تعريف، في الصفحة الرئيسة فقط (css)، ويُغلق
   const BAR_X = () => 'mq_trialbar_x|' + org;
   // منظومة العرض (معرّفها demo…): إن كانت فارغة عُرض ملؤها ببيانات خياليّة. والنوادي تُكتب أخيرًا: فإن انقطع الملء بقي الزرّ وأُعيد من أوّله بلا تكرار
+  const DEMO_V = 'شهر-1';   // يتغيّر مع كلّ بيانات عرض جديدة (tools/demo/seed.json: config/demo)
   const isDemo = () => /^demo/.test(org || '');
   async function demoBar() {
-    if ((await loadCollection('clubs').catch(() => [0])).length || $('#mq-orgbar')) return;
+    const full = (await loadCollection('clubs').catch(() => [0])).length, at = full ? await db.doc('config/demo').get().then(s => s.exists ? s.data().v : '').catch(() => DEMO_V) : null;
+    if ((full && at === DEMO_V) || $('#mq-orgbar')) return;
     const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
-    b.innerHTML = `<span><b>منظومة تجريبيّة فارغة</b> — املأها بنوادٍ وأفواج ومتربّين وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
+    b.innerHTML = full ? `<span><b>بيانات أحدث لمنظومة العرض</b> — شهر عمل كامل سجّلته كلّ الأدوار. تحلّ محلّ البيانات الخياليّة التي هنا.</span>
+      <span class="mq-orgbar-a"><button type="button" class="btn-s" data-fill>حدّث بيانات العرض</button></span>`
+      : `<span><b>منظومة تجريبيّة فارغة</b> — املأها بنوادٍ وأفواج ومتربّين وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
       <span class="mq-orgbar-a"><button type="button" class="btn-s" data-fill>املأها بالبيانات التجريبيّة</button></span>`;
     const btn = $('[data-fill]', b), t0 = btn.textContent;
     btn.onclick = async () => {
       if (!isDemo()) return;
+      if (full && !(await Murtaqa.confirmBox('يُحذف كلّ ما في «منظومة العرض» وحدها، ومنه ما أضفتَه أنت فيها، وتحلّ محلّه البيانات الجديدة. ولا تُمسّ أيّ منظومة أخرى.', { title: 'تحديث بيانات العرض', yes: 'نعم، حدّثها' }))) return;
       btn.disabled = true;
       try {
         const r = await fetch('demo/seed.json'); if (!r.ok) throw new Error('تعذّر تنزيل البيانات التجريبيّة');
         const all = await r.json(), by = {}; let n = 0;
         for (const x of all) (by[x.p.split('/')[0]] ||= []).push({ id: x.p.slice(x.p.indexOf('/') + 1), data: x.d });
-        for (const c of Object.keys(by).sort((x, y) => (x === 'clubs') - (y === 'clubs')))
+        const keep = new Set(all.map(x => x.p));
+        if (full) { btn.textContent = 'جارٍ إخلاء القديم…';
+          const has = []; for (let from = 0; ; from += 1000) { const l = await rest('GET', `docs?select=path&org=eq.${enc(org)}&order=path.asc&limit=1000&offset=${from}`); has.push(...l.map(x => x.path)); if (l.length < 1000) break; }
+          const old = has.filter(p => !keep.has(p) && (!/^access(_requests)?\//.test(p) || /\/demo-/.test(p)));   // الحسابات الحقيقيّة تبقى
+          for (let i = 0; i < old.length; i += 40) await rest('DELETE', `docs?org=eq.${enc(org)}&path=in.(${old.slice(i, i + 40).map(p => enc('"' + p + '"')).join()})`, { headers: { prefer: 'return=minimal' } }); }
+        const last = (c) => c === 'config' ? 2 : c === 'clubs' ? 1 : 0;   // علامة الإصدار تُكتب آخرًا: فإن انقطع التحديث بقي زرّه
+        for (const c of Object.keys(by).sort((x, y) => last(x) - last(y)))
           await Murtaqa.setMany(c, by[c], (k) => { btn.textContent = `جارٍ الملء… ${Math.round((n + k) / all.length * 100)}٪`; if (k === by[c].length) n += k; });
         note('امتلأت المنظومة التجريبيّة'); setTimeout(() => location.reload(), 900);
       } catch (e) { note(e.message, 'err'); btn.disabled = false; btn.textContent = t0; }
