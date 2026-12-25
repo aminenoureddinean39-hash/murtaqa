@@ -480,8 +480,63 @@ img{width:34mm;height:34mm}
       actions: [{ label: 'إنشاء وفتح', run: async (b) => make(vals(b)) }] });
   };
 
+  // ===== من الحلقة إلى الفوج: من ليس في فوج تربويّ، وأيّهم أهل للانتقال =====
+  const STAGE = { ready: ['جاهز للفوج', 'ok', 'مواظب ومتقدّم ومتقن، وشهد له معلّمه بثلاث سمات فأكثر.'], hard: ['رقم صعب', 'gold', 'اجتمعت فيه علامات السجلّ الثلاث، وبقي رأي معلّمه في السمات.'],
+    near: ['قريب', '', 'فيه علامتان من ثلاث.'], path: ['في الطريق', '', 'يحتاج وقتًا وتشجيعًا.'], few: ['جديد', '', 'سُجّل له أقلّ من ستّ جلسات، فلا يُحكم عليه بعد.'] };
+  async function outsidePane(pane, circleSel, cid) {
+    const D = await api.get('/zad/outside'), all = D.students.filter(x => !cid || x.circle_id === cid), gs = M.state.groups.filter(g => g.status !== 'متوقف' && M.canManageGroup(g.id));
+    let f = sessionStorage.getItem('zad_stage') || '';
+    const n = (k) => all.filter(x => k === 'nom' ? x.nom : x.stage === k).length;
+    if (f && !n(f)) f = '';
+    const list = all.filter(x => !f || (f === 'nom' ? x.nom : x.stage === f)), cs = D.circles.filter(c => !cid || c.id === cid);
+    const total = cs.reduce((a, c) => a + c.total, 0), ins = total - all.length;
+    const sign = (on, t, s) => `<li class="${on ? 'on' : ''}">${on ? icon('check') : '<i></i>'}<span><b>${t}</b> ${s}</span></li>`;
+    const card = (x) => { const g = x.signs, [t, c] = STAGE[x.stage], can = gs.length && x.may;
+      return `<div class="zs zo" data-s="${esc(x.id)}"><div class="zs-h"><b>${esc(x.full_name)}</b><span class="tag ${c}">${t}</span></div>
+        <div class="muted" style="font-size:.76rem">${esc(x.circle)} · المحفوظ: ${esc(x.text)}${x.month_ayahs ? ` · <b class="up">+${esc(x.month_text)}</b> هذا الشهر` : ''}</div>
+        ${x.nom ? `<div class="msg info zo-n">رشّحه للفوج ${esc(nz(x.nom.by, 'معلّمه'))} · ${esc(M.dt(x.nom.at))}</div>` : x.nom_off ? `<div class="muted" style="font-size:.78rem">أُجّل ضمّه في ${esc(M.dt(x.nom_off))}</div>` : ''}
+        ${x.same ? `<div class="msg zo-n">${x.same.hidden ? 'في الأفواج متربٍّ بالاسم نفسه. اسأل رئيس النادي أهو هو.' : `في فوج «${esc(x.same.group)}» متربٍّ بالاسم نفسه. ${x.may ? '<button class="btn-link" data-same>هو نفسه، اربطهما</button>' : ''}`}</div>` : ''}
+        ${x.was ? '<div class="muted" style="font-size:.78rem">كان في فوج ثمّ انقطع عنه.</div>' : ''}
+        <ul class="zo-l">${sign(g.steady, 'مواظب:', `حضر ${g.att} من آخر ${g.n}`)}${sign(g.going, 'متقدّم:', `حفظ جديدًا في ${g.fresh} منها`)}${sign(g.good, 'متقن:', g.gr ? `${g.top} من ${g.gr} تقديرات عالية` : 'لا تقديرات بعد')}
+          ${sign(x.traits.length >= 3, 'سمات الراحلة:', x.traits_at ? (x.traits.length ? M.TRAITS.filter(k => x.traits.includes(k[0])).map(k => k[1]).join('، ') : 'لم تظهر بعد') : 'لم يُسجَّل رأي المعلّم')}</ul>
+        <div class="zo-a">${can ? `<button class="btn-s" data-join>${icon('users')} ضمّه إلى فوج</button>${x.nom ? '<button class="btn-2 btn-s" data-later>ليس الآن</button>' : ''}`
+          : x.may ? (x.nom ? '<button class="btn-2 btn-s" data-unnom>سحب الترشيح</button>' : `<button class="btn-s" data-nom>${icon('flag')} رشّحه للفوج</button>`) : ''}
+          ${x.may ? '<button class="btn-2 btn-s" data-tr>السمات</button>' : ''}<button class="btn-link" data-zst="${esc(x.id)}">ملفّه</button></div></div>`; };
+    pane.innerHTML = `<div class="toolbar">${circleSel}${all.length ? '<button class="btn-2" id="ocsv">تنزيل القائمة</button>' : ''}</div>
+      <p class="zo-h">الحلقة باب مفتوح لكلّ طالب، والفوج يُنتقى له. قال ﷺ: «إنّما الناس كالإبل المائة، لا تكاد تجد فيها راحلة» <small class="muted" style="white-space:nowrap">[متّفق عليه]</small></p>
+      ${total ? `<div class="zo-sum"><b>${all.length}</b> من ${total} خارج الأفواج<span class="muted"> · ${ins} في الأفواج${D.joined && !cid ? ` · ضُمّ من الحلقات ${D.joined}` : ''}</span>
+        <div class="zo-bar" role="img" aria-label="${ins} في الأفواج من ${total}"><i style="width:${Math.round(100 * ins / total)}%"></i></div>
+        ${cs.length > 1 ? `<div class="muted" style="font-size:.8rem">${cs.filter(c => c.out).map(c => `${esc(c.name)}: ${c.out} من ${c.total}`).join(' · ')}</div>` : ''}</div>` : ''}
+      ${all.length ? `<div class="chips zo-f"><button class="chip ${f ? '' : 'on'}" data-st="">الكلّ ${all.length}</button>${[['nom', 'مرشّحون'], ...Object.keys(STAGE).map(k => [k, STAGE[k][0]])].filter(([k]) => n(k)).map(([k, t]) => `<button class="chip ${f === k ? 'on' : ''}" data-st="${k}">${t} ${n(k)}</button>`).join('')}</div>
+        ${f && STAGE[f] ? `<p class="muted" style="margin:.2rem 0 .6rem;font-size:.82rem">${STAGE[f][2]}</p>` : ''}
+        <div class="zs-grid">${list.map(card).join('')}</div>
+        <details class="zo-w"><summary>كيف تُحسب العلامات؟</summary><p>من آخر 12 جلسة للطالب، ولا يُحكم عليه قبل ستّ. <b>مواظب</b>: حضر 80٪ فأكثر. <b>متقدّم</b>: سمّع حفظًا جديدًا مقبولًا في 60٪ من الجلسات التي حضرها. <b>متقن</b>: 60٪ من تقديراته «ممتاز» أو «جيّد جدًّا».
+          أمّا <b>سمات الراحلة</b> فيراها المعلّم لا الجهاز. وهذه قرائن تعين على الاختيار، والقرار لأهله.</p></details>`
+        : empty(total ? 'كلّ الطلبة في الأفواج' : 'لا طلبة بعد', total ? 'لا أحد في هذه الحلقات خارج الأفواج التربويّة.' : 'أضف الحلقات وطلبتها أوّلًا.')}`;
+    $('#c').onchange = (e) => { sessionStorage.setItem('zad_circle', e.target.value); M.render(); };
+    $$('[data-st]', pane).forEach(b => b.onclick = () => { sessionStorage.setItem('zad_stage', b.dataset.st); M.render(); });
+    $$('[data-zst]', pane).forEach(b => b.onclick = () => M.go('zad_student', b.dataset.zst));
+    if ($('#ocsv')) $('#ocsv').onclick = () => M.saveCsv('خارج الأفواج.csv', list.map(x => ({ 'الاسم': x.full_name, 'الحلقة': x.circle, 'الحال': STAGE[x.stage][0], 'مرشّح': x.nom ? 'نعم' : '', 'المحفوظ': x.text, 'الحضور': `${x.signs.att} من ${x.signs.n}`,
+      'مواظب': x.signs.steady ? 'نعم' : '', 'متقدّم': x.signs.going ? 'نعم' : '', 'متقن': x.signs.good ? 'نعم' : '', 'السمات': M.TRAITS.filter(k => x.traits.includes(k[0])).map(k => k[1]).join('، ') })));
+    const put = async (id, v, t) => { await api.put('/zad/student/' + id, v); toast(t); M.render(); };
+    $$('.zo', pane).forEach(el => { const x = all.find(y => y.id === el.dataset.s), on = (q, fn) => { const b = $(q, el); if (b) b.onclick = fn; };
+      on('[data-nom]', async () => put(x.id, { nom: true }, 'رُشّح، ويصل ترشيحك إلى رئيس النادي'));
+      on('[data-unnom]', async () => put(x.id, { nom: false }, 'سُحب الترشيح'));
+      on('[data-later]', async () => put(x.id, { nom: false, later: true }, 'أُجّل، وهو باقٍ في حلقته'));
+      on('[data-same]', async () => { if (await M.confirmBox(`«${x.full_name}» في الحلقة هو نفسه المتربّي في فوج «${x.same.group}»؟ يُربط الملفّان، ويخرج من هذه القائمة.`, { title: 'ربط الملفّين', yes: 'نعم، هو نفسه' })) await put(x.id, { member_id: x.same.id }, 'رُبط الملفّان'); });
+      on('[data-tr]', () => modal({ title: 'سمات الراحلة — ' + x.full_name, body: `<p class="muted" style="margin-top:0">أشّر ما رأيتَه منه مرارًا، لا ما ترجوه له.</p>
+          ${M.TRAITS.map(([k, t, s]) => `<label class="zo-t"><input type="checkbox" value="${k}" ${x.traits.includes(k) ? 'checked' : ''}><span><b>${t}</b><small>${s}</small></span></label>`).join('')}${x.traits_at ? `<p class="muted" style="margin-bottom:0;font-size:.8rem">آخر تأشير: ${esc(nz(x.traits_by, ''))} · ${esc(M.dt(x.traits_at))}</p>` : ''}`,
+        actions: [{ label: 'حفظ', run: async (b) => put(x.id, { traits: $$('.zo-t input:checked', b).map(i => i.value) }, 'حُفظ رأيك') }] }));
+      on('[data-join]', () => { const mine = [...gs].sort((a, b) => (b.club_id === x.club_id) - (a.club_id === x.club_id));
+        modal({ title: 'ضمّ ' + x.full_name + ' إلى فوج', body: (x.same ? `<div class="msg" style="margin-top:0">في الأفواج متربٍّ بالاسم نفسه${x.same.group ? ` (فوج «${esc(x.same.group)}»)` : ''}. إن كان هو نفسه فلا تضمّه من هنا، بل اربط الملفّين.</div>` : '')
+            + select('الفوج', 'group_id', [{ v: '', t: '— اختر —' }, ...mine.map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }))], '')
+            + '<p class="muted" style="margin:0;font-size:.82rem">تُفتح له بطاقة متربٍّ في الفوج مربوطة بملفّه القرآنيّ. ويبقى في حلقته كما هو. واستأذن وليّه قبل الضمّ.</p>',
+          actions: [{ label: 'ضمّه', run: async (b) => { const v = vals(b); if (!v.group_id) throw new Error('اختر الفوج'); await api.post('/zad/promote', { student_id: x.id, group_id: v.group_id }); toast('ضُمّ إلى الفوج'); M.render(); } }] }); });
+    });
+  }
+
   M.route('zad', async (view) => {
-    const tabs = [{ k: 'home', t: 'نظرة عامّة' }, { k: 'prog', t: 'تقدّم الطلبة' }, { k: 'rec', t: 'جلسات التسميع' },
+    const tabs = [{ k: 'home', t: 'نظرة عامّة' }, { k: 'prog', t: 'تقدّم الطلبة' }, { k: 'out', t: 'خارج الأفواج' }, { k: 'rec', t: 'جلسات التسميع' },
       { k: 'circles', t: 'الحلقات' }, { k: 'students', t: 'الطلبة' }];
     const saved = sessionStorage.getItem('tab_zad');
     const tab = tabs.find(t => t.k === saved) || tabs[0];
@@ -504,6 +559,7 @@ img{width:34mm;height:34mm}
     const circleSel = `<div class="field"><label>الحلقة</label><select id="c"><option value="">كلّ الحلقات</option>
       ${circles.map(c => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`;
     const newSess = (preset) => M.newCircleSession(preset || cid);
+    if (tab.k === 'out') return outsidePane(pane, circleSel, cid);
 
     if (tab.k === 'home') {
       pane.innerHTML = `

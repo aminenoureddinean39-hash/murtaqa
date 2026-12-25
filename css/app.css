@@ -620,6 +620,22 @@ button.wlbl:hover{background:transparent;color:var(--brand-2)}
 .zs-f{display:flex;justify-content:space-between;gap:.5rem;font-size:.8rem;flex-wrap:wrap}
 .zs-f .up{color:var(--ok)}
 .zs-l{font-size:.78rem;line-height:1.5}
+/* خارج الأفواج */
+.zo:hover{transform:none}
+.zo .up{color:var(--ok)}
+.zo-h{margin:.2rem 0 .8rem;line-height:1.8}
+.zo-sum{margin-bottom:.8rem}.zo-sum>b{font-size:1.5rem;color:var(--z2)}
+.zo-bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin:.35rem 0}.zo-bar i{display:block;height:100%;background:var(--z2)}
+.zo-f{margin-bottom:.6rem}
+.zo-l{list-style:none;margin:0;padding:0;display:grid;gap:.22rem;font-size:.82rem;color:var(--ink-2)}
+.zo-l li{display:flex;gap:.4rem;align-items:flex-start}.zo-l svg{width:15px;height:15px;flex:none;margin-top:.25rem;opacity:.45}
+.zo-l li>i{width:11px;height:11px;flex:none;margin:.4rem 2px 0;border:1.5px solid var(--line);border-radius:50%}
+.zo-l .on{color:var(--ink)}.zo-l .on svg{color:var(--ok);opacity:1}
+.zo-n{margin:0;padding:.4rem .6rem;font-size:.8rem}
+.zo-a{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:auto;padding-top:.3rem}
+.zo-w{margin-top:1rem;font-size:.85rem}.zo-w p{line-height:1.9}
+.zo-t{display:flex;gap:.7rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--line-2);cursor:pointer;margin:0}
+.zo-t input{width:20px;height:20px;flex:none}.zo-t b,.zo-t small{display:block}.zo-t small{color:var(--ink-2);font-weight:400}
 /* جلسة التسميع */
 .zss{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:.8rem;margin-bottom:1rem}
 .zsc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.8rem .9rem;display:flex;flex-direction:column;gap:.6rem;box-shadow:var(--sh)}

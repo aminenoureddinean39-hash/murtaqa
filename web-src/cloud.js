@@ -580,7 +580,7 @@
   // المساحة التجريبيّة وحدها لها شريط تعريف، في الصفحة الرئيسة فقط (css)، ويُغلق
   const BAR_X = () => 'mq_trialbar_x|' + org;
   // منظومة العرض (معرّفها demo…): إن كانت فارغة عُرض ملؤها ببيانات خياليّة. والنوادي تُكتب أخيرًا: فإن انقطع الملء بقي الزرّ وأُعيد من أوّله بلا تكرار
-  const DEMO_V = 'شهر-1';   // يتغيّر مع كلّ بيانات عرض جديدة (tools/demo/seed.json: config/demo)
+  const DEMO_V = 'شهر-2';   // يتغيّر مع كلّ بيانات عرض جديدة (tools/demo/seed.json: config/demo)
   const isDemo = () => /^demo/.test(org || '');
   async function demoBar() {
     const full = (await loadCollection('clubs').catch(() => [0])).length, at = full ? await db.doc('config/demo').get().then(s => s.exists ? s.data().v : '').catch(() => DEMO_V) : null;
