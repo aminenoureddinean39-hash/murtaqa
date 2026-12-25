@@ -2484,10 +2484,10 @@ const Murtaqa = (() => {
   const LOGO = modLogo('murtaqa');
   const NAV = [
     { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'مهامّي', i: 'bell' },
-    { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'المتابعة', i: 'check' },
+    { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'متابعة المتربّين', i: 'check' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'members', t: 'المتربّون', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
-    { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'المتابعة والتقويم' },
+    { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'التقارير والتقييم' },
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
     { k: 'office', t: 'مكتبي', i: 'brief', sec: 'مكتب النادي' }, { k: 'meetings', t: 'الاجتماعات', i: 'users' },
     { k: 'activities', t: 'رزنامة الأنشطة', i: 'flag' }, { k: 'creports', t: 'تقارير المكتب', i: 'clip' }, { k: 'ceval', t: 'تقييم النادي', i: 'chart' },
@@ -2580,7 +2580,7 @@ const Murtaqa = (() => {
     let saved = {}; try { saved = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); } catch { /* لا تخزين */ }
     const main = new Set();
     if (state.admin || has('followup')) secs.forEach(x => main.add(x));
-    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead'].some(has)) { main.add('العمل التربوي'); main.add('المتابعة والتقويم'); }
+    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead'].some(has)) { main.add('العمل التربوي'); main.add('التقارير والتقييم'); }
     if (inOffice()) main.add('مكتب النادي');
     if (['mentor', 'assistant', 'module_lead'].some(has)) main.add('العلم والتحضير');
     const cur = (() => { let s0 = ''; for (const n of NAV) { if (n.sec) s0 = n.sec; if (n.k === state.view) return s0; } return ''; })();
@@ -2679,7 +2679,7 @@ const Murtaqa = (() => {
     i.textContent = n;
   }
 
-  // عدد مهامّي المفتوحة على زرّ «المتابعة»
+  // عدد مهامّي المفتوحة على زرّ «متابعة المتربّين»
   const setBadge = (k, n) => $$(`#nav [data-k="${k}"], #tabbar [data-k="${k}"]`).forEach(b => {
     let i = b.querySelector('.badge');
     if (!n) { if (i) i.remove(); return; }

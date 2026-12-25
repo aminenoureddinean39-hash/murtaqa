@@ -173,7 +173,7 @@ const MOCK = `
   console.log('return note shown:', await pg.$eval('.cr-top .msg.err', e => e.textContent.trim()).catch(() => 'none'));
   await pg.fill('#f_proposals', 'زيارة أسبوعية لفوج الفتح، وتكوين لمربّيه في مدرسة الرواحل.');
   await pg.click('#cr-submit'); await pg.click('[data-y]'); await pg.waitForTimeout(600);
-  // ينجز توجيهًا من «المتابعة»
+  // ينجز توجيهًا من «متابعة المتربّين»
   await M(() => Murtaqa.go('tasks')); await pg.waitForTimeout(500); await shot('cell-tasks-officer');
   await pg.click('[data-tclose]'); await pg.waitForSelector('.modal #f_content');
   await pg.fill('.modal #f_content', 'زرتُ فوج الفتح يوم الجمعة، واتّفقنا على موعد ثابت.'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500);
