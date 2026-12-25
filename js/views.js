@@ -2319,7 +2319,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         </tr></thead><tbody>${d.sessions.map(s => {
           const v = Object.values(s.rows || {});
           const pr = v.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length;
-          return `<tr><td class="l1"><b>${esc(M.dt(s.date))}</b></td><td class="muted l1">${esc(M.dayOf(s.date))}</td>
+          return `<tr><td class="l1"><b>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td><td class="muted l1">${esc(M.dayOf(s.date))}</td>
             <td class="num lx">${nz(s.session_no, '—')}</td>
             <td class="muted l2">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
             <td class="num le">${v.length ? `${pr}/${v.length}` : '—'}</td>
@@ -2654,7 +2654,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <th>التاريخ</th><th>اليوم</th><th>الفوج</th><th>النادي</th><th class="num">رقم الحصة</th>
         <th>المادّتان</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
         ${rows.map(s => `<tr>
-          <td class="l1"><b>${esc(M.dt(s.date))}</b></td>
+          <td class="l1"><b>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td>
           <td class="muted l1">${esc(M.dayOf(s.date))}</td>
           <td class="l2">${esc(s.group_name)}</td>
           <td class="muted lx">${esc(s.club_name)}</td>
@@ -2741,7 +2741,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <form id="impf">${area('ملاحظات المراجعة وما يحتاج إعادة', 'review_notes', s.review_notes || '')}</form>
       </div>`;
     view.innerHTML = head(`${s.group_name} — ${M.dt(s.date)}`,
-      `${s.club_name} · ${M.dayOf(s.date)}${s.session_no ? ' · ' + M.sessionTitle(s.session_no) : ''}${s.month_label ? ' من ' + s.month_label : ''}`,
+      `${s.club_name} · ${M.withHijri(M.dayOf(s.date), s.date)}${s.session_no ? ' · ' + M.sessionTitle(s.session_no) : ''}${s.month_label ? ' من ' + s.month_label : ''}`,
       `<button class="btn-2" data-go="group" data-arg="${s.group_id}">${icon('back')} الفوج</button>
        <button class="btn-2" id="sheet">${icon('download')} كشف للطباعة</button>
        ${ro ? '' : `<button id="save">${icon('check')} حفظ الحصة</button>`}
@@ -2893,7 +2893,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
     if ($('#sheet')) $('#sheet').onclick = () => {
       const states = ['حاضر', 'متأخر', 'غائب بعذر', 'غائب'];
-      const body = `<p>${esc(s.club_name || '')} · ${esc(M.dt(s.date, 1))} (${esc(M.dayOf(s.date))})${s.session_no ? ' · الحصة ' + s.session_no : ''}</p>
+      const body = `<p>${esc(s.club_name || '')} · ${esc(M.withHijri(M.dt(s.date, 1), s.date))} (${esc(M.dayOf(s.date))})${s.session_no ? ' · الحصة ' + s.session_no : ''}</p>
         <p>المادّتان: ${esc(nz(s.material_1, '—'))} — ${esc(nz(s.material_2, '—'))}</p>
         <table><thead><tr><th>الراحلة</th>${states.map(x => `<th>${x}</th>`).join('')}
           ${items.map(it => `<th>${esc(it.label)}</th>`).join('')}<th>ملاحظة</th></tr></thead>
@@ -3133,6 +3133,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${M.readOnly() ? '' : '<button class="btn-link" id="edit-scale">تعديل الدرجات</button>'}</div>
       </div>
 
+      <div class="card"><header><h3>التاريخ الهجريّ</h3></header>
+        <p class="muted" style="margin-top:0">يُكتب تلقائيًّا تحت كلّ خانة تاريخ فور ضبط الميلاديّ، بحساب تقويم أمّ القرى. فإن خالف الرؤية المعلنة في بلدك فاضبطه من هنا، ويسري على المنظومة كلّها.</p>
+        <div class="row" style="align-items:end">${select('الضبط', 'hijri', [{ v: -2, t: 'أنقص يومين' }, { v: -1, t: 'أنقص يومًا' }, { v: 0, t: 'كما في الحساب' }, { v: 1, t: 'زد يومًا' }, { v: 2, t: 'زد يومين' }], M.state.hijri || 0)}
+          <p style="margin:0 0 .9rem">اليوم: <b id="hj-now">${esc(M.hijri(today()))}</b></p></div></div>
+
       <div class="card"><header><h3>النسخة الاحتياطية</h3></header>
         <p class="muted" style="margin-top:0">نزّل نسخة كاملة من البيانات في ملفّ واحد، واحفظها عندك. وهي نفسها الجسر إلى النسخة المستقلّة (الرابط الخاصّ).
         الاسترجاع يضيف ما في الملفّ ويُحدّث المتطابق، ولا يحذف شيئًا قائمًا. الصلاحيات لا تدخل في النسخة.</p>
@@ -3182,6 +3187,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         await saveWard(next);
       } }] });
     });
+    const hs = $('[name=hijri]', view);
+    if (hs) { hs.disabled = M.readOnly(); hs.onchange = async () => {
+      try { await api.put('/config/ward', { hijri: +hs.value }); await M.loadRefs(); $('#hj-now', view).textContent = M.hijri(today()); toast('حُفظ'); }
+      catch (e) { toast(e.message, 'err'); hs.value = M.state.hijri || 0; } }; }
     if ($('#edit-scale')) $('#edit-scale').onclick = () => modal({ title: 'درجات التقدير',
       body: `<p class="muted" style="margin-top:0">اكتب الدرجات من الأعلى إلى الأدنى، تفصل بينها فاصلة. آخرها يعني «لم يُنجَز».
         تغيير عدد الدرجات يُعيد قراءة التقديرات السابقة على السلّم الجديد.</p>` +

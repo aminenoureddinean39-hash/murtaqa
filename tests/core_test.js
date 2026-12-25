@@ -156,6 +156,31 @@ const MOCK = (role) => `
   const pd = await M((g) => Murtaqa.api.get('/reports/parent?group_id=' + g + '&period=' + encodeURIComponent('l:الشهر الثاني')), ids.gid);
   console.log('leaks internal?', /تنبيه|متابعة فردية|غاب حصّتين/.test(await M(() => window.__saved.at(-1).data)));
 
+  // ---- التاريخ الهجريّ
+  {
+    const bad = (m, x) => console.log('FAIL: hijri', m, x);
+    const h = await M(() => ['2026-02-18', '2026-06-16', '2026-12-24', '', 'x', '1800-01-01'].map(d => Murtaqa.hijri(d)));
+    if (JSON.stringify(h) !== JSON.stringify(['1 رمضان 1447 هـ', '1 محرّم 1448 هـ', '15 رجب 1448 هـ', '', '', ''])) bad('dates', h);
+    await M(() => Murtaqa.go('sessions')); await pg.waitForTimeout(400); await pg.click('#new'); await pg.waitForSelector('#f_date');
+    await pg.waitForTimeout(100);
+    const hint = () => pg.$eval('#f_date + .hj', e => e.textContent);
+    if (await hint() !== await M(() => Murtaqa.hijri(document.querySelector('#f_date').value)) || !(await hint())) bad('on open', await hint());
+    await pg.fill('#f_date', '2026-02-18'); if (await hint() !== '1 رمضان 1447 هـ') bad('on change', await hint());
+    await shot('hijri-form');
+    await pg.fill('#f_date', ''); if (await hint() !== '') bad('cleared', await hint());
+    await pg.click('[data-x]'); await pg.click('button:has-text("أغلق دون حفظ")'); await pg.waitForTimeout(200);   // الإغلاق يسأل لأنّ التاريخ تغيّر
+    await M(() => Murtaqa.go('settings')); await pg.waitForSelector('[name=hijri]'); await pg.waitForTimeout(200); await shot('hijri-settings');
+    await pg.selectOption('[name=hijri]', '-1'); await pg.waitForTimeout(500);
+    const kept = await M(() => Murtaqa.api.get('/config/ward'));
+    if (kept.hijri !== -1 || await M(() => Murtaqa.hijri('2026-06-17')) !== '1 محرّم 1448 هـ') bad('adjust', kept.hijri);
+    await M(async () => { await Murtaqa.api.put('/config/ward', { items: Murtaqa.state.ward }); });   // حفظ البنود لا يمحو الضبط
+    if ((await M(() => Murtaqa.api.get('/config/ward'))).hijri !== -1) bad('kept after ward save', '');
+    if ((await M(() => Murtaqa.api.get('/backup'))).config.hijri !== -1) bad('backup', '');
+    await M(async () => { await Murtaqa.api.put('/config/ward', { hijri: 0 }); await Murtaqa.loadRefs(); });
+    if (await M(() => Murtaqa.state.hijri) !== 0) bad('reset', '');
+    console.log('hijri checked');
+  }
+
   // ---- daily ward (owner, real UI)
   await pg.setViewportSize({ width: 1200, height: 900 });
   await M(() => document.documentElement.dataset.theme = 'light');

@@ -1538,3 +1538,8 @@ tr.cr-gen td{background:var(--brand-tint)}
 .eye .bad b{color:var(--bad)} .eye .warn b{color:color-mix(in srgb,var(--gold) 78%,var(--ink))} .eye .ok b{color:var(--ok)}
 .today:not(:empty)+.hub{margin:0;border-radius:22px;padding-top:2.2rem}
 .save-end{border-top:0;margin:0 0 1rem;padding-top:0}
+
+/* التاريخ الهجريّ تحت الميلاديّ */
+.hj{display:block;font-size:.76rem;font-weight:400;line-height:1.5;color:var(--ink-2,var(--ink));min-height:1.15em}
+td .hj{white-space:nowrap;min-height:0}
+.hj:empty{min-height:0}
