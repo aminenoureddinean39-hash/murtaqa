@@ -569,16 +569,21 @@ img{width:34mm;height:34mm}
     const d = await api.get('/zad/session/' + id);
     const rw = d.circle.riwaya, ro = !d.may;
     const dis = ro ? 'disabled' : '';
+    // تحت كلّ رقم: طرف الآية المختارة، ولمسه يفتح البحث عنها بكلماتها
+    const findBox = (n) => ro ? `<p class="zr-t ${rw === 'حفص' ? 'hafs' : ''}" data-t="${n}"></p>`
+      : `<button type="button" class="zr-t ${rw === 'حفص' ? 'hafs' : ''}" data-t="${n}" aria-expanded="false">أو اكتب طرف الآية</button>
+        <div class="zr-f" data-f="${n}" hidden><input type="search" data-q autocomplete="off" enterkeyhint="search" aria-label="طرف الآية أو رقمها" placeholder="كلمات من الآية، أو رقمها">
+          <div class="zr-hits" aria-live="polite"></div></div>`;
     const rangeBox = (key, r, sug, label, gkey, grade) => {
       const v = r || (sug ? [sug[0], sug[1], sug[0], ''] : null);
       return `<div class="zr" data-r="${key}"${sug && !r ? ` data-sug="${sug[0]},${sug[1]}"` : ''}>
         <div class="zr-h"><b>${label}</b>${!ro ? `<button type="button" class="btn-link" data-clear="${key}">مسح</button>` : ''}</div>
         <div class="zr-row"><span class="zr-l">من</span>
           <select data-s1 ${dis}><option value="">— السورة —</option>${surahOpts(v?.[0])}</select>
-          <input data-a1 type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[1] ?? ''}" ${dis}></div>
+          <input data-a1 type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[1] ?? ''}" ${dis}></div>${findBox(1)}
         <div class="zr-row"><span class="zr-l">إلى</span>
           <select data-s2 ${dis}><option value="">— السورة —</option>${surahOpts(v?.[2])}</select>
-          <input data-a2 type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[3] ?? ''}" ${dis}></div>
+          <input data-a2 type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[3] ?? ''}" ${dis}></div>${findBox(2)}
         <div class="zr-g">${d.grades.map(g => `<button type="button" class="zg ${grade === g ? 'on' : ''} ${g === 'يُعاد' ? 'bad' : ''}" data-g="${gkey}" data-v="${esc(g)}" ${dis}>${esc(g)}</button>`).join('')}</div>
       </div>`;
     };
@@ -608,6 +613,39 @@ img{width:34mm;height:34mm}
       if ($('#cnt')) $('#cnt').textContent = cs.length ? `${p} حاضر من ${cs.length}${no ? ` · بقي ${no}` : ''}` : '—'; };
     recount();
     $$('.zsc input[type=radio]').forEach(x => x.onchange = recount);
+    // طرف الآية: عرضه تحت الرقم، والبحث به. والرقم يبقى كما كان لمن أراده
+    const short = (ws, end) => ws.length <= 9 ? ws.join(' ') : end ? '… ' + ws.slice(-8).join(' ') : ws.slice(0, 8).join(' ') + ' …';
+    const latin = (x) => x.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const paints = [];
+    const wireFind = (box, el) => [1, 2].forEach(n => {
+      const s = el['s' + n], a = el['a' + n], t = $(`[data-t="${n}"]`, box), f = $(`[data-f="${n}"]`, box);
+      const paint = () => { const x = QN().ayahText(rw, Number(s.value), Number(a.value));
+        t.classList.toggle('has', !!x); t.textContent = x ? short(x.split(' '), n === 2) : ro ? '' : 'أو اكتب طرف الآية'; };
+      paints.push(paint); paint(); a.addEventListener('input', paint); s.addEventListener('change', paint);
+      if (ro) return;
+      const q = $('[data-q]', f), out = $('.zr-hits', f);
+      const show = (on) => { f.hidden = !on; t.setAttribute('aria-expanded', on); q.value = ''; out.innerHTML = ''; if (on) q.focus(); };
+      const pick = (su, ay) => { s.value = su; a.value = ay; show(false);
+        s.dispatchEvent(new Event('change', { bubbles: true })); a.dispatchEvent(new Event('input', { bubbles: true })); t.focus(); };
+      const row = (su, ay, text) => `<button type="button" class="zr-hit ${rw === 'حفص' ? 'hafs' : ''}" data-su="${su}" data-ay="${ay}"><b>${esc(text)}</b><small>${esc(QN().names[su - 1])} ${ay}</small></button>`;
+      const seek = async () => {
+        const v = latin(q.value), cur = Number(s.value) || Number(el.s1.value) || 0;
+        if (!v) { out.innerHTML = ''; return; }
+        try { await QN().loadAyat(rw); } catch (err) { out.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+        if (latin(q.value) !== v) return;
+        if (/^\d+$/.test(v)) { const x = QN().ayahText(rw, cur, Number(v));
+          out.innerHTML = x ? row(cur, Number(v), short(x.split(' '), n === 2)) : `<p class="muted">${cur ? `آيات سورة ${esc(QN().names[cur - 1])} في رواية ${esc(rw)}: ${sLen(rw, cur)}` : 'اختر السورة أوّلًا، أو اكتب كلمات من الآية'}</p>`; return; }
+        const r = QN().findAyah(rw, v, { surah: cur, after: n === 2 && el.s1.value === String(cur) ? Number(el.a1.value) || 0 : 0 });
+        const more = r.total - r.list.length;
+        out.innerHTML = r.list.map(h => { const ws = h.text.split(' '); return row(h.surah, h.ayah, h.start ? short(ws) : '… ' + ws.slice(h.word, h.word + 8).join(' ') + (h.word + 8 < ws.length ? ' …' : '')); }).join('')
+          + (more > 0 ? `<p class="muted">ومواضع أخرى (${more}): زد كلمة لتضييق البحث</p>` : '')
+          || '<p class="muted">لم أجدها. جرّب كلمة أو كلمتين من أوّل الآية</p>'; };
+      t.onclick = () => show(f.hidden);
+      ['input', 'change'].forEach(ev => q.addEventListener(ev, e => e.stopPropagation()));   // البحث ليس تعديلًا في الجلسة
+      q.addEventListener('input', seek);
+      q.onkeydown = (e) => { if (e.key === 'Escape') { show(false); t.focus(); } if (e.key === 'Enter') { e.preventDefault(); $('.zr-hit', out)?.click(); } };
+      out.onclick = (e) => { const b = e.target.closest('.zr-hit'); if (b) pick(b.dataset.su, b.dataset.ay); };
+    });
     // حدّ رقم الآية بطول السورة في هذه الرواية
     $$('.zr').forEach(box => {
       const fit = (sel, inp) => { const n = sLen(rw, Number(sel.value)); inp.max = n || ''; inp.placeholder = n ? `1 – ${n}`.replace('–', 'إلى') : 'آية'; };
@@ -615,13 +653,15 @@ img{width:34mm;height:34mm}
       fit(s1, a1); fit(s2, a2);
       s1.onchange = () => { fit(s1, a1); if (!s2.value) { s2.value = s1.value; fit(s2, a2); } };
       s2.onchange = () => fit(s2, a2);
+      wireFind(box, { s1, s2, a1, a2 });
     });
     $$('[data-clear]').forEach(b => b.onclick = () => { const box = b.closest('.zr');
-      $$('select,input', box).forEach(x => x.value = ''); $$('.zg', box).forEach(x => x.classList.remove('on'));
+      $$('select,input', box).forEach(x => x.value = ''); $$('.zr-f', box).forEach(x => x.hidden = true); paints.forEach(p => p()); $$('.zg', box).forEach(x => x.classList.remove('on'));
       grades[b.closest('.zsc').dataset.st][box.dataset.r === 'hifz' ? 'grade' : 'rgrade'] = ''; });
     $$('.zg').forEach(b => b.onclick = () => { const sid = b.closest('.zsc').dataset.st, k = b.dataset.g;
       grades[sid][k] = grades[sid][k] === b.dataset.v ? '' : b.dataset.v;
       $$(`.zg[data-g="${k}"]`, b.closest('.zr')).forEach(x => x.classList.toggle('on', x.dataset.v === grades[sid][k])); });
+    if (d.rows.length) QN().loadAyat(rw).then(() => paints.forEach(p => p())).catch(() => {});   // بلا نصّ يبقى الرقم عاملًا
     if ($('#allp')) $('#allp').onclick = () => { $$('.zsc').forEach(c => { const x = $(`input[value="حاضر"]`, c); if (x && !$('input[type=radio]:checked', c)) x.checked = true; }); keep.touch(); recount(); };
     const readRange = (box) => { const v = ['s1', 'a1', 's2', 'a2'].map(k => $(`[data-${k}]`, box).value);
       if (v.every(x => !x)) return null;

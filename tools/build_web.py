@@ -16,7 +16,7 @@ def copy(a, b):
 OUT.mkdir(exist_ok=True)
 copy(ROOT / 'css/app.css', OUT / 'css/app.css')
 copy(SRC / 'cloud.css', OUT / 'css/cloud.css')
-for f in ('core.js', 'views.js', 'library.js', 'office.js', 'bulk.js', 'quran.js'):
+for f in ('core.js', 'views.js', 'library.js', 'office.js', 'bulk.js', 'quran.js', 'ayat-warsh.js', 'ayat-hafs.js'):
     copy(ROOT / 'js' / f, OUT / 'js' / f)
 copy(SRC / 'cloud.js', OUT / 'js/cloud.js')
 copy(ROOT / 'tools/demo/seed.json', OUT / 'demo/seed.json')   # بيانات خياليّة لمنظومة العرض، لا تُنزَّل إلا عند ملئها
@@ -61,7 +61,8 @@ assert 'js/cloud.js' in html and 'Murtaqa.boot()' not in html and 'manifest.webm
 shell = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/cloud.css', 'js/config.js', 'js/cloud.js',
          'js/vendor/qrcode.min.js', 'js/quran.js', 'js/core.js', 'js/views.js', 'js/library.js', 'js/office.js', 'js/bulk.js',
          'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'] + \
-        ['fonts/' + n for n in FONTS if n.endswith('.woff2')] + ['logos/' + n for n in LOGOS]
+        ['fonts/' + n for n in FONTS if n.endswith('.woff2') and not n.startswith('mushaf-')] + ['logos/' + n for n in LOGOS]
+# نصّ الآيات وخطّا المصحف خارج القشرة: يُنزَّل ما تحتاجه الحلقة عند أوّل تسميع، ثمّ يبقى في الجهاز
 h = hashlib.sha256()
 for f in shell[1:]: h.update((OUT / f).read_bytes())
 h.update((SRC / 'sw.js').read_bytes())
