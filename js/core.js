@@ -25,6 +25,18 @@ const Murtaqa = (() => {
   const WEEK = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   // يوم اللقاء يُعرف وإن كُتب «الاربعاء» أو «يوم الجمعة» أو «سبت»؛ وما لا يُعرف: undefined
   const dayIdx = (v) => { const n = normAr(v).replace(/^يوم /, '').replace(/^ال/, ''); const i = WEEK.findIndex(d => normAr(d).replace(/^ال/, '') === n); return i < 0 ? undefined : i; };
+  // أيّام الحلقة نصّ حرّ: «السبت والثلاثاء»، «يوميًّا عدا الجمعة»، «من السبت إلى الأربعاء» ← أرقام الأيّام
+  const daysIn = (v) => {
+    const names = WEEK.map(d => normAr(d).replace(/^ال/, '')), n = normAr(v).replace(/اثنين|اتنين/g, 'اثنين');
+    const find = (t) => names.map((d, i) => [t.search(new RegExp('(^|[^\\u0621-\\u064A])[وب]?(ال|لل)?' + d + '(?![\\u0621-\\u064A])')), i]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    const [on, off = ''] = n.split(/ما عدا|عدا|الا /);
+    let l = find(on);
+    if (/يوميا|كل يوم|كل الايام|طوال الاسبوع/.test(on)) l = [0, 1, 2, 3, 4, 5, 6];
+    else if (l.length === 2 && /(^|\s)من\s/.test(on) && /\s(الي|حتي)\s/.test(on)) { const [a, b] = l; l = []; for (let i = a; ; i = (i + 1) % 7) { l.push(i); if (i === b) break; } }
+    const no = find(off); return l.filter(i => !no.includes(i)).sort((a, b) => a - b);
+  };
+  // آخر موعد للحلقة إلى اليوم (في الأيّام السبعة الأخيرة)، وكم يومًا مضى عليه
+  const lastDue = (v) => { const l = daysIn(v), t = new Date().getDay(); return l.length ? Math.min(...l.map(i => (t - i + 7) % 7)) : null; };
   // الشهر التربويّ: «الشهر الاول» و«شهر 1» و«الأوّل» شهرٌ واحد. وما سُمّي في المنظومة من قبل يُتبع رسمه، والاسم الخاصّ يبقى كما كُتب
   const ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
   const EDU_MONTHS = ORD.map(x => 'الشهر ' + x);
@@ -280,22 +292,22 @@ const Murtaqa = (() => {
     // ----- الزاد (تحفيظ القرآن) -----
     circles: { module: 'zad', label: 'الحلقة', fields: [
       { k: 'name', t: 'اسم الحلقة', type: 'text', req: 1, col: 1 },
-      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, def: 'club' },
       { k: 'teacher', t: 'المعلّم', type: 'text', col: 1 },
       { k: 'inside', t: 'المعلّم من المشروع', type: 'select', opts: ['نعم', 'لا'], col: 1 },
       { k: 'riwaya', t: 'الرواية', type: 'select', opts: ['ورش', 'حفص'], col: 1 },
       { k: 'place', t: 'المكان', type: 'text' },
       { k: 'day', t: 'الأيام', type: 'text', col: 1 },
       { k: 'time', t: 'التوقيت', type: 'text' },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشطة', 'متوقّفة'], col: 1 },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشطة', 'متوقّفة'], col: 1, def: 'نشطة' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
-    students: { module: 'zad', label: 'الملتحق', fields: [
+    students: { module: 'zad', label: 'الطالب', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
       { k: 'circle_id', t: 'الحلقة', type: 'ref', ref: 'circles', col: 1 },
-      { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date' },
-      { k: 'guardian_phone', t: 'هاتف الوليّ', type: 'text', col: 1 },
+      { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date', priv: 1 },
+      { k: 'guardian_phone', t: 'هاتف الوليّ', type: 'text', col: 1, priv: 1 },
       { k: 'memorized', t: 'المحفوظ عند الالتحاق (وصف)', type: 'text' },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1 },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     // ----- مدرسة الرواحل -----
     trainees: { module: 'rawahil', label: 'المتكوّن', fields: [
@@ -337,7 +349,7 @@ const Murtaqa = (() => {
       { k: 'role', t: 'المهمّة', type: 'select', col: 1, opts: ['مدير', 'نائب المدير', 'مسؤول الخدمات', 'مسؤول النشاطات',
         'مشرف مادّة', 'مسؤول الترفيه', 'معلّم القرآن'] },
       { k: 'phone', t: 'الهاتف', type: 'text', col: 1 } ] },
-    campers: { module: 'nour', label: 'الملتحق', fields: [
+    campers: { module: 'nour', label: 'الطالب', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers' },
       { k: 'age', t: 'السنّ', type: 'number', col: 1 },
@@ -400,10 +412,12 @@ const Murtaqa = (() => {
     awtad_lead: 'مسؤول أوتاد المركزي',
     // مكتب النادي (دليل إدارة النادي التربوي): كلّ صفة مربوطة بنادي صاحبها
     secretary: 'مسؤول الإدارة', activities: 'مسؤول الأنشطة', media: 'مسؤول الإعلام', sabili_lead: 'مسؤول هذه سبيلي',
-    training: 'مسؤول التكوين', duty: 'المداوم'
+    training: 'مسؤول التكوين', duty: 'المداوم',
+    // معلّم الحلقة القرآنيّة: حلقاته المسنَدة وحدها في الزاد
+    circle_teacher: 'معلّم حلقة'
   };
   const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
-    'awtad_lead', 'module_lead', 'mentor', 'assistant', 'raheel'];
+    'awtad_lead', 'module_lead', 'mentor', 'assistant', 'circle_teacher', 'raheel'];
   // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين
   const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
   const CLUB_HEADS = ['club_manager', 'club_followup'];
@@ -411,7 +425,9 @@ const Murtaqa = (() => {
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
   // صاحب صفات المكتب وحدها (دون صفة تربوية): لا يرى صفحات الأفواج والمتربّين
   const officeOnly = () => !state.admin && !!state.user && (state.user.roles || []).some(r => OFFICE_ROLES.includes(r))
-    && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || r === 'raheel');
+    && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || r === 'raheel' || r === 'circle_teacher');
+  // معلّم الحلقة وحدها: الزاد وما يلزمه، دون صفحات الأفواج والمتربّين
+  const teacherOnly = () => !state.admin && !!state.user && has('circle_teacher') && (state.user.roles || []).every(r => r === 'raheel' || r === 'circle_teacher');
   // عضو مكتب نادٍ: رئيسه ومتابعه وأصحاب صفات المكتب، والإدارة والمتابع المركزي على كلّ النوادي
   const inOffice = () => !!state.user && (state.admin || has('followup') || [...CLUB_HEADS, ...OFFICE_ROLES].some(has));
   const rolesOf = (a) => {
@@ -443,6 +459,12 @@ const Murtaqa = (() => {
   // القاعدة نفسها مفروضة في الخادم (web-src/private.sql)، وهذه للواجهة
   const canSeeStaffPrivate = (gid) => state.admin || (has('club_manager') && !!state.user.club_id && groupClub(gid) === state.user.club_id);
   const canSeePrivate = (gid) => canSeeStaffPrivate(gid) || (['mentor', 'assistant'].some(has) && sc().groups.includes(gid));
+  /* الحلقات القرآنيّة مستقلّة عن الأفواج، ولها معلّموها. القاعدة نفسها في الخادم (web-src/rules.sql).
+     الكتابة: معلّم الحلقة في حلقته، وصفات النادي في ناديها، والمتابع المركزي والإدارة. والاطّلاع لمن له «الزاد» في النادي. */
+  const zadWrite = (c) => !!c && !state.suspended && state.writable && (seesAll() || sc().circles.includes(c.id) || canCircle(c.club_id));
+  const canCircle = (cid) => !state.suspended && state.writable && (seesAll() || (okModule('zad') && okClubLead(cid)));
+  const canAddCircle = () => canCircle(state.user?.club_id);
+  const canSeeStudent = (c) => state.admin || (!!c && (sc().circles.includes(c.id) || (has('club_manager') && !!state.user.club_id && c.club_id === state.user.club_id)));
   const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف متربّين ولا يحذف حصصًا
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
@@ -464,7 +486,7 @@ const Murtaqa = (() => {
 
   function applyAccess(doc, owner) {
     if (owner || doc?.role === 'admin') {
-      state.scope = { all: true, clubs: [], groups: [], modules: Object.keys(MODULE_KEYS), write: true };
+      state.scope = { all: true, clubs: [], groups: [], circles: [], modules: Object.keys(MODULE_KEYS), write: true };
       state.writable = true; state.admin = true; state.suspended = false;
       state.user = { full_name: state.me?.name || doc?.name || 'الإدارة', role: 'admin', roles: ['admin'], role_label: ROLES.admin };
       return;
@@ -472,7 +494,9 @@ const Murtaqa = (() => {
     const roles = rolesOf(doc), role = roles[0];
     const clubs = doc?.club_id ? [doc.club_id] : [];
     const groups = Array.isArray(doc?.group_ids) ? doc.group_ids : [];
-    const modules = [...(Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : ['manhal'])];
+    const teach = roles.includes('circle_teacher'), circles = teach && Array.isArray(doc?.circle_ids) ? doc.circle_ids : [];
+    const modules = [...(Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : teach ? ['zad'] : ['manhal'])];
+    if (teach && !modules.includes('zad')) modules.push('zad');
     // مسؤول التكوين يعمل في مدرسة الرواحل، ومسؤول «هذه سبيلي» في مشروعها
     if (roles.includes('training') && !modules.includes('rawahil')) modules.push('rawahil');
     if (roles.includes('sabili_lead') && !modules.includes('sabili')) modules.push('sabili');
@@ -480,7 +504,7 @@ const Murtaqa = (() => {
     if (roles.some(r => r === 'activities' || r === 'awtad_lead') && !modules.includes('awtad')) modules.push('awtad');
     state.scope = {
       // المتابع المركزي: يرى الكلّ ويضيف ويعدّل في الكلّ، ويعتمد التقارير نهائيًّا
-      all: roles.includes('followup'), clubs, groups, modules,
+      all: roles.includes('followup'), clubs, groups, circles, modules,
       clubLevel: roles.some(r => CLUB_LEVEL.includes(r)),
       write: true
     };
@@ -1043,10 +1067,25 @@ const Murtaqa = (() => {
     let ayahs = 0; for (let g = 1; g <= N; g++) if (on[g]) ayahs++;
     return { q, qp, done, surahs, ayahs };
   }
-  const zadOk = (c) => okModule('zad') && (!c?.club_id || okClub(c.club_id));
-  // سجلّات ملتحق مرتّبة زمنيًّا من جلسات حلقته
+  // معلّم الحلقة لا يرى إلا حلقاته، ما لم تكن له صفة في النادي كلّه
+  const zadOk = (c) => okModule('zad') && (seesAll() || (!!c && (sc().circles.includes(c.id) || ((!has('circle_teacher') || sc().clubLevel) && okClub(c.club_id)))));
+  const zadCircles = async () => (await rowsOf('circles')).filter(zadOk);
+  // سجلّات طالب مرتّبة زمنيًّا من جلسات حلقته
   const zadRowsOf = (sid, cid, recs) => recs.filter(r => r.circle_id === cid && r.rows?.[sid]?.state)
     .sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => ({ date: r.date, session_id: r.id, ...r.rows[sid] }));
+  // الحلقة تُنشأ وتُعدَّل بصفة ناديها، والطالب بمن يكتب في حلقته (قديمها وجديدها)
+  async function zadGate(name, cur, body) {
+    needWrite();
+    const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k), no = () => { throw new Error('هذا خارج نطاق صلاحيتك'); };
+    if (name === 'circles') {
+      if (cur && !canCircle(cur.club_id)) no();
+      if (body && (!cur || has('club_id')) && !canCircle(S(body.club_id, 60))) { if (!S(body.club_id, 60) && okClubLead(state.user?.club_id)) throw new Error('اختر نادي الحلقة'); no(); }
+      return;
+    }
+    const cs = await rowsOf('circles'), at = (id) => cs.find(c => c.id === id);
+    if (cur && !(zadWrite(at(cur.circle_id)) || (seesAll() && !at(cur.circle_id)))) no();
+    if (body && (!cur || has('circle_id'))) { const c = at(S(body.circle_id, 60)); if (!c) throw new Error('اختر حلقة الطالب'); if (!zadWrite(c)) no(); }
+  }
   const accepted = (r) => PRESENT(r.state) && Array.isArray(r.hifz) && r.grade !== 'يُعاد';
   function zadSummary(st, circle, rows) {
     const rw = rwOf(circle), m0 = today().slice(0, 7) + '-01';
@@ -1125,6 +1164,7 @@ const Murtaqa = (() => {
         account_name: S(reqDoc?.name || curDoc?.account_name, 120) || undefined,
         role: roles[0], roles,
         club_id: S(body.club_id, 60) || seatClub || undefined, group_ids,
+        circle_ids: roles.includes('circle_teacher') && Array.isArray(body.circle_ids) ? body.circle_ids.map(String) : undefined,
         modules: Array.isArray(body.modules) ? body.modules : ['manhal'],
         status: body.status === 'suspended' ? 'suspended' : 'active',
         updated: today()
@@ -1159,13 +1199,15 @@ const Murtaqa = (() => {
       const clubScoped = entFields(name).some(f => f.k === 'club_id');
       if (p.length === 1 && method === 'GET') {
         let rows = await rowsOf(name);
-        if (clubScoped && !ENT[name].shared && !seesAll()) rows = rows.filter(r => okClub(r.club_id));
+        if (name === 'circles') rows = rows.filter(zadOk);
+        else if (name === 'students') { const vis = new Set((await zadCircles()).map(c => c.id)); rows = rows.filter(r => seesAll() || vis.has(r.circle_id)); }
+        else if (clubScoped && !ENT[name].shared && !seesAll()) rows = rows.filter(r => okClub(r.club_id));
         for (const k in q) if (q[k]) rows = rows.filter(r => String(r[k] || '') === q[k]);
         const key = entFields(name)[0]?.k || 'id';
         return rows.sort((a, b) => String(a[key] || '').localeCompare(String(b[key] || ''), 'ar'));
       }
       if (p.length === 1 && method === 'POST') {
-        needWriteIn(!clubScoped || okClub(S(body.club_id, 60)));
+        if (mod === 'zad') await zadGate(name, null, body); else needWriteIn(!clubScoped || okClub(S(body.club_id, 60)));
         const first = entFields(name)[0];
         if (first?.req && !S(body[first.k])) throw new Error(first.t + ' مطلوب');
         await docOf(name, uid()).set(entCheck(name, entSanitize(name, body)));
@@ -1173,13 +1215,19 @@ const Murtaqa = (() => {
       }
       if (p.length === 2 && method === 'PUT') {
         const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
-        needWriteIn(!clubScoped || (okClub(cur.club_id) && (body.club_id === undefined || okClub(S(body.club_id, 60)))));
+        if (mod === 'zad') await zadGate(name, cur, body); else needWriteIn(!clubScoped || (okClub(cur.club_id) && (body.club_id === undefined || okClub(S(body.club_id, 60)))));
         await docOf(name, p[1]).set(entCheck(name, entSanitize(name, body, cur)));
         return { ok: true };
       }
       if (p.length === 2 && method === 'DELETE') {
         const cur = await oneOf(name, p[1]);
-        needWriteIn(!clubScoped || (cur && okClub(cur.club_id)));
+        if (mod === 'zad') {
+          await zadGate(name, cur, null);
+          const ss = await rowsOf('circle_sessions');
+          if (name === 'circles' && ((await rowsOf('students')).some(x => x.circle_id === p[1]) || ss.some(x => x.circle_id === p[1])))
+            throw new Error('في الحلقة طلبة أو جلسات، فلا تُحذف. غيّر حالتها إلى «متوقّفة»، أو انقل طلبتها أوّلًا');
+          if (name === 'students' && ss.some(x => x.rows?.[p[1]]?.state)) throw new Error('له سجلّ تسميع، فلا يُحذف. غيّر حالته إلى «منقطع» ويبقى سجلّه');
+        } else needWriteIn(!clubScoped || (cur && okClub(cur.club_id)));
         await docOf(name, p[1]).delete(); return { ok: true };
       }
     }
@@ -1192,12 +1240,19 @@ const Murtaqa = (() => {
         let rows = await rowsOf(name);
         // مجموعة «lessons» تحمل لقاءات المدرسة وموادّ المكتبة معًا؛ مادّة المكتبة لها «module»
         if (name === 'lessons') rows = rows.filter(isMeeting);
+        else { const vis = new Set((await zadCircles()).map(c => c.id)); rows = rows.filter(r => seesAll() || vis.has(r.circle_id)); }
         for (const k in q) if (q[k]) rows = rows.filter(r => String(r[k] || '') === q[k]);
         return rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       }
       if (p.length === 1 && method === 'POST') {
         needWrite();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) throw new Error('التاريخ مطلوب');
+        if (name === 'circle_sessions') {
+          const c = await oneOf('circles', S(body.circle_id, 60)); if (!c) throw new Error('اختر الحلقة');
+          if (!zadWrite(c)) throw new Error('هذه الحلقة خارج نطاقك');
+          const same = (await rowsOf(name)).find(x => x.circle_id === c.id && x.date === body.date);   // جلسة اليوم نفسه تُفتح ولا تُكرَّر
+          if (same) return { ok: true, id: same.id, existed: true };
+        }
         const id = uid();
         const doc = { date: body.date, rows: {}, recorder: state.user.full_name };
         for (const k of ['title', 'track', 'presenter', 'reading', 'listening', 'notes', 'circle_id', 'cohort'])
@@ -1208,6 +1263,7 @@ const Murtaqa = (() => {
       }
       if (p.length === 2 && method === 'GET') {
         const d = await oneOf(name, p[1]); if (!d) throw new Error('السجلّ غير موجود');
+        if (d.circle_id && !zadOk(await oneOf('circles', d.circle_id))) throw new Error('هذه الحلقة خارج نطاقك');
         let people = await rowsOf(cfg.people);
         if (cfg.parent && d[cfg.parent]) people = people.filter(x => x[cfg.parent] === d[cfg.parent]);
         const has = (x) => !!d.rows?.[x.id]?.state;   // من سُجّل له شيء يبقى في الكشف ولو انقطع بعدها أو تغيّر فوجه
@@ -1219,6 +1275,7 @@ const Murtaqa = (() => {
       if (p.length === 2 && method === 'PUT') {
         needWrite();
         const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
+        if (cur.circle_id && !zadWrite(await oneOf('circles', cur.circle_id))) throw new Error('هذه الحلقة خارج نطاقك');
         const rows = { ...(cur.rows || {}) }, school = name === 'lessons', mineP = school ? new Set((await rowsOf('trainees')).filter(x => okClub(x.club_id)).map(x => x.id)) : null;
         for (const r of (body.rows || [])) {
           if (!r.person_id || (school && !mineP.has(r.person_id))) continue;
@@ -1242,6 +1299,7 @@ const Murtaqa = (() => {
       }
       if (p.length === 2 && method === 'DELETE') {
         needWrite();
+        if (name === 'circle_sessions' && !seesAll()) { const cur = await oneOf(name, p[1]); if (!zadWrite(await oneOf('circles', cur?.circle_id))) throw new Error('هذه الحلقة خارج نطاقك'); }
         if (name === 'lessons' && !seesAll()) {
           const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
           if (!isMeeting(cur) || !myLesson(cur)) throw new Error('هذا اللقاء أنشأه غير ناديك، فلا يُحذف من هنا');
@@ -1908,10 +1966,11 @@ const Murtaqa = (() => {
         return rows.filter(f).length;
       };
       const t = today();
-      if (okModule('zad')) out.zad = [[await cnt('circles', r => r.status !== 'متوقّفة'), 'حلقة'], [await cnt('students', r => r.status !== 'منقطع'), 'ملتحق']];
+      if (okModule('zad')) { const cs = await zadCircles(), vis = new Set(cs.map(c => c.id));
+        out.zad = [[cs.filter(c => c.status !== 'متوقّفة').length, 'حلقة'], [await cnt('students', r => r.status !== 'منقطع' && (seesAll() || vis.has(r.circle_id))), 'طالب']]; }
       if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
       if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], [await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']];
-      if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'ملتحق']];
+      if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'طالب']];
       if (okModule('awtad')) {
         const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && (okClub(a.club_id) || Murtaqa.office?.awCentral?.()));
         out.awtad = [[aw.filter(a => (a.end || a.start || '') >= t).length, 'نشاط قادم'],
@@ -1933,7 +1992,7 @@ const Murtaqa = (() => {
         const mine = out.filter(x => x.circle_id === c.id && x.status !== 'منقطع');
         const ss = recs.filter(r => r.circle_id === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
         const mrows = ss.filter(r => String(r.date).startsWith(m0)).flatMap(r => Object.values(r.rows || {})).filter(r => r.state);
-        return { id: c.id, name: c.name, teacher: c.teacher || null, riwaya: rwOf(c), status: c.status || 'نشطة', club: clubName(c.club_id),
+        return { id: c.id, name: c.name, teacher: c.teacher || null, riwaya: rwOf(c), status: c.status || 'نشطة', may: zadWrite(c), club: clubName(c.club_id),
           day: c.day || null, time: c.time || null, students: mine.length, quarters: mine.reduce((a, x) => a + x.quarters, 0),
           month: mine.reduce((a, x) => a + x.month, 0), month_ayahs: mine.reduce((a, x) => a + x.month_ayahs, 0),
           month_text: gainText(mine.reduce((a, x) => a + x.month, 0), mine.reduce((a, x) => a + x.month_ayahs, 0)),
@@ -1960,7 +2019,7 @@ const Murtaqa = (() => {
         const people = students.filter(x => x.circle_id === sess.circle_id && (x.status !== 'منقطع' || sess.rows?.[x.id]))
           .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
         const before = recs.filter(r => r.date < sess.date);
-        return { session: { id: sess.id, date: sess.date, notes: sess.notes || '', recorder: sess.recorder || '' },
+        return { may: zadWrite(circle), session: { id: sess.id, date: sess.date, notes: sess.notes || '', recorder: sess.recorder || '' },
           circle: { id: circle.id, name: circle.name, riwaya: rw, teacher: circle.teacher || null }, grades: ZAD_GRADES,
           rows: people.map(st => { const hist = zadRowsOf(st.id, st.circle_id, before);
             const sm = zadSummary(st, circle, hist);
@@ -1968,35 +2027,36 @@ const Murtaqa = (() => {
               suggest: zadSuggest(rw, hist), so_far: sm.text, last_hifz: sm.last_hifz }; }) };
       }
       if (method === 'PUT') {
-        needWrite();
-        const rows = { ...(sess.rows || {}) };
+        needWrite(); if (!zadWrite(circle)) throw new Error('هذه الحلقة خارج نطاقك');
+        const rows = {};
         for (const r of (body.rows || [])) {
-          if (!r.student_id) continue;
+          if (!r.student_id || !r.state) continue;   // من لم يُؤشَّر لا يُكتب غائبًا
           const hifz = cleanRange(rw, r.hifz), rev = cleanRange(rw, r.rev);
-          if (r.hifz && !hifz) throw new Error(`نطاق الحفظ غير صحيح عند ${S(r.name, 60) || 'أحد الملتحقين'}: راجع رقم الآية في رواية ${rw}`);
-          if (r.rev && !rev) throw new Error(`نطاق المراجعة غير صحيح عند ${S(r.name, 60) || 'أحد الملتحقين'}`);
+          if (r.hifz && !hifz) throw new Error(`نطاق الحفظ غير صحيح عند ${S(r.name, 60) || 'أحد الطلبة'}: راجع رقم الآية في رواية ${rw}`);
+          if (r.rev && !rev) throw new Error(`نطاق المراجعة غير صحيح عند ${S(r.name, 60) || 'أحد الطلبة'}`);
           rows[r.student_id] = clean({ state: ['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].includes(r.state) ? r.state : 'غائب',
             hifz: hifz || undefined, grade: hifz && ZAD_GRADES.includes(r.grade) ? r.grade : undefined,
             rev: rev || undefined, rgrade: rev && ZAD_GRADES.includes(r.rgrade) ? r.rgrade : undefined, note: S(r.note, 300) });
         }
-        const { id: _i, ...rest } = sess;
-        await docOf('circle_sessions', sess.id).set(clean({ ...rest, rows, notes: Object.prototype.hasOwnProperty.call(body, 'notes') ? S(body.notes, 1000) : sess.notes }));
+        // على أحدث نسخة: معلّمان في الحلقة لا يمحو أحدهما تسميع الآخر
+        await mutate('circle_sessions', sess.id, (cur) => { const { id: _i, ...rest } = cur || sess;
+          return clean({ ...rest, rows: { ...(rest.rows || {}), ...rows }, notes: Object.prototype.hasOwnProperty.call(body, 'notes') ? S(body.notes, 1000) : rest.notes }); });
         return { ok: true };
       }
     }
     if (p[0] === 'zad' && p[1] === 'student' && p[2]) {
       if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
-      const st = await oneOf('students', p[2]); if (!st) throw new Error('الملتحق غير موجود');
+      const st = await oneOf('students', p[2]); if (!st) throw new Error('الطالب غير موجود');
       const circle = await oneOf('circles', st.circle_id);
       if (!zadOk(circle)) throw new Error('هذه الحلقة خارج نطاقك');
       const rw = rwOf(circle);
       if (method === 'PUT') {
-        needWrite();
+        needWrite(); if (!zadWrite(circle)) throw new Error('هذه الحلقة خارج نطاقك');
         const next = { ...st }; delete next.id;
         if (Array.isArray(body.prior)) next.prior = [...new Set(body.prior.map(Number).filter(h => Number.isInteger(h) && h >= 1 && h <= 60))].sort((a, b) => a - b);
         if (Object.prototype.hasOwnProperty.call(body, 'member_id')) {
           const mid = S(body.member_id, 80);
-          if (mid) { const m = await oneOf('members', mid); if (!m || !okGroup(m.group_id)) throw new Error('المتربّي غير موجود في نطاقك'); }
+          if (mid && mid !== st.member_id) { const m = await oneOf('members', mid); if (!m || !okGroup(m.group_id)) throw new Error('المتربّي غير موجود في نطاقك'); }
           next.member_id = mid || undefined;
         }
         await docOf('students', st.id).set(clean(next));
@@ -2014,7 +2074,7 @@ const Murtaqa = (() => {
         const g = { month: m, name: monthName(m), quarters: dq, ayahs: da, text: gainText(dq, da) }; prev = c; return g; });
       const R = QR(rw);
       const member = st.member_id ? await oneOf('members', st.member_id) : null;
-      return { student: { id: st.id, full_name: st.full_name, status: st.status || 'نشط', memorized: st.memorized || null,
+      return { may: zadWrite(circle), student: { id: st.id, full_name: st.full_name, status: st.status || 'نشط', memorized: st.memorized || null,
           guardian_phone: st.guardian_phone || null, birth_date: st.birth_date || null, prior: st.prior || [] },
         circle: { id: circle.id, name: circle.name, teacher: circle.teacher || null, riwaya: rw }, summary: sm,
         map: { q: cov.q, qp: cov.qp, hizbStart: Array.from({ length: 60 }, (_, h) => { const g = R.quarters[h * 4];
@@ -2210,15 +2270,15 @@ const Murtaqa = (() => {
         for (const c of state.clubs.filter(x => okClub(x.id))) if (hit(c.name)) push('نادٍ', c.name, c.commune || '', 'clubs');
       }
       if (okModule('zad')) {
-        for (const c of (await rowsOf('circles')).filter(x => okClub(x.club_id))) if (hit(c.name)) push('حلقة', c.name, c.teacher || 'الزاد', 'zad');
-        for (const st of await rowsOf('students')) if (hit(st.full_name)) push('ملتحق بالزاد', st.full_name, 'الزاد', 'zad');
+        for (const c of (await zadCircles())) if (hit(c.name)) push('حلقة', c.name, c.teacher || 'الزاد', 'zad');
+        for (const st of await routeApi('GET', '/students', {}, {})) if (hit(st.full_name)) push('طالب في الزاد', st.full_name, 'الزاد', 'zad_student', st.id);
       }
       if (okModule('rawahil')) for (const t of (await rowsOf('trainees')).filter(x => okClub(x.club_id)))
         if (hit(t.full_name)) push('متكوّن', t.full_name, 'مدرسة الرواحل', 'rawahil');
       if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
         if (hit(m.title) || hit(m.owner)) push('ثغر', m.title, m.owner || 'هذه سبيلي', 'sabili');
       if (okModule('awtad')) for (const a of (await rowsOf('activities')).filter(x => x.project === 'awtad' && okClub(x.club_id))) if (hit(a.title)) push('نشاط', a.title, 'أوتاد', 'activity', a.id);
-      if (okModule('nour')) for (const c of await rowsOf('campers')) if (hit(c.full_name)) push('ملتحق بالنور', c.full_name, 'مركز النور', 'nour');
+      if (okModule('nour')) for (const c of await rowsOf('campers')) if (hit(c.full_name)) push('طالب في النور', c.full_name, 'مركز النور', 'nour');
       return res;
     }
 
@@ -2499,6 +2559,7 @@ const Murtaqa = (() => {
     { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'مهامّي', i: 'bell' },
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'متابعة المتربّين', i: 'check' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
+    { k: 'zad', t: 'حلقتي', i: 'mushaf', only: () => !state.admin && has('circle_teacher') },
     { k: 'members', t: 'المتربّون', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
     { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'التقارير والتقييم' },
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
@@ -2509,7 +2570,7 @@ const Murtaqa = (() => {
     { k: 'access', t: 'الصلاحيات', i: 'users', sec: 'الإدارة' },
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
-  const TABS = ['hub', 'inbox', 'dashboard', 'sessions'];   // والباقي كلّه في «المزيد»
+  const TABS = ['hub', 'inbox', 'dashboard', 'sessions', 'zad'];   // والباقي كلّه في «المزيد»
 
   /* عمل لم يُحفظ في الصفحة المفتوحة: hold({ save }) تُرجع أداة تعلّم التعديل والحفظ، ويُسأل صاحبها قبل الخروج.
      وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
@@ -2569,8 +2630,10 @@ const Murtaqa = (() => {
       const v = ['hub', 'inbox', 'tasks', ...OFF, 'roles', 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
       if (tg) v.push('tg'); if (duty) v.push('duty');
       for (const k of ['rawahil', 'sabili', 'awtad']) if (okModule(k)) v.push(k);
+      if (has('circle_teacher')) v.push('zad', 'zad_session', 'zad_student');
       return v;
     }
+    if (teacherOnly()) return ['hub', 'inbox', 'zad', 'zad_session', 'zad_student', 'tasks', 'visits', 'visit', 'roles', 'about', 'ops'];
     const v = ['hub', 'inbox', 'tasks', 'visits', 'visit', 'guide', 'activities', 'activity'];
     if (inOffice()) v.push(...OFF.filter(x => !v.includes(x)));
     if (tg) v.push('tg'); if (duty) v.push('duty');
@@ -2593,7 +2656,7 @@ const Murtaqa = (() => {
     let saved = {}; try { saved = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); } catch { /* لا تخزين */ }
     const main = new Set();
     if (state.admin || has('followup')) secs.forEach(x => main.add(x));
-    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead'].some(has)) { main.add('العمل التربوي'); main.add('التقارير والتقييم'); }
+    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead', 'circle_teacher'].some(has)) { main.add('العمل التربوي'); main.add('التقارير والتقييم'); }
     if (inOffice()) main.add('مكتب النادي');
     if (['mentor', 'assistant', 'module_lead'].some(has)) main.add('العلم والتحضير');
     const cur = (() => { let s0 = ''; for (const n of NAV) { if (n.sec) s0 = n.sec; if (n.k === state.view) return s0; } return ''; })();
@@ -2606,7 +2669,7 @@ const Murtaqa = (() => {
     const allow = allowedViews();
     // كلّ صفحة تتبع قسمها ولو لم يظهر أوّل القسم لصاحب الحساب؛ وتُطوى الأقسام البعيدة عن عمله، ويبقى فتحها بنقرة
     let secNow = '';
-    const items = NAV.map(n => { if (n.sec) secNow = n.sec; return { ...n, s: secNow }; }).filter(n => allow.includes(n.k));
+    const items = NAV.map(n => { if (n.sec) secNow = n.sec; return { ...n, s: secNow }; }).filter(n => allow.includes(n.k) && (!n.only || n.only()));
     const fold = navFold(items);
     let last = null;
     $('#nav').innerHTML = items.map(n => {
@@ -2623,7 +2686,7 @@ const Murtaqa = (() => {
       $$(`#nav button[data-in="${k}"]`).forEach(b => b.classList.toggle('nav-hid', open));
       try { const m = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); m[k] = open; localStorage.setItem('mq-navfold', JSON.stringify(m)); } catch { /* لا تخزين */ }
     });
-    $('#tabbar').innerHTML = TABS.filter(k => allow.includes(k)).map(k => {
+    $('#tabbar').innerHTML = TABS.filter(k => allow.includes(k) && (NAV.find(x => x.k === k).only?.() ?? true)).map(k => {
       const n = NAV.find(x => x.k === k);
       return `<button data-k="${k}">${icon(n.i)}<span>${n.t}</span></button>`;
     }).join('') + `<button data-more aria-haspopup="dialog">${icon('menu')}<span>المزيد</span></button>`;
@@ -2739,8 +2802,8 @@ const Murtaqa = (() => {
     paintMod(key, state.arg);
     document.documentElement.dataset.page = key;
     $$('#nav button').forEach(a => a.classList.toggle('active', a.dataset.k === key));
-    $$('#tabbar button[data-k]').forEach(a => a.classList.toggle('active', a.dataset.k === key));
-    $('#tabbar [data-more]')?.classList.toggle('active', !TABS.includes(key));
+    const tk = key.startsWith('zad_') ? 'zad' : key, onTab = $$('#tabbar button[data-k]').filter(a => a.classList.toggle('active', a.dataset.k === tk)).length;
+    $('#tabbar [data-more]')?.classList.toggle('active', !onTab);
     await refreshBadge();
     view.innerHTML = '<div class="boot"><div><div class="spin"></div><div class="muted">جارٍ التحميل…</div></div></div>';
     try { await routes[key](view, state.arg); }
@@ -3116,7 +3179,8 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   });
 
   return { dt, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
-    field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, normAr, finder,
+    field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
+    zadWrite, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, mutate, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

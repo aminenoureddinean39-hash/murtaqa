@@ -18,6 +18,14 @@ language sql stable security definer set search_path = public as $$
     or exists (select 1 from public.docs where org = o and path in (select 'groups/' || g from jsonb_array_elements_text(a->'group_ids') g) and data->>'club_id' = club);
 $$;
 
+-- الحلقة القرآنيّة: معلّمها، وصفات النادي في ناديها
+create or replace function public.murtaqa_ok_circle(o text, a jsonb, cid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(a->'roles' ? 'followup' or a->'circle_ids' ? cid
+    or (a->'roles' ?| array['club_manager', 'club_followup', 'module_lead'] and coalesce(a->>'club_id', '') <> ''
+      and a->>'club_id' = (select data->>'club_id' from public.docs where org = o and path = 'circles/' || cid)), false);
+$$;
+
 -- هل للمستخدم الحاليّ أن يكتب هذه الوثيقة (أو يحذفها)؟
 create or replace function public.murtaqa_may(o text, p text, d jsonb, del boolean default false) returns boolean
 language plpgsql stable security definer set search_path = public as $$
@@ -40,6 +48,10 @@ begin
     return public.murtaqa_manages_group(o, d->>'group_id') or (not del and not helper and public.murtaqa_ok_group(o, a, d->>'group_id'));
   elsif c = 'sessions' then
     return public.murtaqa_ok_group(o, a, d->>'group_id') and not (del and helper);
+  elsif c = 'circles' then   -- الحلقة نفسها لصفات ناديها؛ والتي لا نادي لها للإدارة والمتابع المركزي
+    return a->'roles' ?| array['club_manager', 'club_followup', 'module_lead'] and coalesce(a->>'club_id', '') <> '' and coalesce(a->>'club_id' = d->>'club_id', false);
+  elsif c in ('students', 'circle_sessions') then
+    return public.murtaqa_ok_circle(o, a, d->>'circle_id');
   elsif c in ('followups', 'member_notes') then
     select data->>'group_id' into g from public.docs where org = o and path = 'members/' || (d->>'member_id');
     return public.murtaqa_ok_group(o, a, g)
@@ -120,10 +132,10 @@ exception when others then return null;   -- تعذُّر السجلّ لا يم
 end $$;
 drop trigger if exists docs_z_audit_all on public.docs;
 create trigger docs_z_audit_all after insert or update on public.docs for each row
-  when (new.col in ('access', 'clubs', 'groups', 'config', 'guide', 'staff')) execute function public.murtaqa_audit();
+  when (new.col in ('access', 'clubs', 'groups', 'config', 'guide', 'staff', 'circles')) execute function public.murtaqa_audit();
 drop trigger if exists docs_z_audit_del on public.docs;
 create trigger docs_z_audit_del after delete on public.docs for each row
-  when (old.col in ('access', 'access_requests', 'clubs', 'groups', 'staff', 'members', 'sessions', 'axes', 'visits', 'activities', 'meetings', 'lessons')) execute function public.murtaqa_audit();
+  when (old.col in ('access', 'access_requests', 'clubs', 'groups', 'circles', 'students', 'circle_sessions', 'staff', 'members', 'sessions', 'axes', 'visits', 'activities', 'meetings', 'lessons')) execute function public.murtaqa_audit();
 
 create or replace function public.murtaqa_log(o text, n int default 100) returns jsonb
 language plpgsql stable security definer set search_path = public, auth as $$
@@ -147,6 +159,6 @@ begin
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-murtaqa-hook', s), timeout_milliseconds := 20000);
 end $$;
 
-revoke all on function public.murtaqa_ok_group(text, jsonb, text), public.murtaqa_ok_club(text, jsonb, text), public.murtaqa_may(text, text, jsonb, boolean),
+revoke all on function public.murtaqa_ok_group(text, jsonb, text), public.murtaqa_ok_club(text, jsonb, text), public.murtaqa_ok_circle(text, jsonb, text), public.murtaqa_may(text, text, jsonb, boolean),
   public.murtaqa_rules(), public.murtaqa_sees_note(text, text, jsonb), public.murtaqa_audit(), public.murtaqa_log(text, int), public.murtaqa_remind() from public, anon, authenticated;
 grant execute on function public.murtaqa_may(text, text, jsonb, boolean), public.murtaqa_sees_note(text, text, jsonb), public.murtaqa_log(text, int) to authenticated;

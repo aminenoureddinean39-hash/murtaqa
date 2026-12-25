@@ -1,4 +1,4 @@
-/* مُرتقى — الإدخال الجماعيّ للأفواج والمتربّين
+/* مُرتقى — الإدخال الجماعيّ للأفواج والمتربّين، وللحلقات القرآنيّة وطلبتها
    يلصق المستخدم قائمة من Excel أو من رسالة، فيقرؤها التطبيق ويعرضها عليه: ما الذي سيُضاف، وما المكرّر، وما ينقصه بيان.
    ولا يُحفظ شيء قبل موافقته، ويمكنه التراجع عن الدفعة بعد حفظها مباشرة. */
 (() => {
@@ -16,7 +16,7 @@
   // للمقارنة وحدها: تُهمل الحركات والهمزات والتاء المربوطة، فلا يضيع اسمٌ بسبب رسمه
   const norm = (v) => tidy(v).replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
   const normName = (v) => norm(v).replace(/(^| )ابن(?= )/g, '$1بن').replace(/(^| )عبد (?=ال)/g, '$1عبد');
-  const normGroup = (v) => normName(v).replace(/^(ال)?فوج /, '');
+  const normGroup = (v) => normName(v).replace(/^(ال)?(فوج|حلقه) /, '');
   const normClub = (v) => norm(v).replace(/^(ال)?نادي /, '');
 
   function cells(text, sep) {
@@ -90,6 +90,29 @@
       { k: 'notes', t: 'ملاحظات', h: ['ملاحظات', 'ملاحظة'] }
     ]
   };
+  F.students = [
+    { k: 'full_name', t: 'الاسم الكامل', h: [...F.members[0].h, 'الملتحق', 'اسم الملتحق', 'التلميذ', 'اسم التلميذ'] },
+    F.members[1],
+    { k: 'group', t: 'الحلقة', h: ['الحلقة', 'اسم الحلقة'] },
+    { k: 'club', t: 'النادي', h: ['النادي', 'اسم النادي'] },
+    F.members.find(f => f.k === 'birth_date'), F.members.find(f => f.k === 'guardian_phone'),
+    { k: 'memorized', t: 'المحفوظ عند الالتحاق', h: ['المحفوظ', 'الحفظ', 'مقدار الحفظ', 'المحفوظ عند الالتحاق'] },
+    { k: 'notes', t: 'ملاحظات', h: ['ملاحظات', 'ملاحظة'] }
+  ];
+  F.circles = [
+    { k: 'name', t: 'اسم الحلقة', h: ['الحلقة', 'اسم الحلقة', 'الاسم'] },
+    { k: 'club', t: 'النادي', h: ['النادي', 'اسم النادي'] },
+    { k: 'mentor', t: 'المعلّم', h: ['المعلم', 'اسم المعلم', 'الشيخ', 'المحفظ', 'المدرس'] },
+    { k: 'riwaya', t: 'الرواية', h: ['الرواية'] },
+    { k: 'meeting_day', t: 'الأيّام', h: ['الأيام', 'اليوم', 'أيام الحلقة', 'يوم الحلقة'] },
+    { k: 'meeting_time', t: 'التوقيت', h: ['الساعة', 'التوقيت', 'الوقت'] },
+    { k: 'place', t: 'المكان', h: ['المكان', 'المقر', 'المسجد'] },
+    { k: 'notes', t: 'ملاحظات', h: ['ملاحظات', 'ملاحظة'] }
+  ];
+  // قائمة أشخاص في فوج أو حلقة، أو قائمة أفواج أو حلقات في نادٍ
+  const ppl = (k) => k === 'members' || k === 'students', qur = (k) => k === 'circles' || k === 'students';
+  let circ = [];   // الحلقات التي يكتب فيها المستخدم، تُحمَّل عند الفتح
+  const isRiwaya = (v) => /ورش/.test(norm(v)) ? 'ورش' : /حفص/.test(norm(v)) ? 'حفص' : null;
   for (const k in F) for (const f of F[k]) f.hn = f.h.map(norm);
   const SERIAL = ['الرقم', 'رقم', 'ر', 'ت', 'ن', '#', 'العدد', 'الترتيب'].map(norm);
 
@@ -104,86 +127,96 @@
     const map = rows[0].map(() => ''), used = new Set();
     const give = (i, k) => { if (!map[i] && !used.has(k)) { map[i] = k; used.add(k); } };
     const vals = (i) => rows.map(r => r[i]).filter(Boolean), many = (i, fn) => { const v = vals(i); return v.length && v.filter(fn).length * 2 > v.length; };
-    const gset = new Set(M.state.groups.map(g => normGroup(g.name))), cset = new Set(M.state.clubs.map(c => normClub(c.name)));
+    const gset = new Set((qur(kind) ? circ : M.state.groups).map(g => normGroup(g.name))), cset = new Set(M.state.clubs.map(c => normClub(c.name)));
     rows[0].forEach((_, i) => {
-      if (many(i, v => /^[\d٠-٩]{1,3}$/.test(v)) && !(kind === 'groups' && i > 0)) map[i] = '-';
+      if (many(i, v => /^[\d٠-٩]{1,3}$/.test(v)) && !(!ppl(kind) && i > 0)) map[i] = '-';
       else if (many(i, v => cset.has(normClub(v)))) give(i, 'club');
-      else if (kind === 'members') {
+      else if (ppl(kind)) {
         if (many(i, date)) give(i, 'birth_date');
-        else if (many(i, isPhone)) give(i, used.has('guardian_phone') ? 'phone' : 'guardian_phone');
+        else if (many(i, isPhone)) give(i, used.has('guardian_phone') && kind === 'members' ? 'phone' : 'guardian_phone');
         else if (many(i, v => gset.has(normGroup(v)))) give(i, 'group');
-        else if (many(i, v => /سنه|ابتدايي|متوسط|ثانوي|جامع/.test(norm(v)))) give(i, 'school_level');
-      } else if (many(i, isLevel)) give(i, 'level');
-      else if (many(i, isGender)) give(i, 'gender');
+        else if (kind === 'members' && many(i, v => /سنه|ابتدايي|متوسط|ثانوي|جامع/.test(norm(v)))) give(i, 'school_level');
+      } else if (kind === 'circles' && many(i, isRiwaya)) give(i, 'riwaya');
+      else if (kind === 'circles' && many(i, v => M.daysIn(v).length)) give(i, 'meeting_day');
+      else if (kind === 'groups' && many(i, isLevel)) give(i, 'level');
+      else if (kind === 'groups' && many(i, isGender)) give(i, 'gender');
       else if (many(i, isDay)) give(i, 'meeting_day');
       else if (many(i, v => /^\d{1,2}([:.hس]\d{0,2})?$|^بعد |^قبل /.test(latin(v)))) give(i, 'meeting_time');
     });
     const rest = map.map((k, i) => k ? -1 : i).filter(i => i >= 0);
-    if (rest.length) give(rest[0], kind === 'members' ? 'full_name' : 'name');
+    if (rest.length) give(rest[0], ppl(kind) ? 'full_name' : 'name');
+    if (kind === 'circles' && rest.length > 1) give(rest[1], 'mentor');
     return { head: false, map: map.map(k => k || '-') };
   }
 
   /* ---------- الفحص ---------- */
   const cap = (v, n) => (tidy(v).slice(0, n) || null);
   const usableGroups = () => M.state.groups.filter(g => M.canManageGroup(g.id) && !M.clubOff(g.club_id));
-  const usableClubs = () => M.liveClubs().filter(c => M.canAddGroup(c.id));
+  const usableClubs = (kind) => M.liveClubs().filter(c => kind === 'circles' ? M.canCircle(c.id) : M.canAddGroup(c.id));
+  const parents = (kind) => kind === 'students' ? circ : usableGroups();
+  const seePriv = (kind, id) => kind === 'students' ? M.canSeeStudent(circ.find(c => c.id === id)) : M.canSeePrivate(id);
 
   function check(D, exist) {
+    const Q = qur(D.kind), W = Q ? 'حلقته' : 'فوجه', from = parents(D.kind);
     const col = Object.fromEntries(D.map.map((k, i) => [k, i]).filter(([k]) => k !== '-'));
     const body = D.head ? D.rows.slice(1) : D.rows, at = (r, k) => col[k] === undefined ? '' : r[col[k]];
     const need = new Map(), seen = new Set(), out = [];
-    const clubBy = (v) => { const hit = usableClubs().filter(c => normClub(c.name) === normClub(v)); return hit.length === 1 ? hit[0].id : null; };
+    const clubBy = (v) => { const hit = usableClubs(D.kind).filter(c => normClub(c.name) === normClub(v)); return hit.length === 1 ? hit[0].id : null; };
     body.forEach((r, i) => {
       const x = { i, warn: [], bad: '', data: {} };
-      if (D.kind === 'members') {
+      if (ppl(D.kind)) {
         const name = [unlist(at(r, 'full_name')), tidy(at(r, 'last_name'))].filter(Boolean).join(' ').slice(0, 120);
         x.title = name; const gt = tidy(at(r, 'group')), ct = tidy(at(r, 'club'));
         let gid = null;
         if (gt) {
           const key = 'g|' + normGroup(gt) + '|' + normClub(ct);
-          const cs = usableGroups().filter(g => normGroup(g.name) === normGroup(gt) && (!ct || normClub(M.clubName(g.club_id)) === normClub(ct)));
+          const cs = from.filter(g => normGroup(g.name) === normGroup(gt) && (!ct || normClub(M.clubName(g.club_id)) === normClub(ct)));
           if (cs.length === 1) gid = cs[0].id;
-          else { need.set(key, { key, label: gt + (ct ? ' — ' + ct : ''), many: cs.length > 1, opts: cs.length > 1 ? cs : usableGroups() }); gid = D.pick[key] || null; if (gid === 'skip') { x.skip = 1; gid = null; } }
+          else { need.set(key, { key, label: gt + (ct ? ' — ' + ct : ''), many: cs.length > 1, opts: cs.length > 1 ? cs : from }); gid = D.pick[key] || null; if (gid === 'skip') { x.skip = 1; gid = null; } }
         } else gid = D.group || null;
-        if (gid && !usableGroups().some(g => g.id === gid)) gid = null;
+        if (gid && !from.some(g => g.id === gid)) gid = null;
         x.gid = gid;
         if (!name) x.bad = 'بلا اسم';
         else if (!/[A-Za-z\u0621-\u064A]/.test(name)) x.bad = 'ليس اسمًا';
-        else if (x.skip) x.bad = 'تركتَ فوجه';
-        else if (!gid) x.bad = gt ? 'اختر فوجه أعلاه' : 'لم يُحدَّد فوجه';
+        else if (x.skip) x.bad = 'تركتَ ' + W;
+        else if (!gid) x.bad = gt ? `اختر ${W} أعلاه` : Q ? 'لم تُحدَّد حلقته' : 'لم يُحدَّد فوجه';
         else {
           const id = gid + '|' + normName(name);
-          if (exist.has(id)) x.bad = 'مسجَّل في الفوج من قبل';
+          if (exist.has(id)) x.bad = Q ? 'مسجَّل في الحلقة من قبل' : 'مسجَّل في الفوج من قبل';
           else if (seen.has(id)) x.bad = 'مكرّر في القائمة';
-          else { seen.add(id); if (exist.names.has(normName(name))) x.warn.push('الاسم نفسه في فوج آخر'); }
+          else { seen.add(id); if (exist.names.has(normName(name))) x.warn.push(Q ? 'الاسم نفسه في حلقة أخرى' : 'الاسم نفسه في فوج آخر'); }
           if (!name.includes(' ')) x.warn.push('اسم بلا لقب');
         }
         const bd = tidy(at(r, 'birth_date')), iso = bd ? date(bd) : null;
         if (bd && !iso) x.warn.push('تاريخ الميلاد غير مقروء، يُترك فارغًا');
         const ph = (k) => { const v = tidy(at(r, k)); if (!v) return null; const p = phone(v); if (!p || p.length < 8) x.warn.push('هاتف ناقص'); return p; };
         const priv = { birth_date: iso, guardian_phone: ph('guardian_phone'), phone: ph('phone'), address: cap(at(r, 'address'), 200) };
-        if (gid && !M.canSeePrivate(gid)) { if (Object.values(priv).some(Boolean)) x.hidden = 1; for (const k in priv) priv[k] = null; }
-        x.data = { full_name: name, group_id: gid, ...priv, school_level: cap(at(r, 'school_level'), 80), guardian_name: cap(at(r, 'guardian_name'), 120), notes: cap(at(r, 'notes'), 2000) };
+        if (gid && !seePriv(D.kind, gid)) { if (Object.values(priv).some(Boolean)) x.hidden = 1; for (const k in priv) priv[k] = null; }
+        x.data = Q ? { full_name: name, circle_id: gid, birth_date: priv.birth_date, guardian_phone: priv.guardian_phone, memorized: cap(at(r, 'memorized'), 200), status: 'نشط', notes: cap(at(r, 'notes'), 2000) }
+          : { full_name: name, group_id: gid, ...priv, school_level: cap(at(r, 'school_level'), 80), guardian_name: cap(at(r, 'guardian_name'), 120), notes: cap(at(r, 'notes'), 2000) };
       } else {
         const name = unlist(at(r, 'name')).slice(0, 120), ct = tidy(at(r, 'club')); x.title = name;
         let cid = null;
         if (ct) {
           cid = clubBy(ct); const key = 'c|' + normClub(ct);
-          if (!cid) { need.set(key, { key, club: 1, label: ct, opts: usableClubs() }); cid = D.pick[key] || null; if (cid === 'skip') { x.skip = 1; cid = null; } else if (cid === 'new') { x.newClub = ct; cid = 'new:' + normClub(ct); } }
+          if (!cid) { need.set(key, { key, club: 1, label: ct, opts: usableClubs(D.kind) }); cid = D.pick[key] || null; if (cid === 'skip') { x.skip = 1; cid = null; } else if (cid === 'new') { x.newClub = ct; cid = 'new:' + normClub(ct); } }
         } else cid = D.club || null;
         const lv = tidy(at(r, 'level')), level = lv ? isLevel(lv) : D.level || null;
         x.cid = cid;
         if (!name) x.bad = 'بلا اسم';
-        else if (x.skip) x.bad = 'تركتَ ناديه';
-        else if (!cid) x.bad = ct ? 'اختر ناديه أعلاه' : 'لم يُحدَّد ناديه';
-        else if (!level) x.bad = lv ? `مستوى غير معروف: ${lv}` : 'لم يُحدَّد مستواه';
-        else { const id = cid + '|' + normGroup(name); if (exist.has(id)) x.bad = 'موجود في النادي من قبل'; else if (seen.has(id)) x.bad = 'مكرّر في القائمة'; else seen.add(id); }
-        const dt = tidy(at(r, 'meeting_day')), day = dt ? isDay(dt) : null;
+        else if (x.skip) x.bad = Q ? 'تركتَ ناديها' : 'تركتَ ناديه';
+        else if (!cid) x.bad = Q ? (ct ? 'اختر ناديها أعلاه' : 'لم يُحدَّد ناديها') : ct ? 'اختر ناديه أعلاه' : 'لم يُحدَّد ناديه';
+        else if (!Q && !level) x.bad = lv ? `مستوى غير معروف: ${lv}` : 'لم يُحدَّد مستواه';
+        else { const id = cid + '|' + normGroup(name); if (exist.has(id)) x.bad = Q ? 'موجودة في النادي من قبل' : 'موجود في النادي من قبل'; else if (seen.has(id)) x.bad = Q ? 'مكرّرة في القائمة' : 'مكرّر في القائمة'; else seen.add(id); }
+        const dt = tidy(at(r, 'meeting_day')), day = Q ? cap(dt, 120) : dt ? isDay(dt) : null;
         if (dt && !day) x.warn.push('اليوم غير مقروء، يُترك فارغًا');
+        if (Q && dt && !M.daysIn(dt).length) x.warn.push('لم تُعرف الأيّام، فلا تذكير بها');
         const gt = tidy(at(r, 'gender')), gender = gt ? isGender(gt) : 'ذكور';
         if (gt && !gender) x.warn.push('الجنس غير مقروء، سُجّل «ذكور»');
-        x.data = { name, club_id: cid, level, gender: gender || 'ذكور', meeting_day: day, meeting_time: cap(at(r, 'meeting_time'), 40), place: cap(at(r, 'place'), 160), status: 'نشط', notes: cap(at(r, 'notes'), 2000) };
+        const rt = tidy(at(r, 'riwaya')), rw = isRiwaya(rt); if (rt && !rw) x.warn.push('الرواية غير مقروءة، سُجّلت «ورش»');
         x.mentor = cap(unlist(at(r, 'mentor')), 120);
+        x.data = Q ? { name, club_id: cid, teacher: x.mentor, riwaya: rw || 'ورش', day, time: cap(at(r, 'meeting_time'), 40), place: cap(at(r, 'place'), 160), status: 'نشطة', notes: cap(at(r, 'notes'), 2000) }
+          : { name, club_id: cid, level, gender: gender || 'ذكور', meeting_day: day, meeting_time: cap(at(r, 'meeting_time'), 40), place: cap(at(r, 'place'), 160), status: 'نشط', notes: cap(at(r, 'notes'), 2000) };
       }
       x.off = D.off.has(i); out.push(x);
     });
@@ -191,32 +224,39 @@
   }
   // ما في القاعدة الآن، لا ما في الذاكرة: قد يكون غيري أضاف قبل لحظات
   async function existing(kind) {
-    const list = await M.rowsOf(kind), s = new Set(list.map(m => kind === 'members' ? m.group_id + '|' + normName(m.full_name) : m.club_id + '|' + normGroup(m.name)));
-    s.names = new Set(kind === 'members' ? list.map(m => normName(m.full_name)) : []); s.list = list; return s;
+    const list = await M.rowsOf(kind), s = new Set(list.map(m => ppl(kind) ? (m.group_id || m.circle_id) + '|' + normName(m.full_name) : m.club_id + '|' + normGroup(m.name)));
+    s.names = new Set(ppl(kind) ? list.map(m => normName(m.full_name)) : []); s.list = list; return s;
   }
 
   /* ---------- الواجهة ---------- */
-  const T = { members: { t: 'إدخال المتربّين جماعيًّا', one: 'متربٍّ' }, groups: { t: 'إدخال الأفواج جماعيًّا', one: 'فوج' } };
-  const cnt = (kind, n) => kind === 'members' ? M.memCount(n) : M.countAr(n, 'فوج واحد', 'فوجان', 'أفواج', 'فوجًا');
+  const T = { members: { t: 'إدخال المتربّين جماعيًّا', one: 'متربٍّ' }, groups: { t: 'إدخال الأفواج جماعيًّا', one: 'فوج' },
+    students: { t: 'إدخال طلبة الحلقات جماعيًّا' }, circles: { t: 'إدخال الحلقات جماعيًّا' } };
+  const cnt = (kind, n) => kind === 'members' ? M.memCount(n) : kind === 'students' ? M.countAr(n, 'طالب واحد', 'طالبان', 'طلبة', 'طالبًا') : kind === 'circles' ? M.countAr(n, 'حلقة واحدة', 'حلقتان', 'حلقات', 'حلقة') : M.countAr(n, 'فوج واحد', 'فوجان', 'أفواج', 'فوجًا');
   const drafts = {};   // ما لُصق ولم يُحفظ يبقى إن أُغلقت النافذة خطأً
   const opts = (list, cur, first) => `<option value="">${esc(first)}</option>` + list.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
-  const gOpts = (list) => list.map(g => ({ v: g.id, t: `${g.name} — ${M.clubName(g.club_id)}` }));
+  const gOpts = (list) => list.map(g => ({ v: g.id, t: g.club_id ? `${g.name} — ${M.clubName(g.club_id)}` : g.name }));
   const SAMPLE = { members: ['الاسم الكامل', 'الفوج', 'النادي', 'تاريخ الميلاد', 'المستوى الدراسي', 'اسم الوليّ', 'هاتف الوليّ'],
-    groups: ['الفوج', 'النادي', 'المستوى', 'يوم اللقاء', 'الساعة', 'المكان', 'المربّي'] };
+    groups: ['الفوج', 'النادي', 'المستوى', 'يوم اللقاء', 'الساعة', 'المكان', 'المربّي'],
+    students: ['الاسم الكامل', 'الحلقة', 'تاريخ الميلاد', 'هاتف الوليّ', 'المحفوظ عند الالتحاق'], circles: ['الحلقة', 'النادي', 'المعلّم', 'الرواية', 'الأيّام', 'التوقيت', 'المكان'] };
 
-  function open(kind, preset) {
-    if (!on() || !(kind === 'members' ? M.canAddMembers() : M.canAddGroup())) return;
+  async function open(kind, preset) {
+    if (!on()) return;
+    if (qur(kind)) circ = (await M.api.get('/circles')).filter(c => M.zadWrite(c) && c.status !== 'متوقّفة');
+    const P = ppl(kind), one = kind === 'students' ? 'الحلقة' : 'الفوج', W = qur(kind) ? 'مكتوبة' : 'مكتوب';
+    if (!(kind === 'members' ? M.canAddMembers() : kind === 'students' ? circ.length || M.canAddCircle() : kind === 'circles' ? M.canAddCircle() : M.canAddGroup())) return;
+    if (kind === 'students' && !circ.length) return toast('أضف الحلقات أوّلًا، ثمّ طلبتها', 'err');
     if (kind === 'members' && !usableGroups().length) return toast('أضف الأفواج أوّلًا، ثمّ متربّيها', 'err');
     const d = drafts[kind] ||= { text: '', group: '', club: '', level: '' };
-    if (preset && usableGroups().some(g => g.id === preset)) d.group = preset;
+    if (preset && parents(kind).some(g => g.id === preset)) d.group = preset;
+    if (kind === 'students' && circ.length === 1) d.group = circ[0].id;   // معلّم حلقة واحدة
     modal({ title: T[kind].t, wide: true,
       body: `<div class="field"><label for="f_text">الصق القائمة هنا</label>
-          <textarea id="f_text" name="text" style="min-height:11rem" placeholder="${kind === 'members' ? 'انسخ الأعمدة من Excel، أو اكتب اسمًا في كلّ سطر' : 'انسخ الأعمدة من Excel، أو اكتب فوجًا في كلّ سطر'}">${esc(d.text)}</textarea></div>
+          <textarea id="f_text" name="text" style="min-height:11rem" placeholder="${P ? 'انسخ الأعمدة من Excel، أو اكتب اسمًا في كلّ سطر' : kind === 'circles' ? 'انسخ الأعمدة من Excel، أو اكتب حلقة في كلّ سطر' : 'انسخ الأعمدة من Excel، أو اكتب فوجًا في كلّ سطر'}">${esc(d.text)}</textarea></div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:-.2rem 0 .8rem"><label class="btn-2 btn-s" style="cursor:pointer">${icon('clip')} ملفّ CSV<input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-file hidden></label>
           <button type="button" class="btn-link" data-tpl>تنزيل نموذج فارغ</button></div>
-        ${kind === 'members' ? `<div class="field"><label for="f_group">إن لم يكن الفوج مكتوبًا في القائمة، فالأسماء كلّها في</label><select id="f_group" name="group">${opts(gOpts(usableGroups()), d.group, '— الفوج مكتوب في القائمة —')}</select></div>`
-          : `<div class="row"><div class="field"><label for="f_club">النادي إن لم يُكتب</label><select id="f_club" name="club">${opts(usableClubs().map(c => ({ v: c.id, t: c.name })), d.club, '— مكتوب في القائمة —')}</select></div>
-            <div class="field"><label for="f_level">المستوى إن لم يُكتب</label><select id="f_level" name="level">${opts(LEVELS.map(x => ({ v: x, t: x })), d.level, '— مكتوب في القائمة —')}</select></div></div>`}
+        ${P ? `<div class="field"><label for="f_group">إن لم ${qur(kind) ? 'تكن' : 'يكن'} ${one} ${W}${qur(kind) ? '' : 'ًا'} في القائمة، فالأسماء كلّها في</label><select id="f_group" name="group">${opts(gOpts(parents(kind)), d.group, `— ${one} ${W} في القائمة —`)}</select></div>`
+          : `<div class="row"><div class="field"><label for="f_club">النادي إن لم يُكتب</label><select id="f_club" name="club">${opts(usableClubs(kind).map(c => ({ v: c.id, t: c.name })), d.club, '— مكتوب في القائمة —')}</select></div>
+            ${kind === 'circles' ? '' : `<div class="field"><label for="f_level">المستوى إن لم يُكتب</label><select id="f_level" name="level">${opts(LEVELS.map(x => ({ v: x, t: x })), d.level, '— مكتوب في القائمة —')}</select></div>`}</div>`}
         <p class="muted" style="font-size:.82rem;margin:0">الأعمدة بأيّ ترتيب، وسطر العناوين يُعرف وحده. وسترى كلّ شيء قبل أن يُحفظ.</p>`,
       onOpen: (b) => {
         const keep = () => Object.assign(d, M.vals(b));
@@ -228,7 +268,7 @@
           if (t.includes('\uFFFD')) t = new TextDecoder('windows-1256').decode(buf);
           $('[name=text]', b).value = t; keep();
         };
-        $('[data-tpl]', b).onclick = () => M.saveFile(kind === 'members' ? 'نموذج-المتربّين.csv' : 'نموذج-الأفواج.csv', '\uFEFF' + SAMPLE[kind].join(';') + '\r\n');
+        $('[data-tpl]', b).onclick = () => M.saveFile({ members: 'نموذج-المتربّين.csv', groups: 'نموذج-الأفواج.csv', students: 'نموذج-الطلبة.csv', circles: 'نموذج-الحلقات.csv' }[kind], '\uFEFF' + SAMPLE[kind].join(';') + '\r\n');
       },
       actions: [{ label: 'عرض القائمة', run: async (b) => {
         Object.assign(d, M.vals(b));
@@ -240,24 +280,24 @@
   }
 
   function review(D, ex) {
-    const kind = D.kind, nm = kind === 'members' ? 'full_name' : 'name';
+    const kind = D.kind, P = ppl(kind), Q = qur(kind), par = Q ? 'الحلقة' : 'الفوج', nm = P ? 'full_name' : 'name';
     const draw = (b) => {
       const R = check(D, ex), skip = R.rows.length - R.go.length, hid = R.go.filter(x => x.hidden).length, warn = R.go.filter(x => x.warn.length).length;
       const shown = D.all ? R.rows : [...R.rows].sort((a, z) => (z.bad ? 1 : 0) - (a.bad ? 1 : 0) || a.i - z.i).slice(0, 60);
-      const facts = (x) => (kind === 'members' ? [x.data.birth_date && M.dt(x.data.birth_date), x.data.school_level, x.data.guardian_name && 'وليّه ' + x.data.guardian_name, x.data.guardian_phone, x.data.phone]
-        : [x.data.level, x.data.gender === 'إناث' && 'إناث', x.data.meeting_day, x.data.meeting_time, x.data.place, x.mentor && 'المربّي ' + x.mentor]).filter(Boolean).join(' · ');
-      const where = (x) => kind === 'members' ? (x.gid ? M.groupOf(x.gid)?.name : '—') : x.newClub ? x.newClub + ' (جديد)' : x.cid ? M.clubName(x.cid) : '—';
+      const facts = (x) => (P ? [x.data.birth_date && M.dt(x.data.birth_date), x.data.school_level, x.data.guardian_name && 'وليّه ' + x.data.guardian_name, x.data.guardian_phone, x.data.phone, x.data.memorized && 'محفوظه ' + x.data.memorized]
+        : Q ? [x.mentor && 'المعلّم ' + x.mentor, x.data.riwaya, x.data.day, x.data.time, x.data.place] : [x.data.level, x.data.gender === 'إناث' && 'إناث', x.data.meeting_day, x.data.meeting_time, x.data.place, x.mentor && 'المربّي ' + x.mentor]).filter(Boolean).join(' · ');
+      const where = (x) => P ? (x.gid ? parents(kind).find(g => g.id === x.gid)?.name : '—') : x.newClub ? x.newClub + ' (جديد)' : x.cid ? M.clubName(x.cid) : '—';
       b.innerHTML = `
         <p style="margin-top:0" data-sum><b>${R.go.length ? 'سيُضاف ' + cnt(kind, R.go.length) : 'لا شيء يُضاف بعد'}</b>${skip ? ` <span class="muted">· يُترك ${skip}</span>` : ''}${warn ? ` <span class="muted">· فيه ملاحظة ${warn}</span>` : ''}</p>
-        ${hid ? '<div class="msg">الهواتف والعناوين وتواريخ الميلاد لن تُحفظ: يكتبها مربّي الفوج أو رئيس النادي أو الإدارة.</div>' : ''}
-        ${R.need.length ? `<div class="card flat" style="margin-bottom:.8rem"><h3 style="margin-top:0">${kind === 'members' ? 'أفواج لم يعرفها التطبيق' : 'نوادٍ لم يعرفها التطبيق'}</h3>
+        ${hid ? '<div class="msg">الهواتف والعناوين وتواريخ الميلاد لن تُحفظ: يكتبها ' + (Q ? 'معلّم الحلقة' : 'مربّي الفوج') + ' أو رئيس النادي أو الإدارة.</div>' : ''}
+        ${R.need.length ? `<div class="card flat" style="margin-bottom:.8rem"><h3 style="margin-top:0">${P ? (Q ? 'حلقات' : 'أفواج') + ' لم يعرفها التطبيق' : 'نوادٍ لم يعرفها التطبيق'}</h3>
           ${R.need.map(n => `<div class="field"><label>«${esc(n.label)}»${n.many ? ' <span class="muted">في أكثر من نادٍ</span>' : ''}</label><select data-need="${esc(n.key)}">
             ${opts([...(n.club ? n.opts.map(c => ({ v: c.id, t: c.name })) : gOpts(n.opts)), ...(n.club && M.canEditClubs() ? [{ v: 'new', t: '+ أنشئ ناديًا بهذا الاسم' }] : []), { v: 'skip', t: 'اتركه ولا تُدخله' }], D.pick[n.key], '— اختر —')}</select></div>`).join('')}</div>` : ''}
         <details ${D.map.includes(nm) && D.map.filter(k => k === '-').length < 2 ? '' : 'open'} style="margin-bottom:.8rem"><summary>الأعمدة كما فهمها التطبيق</summary>
           <div class="grid g3" style="margin-top:.6rem">${D.map.map((k, i) => `<div class="field"><label>${esc(D.rows[D.head ? 1 : 0]?.[i] || D.rows[0][i] || 'عمود ' + (i + 1))}</label>
             <select data-col="${i}">${opts(F[kind].map(f => ({ v: f.k, t: f.t })), k, '— لا تُدخله —')}</select></div>`).join('')}</div>
           <label style="display:flex;gap:.5rem;align-items:center;font-size:.86rem"><input type="checkbox" data-head style="width:auto" ${D.head ? 'checked' : ''}> السطر الأوّل عناوين</label></details>
-        <div class="tw"><table class="lite"><thead><tr><th></th><th>${kind === 'members' ? 'الاسم' : 'الفوج'}</th><th>${kind === 'members' ? 'الفوج' : 'النادي'}</th><th>البيانات</th><th>الحال</th></tr></thead><tbody>
+        <div class="tw"><table class="lite"><thead><tr><th></th><th>${P ? 'الاسم' : par}</th><th>${P ? par : 'النادي'}</th><th>البيانات</th><th>الحال</th></tr></thead><tbody>
           ${shown.map(x => `<tr${x.bad || x.off ? ' style="opacity:.65"' : ''}><td><input type="checkbox" style="width:auto" data-row="${x.i}" aria-label="إدخال ${esc(x.title)}" ${x.bad ? 'disabled' : x.off ? '' : 'checked'}></td>
             <td><b>${esc(x.title || '—')}</b></td><td>${esc(where(x))}</td><td class="muted" style="font-size:.8rem">${esc(facts(x)) || '—'}</td>
             <td>${x.bad ? `<span class="tag bad">${esc(x.bad)}</span>` : x.warn.length ? `<span class="tag warn">${esc(x.warn.join('، '))}</span>` : '<span class="tag ok">جاهز</span>'}</td></tr>`).join('')}</tbody></table></div>
@@ -282,7 +322,11 @@
   async function save(kind, go, progress) {
     M.needWrite();
     const made = { [kind]: [] };
-    if (kind === 'members') {
+    if (kind === 'students') {
+      if (go.some(x => !M.zadWrite(circ.find(c => c.id === x.gid)))) throw new Error('هذا خارج نطاق صلاحيتك');
+      const items = go.map(x => ({ id: M.uid(), data: M.clean(x.data) }));
+      await M.setMany('students', items, progress); made.students = items.map(i => i.id);
+    } else if (kind === 'members') {
       if (!M.canAddMembers() || go.some(x => !M.canManageGroup(x.gid))) throw new Error('هذا خارج نطاق صلاحيتك');
       const used = [...await M.rowsOf('members')], items = [];
       for (const x of go) { const code = await M.newCode(used); used.push({ code });
@@ -291,29 +335,31 @@
     } else {
       const fresh = new Map(go.filter(x => x.newClub).map(x => [x.cid, { id: M.uid(), data: { name: x.newClub.slice(0, 120) } }]));
       if (fresh.size && !M.canEditClubs()) throw new Error('إضافة النوادي للإدارة والمتابع المركزي');
-      if (go.some(x => !x.newClub && !M.canAddGroup(x.cid))) throw new Error('هذا خارج نطاق صلاحيتك');
+      if (go.some(x => !x.newClub && !(kind === 'circles' ? M.canCircle : M.canAddGroup)(x.cid))) throw new Error('هذا خارج نطاق صلاحيتك');
       if (fresh.size) { await M.setMany('clubs', [...fresh.values()]); made.clubs = [...fresh.values()].map(c => c.id); }
       const items = go.map(x => ({ id: M.uid(), data: M.clean({ ...x.data, club_id: fresh.get(x.cid)?.id || x.cid }) }));
-      await M.setMany('groups', items, progress); made.groups = items.map(i => i.id);
-      const staff = go.map((x, i) => x.mentor && { id: M.uid(), data: { name: x.mentor, role: 'مربٍّ', group_id: items[i].id } }).filter(Boolean);
+      await M.setMany(kind, items, progress); made[kind] = items.map(i => i.id);
+      const staff = kind === 'circles' ? [] : go.map((x, i) => x.mentor && { id: M.uid(), data: { name: x.mentor, role: 'مربٍّ', group_id: items[i].id } }).filter(Boolean);
       if (staff.length) { await M.setMany('staff', staff); made.staff = staff.map(i => i.id); }
     }
     return made;
   }
 
   function finish(kind, made) {
-    const n = made[kind].length, can = kind === 'members' || M.state.admin;   // حذف الأفواج للإدارة وحدها
+    const n = made[kind].length, can = ppl(kind) || kind === 'circles' || M.state.admin;   // حذف الأفواج للإدارة وحدها
     modal({ title: 'تمّ الحفظ', body: `<p style="margin-top:0">أُضيف <b>${cnt(kind, n)}</b>${made.staff ? `، ومعها أسماء ${made.staff.length} من المربّين` : ''}${made.clubs ? `، و${made.clubs.length === 1 ? 'نادٍ جديد' : made.clubs.length + ' نوادٍ جديدة'}` : ''}.</p>
         ${kind === 'groups' ? '<p>والخطوة التالية: أدخل المتربّين، ثمّ اكتب بريد كلّ مربٍّ في «الطاقم» ليُربط بفوجه.</p>' : ''}
+        ${kind === 'circles' ? '<p>والخطوة التالية: أدخل الطلبة، ثمّ أسند كلّ حلقة إلى حساب معلّمها من «الصلاحيات».</p>' : ''}
         ${can ? '<p class="muted" style="margin-bottom:0;font-size:.84rem">إن أخطأت القائمة فتراجع الآن: يُحذف ما أُضيف في هذه الدفعة وحدها.</p>' : ''}`,
-      actions: [...(kind === 'groups' ? [{ label: 'إدخال المتربّين', run: async () => { setTimeout(() => open('members')); } }] : []),
+      actions: [...(kind === 'circles' ? [{ label: 'إدخال الطلبة', run: async () => { setTimeout(() => open('students')); } }] : []),
+        ...(kind === 'groups' ? [{ label: 'إدخال المتربّين', run: async () => { setTimeout(() => open('members')); } }] : []),
         ...(can ? [{ label: 'تراجع عن الدفعة', cls: 'btn-danger', run: async () => {
           // لا يُتراجع عن شيء بدأ العمل عليه بعد حفظه
-          const ids = new Set(made[kind]), ses = await M.rowsOf('sessions');
-          const busy = kind === 'members' ? ses.some(s => Object.keys(s.rows || {}).some(k => ids.has(k)))
+          const ids = new Set(made[kind]), ses = await M.rowsOf(qur(kind) ? 'circle_sessions' : 'sessions');
+          const busy = kind === 'circles' ? ses.some(s => ids.has(s.circle_id)) || (await M.rowsOf('students')).some(m => ids.has(m.circle_id)) : ppl(kind) ? ses.some(s => Object.keys(s.rows || {}).some(k => ids.has(k)))
             : ses.some(s => ids.has(s.group_id)) || (await M.rowsOf('members')).some(m => ids.has(m.group_id));
           if (busy) throw new Error('بدأ العمل على هذه الدفعة، فلا يُتراجع عنها كلّها. احذف ما أخطأت فيه من «تعديل»');
-          for (const c of ['staff', 'members', 'groups', 'clubs']) for (let i = 0; i < (made[c] || []).length; i += 6)
+          for (const c of ['staff', 'members', 'students', 'circles', 'groups', 'clubs']) for (let i = 0; i < (made[c] || []).length; i += 6)
             await Promise.all(made[c].slice(i, i + 6).map(id => M.docOf(c, id).delete()));
           await M.loadRefs(); M.render(); toast('حُذفت الدفعة'); } }] : [])] });
   }

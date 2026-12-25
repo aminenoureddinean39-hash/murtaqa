@@ -149,7 +149,7 @@
 
   /* البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد) في جدول مستقلّ في الخادم (web-src/private.sql):
      تصل مدموجةً في وثائقها لمن يحقّ له وحده، وتُرسل عند الحفظ في مفتاح _pii فيعزلها الخادم. */
-  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
+  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
   const loadPriv = async (col, path = null) => (PRIV[col] ? await rest('POST', 'rpc/murtaqa_private', { body: { o: org, c: col, p: path } }) : null) || {};
   const splitPriv = (col, data) => {
     if (!PRIV[col]) return data;
@@ -581,8 +581,8 @@
   // الصفات من التطبيق نفسه، فلا تتخلّف القائمة عنه. ومن عمله في نادٍ لا يُضاف بلا ناديه
   const roleT = (r) => Murtaqa.ROLES[r] || r;
   const needClub = (r) => [...Murtaqa.CLUB_HEADS, ...Murtaqa.OFFICE_ROLES].includes(r);
-  const noClub = (r) => ['admin', 'followup', 'awtad_lead', 'raheel'].includes(r);
-  const roleMods = (r) => r === 'club_manager' ? ['manhal', 'awtad'] : r === 'awtad_lead' ? ['awtad'] : ['followup', 'admin'].includes(r) ? Object.keys(Murtaqa.MODULE_KEYS) : ['manhal'];
+  const noClub = (r) => ['admin', 'followup', 'awtad_lead', 'raheel', 'circle_teacher'].includes(r);
+  const roleMods = (r) => r === 'club_manager' ? ['manhal', 'awtad'] : r === 'awtad_lead' ? ['awtad'] : r === 'circle_teacher' ? ['zad'] : ['followup', 'admin'].includes(r) ? Object.keys(Murtaqa.MODULE_KEYS) : ['manhal'];
   async function orgCards(el) {
     const o = curOrg();
     const list = orgs.map(x => `<li><button type="button" class="${x.id === org ? '' : 'btn-2 '}btn-s" data-sw="${esc(x.id)}" ${x.id === org ? 'disabled' : ''}>${x.id === org ? 'الحاليّة' : 'انتقل'}</button>
@@ -622,6 +622,7 @@
       });
       return;
     }
+    const circles = o.id === org ? (await Murtaqa.rowsOf('circles').catch(() => [])).filter(c => c.status !== 'متوقّفة') : [];
     const link = location.origin + location.pathname + '?join=' + i.code;
     el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">إدارة «${esc(i.name)}»</h3>
       ${i.owner ? `<form data-ren class="mq-row"><label style="flex:1">اسم المنظومة<input name="nm" maxlength="120" value="${esc(i.name)}"></label><button class="btn-2">حفظ</button></form>` : ''}
@@ -632,7 +633,8 @@
       <p class="muted" style="font-size:.82rem;margin:0 0 .4rem">حين يدخل صاحب هذا البريد (بعد تأكيده) يجد نفسه في المنظومة بالصفة التي اخترتها، دون انتظار.</p>
       <form data-inv class="mq-row"><input name="mail" type="email" dir="ltr" required placeholder="name@example.com" style="flex:2">
         <select name="role" aria-label="الصفة" style="flex:1">${['mentor', ...Murtaqa.ROLE_ORDER.filter(r => r !== 'mentor')].map(k => `<option value="${k}">${esc(roleT(k))}</option>`).join('')}</select>
-        <select name="club" aria-label="النادي" style="flex:1"><option value="">— اختر ناديه —</option>${o.id === org ? Murtaqa.liveClubs().map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') : ''}</select><button>إضافة</button></form>
+        <select name="club" aria-label="النادي" style="flex:1"><option value="">— اختر ناديه —</option>${o.id === org ? Murtaqa.liveClubs().map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') : ''}</select>
+        <select name="circle" aria-label="الحلقة" style="flex:1" hidden><option value="">— اختر حلقته —</option>${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.teacher ? ' — ' + esc(c.teacher) : ''}</option>`).join('')}</select><button>إضافة</button></form>
       <p class="muted" data-hint style="font-size:.8rem;margin:.3rem 0"></p>
       <ul class="mq-orgs">${(i.invites || []).map(v => `<li><button type="button" class="btn-2 btn-s" data-rm="${esc(v.email)}">إلغاء</button>
         <span dir="ltr">${esc(v.email)}</span> <span class="muted">· ${v.data?.seat ? 'مقعد مربٍّ في فوجه' : esc(roleT(v.data?.role) + (v.data?.club_id ? ' في ' + Murtaqa.clubName(v.data.club_id) : needClub(v.data?.role) ? ' (بلا نادٍ: ألغِه وأضفه من جديد)' : ''))} · لم يدخل بعد</span></li>`).join('')}</ul></div>`;
@@ -642,12 +644,15 @@
     $('[data-ren]', el)?.addEventListener('submit', async (e) => { e.preventDefault();
       try { await rpc('murtaqa_org_rename', { o: o.id, nm: e.target.nm.value }); note('حُفظ الاسم'); orgs = await rpc('murtaqa_my_orgs'); } catch (x) { note(x.message, 'err'); } });
     const inv = $('[data-inv]', el), hint = () => { const r = inv.role.value; inv.club.hidden = noClub(r); if (noClub(r)) inv.club.value = '';
+      inv.circle.hidden = r !== 'circle_teacher'; if (inv.circle.hidden) inv.circle.value = '';
       $('[data-hint]', el).textContent = r === 'mentor' || r === 'assistant' ? 'الأفضل للمربّي ومساعده أن يُكتب بريده في فوجه («الطاقم» ← «تعديل»)، فيُربط بفوجه مباشرة. ومن أُضيف من هنا تختار له فوجه من «الصلاحيات» بعد دخوله.'
+        : r === 'circle_teacher' ? (circles.length ? 'يدخل فيجد حلقته أمامه مباشرة.' : 'أنشئ الحلقة أوّلًا في «الزاد»، ثمّ أضف بريد معلّمها.')
         : r === 'module_lead' ? 'بعد دخوله حدّد مشروعه من «الصلاحيات».' : r === 'admin' ? 'هذه الصفة تفتح كلّ شيء؛ لا تعطها إلا لمن تعرفه وتأتمنه.' : ''; };
     inv.role.onchange = hint; hint();
     inv.onsubmit = async (e) => { e.preventDefault(); const f = e.target, r = f.role.value;
       if (needClub(r) && !f.club.value) return note('هذه الصفة تعمل في نادٍ بعينه: اختر النادي', 'err');
-      try { await rpc('murtaqa_invite', { o: o.id, mail: f.mail.value, roles: [r], club: f.club.value || null, mods: roleMods(r) }); note('أُضيف البريد'); adminCard(el, o); } catch (x) { note(x.message, 'err'); } };
+      if (r === 'circle_teacher' && !f.circle.value) return note('اختر حلقة المعلّم', 'err');
+      try { await rpc('murtaqa_invite', { o: o.id, mail: f.mail.value, roles: [r], club: f.club.value || null, ...(f.circle.value ? { circle: f.circle.value } : {}), mods: roleMods(r) }); note('أُضيف البريد'); adminCard(el, o); } catch (x) { note(x.message, 'err'); } };
     el.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
       try { await rpc('murtaqa_uninvite', { o: o.id, mail: b.dataset.rm }); adminCard(el, o); } catch (x) { note(x.message, 'err'); } });
   }

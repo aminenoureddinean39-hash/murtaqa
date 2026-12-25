@@ -3,6 +3,7 @@
 // - POST {op:'test'}      : إشعار تجريبي لأجهزة المستخدم نفسه (برمز دخوله)
 // - POST {type:'request'} : من قاعدة البيانات وحدها (بمفتاح سرّيّ داخلي) عند طلب انضمام جديد
 // - POST {type:'remind'}  : من جدولة القاعدة كلّ صباح: يُذكَّر مربّي الفوج بحصّة اليوم إن لم تُسجَّل
+//   ومعلّم الحلقة بتسميع اليوم إن لم تُسجَّل جلسته
 // - POST {type:'access'|'task'|'visit'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
 import webpush from 'npm:web-push@3.6.7';
 
@@ -81,7 +82,8 @@ async function admins(org: string) {
 // إشعار صاحب الإسناد: صلاحية أُسندت أو عُدّلت، أو مهمّة متابعة أُسندت إليه
 const ROLES: Record<string, string> = {
   admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'متربٍّ'
+  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'متربٍّ', circle_teacher: 'معلّم حلقة', awtad_lead: 'مسؤول أوتاد المركزي',
+  secretary: 'مسؤول الإدارة', activities: 'مسؤول الأنشطة', media: 'مسؤول الإعلام', sabili_lead: 'مسؤول هذه سبيلي', training: 'مسؤول التكوين', duty: 'المداوم'
 };
 const UUID = /^[0-9a-f-]{36}$/;
 async function nameOf(org: string, col: string, id?: string) {
@@ -147,6 +149,18 @@ async function all(q: string) {   // الخادم يعيد ألف صفّ في ا
     if (r.length < 1000) return out;
   }
 }
+// أيّام الحلقة نصّ حرّ، تُقرأ كما في التطبيق (daysIn في js/core.js)
+const ar = (v: unknown) => String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
+  .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه').replace(/[\s\u00A0]+/g, ' ').trim();
+export function daysIn(v: unknown): number[] {
+  const n = ar(v).replace(/اتنين/g, 'اثنين');
+  const find = (t: string) => DAYS.map((d, i) => [t.search(new RegExp('(^|[^\\u0621-\\u064A])[وب]?(ال|لل)?' + d + '(?![\\u0621-\\u064A])')), i]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const [on, off = ''] = n.split(/ما عدا|عدا|الا /);
+  let l = find(on);
+  if (/يوميا|كل يوم|كل الايام|طوال الاسبوع/.test(on)) l = [0, 1, 2, 3, 4, 5, 6];
+  else if (l.length === 2 && /(^|\s)من\s/.test(on) && /\s(الي|حتي)\s/.test(on)) { const [a, b] = l; l = []; for (let i = a; ; i = (i + 1) % 7) { l.push(i); if (i === b) break; } }
+  const no = find(off); return l.filter(i => !no.includes(i));
+}
 async function remind() {
   const now = new Date(Date.now() + 3600e3), day = DAYS[now.getUTCDay()], iso = now.toISOString().slice(0, 10);
   const [groups, clubs, access, done] = await Promise.all([all('col=eq.groups&select=org,path,data'), all('col=eq.clubs&select=org,path,data'),
@@ -168,7 +182,22 @@ async function remind() {
   let sent = 0;
   for (const [uid, gs] of to) sent += (await sendTo([uid], { title: gs.length === 1 ? 'حصّة اليوم' : 'حصص اليوم',
     body: gs.map(g => g.name + (g.time ? ` — ${g.time}` : '')).join('، ') + '. سجّل الحضور والورد في وقتهما.', url: SITE, tag: 'ses-' + iso })).sent;
-  return { people: to.size, sent };
+  const circles = await all('col=eq.circles&select=org,path,data'); let teachers = 0;
+  if (circles.length) {
+    const had = new Set((await all(`col=eq.circle_sessions&data->>date=eq.${iso}&select=org,path,data`)).map(s => s.org + '|' + s.data?.circle_id));
+    const now7 = now.getUTCDay();
+    for (const a of access) {
+      const x = a.data || {}, uid = a.path.split('/')[1], rs = (Array.isArray(x.roles) ? x.roles : [x.role]) as string[], ids = Array.isArray(x.circle_ids) ? x.circle_ids as string[] : [];
+      if (x.status === 'suspended' || !UUID.test(uid) || !rs.includes('circle_teacher')) continue;
+      const mine = circles.filter(c => { const id = c.path.split('/')[1], d = c.data || {};
+        return c.org === a.org && ids.includes(id) && d.status !== 'متوقّفة' && !off.has(c.org + '|' + d.club_id) && !had.has(c.org + '|' + id) && daysIn(d.day).includes(now7); });
+      if (!mine.length) continue;
+      teachers++;
+      sent += (await sendTo([uid], { title: 'تسميع اليوم', body: mine.map(c => String(c.data?.name || 'الحلقة').slice(0, 60) + (c.data?.time ? ` — ${String(c.data.time).slice(0, 20)}` : '')).join('، ') + '. سجّل الحضور والحفظ في وقتهما.',
+        url: SITE + '?v=zad', tag: 'zad-' + iso })).sent;
+    }
+  }
+  return { people: to.size, teachers, sent };
 }
 
 Deno.serve(async (req) => {

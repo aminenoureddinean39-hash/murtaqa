@@ -4,6 +4,7 @@
 --  الهاتف وهاتف الوليّ والعنوان وتاريخ الميلاد وبريد الأشخاص لا تبقى في docs التي يقرؤها أعضاء المنظومة،
 --  بل تُنقل إلى docs_private التي لا يقرؤها أحد مباشرة، وتُسلَّم بدالّة واحدة لمن يحقّ له:
 --    • المنتسب: مربّي فوجه ومساعده، ورئيس ناديه، وإدارة المنظومة.
+--    • طالب الحلقة القرآنيّة: معلّم حلقته، ورئيس ناديها، وإدارة المنظومة.
 --    • المربّي (بطاقته وحسابه): هو نفسه، ورئيس ناديه، وإدارة المنظومة.
 --    • صاحب طلب الانضمام: هو نفسه، وإدارة المنظومة.
 --  ويُمنع في القاعدة نقل منتسب أو مربٍّ أو فوج إلى نطاق آخر لمن لا يدير النطاقين، حتى لا يُتوصَّل بالنقل إلى بياناته.
@@ -21,6 +22,7 @@ create or replace function public.murtaqa_private_keys(c text) returns text[]
 language sql immutable set search_path = public as $$
   select case c
     when 'members' then array['phone', 'guardian_phone', 'address', 'birth_date']
+    when 'students' then array['guardian_phone', 'birth_date']
     when 'staff' then array['phone', 'email', 'invited']
     when 'access' then array['email']
     when 'access_requests' then array['email']
@@ -32,6 +34,8 @@ create or replace function public.murtaqa_my_access(o text) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('club_id', data->>'club_id',
       'group_ids', case when jsonb_typeof(data->'group_ids') = 'array' then data->'group_ids' else '[]'::jsonb end,
+      -- الحلقات تُحسب لمعلّم الحلقة وحده
+      'circle_ids', case when jsonb_typeof(data->'circle_ids') = 'array' and jsonb_typeof(data->'roles') = 'array' and data->'roles' ? 'circle_teacher' then data->'circle_ids' else '[]'::jsonb end,
       'roles', case when jsonb_typeof(data->'roles') = 'array' and data->'roles' <> '[]'::jsonb then data->'roles'
         else jsonb_build_array(coalesce(data->>'role', 'mentor')) end)
   from public.docs where org = o and path = 'access/' || auth.uid()::text and coalesce(data->>'status', 'active') <> 'suspended';
@@ -49,8 +53,10 @@ begin
   if a is null or d is null then return false; end if;
   if c = 'staff' and d->>'account_id' = me then return true; end if;
   if c = 'members' and a->'roles' ?| array['mentor', 'assistant'] and coalesce(a->'group_ids' ? (d->>'group_id'), false) then return true; end if;
+  if c = 'students' and coalesce(a->'circle_ids' ? (d->>'circle_id'), false) then return true; end if;
   if not a->'roles' ? 'club_manager' or coalesce(a->>'club_id', '') = '' then return false; end if;
   if c = 'access' then club := d->>'club_id';
+  elsif c = 'students' then select data->>'club_id' into club from public.docs where org = o and path = 'circles/' || (d->>'circle_id');
   elsif c in ('members', 'staff') then
     select data->>'club_id' into club from public.docs where org = o and path = 'groups/' || (d->>'group_id');
   end if;
@@ -166,5 +172,5 @@ grant execute on function public.murtaqa_private_keys(text), public.murtaqa_mana
   public.murtaqa_private(text, text, text) to authenticated;
 
 -- نقل الموجود: يكفي أن تُحفظ الوثيقة كما هي ليعزلها المشغّل
-update public.docs set data = data where col in ('members', 'staff', 'access', 'access_requests')
+update public.docs set data = data where col in ('members', 'students', 'staff', 'access', 'access_requests')
   and data ?| public.murtaqa_private_keys(col);

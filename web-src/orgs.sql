@@ -300,7 +300,8 @@ end $$;
 
 -- دعوة ببريد: صفاتٌ معروفة فقط
 drop function if exists public.murtaqa_invite(text, text, jsonb);
-create or replace function public.murtaqa_invite(o text, mail text, roles jsonb, club text default null, mods jsonb default null) returns void
+drop function if exists public.murtaqa_invite(text, text, jsonb, text, jsonb);
+create or replace function public.murtaqa_invite(o text, mail text, roles jsonb, club text default null, mods jsonb default null, circle text default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare rs jsonb; ms jsonb; c text := nullif(trim(club), ''); m text := lower(trim(mail));
 begin
@@ -308,17 +309,20 @@ begin
   if (select kind from public.orgs where id = o) is distinct from 'org' and o <> 'main' then raise exception 'trial' using errcode = '42501'; end if;
   select coalesce(jsonb_agg(x), '[]'::jsonb) into rs from jsonb_array_elements_text(coalesce(roles, '[]'::jsonb)) x
     where x in ('admin', 'followup', 'club_manager', 'club_followup', 'module_lead', 'mentor', 'assistant', 'raheel',
-      'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty', 'awtad_lead');
+      'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty', 'awtad_lead', 'circle_teacher');
   if jsonb_array_length(rs) = 0 then rs := '["mentor"]'::jsonb; end if;
   if c is not null and not exists (select 1 from public.docs d where d.org = o and d.path = 'clubs/' || c) then
     raise exception 'no club' using errcode = '23514'; end if;
+  if nullif(trim(circle), '') is not null and not exists (select 1 from public.docs d where d.org = o and d.path = 'circles/' || trim(circle)) then
+    raise exception 'no circle' using errcode = '23514'; end if;
   -- صفات المكتب لا تعمل إلا في نادٍ
   if c is null and rs ?| array['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'] then
     raise exception 'club needed' using errcode = '23514'; end if;
   select jsonb_agg(x) into ms from jsonb_array_elements_text(coalesce(mods, '[]'::jsonb)) x
     where x in ('manhal', 'zad', 'rawahil', 'sabili', 'nour', 'awtad');
   insert into public.org_invites (org, email, data, by_uid)
-    values (o, m, jsonb_strip_nulls(jsonb_build_object('role', rs->>0, 'roles', rs, 'club_id', c, 'modules', ms)), auth.uid())
+    values (o, m, jsonb_strip_nulls(jsonb_build_object('role', rs->>0, 'roles', rs, 'club_id', c, 'modules', ms,
+      'circle_ids', case when rs ? 'circle_teacher' and nullif(trim(circle), '') is not null then jsonb_build_array(trim(circle)) end)), auth.uid())
     on conflict (org, email) do update set data = excluded.data, by_uid = excluded.by_uid, at = now();
 end $$;
 create or replace function public.murtaqa_uninvite(o text, mail text) returns void
@@ -389,9 +393,9 @@ end $$;
 
 revoke execute on function public.murtaqa_my_orgs(), public.murtaqa_new_trial(), public.murtaqa_start(), public.murtaqa_join(text),
   public.murtaqa_org_info(text), public.murtaqa_org_code(text), public.murtaqa_org_rename(text, text),
-  public.murtaqa_invite(text, text, jsonb, text, jsonb), public.murtaqa_uninvite(text, text), public.murtaqa_request_org(text, text, text),
+  public.murtaqa_invite(text, text, jsonb, text, jsonb, text), public.murtaqa_uninvite(text, text), public.murtaqa_request_org(text, text, text),
   public.murtaqa_org_requests(), public.murtaqa_decide_org(text, boolean), public.murtaqa_delete_me() from public, anon;
 grant execute on function public.murtaqa_my_orgs(), public.murtaqa_new_trial(), public.murtaqa_start(), public.murtaqa_join(text),
   public.murtaqa_org_info(text), public.murtaqa_org_code(text), public.murtaqa_org_rename(text, text),
-  public.murtaqa_invite(text, text, jsonb, text, jsonb), public.murtaqa_uninvite(text, text), public.murtaqa_request_org(text, text, text),
+  public.murtaqa_invite(text, text, jsonb, text, jsonb, text), public.murtaqa_uninvite(text, text), public.murtaqa_request_org(text, text, text),
   public.murtaqa_org_requests(), public.murtaqa_decide_org(text, boolean), public.murtaqa_delete_me() to authenticated;
