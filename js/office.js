@@ -1410,13 +1410,20 @@
   });
 
   // ما ينتظر صاحب الحساب في تقارير المكتب: تقرير الشهر الماضي لصاحب الصفة، والاستلام للرئيس، والاعتماد النهائيّ للمتابع المركزي
+  // هل عمل النادي في مُرتقى قبل هذا التاريخ؟ فلا يُطالَب بتقرير شهرٍ ولا بتقييم ثلاثيٍّ سبق بدايته أو لم يدرك منه إلا آخره
+  O.begunBy = async (cid, day) => {
+    const gs = new Set(st().groups.filter(g => g.club_id === cid).map(g => g.id)), on = (x) => x.date && x.date <= day;
+    if ((await M.rowsOf('sessions').catch(() => [])).some(x => gs.has(x.group_id) && on(x))) return true;
+    for (const c of ['meetings', 'duty_log']) if ((await M.rowsOf(c).catch(() => [])).some(x => x.club_id === cid && on(x))) return true;
+    return (await M.rowsOf('activities').catch(() => [])).some(x => x.club_id === cid && x.start && x.start <= day);
+  };
   async function repPending(lead = O.isHead) {
     const out = [], reps = await M.rowsOf('office_reports');
     const d = new Date(); const pm = `${new Date(d.getFullYear(), d.getMonth() - 1, 1).getFullYear()}-${String(new Date(d.getFullYear(), d.getMonth() - 1, 1).getMonth() + 1).padStart(2, '0')}`;
     const late = d.getDate() > 7 ? 'bad' : 'warn';
     const cid = st().user?.club_id;
     const nameOf = (post) => post === 'general' ? 'التقرير العامّ' : FORMS[post]?.t || post;
-    if (cid && O.live() && !st().admin) {
+    if (cid && O.live() && !st().admin && await O.begunBy(cid, `${pm}-20`)) {
       for (const post of O.myPosts().filter(k => FORMS[k])) {
         const r = reps.find(x => x.id === rid(cid, pm, post));
         if (!r || r.status === RS.DRAFT) out.push({ g: 'rep', t: `اكتب ${nameOf(post)} وارفعه`, s: M.monthName(pm), urg: late, view: 'creport', arg: `${cid}|${pm}|${post}` });
@@ -1909,7 +1916,7 @@
   // ما ينتظر في تقييم النادي: تقييم الثلاثي المنقضي لرئيس النادي، واعتماده للمتابع المركزي
   async function evalPending(lead = O.isHead) {
     const out = [], cid = st().user?.club_id, q = qPrev(qOf());
-    if (cid && lead(cid) && !st().admin) {
+    if (cid && lead(cid) && !st().admin && await O.begunBy(cid, `${qRange(q)[0].slice(0, 5)}${String(+qRange(q)[0].slice(5, 7) + 1).padStart(2, '0')}-15`)) {
       const e = await M.oneOf('club_evals', rid(cid, q));
       if (!e || e.status === ES.DRAFT) out.push({ g: 'rep', t: 'قيّم ناديك وارفع التقييم', s: qName(q), urg: 'warn', view: 'ceval', arg: q });
       else if (e.status === ES.RET) out.push({ g: 'rep', t: 'أُعيد إليك تقييم النادي للتعديل', s: qName(q), urg: 'bad', view: 'ceval', arg: q });
@@ -1999,6 +2006,20 @@
       out.push({ g: 'act', t: O.tgBlock(p, acts.find(a => a.id === p.activity_id)) ? 'أكمل ما ينقصه قبل النشر' : 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
     for (const x of await safe(O.circleDue)) if (x.due && !x.done) out.push({ g: 'zad', t: x.back ? `لم تُسجَّل جلسة ${M.dayOf(x.due)}` : 'سجّل تسميع اليوم',
       s: `${x.c.name}${x.c.time ? ' · ' + x.c.time : ''} · ${O.dt(x.due)}`, urg: x.back ? 'bad' : 'warn', run: () => M.newCircleSession(x.c.id, x.due) });
+    // متابع النادي (أو رئيسه إن لم يكن له متابع): ما فات من لقاءات النادي بلا تسجيل، ومنه الفوج أو الحلقة التي لا حساب لصاحبها فلا يذكّره أحد
+    const watch = !st().admin && myC && !M.clubOff(myC) && (M.has('club_followup') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('club_followup'))));
+    if (watch) {
+      const own = new Set(st().scope?.groups || []), ses = await safe(() => M.rowsOf('sessions')), miss = [];
+      if (ses.length) for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف' && !(own.has(x.id) && M.has('mentor')))) {
+        const back = M.lastDue(g.meeting_day); if (back && !ses.some(x => x.group_id === g.id && x.date >= M.daysAgo(back))) miss.push(`${g.name} (${M.fixDay(g.meeting_day)})`); }
+      const say = (l, one, two, many) => l.length === 1 ? one : l.length === 2 ? two : `${l.length} ${many}`, list = (l) => l.slice(0, 4).join('، ') + (l.length > 4 ? '…' : '');
+      if (miss.length) out.push({ g: 'ses', t: say(miss, 'فوج لم تُسجَّل حصّته', 'فوجان لم تُسجَّل حصّتاهما', 'أفواج لم تُسجَّل حصصها'), s: list(miss), urg: 'bad', view: 'sessions' });
+      if (allow.includes('zad')) {
+        const cs = (await safe(() => M.api.get('/circles'))).filter(c => c.club_id === myC && c.status !== 'متوقّفة'), zs = cs.length ? await safe(() => M.api.get('/circle_sessions')) : [];
+        const zm = !zs.length ? [] : cs.filter(c => { const b = M.lastDue(c.day); return b && !zs.some(x => x.circle_id === c.id && x.date >= M.daysAgo(b)); }).map(c => c.name);
+        if (zm.length) out.push({ g: 'zad', t: say(zm, 'حلقة لم تُسجَّل جلستها', 'حلقتان لم تُسجَّل جلستاهما', 'حلقات لم تُسجَّل جلساتها'), s: list(zm), urg: 'bad', view: 'zad' });
+      }
+    }
     // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
     const mineG = new Set(st().scope?.groups || []);
     if (sessions.length || mineG.size) {

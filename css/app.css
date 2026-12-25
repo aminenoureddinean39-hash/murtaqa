@@ -254,7 +254,7 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
 .modal>header button:hover{background:none;color:var(--ink)}
 .modal .body{padding:1rem 1.1rem}
 .modal .foot{display:flex;gap:.5rem;padding:.75rem 1.1rem;border-top:1px solid var(--line-2);
-  position:sticky;bottom:0;background:var(--surface)}
+  position:sticky;bottom:0;background:var(--surface);z-index:3}
 
 /* ===== متفرّقات ===== */
 .toolbar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end;margin-bottom:.9rem}
@@ -960,6 +960,7 @@ fieldset.zad-in .zrow em,fieldset.zad-in .zstrip .z4{color:#0E7490}
 .vf-pick .na input:checked+span{background:var(--surface-2);border-color:var(--ink-3);color:var(--ink-2)}
 .vf-pick input:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}
 .vf-live{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:.7rem .2rem;font-size:1rem;display:flex;gap:.6rem;align-items:center;z-index:2}
+.modal .vf-live{bottom:4.2rem}
 .vf-live b{font-size:1.3rem;color:var(--brand-2)}
 .vrow{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 3rem;gap:.7rem;align-items:center;padding:.4rem 0;font-size:.88rem}
 .vrow b{text-align:end;font-variant-numeric:tabular-nums}

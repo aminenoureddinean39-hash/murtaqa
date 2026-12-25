@@ -342,6 +342,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   }, ids.club);
   await as('head'); await go('meeting', 'mheld');
   check('flow: head is asked to approve minutes', (await pg.$eval('.flow-next', e => e.className + ' ' + e.textContent).catch(() => '')).includes('me'));
+  await M(async (c) => { const d = new Date(); await Murtaqa.docOf('duty_log', 'began').set({ club_id: c, date: new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 3)).toISOString().slice(0, 10), status: 'مُغلق', by: 'x', by_id: 'x', checks: {} }); }, ids.club);   // النادي يعمل منذ الشهر الماضي
   await go('inbox');
   const hin = await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '));
   check('inbox (head): minutes + club eval', hin.includes('اعتمد محضر الاجتماع') && hin.includes('التقرير العامّ'), hin);
@@ -349,6 +350,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('hub shows inbox count', +(await pg.textContent('#hub-office .hub-inbox .n').catch(() => 0)) > 0 && !!(await pg.$('#hub-office [data-tg="inbox"]')) && !!(await pg.$('#hub-office .eye')));
   await as('sec'); await go('inbox');
   check('inbox (secretary): monthly report', (await pg.$$eval('.inbox-i', e => e.map(x => x.textContent).join(' | '))).includes('تقرير'));
+  await M(() => Murtaqa.docOf('duty_log', 'began').delete().catch(() => {}));
   check('nav: office section open for office member', !(await pg.$('#nav .nav-sec.folded[data-sec="مكتب النادي"]')));
   await as('awl');
   const av = await M(() => Murtaqa.allowedViews());
@@ -491,6 +493,27 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('the head keeps his own items', ['محضر-h', 'فائت-h', 'نشاط-h'].every(x => ci.includes(x)) && !ci.includes('لم يرفع'), ci);
   await pg.clock.setFixedTime('2027-02-07T10:00:00Z'); await as('ctr'); await go('inbox'); ci = await cin();
   check('first week: no club is late yet', !/لم يرفع|لم يُرفع/.test(ci), ci);
+
+  // ---------- شهرٌ من العمل: لا مطالبة بما سبق البداية، ولا لقاء يفوت بلا منبِّه ----------
+  await as('owner'); await pg.clock.setFixedTime('2027-02-10T10:00:00Z');
+  await M(async () => { const D = (c, i, v) => Murtaqa.docOf(c, i).set(v), dn = (n) => Murtaqa.dayOf(Murtaqa.daysAgo(n));
+    await D('clubs', 'c5', { name: 'نادٍ جديد' }); await D('groups', 'g5', { name: 'فوج بلا حساب', club_id: 'c5', status: 'نشط', meeting_day: dn(2) }); await D('groups', 'g6', { name: 'فوج منتظم', club_id: 'c5', status: 'نشط', meeting_day: dn(2) });
+    await D('circles', 'z5', { name: 'حلقة بلا معلّم', club_id: 'c5', day: dn(2) }); await D('circles', 'z6', { name: 'حلقة منتظمة', club_id: 'c5', day: dn(2) });
+    await D('access', 'nh', { name: 'رئيس الجديد', role: 'club_manager', roles: ['club_manager'], club_id: 'c5', modules: ['manhal', 'zad'], status: 'active' });
+    await D('sessions', 'ns1', { group_id: 'g6', date: Murtaqa.daysAgo(2), rows: {} }); await D('circle_sessions', 'nz1', { circle_id: 'z6', date: Murtaqa.daysAgo(2), rows: {} }); });
+  await as('nh'); await go('inbox'); ci = await cin();
+  check('new club: no report or evaluation for months before it began', !/حرّر التقرير العامّ|قيّم ناديك/.test(ci), ci);
+  check('head told of the group and circle nobody recorded', ci.includes('فوج بلا حساب') && ci.includes('حلقة بلا معلّم') && !ci.includes('فوج منتظم') && !ci.includes('حلقة منتظمة'), ci);
+  await as('owner'); await M(async () => { await Murtaqa.docOf('access', 'nf').set({ name: 'متابع الجديد', role: 'club_followup', roles: ['club_followup'], club_id: 'c5', modules: ['manhal', 'zad'], status: 'active' }); });
+  await as('nf'); await go('inbox'); ci = await cin(); check('with a follow-up officer: the officer is told', ci.includes('فوج بلا حساب') && ci.includes('حلقة بلا معلّم'), ci);
+  await as('nh'); await go('inbox'); ci = await cin(); check('and the head no longer is', !ci.includes('فوج بلا حساب'), ci);
+  await pg.clock.setFixedTime('2027-03-10T10:00:00Z'); await as('nh'); await go('inbox'); ci = await cin(); check('next month: first real report is asked for', /حرّر التقرير العامّ/.test(ci) && ci.includes('فيفري 2027'), ci);
+  check('org without its own axes: default list offered', await M(async () => (await Murtaqa.rowsOf('axes')).length > 0 || Murtaqa.state.axes.length === 15));
+  await as('owner'); await pg.clock.setFixedTime('2027-02-07T10:00:00Z'); await M(async () => { for (const [c, i] of [['clubs', 'c5'], ['groups', 'g5'], ['groups', 'g6'], ['circles', 'z5'], ['circles', 'z6'], ['access', 'nh'], ['access', 'nf'], ['sessions', 'ns1'], ['circle_sessions', 'nz1']]) await Murtaqa.docOf(c, i).delete(); });
+  // زرّ حفظ استمارة النزول لا يغطّيه شريط النتيجة في الهاتف
+  await as('ctr'); { const vp = pg.viewportSize(); await pg.setViewportSize({ width: 390, height: 844 }); await go('visits'); await pg.click('#vnew'); await pg.waitForSelector('.modal .vf-live');
+    check('visit form on a phone: save button never covered', await M(() => { const b = document.querySelector('.modal .foot button').getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!t.closest('.foot button'); }));
+    await M(() => { document.querySelector('#modal-root').innerHTML = ''; }); await pg.setViewportSize(vp); }
 
   // ---------- المحضر والتقرير لا يضيعان، والقرار بلا مسؤول يُنبَّه إليه ----------
   await as('sec'); await go('hub'); await pg.waitForTimeout(300);

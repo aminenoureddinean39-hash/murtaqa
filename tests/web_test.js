@@ -194,7 +194,8 @@ const srv = http.createServer((q, r) => {
           }
           return send(r, 201);
         }
-        if (q.method === 'DELETE') { const p = eq('path'), o = eq('org'); if (o && canWrite(uid, o, p)) docs.delete(K(o, p)); return send(r, 204); }
+        if (q.method === 'DELETE') { const p = eq('path'), o = eq('org'), many = (u.searchParams.get('path') || '').match(/^in\.\((.*)\)$/);
+          if (o && many) { for (const x of many[1].match(/"[^"]*"/g) || []) if (canWrite(uid, o, x.slice(1, -1))) docs.delete(K(o, x.slice(1, -1))); return send(r, 204); } if (o && canWrite(uid, o, p)) docs.delete(K(o, p)); return send(r, 204); }
       }
       return send(r, 404, { message: 'nope' });
     }
@@ -516,6 +517,15 @@ const srv = http.createServer((q, r) => {
   check(!(await pg.$('#mq-orgbar')) && await M(() => Murtaqa.bulk.on()), 'demo bar gone once filled; bulk entry open there');
   check(await M(async () => (await Murtaqa.api.get('/members')).some(m => /^0000/.test(m.guardian_phone || ''))), 'demo private data readable by the admin');
   await shot('w_demo_full');
+  // بيانات عرض أحدث: يُستأذَن صاحبها، ويُحذف القديم، وتبقى الحسابات الحقيقيّة، ولا يُمسّ غيرها
+  docs.delete(K('demo1', 'config/demo')); docs.set(K('demo1', 'clubs/old1'), { name: 'نادٍ قديم' }); docs.set(K('demo1', 'access/' + orgs.demo1.owner), { name: 'حساب حقيقيّ', role: 'admin', roles: ['admin'], status: 'active' });
+  await M(() => indexedDB.deleteDatabase('murtaqa-cache')); await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForSelector('#mq-orgbar [data-fill]', { timeout: 5000 });
+  check(/بيانات أحدث/.test(await pg.innerText('#mq-orgbar')), 'demo org with older data: refresh offered'); await shot('w_demo_refresh');
+  await pg.click('[data-fill]'); await pg.waitForSelector('.modal [data-n]'); await pg.click('.modal [data-n]'); await pg.waitForTimeout(300);
+  check(docs.has(K('demo1', 'clubs/old1')), 'refresh: nothing happens when declined');
+  await pg.click('[data-fill]'); await pg.waitForSelector('.modal [data-y]'); await pg.click('.modal [data-y]'); await pg.waitForFunction(() => !document.querySelector('#mq-orgbar') && Murtaqa.state?.clubs?.length === 3, null, { timeout: 15000 });
+  const d2 = [...docs.keys()].filter(k => k.startsWith('demo1::'));
+  check(!docs.has(K('demo1', 'clubs/old1')) && docs.has(K('demo1', 'access/' + orgs.demo1.owner)) && d2.length === nSeed + 1 && rest0() === before, `refresh: old data replaced, real account kept, other orgs untouched (${d2.length})`);
   // شبكة رديئة: لا يتعلّق حفظ، ولا يُخرَج صاحب الجلسة، وتُعرض النسخة المحفوظة
   const tryIt = (f) => M(async (f) => { const t = Date.now(); let m; try { const v = await (0, eval)(f)(); m = 'ok:' + (Array.isArray(v) ? v.length : typeof v); } catch (e) { m = e.message; } return { m, ms: Date.now() - t }; }, f);
   const readG = `async () => { await new Promise(z => setTimeout(z, 4200)); return Murtaqa.api.get('/members'); }`, addG = `() => Murtaqa.api.post('/clubs', { name: 'نادٍ لا يُحفظ' })`;

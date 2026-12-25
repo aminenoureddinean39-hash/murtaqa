@@ -176,11 +176,11 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
         if (status !== 'مبرمج') x.task_id = task({ title: t, assignee_id: who[w][0], assignee_name: who[w][1], due, source: 'meeting', meeting_id: id, meeting_title: title, created: date, reason: 'قرار من ' + title, ...(done ? { status: 'أُنجزت', closed: done, outcome: 'أُنجز كما اتُّفق عليه.', closed_by: who[w][1] } : {}) }); return x; });
       put('meetings', id, { club_id: nour, kind, title, date, time: '18:30', place: 'مقرّ النادي', status, agenda: agenda.map(([t, m, n]) => ({ id: nid(), t, mins: m, notes: n })), invitees: inv, att: status === 'مبرمج' ? {} : Object.fromEntries(inv.map((x, i) => [x.key, i === 6 ? 'غائب بعذر' : i === 4 ? 'متأخر' : 'حاضر'])),
         decisions, created: date, created_by: P.nSec, by_id: 'demo-nSec', scribe: P.nSec, chair: P.nHead, ...extra }); };
-    meet(d(33), 'اجتماع شهري', 'اجتماع شهر نوفمبر', 'معتمد', [['متابعة القرارات السابقة', 10, 'أُنجز أكثرها.'], ['تقارير المسؤولين', 30, 'عُرضت خمسة تقارير.'], ['خطّة الشهر المقبل', 25, 'رحلة ومسابقة ولقاء للأولياء.']],
+    meet(d(33), 'اجتماع شهري', 'اجتماع أوّل الشهر', 'معتمد', [['متابعة القرارات السابقة', 10, 'أُنجز أكثرها.'], ['تقارير المسؤولين', 30, 'عُرضت خمسة تقارير.'], ['خطّة الشهر المقبل', 25, 'رحلة ومسابقة ولقاء للأولياء.']],
       [['تنظيم لقاء للأولياء', 'h', d(15), d(17)], ['تجهيز ركن المكتبة', 's', d(12), d(13)], ['إعداد مسابقة ثقافيّة', 'a', d(10), d(11)]], { summary: 'اجتماع مثمر، ووُزّعت مهامّ الشهر بآجالها.', approved_by: P.nHead, approved_at: d(31), next_date: d(4) });
     meet(d(19), 'لقاء المربّين', 'لقاء المربّين', 'معتمد', [['انشغالات المربّين', 30, 'الوقت، وكثرة الغياب أيّام الاختبارات.'], ['تطوير الأداء', 30, 'تبادل الخبرات في الحوار.']], [['توزيع نموذج تحضير موحّد', 'o', d(9), d(10)]], { summary: 'اتّفق المربّون على تحضير مكتوب لكلّ حصّة.', approved_by: P.nHead, approved_at: d(18) });
-    meet(d(4), 'اجتماع دوري', 'اجتماع منتصف ديسمبر', 'منعقد', [['متابعة القرارات', 10, 'أُنجزت كلّها.'], ['سير الأفواج', 20, 'الحضور مستقرّ.'], ['التحضير للرحلة', 20, 'الأذونات ناقصة.']], [['استكمال أذونات الأولياء', 'a', d(-3)], ['صيانة مكيّف القاعة', 'u', d(1)], ['تصوير أنشطة الشهر', 'm', d(-10)]], { summary: 'التركيز على الرحلة وصيانة القاعة.', next_date: d(-7) });
-    meet(d(-7), 'اجتماع شهري', 'اجتماع شهر ديسمبر', 'مبرمج', [['متابعة قرارات الاجتماع السابق', 10], ['تقارير المسؤولين', 30], ['خطّة جانفي', 25]], []);
+    meet(d(4), 'اجتماع دوري', 'اجتماع منتصف الشهر', 'منعقد', [['متابعة القرارات', 10, 'أُنجزت كلّها.'], ['سير الأفواج', 20, 'الحضور مستقرّ.'], ['التحضير للرحلة', 20, 'الأذونات ناقصة.']], [['استكمال أذونات الأولياء', 'a', d(-3)], ['صيانة مكيّف القاعة', 'u', d(1)], ['تصوير أنشطة الشهر', 'm', d(-10)]], { summary: 'التركيز على الرحلة وصيانة القاعة.', next_date: d(-7) });
+    meet(d(-7), 'اجتماع شهري', 'الاجتماع الشهري القادم', 'مبرمج', [['متابعة قرارات الاجتماع السابق', 10], ['تقارير المسؤولين', 30], ['خطّة الشهر القادم', 25]], []);
     task({ title: 'تحيين قائمة هواتف الأولياء', assignee_id: 'demo-nSec', assignee_name: P.nSec, due: d(-2) });
     // الأنشطة
     const SAF = ['consent', 'ratio', 'aid', 'transport', 'site', 'phones', 'plan'], safe = (n) => Object.fromEntries(SAF.map((s, i) => [s, i < n ? 1 : 0]));
@@ -200,7 +200,7 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
     actv({ club_id: furq, owner: P.fAct, by_id: 'demo-fAct', created_by: P.fAct, title: 'حملة نظافة الحيّ', project: 'sabili', kind: 'اجتماعي', start: d(8), place: 'حيّ الواحة', status: 'مقيَّم', goals: ['خدمة المجتمع'], expected: 25, logistics: LG(4), safety: safe(7), approved_by: P.fHead, approved_at: d(14), eval: { actual: 28, rating: 'ممتاز', goals: ['تحقّق'], good: 'شارك الجيران.', rec: 'تُجعل فصليّة.' } });
     // الإعلام
     put('office_cfg', nour, { tags: '#نادي_النور_التجريبي', duty: [['السبت', P.nDuty], ['الأحد', P.nSec], ['الأربعاء', P.nDuty], ['الخميس', P.nAct]].map(([day, w]) => ({ day, from: '16:00', to: '20:00', who: w })) });
-    [['تغطية: مسابقة «اعرف نبيّك ﷺ»', 'تغطية', 10, 'منشور', quiz], ['تغطية: رحلة إلى الواحة', 'تغطية', 24, 'منشور', trip], ['إعلان: خرجة رياضيّة', 'إعلان', 1, 'جاهز', next], ['فائدة الأسبوع', 'تصميم', 6, 'منشور'], ['حصيلة نوفمبر', 'حصيلة', 21, 'منشور'], ['مقطع: كلمة مربٍّ', 'مقطع', -3, 'قيد الإعداد']].forEach(p =>
+    [['تغطية: مسابقة «اعرف نبيّك ﷺ»', 'تغطية', 10, 'منشور', quiz], ['تغطية: رحلة إلى الواحة', 'تغطية', 24, 'منشور', trip], ['إعلان: خرجة رياضيّة', 'إعلان', 1, 'جاهز', next], ['فائدة الأسبوع', 'تصميم', 6, 'منشور'], ['حصيلة الشهر', 'حصيلة', 21, 'منشور'], ['مقطع: كلمة مربٍّ', 'مقطع', -3, 'قيد الإعداد']].forEach(p =>
       put('tg_posts', nid(), { club_id: nour, title: p[0], kind: p[1], date: d(p[2]), status: p[3], act_id: p[4] || null, text: p[0] + '\n\n#نادي_النور_التجريبي', by: P.nMedia, by_id: 'demo-nMedia', created: d(26) }));
     [['مكارم: الصدق', 'مكارم', 'نُشرت', nour], ['فتية عظماء (١)', 'فتية عظماء', 'جاهزة', nour], ['أنوار الفتح (١)', 'أنوار الفتح', 'قيد الإعداد', furq], ['مكارم: الأمانة', 'مكارم', 'فكرة', nour]].forEach((x, i) => put('media', nid(), { title: x[0], series: x[1], status: x[2], club_id: x[3], owner: P.nMedia, date: d(15 - i * 8) }));
     // هذه سبيلي
@@ -234,7 +234,7 @@ const P = Object.fromEntries(['central', 'awtad', 'admin2', 'nHead', 'nOff', 'nS
   const store = await M(() => window.__store);
   for (const k in store) if (k.startsWith('sync/') || k.startsWith('axes/') || k.startsWith('config/')) delete store[k];
   const out = JSON.stringify(Object.entries(store).map(([p, d]) => ({ p, d })));
-  fs.writeFileSync(path.join(__dirname, 'seed.json'), out);
+  fs.writeFileSync(process.argv[3] || path.join(__dirname, 'seed.json'), out);
   const c = {}; for (const k in store) c[k.split('/')[0]] = (c[k.split('/')[0]] || 0) + 1;
   console.log(Object.entries(c).map(x => x.join(' ')).join(' | ')); console.log(out.length, 'bytes', errs.length ? errs.join('\n') : 'no page errors');
   await br.close(); srv.close();
