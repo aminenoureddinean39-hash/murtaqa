@@ -2286,11 +2286,40 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     select('النادي', 'club_id', clubChoices(g), g.club_id) +
     `<div class="row">${select('المستوى', 'level', ['بنيان', 'رواسي', 'رسوخ'], g.level || 'رواسي')}
      ${select('الجنس', 'gender', ['ذكور', 'إناث'], g.gender || 'ذكور')}</div>
-     <div class="row">${field('يوم اللقاء', 'meeting_day', { value: g.meeting_day, placeholder: 'الجمعة' })}
+     <div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}
      ${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` +
     field('المكان', 'place', { value: g.place }) +
     (g.id ? select('الحالة', 'status', ['نشط', 'متوقف'], g.status) : '') +
     area('ملاحظات', 'notes', g.notes || '');
+
+  /* حذف ما أُدخل خطأً: الفارغ يُحذف، وما عليه سجلّات يُوقف أو تُغيَّر حالته، فلا يضيع عمل قائم */
+  const usageTable = (rows) => `<div class="tw"><table><tbody>${rows.map(r => `<tr><td>${esc(r.t)}</td><td><b>${r.n}</b></td></tr>`).join('')}</tbody></table></div>`;
+  const dropGroupAsk = async (g) => {
+    const u = await api.get(`/groups/${g.id}/usage`);
+    if (u.blocked) return modal({ title: 'لا يُحذف: ' + g.name,
+      body: `<p style="margin-top:0">في هذا الفوج ما يضيع بالحذف ولا يُسترجع من التطبيق:</p>${usageTable([...(u.people.length ? [{ t: 'أصحاب الصلاحيات: ' + u.people.slice(0, 6).join('، '), n: u.people.length }] : []), ...u.records])}
+        <p style="margin-bottom:0">${g.status === 'متوقف' ? 'الفوج متوقّف، وسجلّاته محفوظة؛ فلا حاجة إلى حذفه.' : 'إن توقّف عمله فاجعله «متوقفًا»: تبقى سجلّاته، ولا تُطلب حصصه، وتعيده متى شئت. وإن أُضيف المتربّون إليه خطأً فانقلهم أو احذفهم أوّلًا.'}</p>`,
+      actions: g.status === 'متوقف' ? [] : [{ label: 'إيقاف الفوج', run: async () => {
+        await api.put('/groups/' + g.id, { ...g, status: 'متوقف' }); await M.loadRefs(); M.render(); toast('أُوقف الفوج'); } }] });
+    modal({ title: 'حذف الفوج: ' + g.name,
+      body: `<p style="margin-top:0">لا متربّين في هذا الفوج ولا حصص.${u.staff ? ' وتُحذف معه بطاقات طاقمه.' : ''} الحذف نهائيّ.</p>` + field(`للتأكيد اكتب اسم الفوج: ${g.name}`, 'sure'),
+      actions: [{ label: 'حذف نهائيًّا', cls: 'btn-danger', run: async (b) => {
+        if (M.normAr(vals(b).sure) !== M.normAr(g.name)) throw new Error('الاسم المكتوب لا يطابق اسم الفوج');
+        await api.del('/groups/' + g.id); await M.loadRefs(); toast('حُذف الفوج'); M.go('groups');
+      } }] });
+  };
+  const dropMemberAsk = async (m) => {
+    const u = await api.get(`/members/${m.id}/usage`);
+    const setSt = (st) => ({ label: st === 'منقطع' ? 'اجعله منقطعًا' : 'اجعله منتقلًا', cls: st === 'منقطع' ? '' : 'btn-2', run: async () => {
+      await api.put('/members/' + m.id, { ...m, status: st }); M.render(); toast('حُفظ'); } });
+    if (u.blocked) return modal({ title: 'لا يُحذف: ' + m.full_name,
+      body: `<p style="margin-top:0">له سجلّات قائمة تضيع بحذفه:</p>${usageTable(u.records)}
+        <p style="margin-bottom:0">${m.status === 'نشط' ? 'إن ترك الفوج فغيّر حالته: يخرج من كشف الحضور والأعداد، وتبقى سجلّاته.' : `حالته «${esc(m.status)}»، فهو خارج كشف الحضور والأعداد، وسجلّاته محفوظة.`}</p>`,
+      actions: m.status === 'نشط' ? [setSt('منقطع'), setSt('منتقل')] : [] });
+    modal({ title: 'حذف المتربّي: ' + m.full_name,
+      body: '<p style="margin:0">لم يُسجَّل له حضور ولا متابعة، فلا يضيع بحذفه إلّا بطاقته. الحذف نهائيّ.</p>',
+      actions: [{ label: 'حذف نهائيًّا', cls: 'btn-danger', run: async () => { await api.del('/members/' + m.id); M.render(); toast('حُذف المتربّي'); } }] });
+  };
 
   /* ===================== صفحة الفوج ===================== */
   M.route('group', async (view, id) => {
@@ -2321,7 +2350,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           const pr = v.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length;
           return `<tr><td class="l1"><b>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td><td class="muted l1">${esc(M.dayOf(s.date))}</td>
             <td class="num lx">${nz(s.session_no, '—')}</td>
-            <td class="muted l2">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
+            <td class="muted l2 cut">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
             <td class="num le">${v.length ? `${pr}/${v.length}` : '—'}</td>
             <td class="la"><button class="btn-link" data-go="session" data-arg="${s.id}">فتح</button></td></tr>`;
         }).join('')}</tbody></table></div>` : empty('لا حصص مسجَّلة', 'سجّل أوّل حصة لهذا الفوج.'),
@@ -2391,9 +2420,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     bindProfiles(view);
     $('#cards').onclick = () => memberCards(g.name, active.map(m => ({ ...m, group_name: g.name, club_name: g.club_name })));
     if ($('#edit-group')) $('#edit-group').onclick = () => modal({ title: 'تعديل الفوج', body: groupForm(g),
-      actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
+      actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } },
+        ...(M.state.admin && M.state.writable ? [{ label: 'حذف الفوج', cls: 'btn-danger', run: async () => { await dropGroupAsk(g); return true; } }] : [])] });
     if ($('#edit-meet')) $('#edit-meet').onclick = () => modal({ title: 'موعد اللقاء ومكانه',
-      body: `<div class="row">${field('يوم اللقاء', 'meeting_day', { value: g.meeting_day, placeholder: 'الجمعة' })}
+      body: `<div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}
         ${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` + field('المكان', 'place', { value: g.place }) +
         '<p class="muted" style="font-size:.82rem;margin:.3rem 0 0">اسم الفوج ومستواه وحالته من صلاحية رئيس النادي ومتابعه.</p>',
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
@@ -2453,7 +2483,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     actions: [{ label: 'حفظ', run: async (b) => {
       if (m) await api.put('/members/' + m.id, vals(b)); else await api.post('/members', vals(b));
       M.render(); toast(m ? 'حُفظ' : 'أُضيف');
-    } }]
+    } }, ...(m && M.canManageGroup(m.group_id) ? [{ label: 'حذف', cls: 'btn-danger', run: async () => { await dropMemberAsk(m); return true; } }] : [])]
   }); };
 
   M.route('members', async (view, gid) => {
@@ -2475,9 +2505,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </div>
       <div id="list"></div>`;
 
-    const filtered = () => members.filter(m =>
-      (!f.q || m.full_name.includes(f.q) || String(m.code).toUpperCase() === f.q.toUpperCase()) &&
-      (!f.club || m.club_id === f.club) && (!f.level || m.level === f.level) && (!f.stage || m.world_stage === f.stage));
+    const filtered = () => { const find = M.finder(f.q); return members.filter(m =>
+      (!f.q || find(m.full_name) || String(m.code).toUpperCase() === f.q.toUpperCase()) &&
+      (!f.club || m.club_id === f.club) && (!f.level || m.level === f.level) && (!f.stage || m.world_stage === f.stage)); };
 
     // يُعرض المتربّون دفعاتٍ؛ فالقائمة الطويلة تُثقل الهاتف
     const PAGE = 120; let shown = PAGE;
@@ -2553,7 +2583,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <tr><th>الانتساب</th><td>${esc(M.dt(m.join_date) || '—')}</td></tr>
           <tr><th>الحضور</th><td><b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
             <span class="muted">(${d.stats.present} من ${d.stats.total})</span></td></tr>
-        </tbody></table></div>
+        </tbody></table>${M.readOnly() || M.assistantOnly() ? '' : '<button type="button" class="btn-2 btn-s" id="mp-edit" style="margin-top:.5rem">تعديل البيانات</button>'}</div>
         <div style="text-align:center"><div class="qr" id="qr-box"></div>
           <div class="muted" style="margin-top:.3rem;font-size:.76rem">رمز الحضور</div></div>
       </div>
@@ -2595,6 +2625,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         </tbody></table></div>` : '<p class="muted">لا حصص بعد.</p>'}</fieldset>`,
       onOpen: (b, close) => {
         bindTasks(b, mtasks);
+        const me = b.querySelector('#mp-edit'); if (me) me.onclick = () => memberForm(m);
         const zg = b.querySelector('[data-zgo]');
         if (zg) zg.onclick = () => { close(); M.go('zad_student', zg.dataset.zgo); };
         const nt = b.querySelector('#new-task');
@@ -2647,25 +2678,30 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   };
 
   M.route('sessions', async (view) => {
-    const rows = await api.get('/sessions');
+    const rows = await api.get('/sessions'), SHOW = 25;   // الأحدث أوّلًا، والبقيّة بزرّ
     view.innerHTML = head('الحصص التربوية', rows.length ? N.sess(rows.length) : '',
       M.readOnly() ? '' : `<button id="new">${icon('plus')} تسجيل حصة</button>`) +
       (rows.length ? `<div class="card"><div class="tw"><table class="lite"><thead><tr>
         <th>التاريخ</th><th>اليوم</th><th>الفوج</th><th>النادي</th><th class="num">رقم الحصة</th>
         <th>المادّتان</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
-        ${rows.map(s => `<tr>
+        ${rows.map((s, i) => `<tr${i < SHOW ? '' : ' hidden'}>
           <td class="l1"><b>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td>
           <td class="muted l1">${esc(M.dayOf(s.date))}</td>
           <td class="l2">${esc(s.group_name)}</td>
           <td class="muted lx">${esc(s.club_name)}</td>
           <td class="num lx">${nz(s.session_no, '—')}</td>
-          <td class="muted l2">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
+          <td class="muted l2 cut">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
           <td class="num le">${s.marked ? `${s.present}/${s.marked} <span class="muted">(${pct(s.present, s.marked)}٪)</span>` : '<span class="tag warn">بلا حضور</span>'}</td>
           <td class="la"><button class="btn-link" data-go="session" data-arg="${s.id}">فتح</button></td></tr>`).join('')}
-        </tbody></table></div></div>`
+        </tbody></table></div>${rows.length > SHOW ? `<div class="more-row"><button class="btn-2" id="more-ses">عرض المزيد (${rows.length - SHOW} أخرى)</button></div>` : ''}</div>`
         : empty('لا حصص بعد', 'الحصة هي نبض الفوج؛ سجّل أوّل واحدة.'));
     if (!M.readOnly() && !M.state.admin && !myGroupOptions().length) view.insertAdjacentHTML('afterbegin',
       `<div class="msg info" style="margin-bottom:1rem">لم يُربط حسابك بفوجٍ بعد، فلا تستطيع تسجيل الحصص وموادّها. اطلب من رئيس النادي أو الإدارة إسناد فوجك إليك من «الصلاحيات».</div>`);
+    if ($('#more-ses')) $('#more-ses').onclick = (e) => {
+      $$('tbody tr[hidden]', view).slice(0, 50).forEach(x => { x.hidden = false; });
+      const n = $$('tbody tr[hidden]', view).length;
+      if (n) e.target.textContent = `عرض المزيد (${n} أخرى)`; else e.target.parentNode.hidden = true;
+    };
     if ($('#new')) $('#new').onclick = () => newSession();
   });
 
@@ -2699,7 +2735,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       return { of, pct: of ? Math.round(100 * got / of) : 0 };
     };
     const chip = (mid) => {
-      const x = wardSum(mid);
+      const x = wardSum(mid), r = d.rows.find(y => y.member_id === mid);
+      // ما لم يُسجَّل ليس صفرًا
+      if (!touched[mid] && !(r?.ward && Object.keys(r.ward).length) && !x.pct) return '<span class="wchip"><i></i></span>';
       return `<span class="wchip" style="--p:${x.pct}%"><i></i><b>${x.pct}٪</b></span>`;
     };
     const wardGrid = (mid) => {
@@ -2755,7 +2793,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${d.rows.length ? `<div class="tw"><table id="att"><thead><tr>
           <th>المتربّي</th><th>الحضور</th><th>وِرد المحاسبة</th><th>ملاحظة</th></tr></thead><tbody>
           ${d.rows.map(r => `<tr class="att-row" data-m="${r.member_id}">
-            <td><b>${esc(r.full_name)}</b><div class="muted" style="font-family:monospace;font-size:.74rem">${esc(r.code)}</div></td>
+            <td><b>${esc(r.full_name)}</b><div class="muted att-code">${esc(r.code)}</div></td>
             <td><div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `
               <input type="radio" id="st_${r.member_id}_${i}" name="st_${r.member_id}" value="${st}"
                 ${r.state === st ? 'checked' : ''} ${ro ? 'disabled' : ''}>
@@ -2787,9 +2825,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <p class="muted" style="margin:.2rem 0 0">حصّة مراجعةٍ لموادّ الشهر وقياسٍ لأثرها في كلّ متربٍّ: قدّر كلّ مادّة على حدة في جدول «قياس الأثر» أسفل الصفحة.</p>
           </div>
           <fieldset data-k="tarbawi"><legend>المادّتان</legend>
-            <div class="row">${select('محور المادّة الأولى', 'axis_1', M.axisOptions(), s.axis_1)}
+            <div class="row">${select('محور المادّة الأولى', 'axis_1', M.axisOptions(s.axis_1), s.axis_1)}
             ${field('عنوان المادّة الأولى', 'material_1', { value: s.material_1 })}</div>
-            <div class="row">${select('محور المادّة الثانية', 'axis_2', M.axisOptions(), s.axis_2)}
+            <div class="row">${select('محور المادّة الثانية', 'axis_2', M.axisOptions(s.axis_2), s.axis_2)}
             ${field('عنوان المادّة الثانية', 'material_2', { value: s.material_2 })}</div>
           </fieldset>
           ${area('الكلمة التوجيهية', 'guiding_word', s.guiding_word || '')}
@@ -3008,7 +3046,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         : empty('لا حصص مسجَّلة بعد', 'يُبنى التقرير الشهري من حصص الأفواج.')}
       </div>
 
-      <div class="card"><header><h3>كلّ نادٍ على حدة</h3></header>
+      ${r.clubs.length || !t.groups ? `<div class="card"><header><h3>كلّ نادٍ على حدة</h3></header>
         ${r.clubs.length ? `<div class="grid g2">${r.clubs.map(c => `
           <div style="border:1px solid var(--line);border-radius:var(--r-s);padding:.7rem .85rem;background:var(--surface-2)">
             <div style="display:flex;align-items:baseline;gap:.5rem">
@@ -3019,7 +3057,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             ${bar(c.presents, c.marks)}
           </div>`).join('')}</div>` : empty('لا بيانات بعد')}
         <p class="muted" style="margin:.8rem 0 0;font-size:.78rem">كلّ نادٍ يُقاس على تقدّمه هو، بلا مقارنة بغيره.</p>
-      </div>
+      </div>` : ''}
 
       <div class="card"><header><h3>الأفواج</h3></header>
         ${r.groups.length ? `<div class="tw"><table><thead><tr>

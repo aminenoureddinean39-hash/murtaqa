@@ -312,7 +312,7 @@
           const ids = new Set(made[kind]), ses = await M.rowsOf('sessions');
           const busy = kind === 'members' ? ses.some(s => Object.keys(s.rows || {}).some(k => ids.has(k)))
             : ses.some(s => ids.has(s.group_id)) || (await M.rowsOf('members')).some(m => ids.has(m.group_id));
-          if (busy) throw new Error('بدأ العمل على هذه الدفعة، فلا يُتراجع عنها كلّها. احذف الخطأ واحدًا واحدًا');
+          if (busy) throw new Error('بدأ العمل على هذه الدفعة، فلا يُتراجع عنها كلّها. احذف ما أخطأت فيه من «تعديل»');
           for (const c of ['staff', 'members', 'groups', 'clubs']) for (let i = 0; i < (made[c] || []).length; i += 6)
             await Promise.all(made[c].slice(i, i + 6).map(id => M.docOf(c, id).delete()));
           await M.loadRefs(); M.render(); toast('حُذفت الدفعة'); } }] : [])] });
