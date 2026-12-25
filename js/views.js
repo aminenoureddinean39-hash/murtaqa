@@ -2054,7 +2054,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     let counts = {};
     try { ov = await api.get('/reports/overview'); t = ov.totals; } catch { /* قاعدة فارغة */ }
     try { counts = await api.get('/hub/counts'); } catch { /* لا شيء */ }
-    counts.manhal = [[t.groups, 'فوج'], [t.members, M.memUnit(t.members)]];
+    counts.manhal = [[t.groups, M.grpUnit(t.groups)], [t.members, M.memUnit(t.members)]];
     // المشروع مفتوح لمن تُفتح له صفحته حقًّا، ولا يُعرض عدد لمن لا يرى أصحابه: فالصفر عنده يوهم بأنّه لا شيء
     const open = (k) => M.okModule(k) && M.allowedViews().includes(k === 'manhal' ? 'dashboard' : k);
 
@@ -2216,14 +2216,14 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       ${!r.clubs.length && !canClubs ? '' : `<div class="card"><header><h3>النوادي</h3>
         ${canClubs ? '<div class="sp"><button class="btn-2 btn-s" data-go="clubs">إدارة النوادي</button></div>' : ''}</header>
         ${r.clubs.length ? `<div class="grid g3">${r.clubs.map(c => `
-          <button class="tile" ${canClubs ? 'data-go="clubs"' : 'style="cursor:default"'}>
+          <${canClubs ? 'button data-go="clubs"' : 'div'} class="tile">
             <h3>${esc(c.name)}</h3>
             <div class="meta">${esc(nz(c.commune, ''))}</div>
             <div class="nums">
-              <span><b>${c.groups_count}</b> فوج</span>
+              <span><b>${c.groups_count}</b> ${M.grpUnit(c.groups_count)}</span>
               <span><b>${c.members}</b> ${M.memUnit(c.members)}</span>
               <span><b>${c.marks ? pct(c.presents, c.marks) + '٪' : '—'}</b> حضور</span>
-            </div></button>`).join('')}</div>`
+            </div></${canClubs ? 'button' : 'div'}>`).join('')}</div>`
           : empty('لا نوادي بعد', 'النادي هو الحاضن للأفواج؛ ابدأ به.')}</div>`}`;
     $$('[data-ag]', view).forEach(b => b.onclick = () => {
       const a = agenda[Number(b.dataset.ag)];

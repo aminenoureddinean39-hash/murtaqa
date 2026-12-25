@@ -37,14 +37,24 @@
     signup_disabled: 'التسجيل الجديد مغلق. راجع الإدارة.',
     same_password: 'كلمة المرور الجديدة هي القديمة نفسها.',
   };
+  /* طلب بمهلة: الشبكة الضعيفة قد تُعلّق الطلب بلا جواب فيبقى زرّ الحفظ معطّلًا. وصفحة دخول شبكة (Wi-Fi) تردّ 200 بصفحة HTML، وليست جوابًا */
+  async function net(url, opt, ms) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), window.__mqWait || ms);
+    try {
+      const r = await fetch(url, { ...opt, signal: c.signal }), x = await r.text();
+      let j = null; if (x) { try { j = JSON.parse(x); } catch { if (r.ok) throw new Error('not json'); } }
+      return { ok: r.ok, status: r.status, body: j };
+    } catch (e) { throw Object.assign(new Error('net'), { late: c.signal.aborted }); }
+    finally { clearTimeout(t); }
+  }
   async function authCall(path, body, method = 'POST', token) {
     let res;
     try {
-      res = await fetch(URL0 + '/auth/v1/' + path, { method,
+      res = await net(URL0 + '/auth/v1/' + path, { method,
         headers: { apikey: KEY, 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : legacyJwtKey ? { authorization: 'Bearer ' + KEY } : {}) },
-        body: body ? JSON.stringify(body) : undefined });
+        body: body ? JSON.stringify(body) : undefined }, 30000);
     } catch { throw new Error('تعذّر الاتّصال بالخادم. تحقّق من الإنترنت.'); }
-    const j = await res.json().catch(() => ({}));
+    const j = res.body || {};
     if (!res.ok) {
       const code = j.error_code || j.code || j.error;
       const e = new Error(AR_ERR[code] || (code === 'invalid_grant' ? AR_ERR.invalid_credentials : 'تعذّر إتمام العملية: ' + (j.msg || j.error_description || j.message || res.status)));
@@ -55,12 +65,39 @@
   let refreshing = null;
   async function refresh() {
     if (!auth?.refresh_token) throw Object.assign(new Error('انتهت الجلسة'), { code: 'no_session' });
-    refreshing ||= authCall('token?grant_type=refresh_token', { refresh_token: auth.refresh_token })
-      .then(s => saveAuth(fromSession(s)))
-      .catch(e => { if (e.status >= 400 && e.status < 500) saveAuth(null); throw e; })
+    // نافذتان مفتوحتان: رمز التجديد يُستعمل مرّة واحدة، فمن سبق جدّد للجميع. وإلّا أخرج الخادم الحساب من الجهاز كلّه
+    const newer = () => { let s = null; try { s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { /* لا شيء */ }
+      return s && auth && s.refresh_token && s.refresh_token !== auth.refresh_token && s.user?.id === auth.user?.id && s.expires_at - 60 > Date.now() / 1000 ? s : null; };
+    const was = auth.access_token;
+    const run = async () => {
+      if (!auth) throw Object.assign(new Error('انتهت الجلسة'), { code: 'no_session' });
+      if (auth.access_token !== was) return;   // وصل الرمز الجديد من النافذة الأخرى ونحن ننتظر
+      const n = newer(); if (n) { auth = n; return; }
+      try { const s = await authCall('token?grant_type=refresh_token', { refresh_token: auth.refresh_token });
+        if (!s.access_token) throw new Error('تعذّر الاتّصال بالخادم. تحقّق من الإنترنت.');
+        saveAuth(fromSession(s)); }
+      catch (e) { const m = newer(); if (m) { auth = m; return; }
+        if ([400, 401, 403].includes(e.status)) { saveAuth(null); lost(); throw new Error('انتهت جلستك؛ ادخل من جديد.'); }   // لا يُخرَج أحد لازدحام (429) أو عطل في الخادم
+        throw e; } };
+    refreshing ||= (navigator.locks ? navigator.locks.request('mq_refresh', run) : run())
       .finally(() => { refreshing = null; });
     return refreshing;
   }
+  // انتهت الجلسة والتطبيق مفتوح: شريط واضح بدل رسائل خطأ متكرّرة
+  function lost() {
+    if ($('#mq-lost') || !$('#app') || $('#app').classList.contains('hidden')) return;
+    const b = document.createElement('div'); b.id = 'mq-lost'; b.className = 'msg err'; b.setAttribute('role', 'alert');
+    b.style.cssText = 'position:fixed;inset-inline:12px;top:calc(env(safe-area-inset-top) + 10px);margin:auto;max-width:460px;z-index:97;display:flex;gap:.7rem;align-items:center;justify-content:space-between;box-shadow:0 6px 18px rgba(0,0,0,.2)';
+    b.innerHTML = '<span>انتهت جلستك في هذا الجهاز.</span><button type="button" class="btn-s">ادخل من جديد</button>';
+    $('button', b).onclick = () => location.reload(); document.body.appendChild(b);
+  }
+  addEventListener('storage', (e) => {
+    if (e.key !== AUTH_KEY || !auth) return;
+    let s = null; try { s = JSON.parse(e.newValue || 'null'); } catch { /* لا شيء */ }
+    if (s && s.user?.id === auth.user?.id) auth = s;            // جدّدت النافذة الأخرى الجلسة
+    else if (s) location.reload();                              // دخل حساب آخر
+    else { auth = null; lost(); }                               // خرج من النافذة الأخرى
+  });
   async function token() {
     if (!auth) throw Object.assign(new Error('انتهت الجلسة'), { code: 'no_session' });
     if (auth.expires_at - 60 < Date.now() / 1000 && navigator.onLine !== false) {
@@ -98,12 +135,12 @@
   const ckey = (k) => (auth?.user?.id || '') + '|' + org + '|' + k;
 
   let offlineShown = false;
-  function setOffline(on) {
+  function setOffline(on, why) {
     let b = $('#mq-offline');
     if (on && !b) {
       b = document.createElement('div'); b.id = 'mq-offline';
       b.style.cssText = 'position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom) + 64px);margin:auto;width:max-content;max-width:92vw;z-index:96;background:#5B4A1E;color:#fff;padding:.45rem .9rem;border-radius:999px;font-size:.82rem;box-shadow:0 6px 18px rgba(0,0,0,.2)';
-      b.textContent = 'لا اتّصال بالإنترنت — تُعرض آخر نسخة محفوظة على هذا الجهاز، والحفظ موقوف حتّى يعود الاتّصال.';
+      b.textContent = (why || 'لا اتّصال بالإنترنت') + ' — تُعرض آخر نسخة محفوظة على هذا الجهاز، والحفظ موقوف حتّى يعود الاتّصال.';
       document.body.appendChild(b);
     }
     if (!on && b) b.remove();
@@ -117,19 +154,23 @@
     const t = await token();
     let res;
     try {
-      res = await fetch(URL0 + '/rest/v1/' + query, { method,
+      res = await net(URL0 + '/rest/v1/' + query, { method,
         headers: { apikey: KEY, authorization: 'Bearer ' + t, 'content-type': 'application/json', ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body) });
-    } catch { const e = new Error(OFFLINE); e.offline = true; throw e; }
+        body: body === undefined ? undefined : JSON.stringify(body) }, method === 'GET' ? 20000 : 45000);
+    } catch (x) {
+      const e = new Error(x.late ? (method === 'GET' ? 'الشبكة بطيئة جدًّا ولم يصل جواب. أعد المحاولة.' : 'لم يصل جواب من الخادم، وقد يكون الحفظ تمّ أو لم يتمّ. تحقّق قبل أن تعيده.') : OFFLINE);
+      e.offline = true; if (x.late) e.why = 'الشبكة بطيئة جدًّا'; throw e;
+    }
     if (res.status === 401 && retry) { await refresh(); return rest(method, query, { body, headers, retry: false }); }
     if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
+      const j = res.body || {};
+      if (res.status >= 500 || res.status === 429) throw Object.assign(new Error('الخادم مشغول الآن أو متوقّف مؤقّتًا. أعد المحاولة بعد قليل.'), { offline: true, why: 'الخادم لا يستجيب الآن' });
       if (j.code === '42501' || res.status === 403) throw new Error('ليست لك صلاحية هذا الحفظ. إن كان حسابك جديدًا فانتظر إسناد نطاقك من الإدارة.');
       if (j.code === '23514') throw new Error('بيانات غير مقبولة: المعرّف أو الحجم خارج الحدّ المسموح.');
       throw new Error('تعذّر الحفظ في الخادم (' + (j.message || res.status) + ')');
     }
     if (offlineShown) setOffline(false);
-    return res.status === 204 ? null : res.json().catch(() => null);
+    return res.body;
   }
   // قراءة مع بديل من ذاكرة الجهاز عند انقطاع الاتّصال
   async function readThrough(k, fn) {
@@ -138,7 +179,7 @@
       if (!e.offline) throw e;
       const v = await idb.get(ckey(k));
       if (v === undefined) throw new Error('لا اتّصال بالإنترنت، ولم تُحفظ هذه الصفحة على الجهاز من قبل.');
-      setOffline(true); return v;
+      setOffline(true, e.why); return v;
     }
   }
 
@@ -281,6 +322,8 @@
   }
 
   async function signOut() {
+    // قبل الخروج: لا تصل إشعارات هذا الحساب إلى جهازٍ صار لغيره
+    try { if (auth && push.supported()) await Promise.race([push.disable(), new Promise(z => setTimeout(z, 4000))]); } catch { /* نكمل */ }
     try { if (auth) await authCall('logout', null, 'POST', auth.access_token); } catch { /* نكمل */ }
     saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); await idb.clear(); memo.clear();
     location.reload();

@@ -150,6 +150,41 @@ const Murtaqa = (() => {
     };
     const p = (mutQ.get(key) || Promise.resolve()).catch(() => {}).then(run); mutQ.set(key, p); return p;
   };
+  /* كاتبان على وثيقة واحدة (محضر، تقرير): يُدمج ما كتبه هذا الجهاز فيما حفظه غيره منذ فُتحت الصفحة، فلا يمحو آخرُهما أوّلَهما.
+     base ما فُتحت عليه الصفحة، وmine ما يُراد حفظه، وcur ما في الخادم الآن */
+  const nil = (v) => v == null || v === '' || (typeof v === 'object' && !Object.keys(v).length);
+  const canon = (v) => nil(v) ? '' : Array.isArray(v) ? '[' + v.map(canon).join() + ']' : typeof v === 'object'
+    ? '{' + Object.keys(v).filter(k => !nil(v[k])).sort().map(k => k + ':' + canon(v[k])).join() + '}' : JSON.stringify(v);
+  const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), kid = (x) => obj(x) ? x.id || x.key : null;
+  function merge3(base, mine, cur) {
+    if (canon(mine) === canon(cur) || canon(base) === canon(cur)) return mine;
+    if (canon(base) === canon(mine)) return cur;
+    if (obj(mine) && obj(cur)) {
+      const b = obj(base) ? base : {}, o = {};
+      for (const k of new Set([...Object.keys(mine), ...Object.keys(cur)])) { const v = merge3(b[k], mine[k], cur[k]); if (v !== undefined) o[k] = v; }
+      return o;
+    }
+    if (Array.isArray(mine) && Array.isArray(cur)) {
+      const b = Array.isArray(base) ? base : [];
+      if ([...mine, ...cur, ...b].every(kid)) {
+        const at = (l, k) => l.find(x => kid(x) === k);
+        return [...mine.filter(x => at(cur, kid(x)) || !at(b, kid(x)) || canon(at(b, kid(x))) !== canon(x)).map(x => at(cur, kid(x)) ? merge3(at(b, kid(x)), x, at(cur, kid(x))) : x),
+          ...cur.filter(x => !at(mine, kid(x)) && !at(b, kid(x)))];
+      }
+      const had = new Set(b.map(canon)), now = new Set(cur.map(canon));
+      return b.every(x => mine.some(y => canon(y) === canon(x))) ? [...cur, ...mine.filter(x => !had.has(canon(x)) && !now.has(canon(x)))] : mine;
+    }
+    // نصّان طويلان مختلفان في الخانة نفسها: يبقيان معًا، ويرتّبهما صاحب المحضر
+    if (typeof mine === 'string' && typeof cur === 'string' && cur && mine && (mine + cur).length > 60) return mine.includes(cur) ? mine : cur.includes(mine) ? cur : cur + '\n' + mine;
+    return mine;
+  }
+  const MOVED = 'تغيّرت حال هذه الصفحة من جهاز آخر (رُفعت أو اعتُمدت أو أُعيدت). انسخ ما كتبته، ثمّ أعد فتحها.';
+  const saveOver = (name, id, base, next) => mutate(name, id, (cur) => {
+    if (!cur && base.updated) throw new Error('حُذف هذا السجلّ من جهاز آخر');
+    if (!cur) return clean(next);
+    if (cur.status && base.status && cur.status !== base.status) throw new Error(MOVED);
+    const { id: _i, ...b } = base; return clean(merge3(b, clean(next), cur));
+  });
   let rowsCache = null; // ذاكرة مؤقّتة أثناء بناء التقارير المجمّعة وحدها
   const rowsOf = async (name) => {
     const load = async () => (await db.collection(name).get()).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -243,6 +278,7 @@ const Murtaqa = (() => {
   const wardRec = (r) => !!r?.ward || state.ward.some(it => B(r?.[it.key]));
   // «5 متربّين» و«12 متربّيًا»: المعدود يتبع عدده
   const memUnit = (n) => { const r = n % 100; return n === 2 ? 'متربّيان' : r >= 3 && r <= 10 ? 'متربّين' : r >= 11 ? 'متربّيًا' : 'متربٍّ'; };
+  const grpUnit = (n) => { const r = n % 100; return n === 2 ? 'فوجان' : r >= 3 && r <= 10 ? 'أفواج' : r >= 11 ? 'فوجًا' : 'فوج'; };
   const memCount = (n) => n === 1 ? 'متربٍّ واحد' : n === 2 ? 'متربّيان' : `${n} ${memUnit(n)}`;
   const countAr = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
   // حصيلة بند على مجموعة صفوف (حصص حضرها المتربّي)
@@ -2400,11 +2436,12 @@ const Murtaqa = (() => {
       const btn = $(`[data-i="${i}"]`, root);
       btn.onclick = async () => {
         btn.disabled = true;
-        try { const keep = await a.run($('.modal .body', root), close); if (!keep) close(); }
+        try { const keep = await a.run($('.modal .body', root), close); if (!keep) close(); else btn.disabled = false; }
         catch (e) { toast(e.message, 'err'); btn.disabled = false; }
       };
     });
     if (onOpen) onOpen($('.modal .body', root), close);
+    nameFields(box);
     return close;
   }
 
@@ -2822,7 +2859,28 @@ const Murtaqa = (() => {
     for (const n of NAV) { if (n.sec) sec = n.sec; if (n.k === key) return ['hub', 'dashboard', 'tasks'].includes(key) ? 'مُرتقى' : sec; }
     return 'مُرتقى';
   }
+  // خانة بلا اسم: يُربط بها عنوانها الظاهر، فيقرؤه قارئ الشاشة وتُفتح بلمس العنوان
+  let nameSeq = 0;
+  function nameFields(root) {
+    $$('input:not([type=hidden]),select,textarea', root).forEach(e => {
+      if (e.labels?.length || e.getAttribute('aria-label') || e.title) return;
+      const f = e.closest('.field'), l = f && $('label', f);
+      if (l && !l.htmlFor && $$('input,select,textarea', f).length === 1) { e.id ||= 'nf_' + ++nameSeq; l.htmlFor = e.id; return; }
+      const td = e.closest('td'), tr = td?.parentElement, th = td && tr.closest('table')?.tHead?.rows[0]?.cells[td.cellIndex]?.textContent.trim();
+      const who = tr && [...tr.cells].find(c => c !== td && c.textContent.trim())?.textContent.trim().slice(0, 60);
+      const t = [th || l?.textContent.trim() || (td ? '' : e.closest('.card,section')?.querySelector('h3,h2')?.textContent.trim()), th && who].filter(Boolean).join(': ') || e.placeholder;
+      if (t) e.setAttribute('aria-label', t);
+    });
+  }
+  const errAr = (x) => { const m = String(x?.message || ''); return /[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.'; };
   function polish(view, key) {
+    nameFields(view);
+    // لمستان متتابعتان على زرٍّ يحفظ أو يُنشئ: تُنفَّذ الأولى وحدها حتّى تتمّ، فلا يتكرّر السجلّ والشبكة بطيئة
+    $$('button', view).forEach(b => { const f = b.onclick;
+      if (!f || f.constructor.name !== 'AsyncFunction') return;
+      let on = false;
+      b.onclick = async function (e) { if (on) return; on = true; b.setAttribute('aria-busy', 'true');
+        try { return await f.call(b, e); } catch (x) { toast(errAr(x), 'err'); } finally { on = false; b.removeAttribute('aria-busy'); } }; });
     const h = $('.phead > div:first-child', view);
     if (h && !$('.kicker', h)) h.insertAdjacentHTML('afterbegin', `<div class="kicker" aria-hidden="true"><i></i>${esc(sectionOf(key))}</div>`);
     // «ما هذه الصفحة؟»: سطران مطويّان، ورابط إلى الأدوار والمسارات
@@ -3172,13 +3230,23 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     if (state.admin && state.writable && !window.MurtaqaCloud) setTimeout(autoSync, 800);
   }
 
-  window.addEventListener('unhandledrejection', (e) => {
-    if (!state.ready) return;
-    const m = String(e.reason?.message || '');
-    toast(/[\u0600-\u06FF]/.test(m) ? m : 'تعذّر إتمام العملية. تحقّق من الاتّصال ثمّ أعد المحاولة.', 'err');
+  // التطبيق المثبَّت يبقى مفتوحًا أيّامًا: عند العودة إليه في يوم آخر أو بعد غياب تُجدَّد صفحات العرض، فلا تبقى «حصّة اليوم» حصّةَ أمس
+  let shownOn = today(), hidAt = 0;
+  const FRESH = ['hub', 'inbox', 'dashboard', 'sessions', 'groups', 'clubs', 'ready', 'cell', 'zad', 'activities', 'meetings', 'awtad'];
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; }
+    if (!state.ready || !(today() !== shownOn || (hidAt && Date.now() - hidAt > 15 * 60e3))) return;
+    const busy = unsaved() || $('#modal-root')?.innerHTML || $('#leave-ask') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    if (busy || !FRESH.includes(state.view) || navigator.onLine === false) return;
+    shownOn = today(); hidAt = 0; render();
   });
 
-  return { dt, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
+  window.addEventListener('unhandledrejection', (e) => {
+    if (!state.ready) return;
+    toast(errAr(e.reason), 'err');
+  });
+
+  return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,

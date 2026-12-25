@@ -513,6 +513,27 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.click('.modal [data-n]'); check('going back records nothing and keeps the page', (await mrow()).status === 'مبرمج' && await pg.locator('[name=dc_t]').nth(1).inputValue() === 'قرار يتيم');
   await pg.click('[data-mheld]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(500); const gx = await mrow();
   check('recorded: only the owned decision becomes a task', gx.status === 'منعقد' && !!gx.decisions[0].task_id && !gx.decisions[1].task_id && !(await ask()));
+  // جهازان على المحضر نفسه، ولمستان على زرّ الحفظ، والعودة في يوم آخر
+  await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const two = await M(() => Murtaqa.state.arg);
+  const keys = await pg.$$eval('[name=att]', e => e.map(x => x.dataset.k));
+  await M(async ([id, k]) => { const c = await Murtaqa.oneOf('meetings', id); delete c.id; await Murtaqa.docOf('meetings', id).set({ ...c, att: { [k]: 'غائب' }, scribe: 'كاتب آخر', decisions: [{ id: 'dx', t: 'قرار من جهاز آخر' }] }); }, [two, keys[1]]);
+  await pg.locator('[name=att]').nth(0).selectOption('حاضر'); await pg.fill('[name=summary]', 'خلاصتي'); await pg.click('[data-msave]'); await pg.waitForTimeout(400);
+  const t2 = await M(async (id) => await Murtaqa.oneOf('meetings', id), two);
+  check('two devices on one minutes: both kept', t2.att[keys[0]] === 'حاضر' && t2.att[keys[1]] === 'غائب' && t2.scribe === 'كاتب آخر' && t2.summary === 'خلاصتي' && t2.decisions.length === 1, JSON.stringify([t2.att, t2.scribe]));
+  await M(async (id) => { const c = await Murtaqa.oneOf('meetings', id); delete c.id; await Murtaqa.docOf('meetings', id).set({ ...c, status: 'معتمد' }); }, two);
+  await pg.fill('[name=summary]', 'بعد الاعتماد'); await pg.click('[data-msave]'); await pg.waitForTimeout(300);
+  check('approved meanwhile: refused with a message, text stays', /جهاز آخر/.test(await err()) && await pg.inputValue('[name=summary]') === 'بعد الاعتماد' && (await M(async (id) => await Murtaqa.oneOf('meetings', id), two)).summary === 'خلاصتي');
+  await M(async (id) => { const c = await Murtaqa.oneOf('meetings', id); delete c.id; await Murtaqa.docOf('meetings', id).set({ ...c, status: 'منعقد', decisions: [{ id: 'd1', t: 'قرار مكرّر', owner_name: 'فلان' }] }); }, two);
+  await M(() => Murtaqa.render()); await pg.waitForTimeout(300); if (await ask()) await pg.click('#leave-ask [data-l]').catch(() => {}); await pg.waitForTimeout(300);
+  await pg.locator('[name=dc_o]').nth(0).selectOption({ index: 1 });
+  await M(() => { const b = document.querySelector('[data-msave]'); b.click(); b.click(); b.click(); }); await pg.waitForTimeout(500);
+  check('triple tap on save makes one task', (await M(async () => (await Murtaqa.rowsOf('tasks')).filter(t => t.title === 'قرار مكرّر').length)) === 1);
+  check('merge keeps deletions and additions', await M(() => { const r = Murtaqa.merge3({ l: [{ id: 1, a: 1 }, { id: 2 }], h: ['x'] }, { l: [{ id: 1, a: 1 }], h: ['x', 'm'] }, { h: ['x', 'c'], l: [{ a: 5, id: 1 }, { id: 2 }, { id: 3 }] }); return r.l.map(x => x.id + ':' + (x.a || '')).join() === '1:5,3:' && r.h.join() === 'x,c,m'; }));
+  await go('hub'); await M(() => { document.querySelector('#view').dataset.old = '1'; window.__h = document.querySelector('#view').innerHTML.length; document.querySelector('#view .phead,#view > *').id = 'stale-mark';
+    const real = Date.now; window.__vis = 'hidden'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis }); document.dispatchEvent(new Event('visibilitychange'));
+    document.activeElement?.blur?.(); Date.now = () => real() + 20 * 60e3; window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); Date.now = real; });
+  await pg.waitForTimeout(500); check('back after a while: page refreshed', !(await pg.$('#stale-mark')));
+  await M(() => { delete document.visibilityState; });
   await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const dm = await M(() => Murtaqa.state.arg);
   await pg.fill('[name=summary]', 'سيُحذف'); await pg.click('[data-mdel]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(400);
   check('deleting an edited meeting does not ask nor bring it back', !(await ask()) && !(await M(async (id) => await Murtaqa.oneOf('meetings', id), dm)));

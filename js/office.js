@@ -524,6 +524,7 @@
   M.route('meeting', async (view, id) => {
     const m = await M.oneOf('meetings', String(id || ''));
     if (!m || !visible(m)) { view.innerHTML = `<div class="msg err">الاجتماع غير موجود أو خارج نطاقك</div>`; return; }
+    const base = JSON.parse(JSON.stringify(m)), made = new Map();   // ما فُتحت عليه الصفحة، والمهامّ التي أُنشئت من قراراتها
     const cid = m.club_id, can = O.canMeet(cid), locked = m.status === STATUS.OK;
     const edit = can && !locked;
     const [all, tasks, off] = await Promise.all([M.rowsOf('meetings'), M.rowsOf('tasks'), O.officeOf(cid)]);
@@ -600,22 +601,26 @@
     };
     const save = async (patch = {}) => {
       const r = read(), next = { ...m, ...r, ...patch }; delete next.id;
+      const now = await M.oneOf('meetings', m.id);   // قبل إنشاء أيّ مهمّة
+      if (!now) throw new Error('حُذف هذا الاجتماع من جهاز آخر'); if (now.status !== base.status) throw new Error(M.MOVED);
+      // اسمٌ وضعه التطبيق ولم يلمسه أحد لا يغلب ما كتبه غيره
+      for (const k of ['scribe', 'chair']) { const i = $(`[name=${k}]`, view); if (i && i.value === i.defaultValue && now[k]) next[k] = now[k]; }
       if (next.status !== STATUS.PLAN) {
         for (const d of next.decisions) if (!d.task_id && d.owner_name) {
-          d.task_id = await O.addTask({ club_id: cid, title: d.t, assignee_id: d.owner_id, assignee_name: d.owner_name, due: d.due,
+          d.task_id = made.get(d.id) || now.decisions?.find(x => x.id === d.id)?.task_id || await O.addTask({ club_id: cid, title: d.t, assignee_id: d.owner_id, assignee_name: d.owner_name, due: d.due,
             reason: 'قرار ' + (m.title || m.kind), meeting_id: m.id, meeting_title: `${m.title || m.kind} (${M.dt(m.date, 1)})`, source: 'meeting' });
+          made.set(d.id, d.task_id);
         }
       }
       next.updated = today(); next.updated_by = O.me();
-      await M.docOf('meetings', m.id).set(M.clean(next));
-      return next;
+      return M.saveOver('meetings', m.id, base, next);
     };
     // من خرج قبل الحفظ سُئل: يحفظ، أو يبقى، أو يخرج
     const keep = edit ? M.hold({ back: 'meetings', paint: O.paintState, save: async () => {
       const seen = keep.count(); try { await save(); toast('حُفظ الاجتماع'); keep.clean(seen); return true; } catch (e) { toast(e.message, 'err'); return false; } } }) : null;
     if (keep) ['input', 'change'].forEach(ev => $('#mform', view).addEventListener(ev, (e) => { if (!/^f_inv/.test(e.target.id)) keep.touch(); }));
     const keepDraft = (mut) => { const r = read(); mut(r); Object.assign(m, r); }; // تعديل محلّي ثمّ إعادة الرسم
-    const repaint = async (mut) => { keepDraft(mut); const x = { ...m }; delete x.id; await M.docOf('meetings', m.id).set(M.clean(x)); M.render(); };
+    const repaint = async (mut) => { keepDraft(mut); const x = { ...m }; delete x.id; await M.saveOver('meetings', m.id, base, x); M.render(); };
     if (edit) {
       $('[data-agadd]', view).onclick = () => repaint(r => r.agenda.push({ id: M.uid(), t: 'بند جديد' }));
       $$('[data-agdel]', view).forEach(b => b.onclick = () => repaint(r => r.agenda.splice(+b.dataset.agdel, 1)));
@@ -1338,7 +1343,7 @@
     const write = gen ? O.leads(cid, off) : canWrite(cid, post, off);
     const editable = write && [RS.DRAFT, RS.RET].includes(r.status);
     const stamp = (action, note) => ({ at: today(), by: O.me(), action, note: note || null });
-    const persist = async (patch) => { const n = { ...r, club_id: cid, month: mo, post, ...patch, updated: today() }; delete n.id; await M.docOf('office_reports', id).set(M.clean(n)); };
+    const persist = async (patch) => { const n = { ...r, club_id: cid, month: mo, post, ...patch, updated: today() }; delete n.id; await M.saveOver('office_reports', id, r, n); };
     let body = '', auto = null;
     if (!gen) {
       auto = await FORMS[post].auto(cid, mo);
@@ -1868,7 +1873,7 @@
         notes: Object.fromEntries(DOMAINS.map(([k]) => [k, O.S(v['n_' + k], 2000)])), impact: Object.fromEntries(IMPACT.map(([k]) => [k, O.S(v['i_' + k], 2000)])),
         strengths: O.S(v.strengths, 3000), gaps: O.S(v.gaps, 3000), plan: O.lines(v.plan, 15) };
     };
-    const persist = async (patch) => { const n = { ...e, club_id: cid, period: q, ...patch, updated: today() }; delete n.id; await M.docOf('club_evals', id).set(M.clean(n)); };
+    const persist = async (patch) => { const n = { ...e, club_id: cid, period: q, ...patch, updated: today() }; delete n.id; await M.saveOver('club_evals', id, e, n); };
     const sb = $('[data-cesave]', view);
     if (sb) sb.onclick = async () => { await persist({ ...read(), author: e.author || O.me() }); toast('حُفظ التقييم'); M.render(); };
     const ub = $('[data-ceup]', view);
