@@ -178,6 +178,8 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
 /* ===== الوسوم ===== */
 .tag{display:inline-flex;align-items:center;gap:.2rem;font-size:.74rem;font-weight:600;padding:.1rem .5rem;
   border-radius:999px;background:var(--brand-soft);color:var(--brand-2);white-space:nowrap}
+/* الأسماء الطويلة في الهاتف تلتفّ ولا تدفع الصفحة */
+@media (max-width:600px){.card>header .sp{min-width:0;max-width:100%}.card>header .sp .tag,.chips .tag{white-space:normal;overflow-wrap:anywhere;max-width:100%}}
 .tag.gold{background:var(--gold-soft);color:var(--gold)}
 .tag.ok{background:var(--ok-soft);color:var(--ok)}
 .tag.warn{background:var(--warn-soft);color:var(--warn)}
@@ -192,7 +194,7 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
 /* ===== بطاقة نادٍ / فوج ===== */
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem;
   cursor:pointer;transition:border-color .2s,transform .35s var(--ease),background .2s;text-align:start;width:100%;color:inherit;display:block}
-.tile:hover{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:var(--surface);transform:translateY(-2px)}
+.tile:is(button):hover{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:var(--surface);transform:translateY(-2px)}
 .tile h3{font-family:var(--display);font-size:1.18rem}
 .tile h3{margin:0 0 .15rem;font-size:1rem;color:var(--ink)}
 .tile .meta{font-size:.78rem;color:var(--ink-2);display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem}
@@ -1049,6 +1051,7 @@ td,th{line-height:1.6}
 .prep-ai{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:1rem;padding:.8rem 1rem;
   border:1px dashed var(--gold);border-radius:12px;background:var(--gold-soft)}
 .prep-ai small{display:block;margin-top:.15rem}
+.pp-wide{grid-column:span 2}@media (max-width:480px){.pp-wide{grid-column:1/-1}}
 .prep-sec header h3{display:flex;align-items:center;gap:.55rem}
 .prep-n{display:inline-grid;place-items:center;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--brand);color:#fff;font-size:.85rem;font-family:var(--ui)}
 .prep textarea{width:100%}

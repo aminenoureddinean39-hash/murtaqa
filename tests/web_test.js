@@ -105,6 +105,7 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
 const send = (r, code, obj, h = {}) => { r.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', ...h }); r.end(obj === undefined ? '' : JSON.stringify(obj)); };
 
 const fileHits = {};
+const bad = { mode: '' };
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'); let body = ''; fileHits[u.pathname] = (fileHits[u.pathname] || 0) + 1;
   q.on('data', c => body += c); q.on('end', () => {
@@ -128,6 +129,11 @@ const srv = http.createServer((q, r) => {
       return tick();
     }
     if (u.pathname.startsWith('/sb/')) {
+      // شبكة رديئة: تعليق، وصفحة دخول شبكة، وعطل في الخادم، وازدحام عند التجديد
+      if (bad.mode === 'hang' && u.pathname.includes('/rest/')) return;
+      if (bad.mode === 'html') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<html>login</html>'); }
+      if (bad.mode === '503' && u.pathname.includes('/rest/')) return send(r, 503, { message: 'down' });
+      if (bad.mode === '429' && u.pathname.endsWith('/token')) return send(r, 429, { error_code: 'over_request_rate_limit' });
       if (q.headers.apikey !== KEY) return send(r, 401, { message: 'no apikey' });
       const uid = tokens[(q.headers.authorization || '').replace('Bearer ', '')];
       const a = u.pathname.slice(4);
@@ -510,7 +516,25 @@ const srv = http.createServer((q, r) => {
   check(!(await pg.$('#mq-orgbar')) && await M(() => Murtaqa.bulk.on()), 'demo bar gone once filled; bulk entry open there');
   check(await M(async () => (await Murtaqa.api.get('/members')).some(m => /^0000/.test(m.guardian_phone || ''))), 'demo private data readable by the admin');
   await shot('w_demo_full');
-  await pg.click('#who [data-mq-out]').catch(() => {});
+  // شبكة رديئة: لا يتعلّق حفظ، ولا يُخرَج صاحب الجلسة، وتُعرض النسخة المحفوظة
+  const tryIt = (f) => M(async (f) => { const t = Date.now(); let m; try { const v = await (0, eval)(f)(); m = 'ok:' + (Array.isArray(v) ? v.length : typeof v); } catch (e) { m = e.message; } return { m, ms: Date.now() - t }; }, f);
+  const readG = `async () => { await new Promise(z => setTimeout(z, 4200)); return Murtaqa.api.get('/members'); }`, addG = `() => Murtaqa.api.post('/clubs', { name: 'نادٍ لا يُحفظ' })`;
+  await tryIt(readG); await M(() => { window.__mqWait = 700; });
+  bad.mode = 'hang'; let nr = await tryIt(addG); check(/لم يصل جواب|بطيئة/.test(nr.m) && nr.ms < 4000, 'hanging network: saving ends with a message ' + JSON.stringify(nr));
+  nr = await tryIt(readG); check(/^ok:\d/.test(nr.m) && /بطيئة/.test(await pg.textContent('#mq-offline')), 'hanging network: saved copy shown ' + JSON.stringify(nr));
+  await M(() => { window.__mqWait = 0; document.querySelector('#mq-offline')?.remove(); });
+  bad.mode = '503'; nr = await tryIt(readG); check(/^ok:\d/.test(nr.m) && /الخادم لا يستجيب/.test(await pg.textContent('#mq-offline')), 'server down: saved copy shown ' + JSON.stringify(nr));
+  const expire = () => M(() => { const a = JSON.parse(localStorage.mq_auth); a.expires_at = 1; localStorage.mq_auth = JSON.stringify(a); });
+  const alive = async () => !!(await M(() => JSON.parse(localStorage.mq_auth || 'null')?.access_token));
+  for (const m of ['html', '429']) { bad.mode = ''; await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await expire(); bad.mode = m; await pg.reload(); await pg.waitForTimeout(1200); check(await alive(), 'refresh meets ' + m + ': session kept'); }
+  bad.mode = ''; await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');
+  // نافذتان تجدّدان معًا: لا تُخرج إحداهما الأخرى
+  const pg2 = await ctx.newPage(); await pg2.goto('http://localhost:8780/'); await pg2.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
+  await expire(); const rf = hits.refresh; const both = `async () => { const a = JSON.parse(localStorage.mq_auth); window.dispatchEvent(new StorageEvent('storage', { key: 'mq_auth', newValue: JSON.stringify(a) })); return Murtaqa.api.get('/clubs'); }`;
+  const two = await Promise.all([pg, pg2].map(p => p.evaluate(async (f) => { await new Promise(z => setTimeout(z, 4200)); try { return (await (0, eval)(f)()).length; } catch (e) { return e.message; } }, both)));
+  check(two.every(x => typeof x === 'number') && hits.refresh === rf + 1 && await alive(), 'two windows share one refresh ' + JSON.stringify([two, hits.refresh - rf]));
+  await pg2.click('#who [data-mq-out]').catch(() => M(() => 0)); await pg.waitForSelector('#mq-lost', { timeout: 6000 }).catch(() => {});
+  check(!!(await pg.$('#mq-lost')) || !(await alive()), 'signing out in one window is told in the other'); await pg2.close();
   check(!badWrites.length, 'every write separates private data ' + badWrites.join(' '));
   console.log('REST calls:', hits.rest);
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');

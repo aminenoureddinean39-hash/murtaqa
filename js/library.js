@@ -901,7 +901,7 @@
           ${p.id && editable ? `<button class="btn-2" id="pp-del">حذف</button>` : ''}</div></div>
       <form id="ppf" class="prep">
         <div class="card"><div class="grid g4">
-          <div class="field" style="grid-column:span 2"><label for="pp-title">الموضوع</label><input id="pp-title" name="title" value="${esc(p.title || '')}" required ${ro}></div>
+          <div class="field pp-wide"><label for="pp-title">الموضوع</label><input id="pp-title" name="title" value="${esc(p.title || '')}" required ${ro}></div>
           <div class="field"><label for="pp-mod">المشروع</label><select id="pp-mod" name="module" ${ro}>${MODS().map(k => `<option value="${k}" ${k === p.module ? 'selected' : ''}>${esc(modName(k))}</option>`).join('')}</select></div>
           <div class="field"><label for="pp-date">تاريخ اللقاء</label><input id="pp-date" name="date" type="date" value="${esc(p.date || '')}" ${ro}></div>
           <div class="field"><label for="pp-grp">الفوج</label><select id="pp-grp" name="group_id" ${ro}><option value="">—</option>${groups.map(g => `<option value="${esc(g.id)}" ${g.id === p.group_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>
