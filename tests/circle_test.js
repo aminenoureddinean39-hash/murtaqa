@@ -119,6 +119,22 @@ const MOCK = `
   await pg.selectOption(z(A, 's1'), '114'); await pg.fill(z(A, 'a1'), '1'); await pg.fill(z(A, 'a2'), '6');
   check('unsaved state shown', /لم تُحفظ/.test(await pg.innerText('#z-state')));
   await M(() => Murtaqa.go('hub')); await pg.waitForTimeout(200); check('asked before leaving', !!(await pg.$('#leave-ask'))); await pg.click('#leave-ask [data-b]');
+  // طرف الآية: عرضه بعد الرقم، والبحث به، والبحث وحده لا يُعدّ تعديلًا
+  const box = `.zsc[data-st="${A}"] [data-r="hifz"] `, hit = () => pg.$$eval(box + '.zr-hit', b => b.map(x => x.dataset.su + ':' + x.dataset.ay));
+  await pg.waitForFunction(b => /قُلَ/.test(document.querySelector(b + '[data-t="1"]').textContent), box); check('ayah opening shown under the number', true);
+  const seek = async (t, q) => { await pg.click(box + `[data-t="${t}"]`); await pg.fill(box + `[data-f="${t}"] [data-q]`, q); await pg.waitForTimeout(150); return hit(); };
+  await pg.click(`.zsc[data-st="${B}"] [data-r="rev"] [data-t="1"]`); await pg.fill(`.zsc[data-st="${B}"] [data-r="rev"] [data-f="1"] [data-q]`, 'عم يتساءلون');
+  await pg.waitForTimeout(150); check('search finds outside the chosen surah', (await pg.$eval(`.zsc[data-st="${B}"] .zr-hit`, b => b.dataset.su + ':' + b.dataset.ay)) === '78:1');
+  check('typing a search changes nothing', (await pg.inputValue(`.zsc[data-st="${B}"] [data-r="rev"] [data-s1]`)) === '');
+  check('chosen surah comes first', (await seek(1, 'الذي يوسوس'))[0] === '114:5', JSON.stringify(await hit())); await pg.click(box + '.zr-hit');
+  check('picking fills surah and number', (await pg.inputValue(z(A, 's1'))) === '114' && (await pg.inputValue(z(A, 'a1'))) === '5');
+  check('a number works in the search too', (await seek(1, '١'))[0] === '114:1'); await shot('circle_ayah'); await pg.click(box + '[data-f="1"] .zr-hit');
+  check('number beyond the surah explained', !(await seek(2, '9')).length && /ورش: 6/.test(await pg.innerText(box + '[data-f="2"]')));
+  await pg.fill(box + '[data-f="2"] [data-q]', 'سيارة طائرة'); await pg.waitForTimeout(150);
+  check('not found is said', !(await hit()).length && /لم أجدها/.test(await pg.innerText(box + '[data-f="2"]'))); await pg.click(box + '[data-t="2"]');
+  const fa = await M(async () => { const Q = MurtaqaQuran; await Q.loadAyat('حفص'); const f = (r, q, o) => { const x = Q.findAyah(r, q, o).list[0]; return x ? x.surah + ':' + x.ayah : '-'; };
+    return [f('ورش', 'الله لا اله الا هو الحي', { surah: 2 }), f('حفص', 'الله لا إله إلا هو الحي', { surah: 2 }), f('ورش', 'فبأي آلاء ربكما تكذبان', { surah: 55, after: 20 }), f('حفص', 'أئذا متنا وكنا', { surah: 50 }), f('ورش', 'يا أيها المزمل'), f('ورش', 'رحمة ربك', { surah: 19 })].join(' '); });
+  check('ayah numbers follow the riwaya', fa === '2:253 2:255 55:21 50:3 73:1 19:1', fa);
   await pg.click(`label[for="z_${B}_3"]`); await pg.click('#save'); await pg.waitForTimeout(500);
   let rec = (await all('circle_sessions'))[0].rows;
   check('hifz implies present, absent kept', rec[A]?.state === 'حاضر' && rec[A].hifz.join() === '114,1,114,6' && rec[B]?.state === 'غائب', JSON.stringify(rec));

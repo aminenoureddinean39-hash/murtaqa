@@ -631,6 +631,20 @@ button.wlbl:hover{background:transparent;color:var(--brand-2)}
 .zr-l{font-size:.74rem;color:var(--ink-2);width:1.6rem}
 .zr select,.zr input{font-size:.84rem;padding:.32rem .4rem;min-width:0}
 .zr-g{display:flex;flex-wrap:wrap;gap:3px}
+/* طرف الآية: بخطّ مجمّع الملك فهد لكلّ رواية، يُنزَّل عند الحاجة */
+@font-face{font-family:"Mushaf Warsh";src:url(../fonts/mushaf-warsh.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Mushaf Hafs";src:url(../fonts/mushaf-hafs.woff2) format("woff2");font-display:swap}
+.zr-t{all:unset;box-sizing:border-box;cursor:pointer;margin-inline-start:1.9rem;padding:.3rem 0;font-size:.76rem;color:var(--z2);text-decoration:underline;text-underline-offset:3px}
+.zr-t:hover,.zr-t:active{background:none;color:var(--z2)}.zr-t.has:hover,.zr-t.has:active{color:var(--ink)}
+:root[data-theme=dark] .zr-t:not(.has){color:var(--z3)}
+p.zr-t{cursor:auto}.zr-t:focus-visible{outline:2px solid var(--z2);outline-offset:2px;border-radius:4px}
+.zr-t.has,.zr-hit b{font-family:"Mushaf Warsh",serif;font-weight:400;font-size:1.08rem;line-height:1.9;text-decoration:none;color:var(--ink)}
+.zr-t.hafs.has,.zr-hit.hafs b{font-family:"Mushaf Hafs",serif}
+.zr-f{margin-inline-start:1.9rem}.zr-f[hidden]{display:none}.zr-f input{width:100%}
+.zr-hits{display:flex;flex-direction:column;gap:3px;margin-top:.3rem}.zr-hits p{margin:.2rem 0;font-size:.76rem}
+.zr-hit{display:flex;justify-content:space-between;align-items:center;gap:.6rem;text-align:start;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s);padding:.25rem .55rem;white-space:normal}
+.zr-hit:hover,.zr-hit:focus-visible{background:var(--surface);color:var(--ink);border-color:var(--z2)}
+.zr-hit small{flex:none;color:var(--ink-2);font-size:.74rem}
 .zg{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.12rem .55rem;font-size:.74rem;font-weight:500}
 .zg:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
 .zg.on{background:var(--z2);border-color:var(--z2);color:#fff}
