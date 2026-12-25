@@ -23,7 +23,7 @@ const canWrite = (uid, o, p) => { const col = p.split('/')[0];
   if (col === 'access_requests') return (p === 'access_requests/' + uid && o === 'main') || isAdmin(uid, o);
   return isOwner(uid, o) || isMember(uid, o); };
 // البيانات الشخصيّة: القواعد نفسها التي في private.sql (وتُختبر هناك على Postgres فعليّ في tests/private_test.sh)
-const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
+const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
 const canPriv = (uid, o, p, d) => { const c = p.split('/')[0], a = isMember(uid, o) ? D('access/' + uid, o) : null;
   if (isAdmin(uid, o) || ((c === 'access' || c === 'access_requests') && p === c + '/' + uid)) return true;
   if (!a || !d) return false; const rs = a.roles || [a.role];
@@ -73,7 +73,7 @@ function rpcCall(uid, fn, B) {
     case 'murtaqa_org_code': if (!isAdmin(uid, B.o)) return deny; orgs[B.o].join_code = 'NEW' + (++seq) + 'CODE'; return [200, orgs[B.o].join_code];
     case 'murtaqa_org_rename': if (!isOwner(uid, B.o)) return deny; orgs[B.o].name = B.nm; return [200, null];
     case 'murtaqa_invite': if (!isAdmin(uid, B.o) || orgs[B.o].kind !== 'org') return deny;
-      invites[B.o + '::' + B.mail.trim().toLowerCase()] = { role: B.roles[0], roles: B.roles, ...(B.club ? { club_id: B.club } : {}), ...(B.mods ? { modules: B.mods } : {}) }; return [200, null];
+      invites[B.o + '::' + B.mail.trim().toLowerCase()] = { role: B.roles[0], roles: B.roles, ...(B.club ? { club_id: B.club } : {}), ...(B.mods ? { modules: B.mods } : {}), ...(B.circle ? { circle_ids: [B.circle] } : {}) }; return [200, null];
     case 'murtaqa_seat_invite': if (!isAdmin(uid, B.o)) return deny;
       for (const [k, v] of Object.entries(invites)) if (k.startsWith(B.o + '::') && v.seat === B.staff) delete invites[k];
       if (B.mail) invites[B.o + '::' + B.mail] = { seat: B.staff }; return [200, null];
@@ -300,7 +300,14 @@ const srv = http.createServer((q, r) => {
   const seatCode = (await rpcIn('murtaqa_seat_code', { o: 'main', staff: seatsIds.yasin })).body;
   check(/^SEAT/.test(seatCode), 'admin makes a personal seat link');
   // إدارة المنظومة: رمز الدعوة ودعوة بريدٍ مسبقًا من «حسابي»
+  const zc = await pg.evaluate(async () => { const a = Murtaqa.api; await a.post('/circles', { name: 'حلقة نافع', club_id: Murtaqa.state.clubs[0].id, status: 'نشطة' }); const id = (await a.get('/circles'))[0].id;
+    await a.post('/students', { full_name: 'ملتحق', circle_id: id, guardian_phone: '0551234567' }); return { id, back: (await a.get('/students'))[0].guardian_phone }; });
+  check(!badWrites.some(p => /^students/.test(p)) && zc.back === '0551234567', 'student: guardian phone sent apart, readable by the admin');
   await pg.click('#who [data-mq-me]'); await pg.waitForSelector('[data-adm] [data-inv]', { timeout: 5000 }).catch(() => {});
+  await pg.fill('[data-inv] input[name=mail]', 'sheikh@x.org'); await pg.selectOption('[data-inv] select[name=role]', 'circle_teacher'); await pg.click('[data-inv] button'); await pg.waitForTimeout(200);
+  check(!invites['main::sheikh@x.org'] && await pg.isHidden('[data-inv] select[name=club]'), 'teacher invite needs his circle, not a club');
+  await pg.selectOption('[data-inv] select[name=circle]', zc.id); await pg.click('[data-inv] button'); await pg.waitForTimeout(400);
+  check(invites['main::sheikh@x.org']?.circle_ids?.[0] === zc.id && invites['main::sheikh@x.org'].modules.join() === 'zad', 'teacher invited straight to his circle');
   check(/MAINCODE1/.test(await pg.textContent('.mq-me')), 'admin sees the join code');
   await pg.fill('[data-inv] input[name=mail]', 'Helper@x.org'); await pg.selectOption('[data-inv] select[name=role]', 'assistant'); await pg.click('[data-inv] button');
   await pg.waitForTimeout(500);

@@ -307,6 +307,20 @@
     return box('ok', 'حصّتك القادمة', `${esc(g.meeting_day)} ${esc(M.dt(nx))}${esc(time)}`, back === 0 ? 'سُجّلت حصّة اليوم.' : '', `<button class="btn-2" data-reg="${esc(g.id)}" data-date="${today()}">${icon('plus')} تسجيل حصة</button>` + (seen || grp));
   };
 
+  // حلقات المعلّم: جلسة اليوم، أو آخر جلسة لم تُسجَّل
+  const myCircles = async () => (st().admin || M.readOnly() || !M.has('circle_teacher')) ? [] : (await M.api.get('/circles')).filter(c => (st().scope?.circles || []).includes(c.id) && c.status !== 'متوقّفة');
+  const circleState = (c, all) => { const back = M.lastDue(c.day), due = back === null ? null : M.daysAgo(back), ss = all.filter(x => x.circle_id === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return { back, due, last: ss[0], done: !!due && ss.some(x => x.date >= due) }; };
+  O.circleDue = async () => { const cs = await myCircles(); if (!cs.length) return [];
+    const all = await M.api.get('/circle_sessions'); return cs.map(c => ({ c, ...circleState(c, all) })); };
+  const circleCard = ({ c, back, due, last, done }) => {
+    const time = c.time ? ' · ' + c.time : '', open = due && !done;
+    const t = !open ? (last ? `آخر جلسة: ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}` : 'لا جلسات بعد') : `${esc(M.dayOf(due))} ${esc(M.dt(due))}${esc(time)}`;
+    return `<div class="card next ${open ? (back ? 'bad' : 'warn') : due ? 'ok' : ''}"><div class="next-k">${icon('mushaf')} ${open ? (back ? 'جلسة لم تُسجَّل' : 'تسميع اليوم') : 'حلقتك'} <span class="muted">${esc(c.name)}</span></div>
+      <b class="next-t">${t}</b>${open && back ? '<p class="muted">مضى موعدها ولم تُسجَّل. إن لم تنعقد فلا يلزمك شيء.</p>' : due === null ? '<p class="muted">اطلب من إدارة النادي كتابة أيّام الحلقة، لتظهر جلستها هنا في يومها.</p>' : c.day ? `<p class="muted">موعدها: ${esc(c.day)}${esc(time)}</p>` : ''}
+      <div class="next-b"><button ${open ? '' : 'class="btn-2" '}data-zreg="${esc(c.id)}" data-date="${open ? due : today()}">${icon('plus')} ${open ? 'سجّل التسميع' : 'جلسة اليوم'}</button>${last ? `<button class="btn-2" data-tg="zad_session" data-ta="${esc(last.id)}">آخر جلسة</button>` : ''}</div></div>`;
+  };
+
   async function hubOffice(el, ov) {
     if (!el || M.onlyRaheel()) return;
     const hi = `<header class="today-h"><h1>${st().user?.full_name ? `مرحبًا، ${esc(st().user.full_name)}` : 'مرحبًا بك'}</h1><span class="muted">${esc(M.dayOf(today()))} ${esc(M.withHijri(M.dt(today(), 1), today()))}</span></header>`;
@@ -314,14 +328,14 @@
     const teach = myTeach(), safe = (p) => Promise.resolve().then(p).catch(() => []);
     const oversees = ov && M.okModule('manhal') && M.allowedViews().includes('dashboard') && (st().admin || ['followup', 'club_manager', 'club_followup'].some(M.has));
     const inOff = M.inOffice() && !st().admin;
-    const [all, alerts, sess, ps, meets] = await Promise.all([safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
+    const [zc, all, alerts, sess, ps, meets] = await Promise.all([safe(O.circleDue), safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
       teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : []]);
     // رئيس النادي ومتابعه: ما بقي لتجهيز النادي، ويختفي السطر باكتماله
     const rc = oversees && !st().admin && ['club_manager', 'club_followup'].some(M.has) && st().user?.club_id && M.allowedViews().includes('ready') ? st().user.club_id : null;
     const rdy = rc ? await M.readiness([rc]).then(l => l[0]).catch(() => null) : null;
     if (!el.isConnected) return;
     // حصص أفواجي لها بطاقتها، والميثاق له سطره: فلا تتكرّر في القائمة
-    const pend = all.filter(x => !(x.g === 'ses' && teach.some(g => g.id === x.arg)));
+    const pend = all.filter(x => !(x.g === 'ses' && teach.some(g => g.id === x.arg)) && !(x.g === 'zad' && zc.length <= 3));
     const pi = pend.findIndex(x => x.g === 'me'); if (pi > 2) pend.splice(2, 0, pend.splice(pi, 1)[0]);
     const cid = inOff ? O.curClub() : null;
     const meet = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -332,16 +346,17 @@
         <button data-tg="dashboard" class="${alerts.length ? 'bad' : 'ok'}"><b>${alerts.length}</b><span>${alerts.length ? 'من المتربّين يحتاجون متابعة' : 'لا أحد من المتربّين يحتاج متابعة'}</span></button>
         <button data-tg="dashboard" class="${late ? 'warn' : 'ok'}"><b>${late}</b><span>${late ? 'من الأفواج تأخّر تسجيل حصصه' : 'لا فوج تأخّر تسجيله'}</span></button></div></div>`;
     el.innerHTML = hi + `<div class="today-g">
-      ${teach.map(g => sessionCard(g, sess)).join('')}
+      ${teach.map(g => sessionCard(g, sess)).join('')}${zc.length <= 3 ? zc.map(circleCard).join('') : ''}
       <div class="card"><h2 class="hub-inbox">${icon('bell')} مهامّي ${pend.length ? `<span class="n">${pend.length}</span>` : ''}</h2>
         ${pend.slice(0, 3).map((x, i) => `<button class="inbox-i ${x.urg || ''}" data-tp="${i}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')
-          || `<p class="muted" style="margin:0">${teach.length ? 'لا شيء آخر ينتظرك الآن.' : 'لا شيء ينتظرك الآن.'}</p>`}
+          || `<p class="muted" style="margin:0">${teach.length || zc.length ? 'لا شيء آخر ينتظرك الآن.' : 'لا شيء ينتظرك الآن.'}</p>`}
         ${pend.length ? `<button class="btn-link" data-tg="inbox">${pend.length > 3 ? `كلّ المهامّ (${pend.length})` : 'افتح مهامّي'}</button>` : ''}</div>
       ${eye}
       ${rdy && rdy.left ? `<button class="ops-hub" data-tg="ready" data-ta="${esc(rc)}"><span class="ops-hub-k">${icon('check')} جاهزيّة النادي</span><b>اكتمل ${rdy.done} من ${rdy.of}</b><span class="muted">افتحها لترى ما بقي وتكمله.</span></button>` : ''}
       ${meet ? `<button class="ops-hub" data-tg="meeting" data-ta="${esc(meet.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(meet.title || meet.kind)} — ${esc(O.dLong(meet.date))}${meet.time ? ' · ' + esc(meet.time) : ''}</b><span class="muted">${esc(meet.place || '')}</span></button>` : ''}
     </div>`;
     $$('[data-tg]', el).forEach(b => b.onclick = () => M.go(b.dataset.tg, b.dataset.ta || null));
+    $$('[data-zreg]', el).forEach(b => b.onclick = () => M.newCircleSession(b.dataset.zreg, b.dataset.date).catch(e => toast(e.message, 'err')));
     $$('[data-reg]', el).forEach(b => b.onclick = () => M.newSession(b.dataset.reg, b.dataset.date));
     $$('[data-tp]', el).forEach(b => b.onclick = () => { const x = pend[+b.dataset.tp];
       if (x.run) return x.run();
@@ -748,7 +763,7 @@
     const projs = Object.keys(PROJ).filter(projOk);
     modal({ title: only === 'awtad' ? 'نشاط ميداني جديد — أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title')}
       <div class="row">${only === 'awtad' ? '' : select('المشروع', 'project', projs.map(k => ({ v: k, t: PROJ[k] })), 'club')}${select('النوع', 'kind', kindOpts(only), only === 'awtad' ? 'خرجة' : 'تربوي')}</div>
-      ${only === 'awtad' ? '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بملتحقين ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
+      ${only === 'awtad' ? '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بطلبة ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
       <div class="row">${field('من', 'start', { type: 'date', value: today() })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>${sleepField()}
       ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: '— نشاط مركزي —' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
       onOpen: sleepWire, actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
@@ -1909,7 +1924,7 @@
   const { esc, $, $$, today, icon } = M;
   const st = () => M.state;
   const G = { req: ['طلبات دخول تنتظرك', 'users'], appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
-    late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], duty: ['المداومة', 'key'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], me: ['شأنك في المكتب', 'brief'] };
+    late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], duty: ['المداومة', 'key'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], zad: ['حلقات القرآن', 'mushaf'], me: ['شأنك في المكتب', 'brief'] };
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
 
   async function collect() {
@@ -1977,6 +1992,8 @@
     // الإعلام: منشور جاهز حان موعده
     for (const p of posts.filter(x => x.status === 'جاهز' && (x.date || t0) <= t0 && O.canTg(x.club_id) && own(x.club_id)))
       out.push({ g: 'act', t: O.tgBlock(p, acts.find(a => a.id === p.activity_id)) ? 'أكمل ما ينقصه قبل النشر' : 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
+    for (const x of await safe(O.circleDue)) if (x.due && !x.done) out.push({ g: 'zad', t: x.back ? `لم تُسجَّل جلسة ${M.dayOf(x.due)}` : 'سجّل تسميع اليوم',
+      s: `${x.c.name}${x.c.time ? ' · ' + x.c.time : ''} · ${O.dt(x.due)}`, urg: x.back ? 'bad' : 'warn', run: () => M.newCircleSession(x.c.id, x.due) });
     // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
     const mineG = new Set(st().scope?.groups || []);
     if (sessions.length || mineG.size) {
@@ -2022,6 +2039,8 @@
       week: ['يسجّل الحصّة: الحضور والموادّ والمحاور', 'يتابع الغائبين والمتعثّرين من «متابعة المتربّين»'],
       month: ['يكتب ملاحظات الشهر في تقرير الفوج'], from: 'توجيهات متابع النادي', to: 'متابع النادي (بما يسجّله من حصص)' },
     { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
+    { k: 'circle_teacher', sees: 'حلقاته في «الزاد» وطلبتها، وحدها.', week: ['يفتح جلسة التسميع في يومها، ويؤشّر الحضور', 'يسجّل لكلّ طالب حفظه الجديد ومراجعته وتقديره'],
+      month: ['ينظر في «لم يسمّعوا منذ أسبوعين» ويتّصل بأوليائهم'], from: 'رئيس النادي أو الإدارة: حلقته وقائمة طلبتها', to: 'رئيس النادي (بما يسجّله من تسميع)' },
     { k: 'club_followup', sees: 'أفواج ناديه كلّها.',
       week: ['يتابع انتظام تسجيل الحصص', 'ينزل إلى الأفواج ويملأ استمارة النزول'],
       month: ['يكتب تقرير المتابعة في «الخليّة» ويرفعه'], from: 'المربّين: حصصهم وملاحظاتهم', to: 'رئيس النادي' },

@@ -75,3 +75,36 @@ select t_ok(not exists (select 1 from docs_log where col in ('followups', 'sessi
 insert into docs (path, data) select 'followups/z' || i, '{"member_id":"x1","content":"س"}' from generate_series(1, 2000) i;
 set role authenticated; select t_as(2);
 do $$ declare t timestamptz := clock_timestamp(); n int; begin select count(*) into n from docs where col = 'followups'; raise notice 'speed: % notes in % ms', n, round(extract(epoch from clock_timestamp() - t) * 1000); end $$;
+-- الحلقات القرآنيّة: معلّم حلقة لا يتجاوز حلقته، وهاتف الوليّ معزول
+reset role;
+insert into docs (path, data) values ('circles/q1', '{"name":"ح1","club_id":"n1"}'), ('circles/q2', '{"name":"ح2","club_id":"n2"}'), ('circles/q3', '{"name":"ح3"}'),
+ ('circle_sessions/z2', '{"circle_id":"q2","date":"2026-01-01","rows":{}}');
+insert into docs (path, data) values ('students/u1', '{"full_name":"أ","circle_id":"q1","guardian_phone":"0551","birth_date":"2015-01-01"}'), ('students/u2', '{"full_name":"ب","circle_id":"q2","guardian_phone":"0552"}');
+update docs set data = '{"role":"circle_teacher","roles":["circle_teacher"],"circle_ids":["q1"]}' where path = 'access/00000000-0000-0000-0000-000000000003';
+select t_ok(not exists (select 1 from docs where col = 'students' and data ?| array['guardian_phone','birth_date']), 'student phone left docs');
+set role authenticated;
+select t_as(3);  -- معلّم ح1
+select t_yes($q$ insert into docs (org, path, data) values ('main','circle_sessions/z1','{"circle_id":"q1","date":"2026-01-01","rows":{}}') $q$, 'teacher: own circle session');
+select t_no($q$ update docs set data = data || '{"notes":"ن"}' where path = 'circle_sessions/z2' $q$, 'teacher: other circle session');
+select t_no($q$ update docs set data = data || '{"circle_id":"q2"}' where path = 'circle_sessions/z1' $q$, 'teacher: push a session to another circle');
+select t_yes($q$ insert into docs (org, path, data) values ('main','students/u3','{"full_name":"ج","circle_id":"q1","_pii":{"guardian_phone":"0553"}}') $q$, 'teacher: new student');
+select t_no($q$ insert into docs (org, path, data) values ('main','students/u4','{"full_name":"د","circle_id":"q2"}') $q$, 'teacher: no student in another circle');
+select t_no($q$ update docs set data = data || '{"circle_id":"q1"}' where path = 'students/u2' $q$, 'teacher: cannot pull a student (and his phone)');
+select t_no($q$ update docs set data = data || '{"name":"x"}' where path = 'circles/q1' $q$, 'teacher: circle itself');
+select t_no($q$ update docs set data = data || '{"notes":"ن"}' where path = 'sessions/s1' $q$, 'teacher: no group sessions');
+select t_no($q$ update docs set data = data || '{"circle_ids":["q1","q2"]}' where path = 'access/00000000-0000-0000-0000-000000000003' $q$, 'teacher: cannot widen himself');
+select t_ok(murtaqa_private('main','students') = '{"students/u1":{"birth_date":"2015-01-01","guardian_phone":"0551"},"students/u3":{"guardian_phone":"0553"}}'::jsonb, 'teacher sees phones of his circle only');
+select t_as(2);  -- مربّي ف1 في ن1: ليس معلّم حلقة
+select t_no($q$ update docs set data = data || '{"notes":"ن"}' where path = 'circle_sessions/z1' $q$, 'mentor: no circle session');
+select t_ok(murtaqa_private('main','students') = '{}'::jsonb, 'mentor sees no student phone');
+select t_as(4);  -- رئيس ن1
+select t_yes($q$ update docs set data = data || '{"place":"م"}' where path = 'circles/q1' $q$, 'head: circle of his club');
+select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'circles/q3' $q$, 'head: circle without a club');
+select t_no($q$ update docs set data = data || '{"club_id":"n2"}' where path = 'circles/q1' $q$, 'head: no handing over to another club');
+select t_ok((select count(*) from jsonb_object_keys(murtaqa_private('main','students'))) = 2, 'head sees phones of his club circles');
+select t_as(6);  -- أنشطة ن1
+select t_no($q$ delete from docs where path = 'students/u1' $q$, 'activities: no students');
+select t_as(1);
+select t_yes($q$ select 1 from murtaqa_invite('main','t@x.org','["circle_teacher"]',null,'["zad"]','q2') $q$, 'owner invites a teacher to his circle');
+reset role;
+select t_ok((select data from org_invites where email = 't@x.org') = '{"role":"circle_teacher","roles":["circle_teacher"],"modules":["zad"],"circle_ids":["q2"]}'::jsonb, 'invite carries the circle');

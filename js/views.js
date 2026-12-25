@@ -160,8 +160,8 @@ img{width:34mm;height:34mm}
 
   /* ===================== الصلاحيات ===================== */
   M.route('access', async (view) => {
-    const [people, reqs, groups] = await Promise.all([
-      api.get('/access'), api.get('/access_requests'), api.get('/groups')
+    const [people, reqs, groups, circles] = await Promise.all([
+      api.get('/access'), api.get('/access_requests'), api.get('/groups'), api.get('/circles')
     ]);
     // مقاعد الأفواج: المربّون والمساعدون كما سجّلتهم الإدارة في كلّ فوج
     const seats = groups.flatMap(g => (g.staff || []).map(s => ({ ...s, group: g })));
@@ -181,8 +181,10 @@ img{width:34mm;height:34mm}
       if (rs.includes('admin')) return 'كلّ المنظومة';
       const bits = [];
       if (rs.includes('followup')) bits.push('كلّ النوادي: إضافة وتعديل واعتماد نهائيّ');
-      if (p.club_id) bits.push('نادي ' + esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—'));
+      if (p.club_id) bits.push(esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—').replace(/^(?!نادي )/, 'نادي '));
       if (p.group_ids?.length) bits.push(`${p.group_ids.length} فوج`);
+      if (rs.includes('circle_teacher')) { const cs = circles.filter(c => (p.circle_ids || []).includes(c.id));
+        bits.push(cs.length ? cs.map(c => esc(c.name)).join('، ') : '<span class="tag bad">بلا حلقة: لا يستطيع تسجيل التسميع</span>'); }
       if (['mentor', 'assistant'].some(r => rs.includes(r)) && !p.group_ids?.length && !['followup', 'club_manager', 'club_followup', 'module_lead'].some(r => rs.includes(r)))
         bits.push('<span class="tag bad">بلا فوج: لا يستطيع تسجيل الحصص</span>');
       const mods = (p.modules || []).filter(k => k !== 'manhal').map(k => M.MODULE_KEYS[k]);
@@ -229,6 +231,7 @@ img{width:34mm;height:34mm}
     const PRESETS = [
       { t: 'مربّي فوج', roles: ['mentor'], mods: ['manhal'], need: 'اختر النادي والفوج (أو اربطه بمقعده في الفوج من أعلى).' },
       { t: 'مساعد مربّي', roles: ['assistant'], mods: ['manhal'], need: 'اختر النادي والفوج.' },
+      { t: 'معلّم حلقة قرآنيّة', roles: ['circle_teacher'], mods: ['zad'], need: 'اختر حلقته من «الحلقات المسنَدة». والنادي اختياريّ.' },
       { t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'اختر النادي.' },
       { t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'اختر النادي.' },
       ...['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].map(r => ({ t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'اختر النادي.' })),
@@ -271,6 +274,12 @@ img{width:34mm;height:34mm}
               <input type="checkbox" data-g="${esc(g.id)}" ${(p.group_ids || []).includes(g.id) ? 'checked' : ''}
                 style="width:auto;margin-inline-end:.3rem">${esc(g.name)} <span class="muted">${esc(g.club_name)}</span></label>`).join('')}
           </div></div>
+        ${circles.length ? `<div class="field"><label>الحلقات المسنَدة (لمعلّم الحلقة)</label>
+          <div class="chips" id="cpick">${circles.map(c => `
+            <label class="chip ${(p.circle_ids || []).includes(c.id) ? 'on' : ''}">
+              <input type="checkbox" data-c="${esc(c.id)}" ${(p.circle_ids || []).includes(c.id) ? 'checked' : ''}
+                style="width:auto;margin-inline-end:.3rem">${esc(c.name)} <span class="muted">${esc([c.teacher, c.club_id && M.clubName(c.club_id)].filter(Boolean).join(' · '))}</span></label>`).join('')}
+          </div></div>` : ''}
         <div class="field"><label>المشاريع المسموح بها</label>
           <div class="chips" id="mpick">${Object.entries(M.MODULE_KEYS).map(([k, t]) => `
             <label class="chip ${mods.includes(k) ? 'on' : ''}">
@@ -283,6 +292,7 @@ img{width:34mm;height:34mm}
         <b>رئيس النادي</b> يرى ناديه كلّه ويعتمد تقرير متابعه أو يعيده بملاحظة.
         <b>المتابع المركزي</b> يرى النوادي كلّها، ويضيف النوادي والأفواج ويعدّلها، ويعمل في بياناتها، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها؛ ويبقى حذف النوادي والصلاحيات والإعدادات للإدارة العامة.
         <b>مربّي الفوج</b> يعمل في أفواجه المحدّدة وحدها، ولا يفتح أفواجًا جديدة؛ و<b>مساعد المربّي</b> مثله في أفواجه.
+        <b>معلّم الحلقة</b> يسجّل التسميع في حلقاته المسنَدة وحدها، ويضيف طلبتها، ولا يرى غيرها ولا يدخل الأفواج التربويّة.
         <b>المتربّي</b> يرى المشاريع ويملأ استمارة النزول ويرى ما ملأه وحده.
         واستمارة النزول يملؤها كلّ من له حساب ولو لم يُسنَد إليه شيء.
         اختر <b>النادي</b> لمتابع النادي ورئيسه (فبه يُربطان بناديهما)، واختر <b>الأفواج</b> للمربّي.
@@ -312,11 +322,14 @@ img{width:34mm;height:34mm}
       if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
       if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'].includes(r)) && !group_ids.length && !v.staff_id)
         throw new Error('اختر فوج المربّي من «الأفواج»؛ فبه يسجّل حصصه وموادّها');
+      const circle_ids = $$('#cpick input:checked', b).map(i => i.dataset.c);
+      if (roles.includes('circle_teacher') && !circle_ids.length)
+        throw new Error(circles.length ? 'اختر حلقة المعلّم من «الحلقات المسنَدة»' : 'أنشئ الحلقة أوّلًا في «الزاد»، ثمّ أسندها إلى معلّمها');
       if (roles.some(r => [...M.CLUB_HEADS, ...M.OFFICE_ROLES].includes(r)) && !v.club_id)
         throw new Error('صفات مكتب النادي تعمل في نادٍ بعينه: اختر النادي');
       const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
       handCheck(b); await handSave(b, hand);
-      await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, modules: modules.length ? modules : ['manhal'] });
+      await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, circle_ids, modules: modules.length ? modules : [roles.includes('circle_teacher') ? 'zad' : 'manhal'] });
       M.render(); toast('حُفظ النطاق');
     };
 
@@ -368,7 +381,7 @@ img{width:34mm;height:34mm}
   };
 
   async function entityPane(box, name, opts = {}) {
-    const fields = M.entFields(name);
+    const allF = M.entFields(name), fields = opts.hide ? allF.filter(f => !opts.hide(f)) : allF;
     const label = M.ENT[name].label;
     const rows = await api.get('/' + name + qsOf(opts.filter));
     const refs = {};
@@ -376,8 +389,8 @@ img{width:34mm;height:34mm}
     const cols = fields.filter(f => f.col);
     if (opts.sort) rows.sort(opts.sort);
     // سجلّ نادٍ آخر يُقرأ ولا يُغيَّر، ولا يُختار في السجلّ الجديد إلا ناديك
-    const mayEdit = (r) => !fields.some(f => f.k === 'club_id') || M.okClub(r.club_id);
-    const choices = (f, v) => f.ref === 'clubs' ? refs[f.k].filter(x => M.okClub(x.id) || x.id === v) : refs[f.k];
+    const mayEdit = opts.mayEdit || ((r) => !fields.some(f => f.k === 'club_id') || M.okClub(r.club_id));
+    const choices = (f, v) => opts.choices?.[f.k] ? refs[f.k].filter(x => opts.choices[f.k](x) || x.id === v) : f.ref === 'clubs' ? refs[f.k].filter(x => M.okClub(x.id) || x.id === v) : refs[f.k];
     const firstVal = (f) => f.def === 'club' ? (choices(f).length === 1 ? choices(f)[0].id : M.state.user?.club_id || '') : f.def || '';
 
     const cell = (r, f) => {
@@ -391,7 +404,7 @@ img{width:34mm;height:34mm}
     };
 
     box.innerHTML = `${opts.hideAdd || M.readOnly() ? '' :
-        `<div style="margin-bottom:.7rem"><button class="btn-2 btn-s" data-add>${icon('plus')} إضافة ${esc(label)}</button></div>`}
+        `<div style="margin-bottom:.7rem;display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn-2 btn-s" data-add>${icon('plus')} إضافة ${esc(label)}</button>${opts.extra || ''}</div>`}
       ${rows.length ? `<div class="tw"><table class="stack st1"><thead><tr>
         ${cols.map(f => `<th>${esc(f.t)}</th>`).join('')}${M.readOnly() ? '' : '<th></th>'}</tr></thead><tbody>
         ${rows.map(r => `<tr>${cols.map((f, i) => `<td>${i === 0 ? `<b>${cell(r, f)}</b>` : cell(r, f)}</td>`).join('')}
@@ -400,7 +413,7 @@ img{width:34mm;height:34mm}
             <button class="btn-link bad" data-did="${r.id}">حذف</button>` : '<span class="muted">للاطّلاع</span>'}</td>`}</tr>`).join('')}
       </tbody></table></div>` : empty(`لا ${esc(label)} بعد`, opts.emptyHint || '')}`;
 
-    const formHtml = (r = {}) => fields.map(f => {
+    const formHtml = (r = {}) => fields.filter(f => !(f.priv && r.id && opts.noPriv?.(r))).map(f => {
       const v = r[f.k] ?? (opts.filter && opts.filter[f.k]) ?? (r.id ? '' : firstVal(f));
       if (f.type === 'area') return area(f.t, f.k, v);
       if (f.type === 'select') return select(f.t, f.k, ['', ...f.opts], v);
@@ -411,6 +424,7 @@ img{width:34mm;height:34mm}
 
     const reload = async () => { delete refCache[name]; await entityPane(box, name, opts); if (opts.after) opts.after(); };
     const addBtn = box.querySelector('[data-add]');
+    if (opts.wire) opts.wire(box);
     if (addBtn) addBtn.onclick = () => modal({ title: 'إضافة ' + label, body: formHtml(),
       actions: [{ label: 'حفظ', run: async (b) => { await api.post('/' + name, vals(b)); await reload(); toast('أُضيف'); } }] });
     $$('[data-eid]', box).forEach(b => b.onclick = () => {
@@ -448,16 +462,27 @@ img{width:34mm;height:34mm}
   const zadHero = (t) => `<div class="zad-hero">
       <div class="zh-txt"><div class="zh-k">${icon('mushaf')} مشروع الزاد</div>
         <h2>﴿وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ﴾ <small class="zh-ref">[القمر: 17]</small></h2>
-        <div class="zh-s">حلقات التحفيظ: ما يُحفَظ كلّ أسبوع، وما يُراجَع، وخريطة كلّ ملتحق في المصحف.</div></div>
+        <div class="zh-s">حلقات التحفيظ: ما يُحفَظ كلّ أسبوع، وما يُراجَع، وخريطة كلّ طالب في المصحف.</div></div>
       ${t ? `<div class="zh-figs">
         <div><b>${t.circles}</b><span>حلقة نشطة</span></div>
-        <div><b>${t.students}</b><span>ملتحقًا</span></div>
+        <div><b>${t.students}</b><span>الطلبة</span></div>
         <div><b>${esc(t.month_text)}</b><span>حُفظ هذا الشهر</span></div></div>` : ''}
     </div>`;
 
+  // جلسة تسميع جديدة من أيّ مكان: الزاد والرئيسية و«مهامّي». وجلسة اليوم نفسه تُفتح ولا تُكرَّر
+  M.newCircleSession = async (preset, date) => {
+    const cs = (await api.get('/circles')).filter(c => M.zadWrite(c) && c.status !== 'متوقّفة');
+    if (!cs.length) return toast('لا حلقة نشطة لك تسجّل فيها', 'err');
+    const make = async (v) => { const r = await api.post('/circle_sessions', v); if (r.existed) toast('جلسة هذا اليوم مفتوحة من قبل'); M.go('zad_session', r.id); };
+    if (date && preset) return make({ circle_id: preset, date });
+    modal({ title: 'جلسة تسميع جديدة',
+      body: select('الحلقة', 'circle_id', cs.map(c => ({ v: c.id, t: c.name })), cs.some(c => c.id === preset) ? preset : cs[0].id) + field('التاريخ', 'date', { type: 'date', value: date || today(), required: true }),
+      actions: [{ label: 'إنشاء وفتح', run: async (b) => make(vals(b)) }] });
+  };
+
   M.route('zad', async (view) => {
-    const tabs = [{ k: 'home', t: 'نظرة عامّة' }, { k: 'prog', t: 'تقدّم الملتحقين' }, { k: 'rec', t: 'جلسات التسميع' },
-      { k: 'circles', t: 'الحلقات' }, { k: 'students', t: 'الملتحقون' }];
+    const tabs = [{ k: 'home', t: 'نظرة عامّة' }, { k: 'prog', t: 'تقدّم الطلبة' }, { k: 'rec', t: 'جلسات التسميع' },
+      { k: 'circles', t: 'الحلقات' }, { k: 'students', t: 'الطلبة' }];
     const saved = sessionStorage.getItem('tab_zad');
     const tab = tabs.find(t => t.k === saved) || tabs[0];
     const needData = ['home', 'prog'].includes(tab.k);
@@ -467,41 +492,36 @@ img{width:34mm;height:34mm}
       <div class="card"><div class="tabs2">${tabs.map(t => `<button class="${t.k === tab.k ? 'on' : ''}" data-mt="${t.k}">${esc(t.t)}</button>`).join('')}</div>
       <div id="pane"></div></div></div>`;
     $$('[data-mt]').forEach(b => b.onclick = () => { sessionStorage.setItem('tab_zad', b.dataset.mt); M.render(); });
-    const pane = $('#pane');
-    if (tab.k === 'circles') return entityPane(pane, 'circles', { emptyHint: 'الحلقة هي وحدة الزاد: معلّمها ومكانها وأوقاتها وروايتها (ورش أو حفص).' });
-    if (tab.k === 'students') return entityPane(pane, 'students', { emptyHint: 'أضف الملتحقين بعد إنشاء الحلقات.' });
+    const pane = $('#pane'), circles = refCache.circles = await api.get('/circles'), cOf = (id) => circles.find(c => c.id === id);
+    // الإدخال الجماعيّ: للحلقات عند من ينشئها، وللطلبة عند من يكتب في حلقة
+    const blk = (k, t) => M.bulk?.on() ? { extra: `<button class="btn-2 btn-s" data-bulk>${icon('clip')} ${t}</button>`, wire: (b) => { const x = $('[data-bulk]', b); if (x) x.onclick = () => M.bulk.open(k); } } : {};
+    if (tab.k === 'circles') return entityPane(pane, 'circles', { hideAdd: !M.canAddCircle(), mayEdit: (c) => M.canCircle(c.club_id), choices: { club_id: (c) => M.canCircle(c.id) }, ...blk('circles', 'إدخال جماعيّ'),
+      emptyHint: 'الحلقة هي وحدة الزاد: معلّمها ومكانها وأيّامها وروايتها (ورش أو حفص).' });
+    if (tab.k === 'students') return entityPane(pane, 'students', { hideAdd: !circles.some(M.zadWrite), mayEdit: (x) => M.zadWrite(cOf(x.circle_id)) || M.seesAll(), noPriv: (x) => !M.canSeeStudent(cOf(x.circle_id)),
+      hide: (f) => f.priv && !circles.some(M.canSeeStudent) && !M.state.admin, choices: { circle_id: M.zadWrite }, ...blk('students', 'إدخال جماعيّ'), emptyHint: 'أضف الطلبة بعد إنشاء الحلقات.' });
 
-    const circles = await refRows('circles');
     const cid = sessionStorage.getItem('zad_circle') || '';
     const circleSel = `<div class="field"><label>الحلقة</label><select id="c"><option value="">كلّ الحلقات</option>
       ${circles.map(c => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`;
-    const newSess = (preset) => {
-      if (!circles.length) return toast('أضف حلقة أوّلًا', 'err');
-      modal({ title: 'جلسة تسميع جديدة',
-        body: select('الحلقة', 'circle_id', circles.map(c => ({ v: c.id, t: c.name })), preset || cid) +
-          field('التاريخ', 'date', { type: 'date', value: today(), required: true }),
-        actions: [{ label: 'إنشاء وفتح', run: async (b) => {
-          const r = await api.post('/circle_sessions', vals(b)); M.go('zad_session', r.id);
-        } }] });
-    };
+    const newSess = (preset) => M.newCircleSession(preset || cid);
 
     if (tab.k === 'home') {
       pane.innerHTML = `
         ${P.circles.length ? `<div class="zc-grid">${P.circles.map(c => `<div class="zc ${c.status === 'متوقّفة' ? 'off' : ''}">
             <div class="zc-h"><b>${esc(c.name)}</b><span class="tag">${esc(c.riwaya)}</span></div>
             <div class="muted" style="font-size:.8rem">${esc(nz(c.teacher, 'بلا معلّم مسجَّل'))}${c.day ? ' · ' + esc(c.day) : ''}${c.time ? ' ' + esc(c.time) : ''}</div>
-            <div class="zc-f"><div><b>${c.students}</b><span>ملتحق</span></div>
+            <div class="zc-f"><div><b>${c.students}</b><span>الطلبة</span></div>
               <div><b>${c.month_ayahs ? esc(c.month_text) : '—'}</b><span>هذا الشهر</span></div>
               <div><b>${c.month_rate == null ? '—' : c.month_rate + '٪'}</b><span>الحضور</span></div></div>
             <div class="zc-a"><span class="muted" style="font-size:.78rem">${c.last ? 'آخر جلسة ' + esc(M.dt(c.last)) : 'لا جلسات بعد'}</span>
-              ${M.readOnly() ? '' : `<button class="btn-s" data-newsess="${esc(c.id)}">${icon('plus')} جلسة</button>`}</div>
+              ${!c.may || c.status === 'متوقّفة' ? '' : `<button class="btn-s" data-newsess="${esc(c.id)}">${icon('plus')} جلسة</button>`}</div>
           </div>`).join('')}</div>`
-          : empty('لا حلقات بعد', 'ابدأ بإنشاء حلقة من لسان «الحلقات»، ثمّ أضف ملتحقيها.')}
+          : empty('لا حلقات بعد', 'ابدأ بإنشاء حلقة من لسان «الحلقات»، ثمّ أضف طلبتها.')}
         <div class="grid g2" style="margin-top:1rem">
           <div class="card flat"><header><h3>الأكثر حفظًا</h3></header>
             ${P.students.filter(x => x.ayahs).slice(0, 6).map(x => `<button class="zrow" data-zst="${esc(x.id)}">
               <span><b>${esc(x.full_name)}</b><small>${esc(x.circle)}</small></span>${zadStrip(x.strip)}<em>${esc(x.text)}</em></button>`).join('')
-              || '<p class="muted" style="margin:0">يظهر هنا الملتحقون بعد أوّل تسميع مقبول.</p>'}</div>
+              || '<p class="muted" style="margin:0">يظهر هنا الطلبة بعد أوّل تسميع مقبول.</p>'}</div>
           <div class="card flat"><header><h3>لم يسمّعوا منذ أسبوعين</h3>${P.quiet.length ? `<span class="tag warn">${P.quiet.length}</span>` : ''}</header>
             ${P.quiet.slice(0, 8).map(x => `<button class="zrow" data-zst="${esc(x.id)}"><span><b>${esc(x.full_name)}</b><small>${esc(x.circle)}</small></span>
               <em class="muted">${x.last_date ? 'آخر مرّة ' + esc(M.dt(x.last_date)) : 'لم يسمّع بعد'}</em></button>`).join('')
@@ -522,14 +542,14 @@ img{width:34mm;height:34mm}
             <div class="zs-l">${x.last_hifz ? `آخر حفظ: ${esc(x.last_hifz)}${x.last_grade ? ` <span class="tag ${GRADE_TAG[x.last_grade] || ''}">${esc(x.last_grade)}</span>` : ''}` : '<span class="muted">لم يسمّع حفظًا جديدًا بعد</span>'}</div>
             <div class="zs-l muted">الحضور ${x.rate == null ? '—' : x.rate + '٪'} (${x.present} من ${x.total})</div>
           </button>`).join('')}</div>`
-          : empty('لا ملتحقين بعد', 'يظهر هنا تقدّم كلّ ملتحق بعد جلسات التسميع.')}`;
+          : empty('لا طلبة بعد', 'يظهر هنا تقدّم كلّ طالب بعد جلسات التسميع.')}`;
       $('#c').onchange = (e) => { sessionStorage.setItem('zad_circle', e.target.value); M.render(); };
       $$('[data-zst]', pane).forEach(b => b.onclick = () => M.go('zad_student', b.dataset.zst));
       return;
     }
     const list = await api.get('/circle_sessions' + qsOf({ circle_id: cid }));
     pane.innerHTML = `<div class="toolbar">${circleSel}
-        ${M.readOnly() ? '' : `<button id="new">${icon('plus')} جلسة تسميع</button>`}</div>
+        ${!circles.some(M.zadWrite) ? '' : `<button id="new">${icon('plus')} جلسة تسميع</button>`}</div>
       ${list.length ? `<div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحلقة</th><th class="num">حضروا</th><th class="num">سمّعوا حفظًا</th><th></th></tr></thead>
         <tbody>${list.map(x => { const rs = Object.values(x.rows || {});
           return `<tr><td><b>${esc(M.dt(x.date))}</b></td><td class="muted">${esc(M.dayOf(x.date))}</td>
@@ -537,7 +557,7 @@ img{width:34mm;height:34mm}
           <td class="num">${rs.length ? `${rs.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length} من ${rs.length}` : '—'}</td>
           <td class="num">${rs.filter(r => r.hifz).length || '—'}</td>
           <td><button class="btn-link" data-open="${esc(x.id)}">فتح</button></td></tr>`; }).join('')}
-        </tbody></table></div>` : empty('لا جلسات بعد', 'الجلسة تسجّل الحفظ الجديد والمراجعة والتقدير لكلّ ملتحق.')}`;
+        </tbody></table></div>` : empty('لا جلسات بعد', 'الجلسة تسجّل الحفظ الجديد والمراجعة والتقدير لكلّ طالب.')}`;
     $('#c').onchange = (e) => { sessionStorage.setItem('zad_circle', e.target.value); M.render(); };
     $$('[data-open]').forEach(b => b.onclick = () => M.go('zad_session', b.dataset.open));
     if ($('#new')) $('#new').onclick = () => newSess();
@@ -547,11 +567,11 @@ img{width:34mm;height:34mm}
   M.route('zad_session', async (view, id) => {
     if (!id) return M.go('zad');
     const d = await api.get('/zad/session/' + id);
-    const rw = d.circle.riwaya, ro = M.readOnly();
+    const rw = d.circle.riwaya, ro = !d.may;
     const dis = ro ? 'disabled' : '';
     const rangeBox = (key, r, sug, label, gkey, grade) => {
       const v = r || (sug ? [sug[0], sug[1], sug[0], ''] : null);
-      return `<div class="zr" data-r="${key}">
+      return `<div class="zr" data-r="${key}"${sug && !r ? ` data-sug="${sug[0]},${sug[1]}"` : ''}>
         <div class="zr-h"><b>${label}</b>${!ro ? `<button type="button" class="btn-link" data-clear="${key}">مسح</button>` : ''}</div>
         <div class="zr-row"><span class="zr-l">من</span>
           <select data-s1 ${dis}><option value="">— السورة —</option>${surahOpts(v?.[0])}</select>
@@ -565,9 +585,9 @@ img{width:34mm;height:34mm}
     view.innerHTML = `<div class="zad">${head(`${d.circle.name} — ${M.dt(d.session.date)}`, `${M.dayOf(d.session.date)} · رواية ${rw}${d.circle.teacher ? ' · ' + d.circle.teacher : ''}`,
       `<button class="btn-2" id="back">${icon('back')} الزاد</button>${ro ? '' : `<button id="save">${icon('check')} حفظ الجلسة</button>
        <button class="btn-danger" id="del">حذف</button>`}`)}
-      <div class="card flat"><div class="toolbar" style="margin:0"><span class="tag mut" id="cnt">—</span>
+      <div class="card flat"><div class="toolbar" style="margin:0"><span class="tag mut" id="cnt">—</span>${ro ? '' : '<span class="tag ok" id="z-state">حُفظت</span>'}
         ${ro ? '' : `<button class="btn-2 btn-s" id="allp">${icon('check')} الجميع حاضرون</button>`}
-        <span class="muted" style="font-size:.8rem">يُقترح «من» تلقائيًّا: الآية التالية لآخر ما حفظه الملتحق. والتقدير «يُعاد» لا يُحسب في خريطته.</span></div></div>
+        <span class="muted" style="font-size:.8rem">يُقترح «من» تلقائيًّا: الآية التالية لآخر ما حفظه الطالب. والتقدير «يُعاد» لا يُحسب في خريطته. ومن لم تؤشّر حضوره يبقى بلا تسجيل.</span></div></div>
       ${d.rows.length ? `<div class="zss">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}">
           <header><div><b>${esc(r.full_name)}</b><small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small></div>
             <div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `<input type="radio" id="z_${r.student_id}_${i}" name="z_${r.student_id}" value="${st}"
@@ -578,13 +598,14 @@ img{width:34mm;height:34mm}
           </div>
           <input data-note aria-label="ملاحظة للمعلّم أو الوليّ" value="${esc(r.note || '')}" placeholder="ملاحظة للمعلّم أو الوليّ (اختياري)" ${dis}>
         </article>`).join('')}</div>`
-        : empty('لا ملتحقين في هذه الحلقة', 'أضف الملتحقين من لسان «الملتحقون».')}
+        : empty('لا طلبة في هذه الحلقة', 'أضف الطلبة من لسان «الطلبة».')}
       <div class="card flat">${area('ملاحظات الجلسة', 'snotes', d.session.notes || '')}</div></div>`;
     $('#back').onclick = () => { sessionStorage.setItem('tab_zad', 'rec'); M.go('zad'); };
     const grades = {};
     d.rows.forEach(r => { grades[r.student_id] = { grade: r.grade || '', rgrade: r.rgrade || '' }; });
     const recount = () => { const cs = $$('.zsc'); const p = cs.filter(c => { const v = $(`input[name="z_${c.dataset.st}"]:checked`, c)?.value; return v === 'حاضر' || v === 'متأخر'; }).length;
-      if ($('#cnt')) $('#cnt').textContent = cs.length ? `${p} حاضر من ${cs.length}` : '—'; };
+      const no = cs.filter(c => !$(`input[name="z_${c.dataset.st}"]:checked`, c)).length;
+      if ($('#cnt')) $('#cnt').textContent = cs.length ? `${p} حاضر من ${cs.length}${no ? ` · بقي ${no}` : ''}` : '—'; };
     recount();
     $$('.zsc input[type=radio]').forEach(x => x.onchange = recount);
     // حدّ رقم الآية بطول السورة في هذه الرواية
@@ -601,37 +622,42 @@ img{width:34mm;height:34mm}
     $$('.zg').forEach(b => b.onclick = () => { const sid = b.closest('.zsc').dataset.st, k = b.dataset.g;
       grades[sid][k] = grades[sid][k] === b.dataset.v ? '' : b.dataset.v;
       $$(`.zg[data-g="${k}"]`, b.closest('.zr')).forEach(x => x.classList.toggle('on', x.dataset.v === grades[sid][k])); });
-    if ($('#allp')) $('#allp').onclick = () => { $$('.zsc').forEach(c => { const x = $(`input[value="حاضر"]`, c); if (x) x.checked = true; }); recount(); };
+    if ($('#allp')) $('#allp').onclick = () => { $$('.zsc').forEach(c => { const x = $(`input[value="حاضر"]`, c); if (x && !$('input[type=radio]:checked', c)) x.checked = true; }); keep.touch(); recount(); };
     const readRange = (box) => { const v = ['s1', 'a1', 's2', 'a2'].map(k => $(`[data-${k}]`, box).value);
       if (v.every(x => !x)) return null;
+      // اقتراحٌ لم يُمَسّ ليس حفظًا
+      if (!v[3] && box.dataset.sug === v[0] + ',' + v[1] && v[2] === v[0]) return null;
       if (v.some(x => !x)) throw new Error('أكمِل النطاق: السورة والآية في «من» و«إلى»');
       return v.map(Number); };
-    if ($('#save')) $('#save').onclick = async (e) => {
-      e.target.disabled = true;
+    const save = async () => {
+      const n = keep.count();
       try {
         const rows = $$('.zsc').map(c => { const sid = c.dataset.st, name = c.dataset.name;
           let hifz, rev;
           try { hifz = readRange($('[data-r="hifz"]', c)); rev = readRange($('[data-r="rev"]', c)); }
           catch (err) { throw new Error(name + ': ' + err.message); }
-          const state = $(`input[name="z_${sid}"]:checked`, c)?.value || 'غائب';
+          const state = $(`input[name="z_${sid}"]:checked`, c)?.value || (hifz || rev ? 'حاضر' : '');
           if (hifz && !(state === 'حاضر' || state === 'متأخر')) throw new Error(name + ': سُجِّل له حفظ وهو غائب');
           return { student_id: sid, name, state, hifz, grade: grades[sid].grade, rev, rgrade: grades[sid].rgrade, note: $('[data-note]', c).value }; });
         await api.put('/zad/session/' + id, { rows, notes: $('#f_snotes').value });
-        toast('حُفظت الجلسة'); M.render();
-      } catch (err) { toast(err.message, 'err'); }
-      e.target.disabled = false;
+        keep.clean(n); toast('حُفظت الجلسة'); return true;
+      } catch (err) { toast(err.message, 'err'); return false; }
     };
+    const keep = ro ? null : M.hold({ save, back: 'zad', paint: (x) => { const t = $('#z-state'); if (t) { t.textContent = x ? 'لم تُحفظ بعد' : 'حُفظت'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
+    if (keep) { ['input', 'change'].forEach(ev => $$('.zsc, #f_snotes', view).forEach(x => x.addEventListener(ev, keep.touch)));
+      $$('.zg, [data-clear]', view).forEach(x => x.addEventListener('click', keep.touch)); }
+    if ($('#save')) $('#save').onclick = async (e) => { e.target.disabled = true; const ok = await save(); e.target.disabled = false; if (ok && !keep.count()) M.render(); };
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف جلسة التسميع هذه؟'))) return;
-      await api.del('/circle_sessions/' + id); toast('حُذفت'); sessionStorage.setItem('tab_zad', 'rec'); M.go('zad');
+      await api.del('/circle_sessions/' + id); keep.clean(); toast('حُذفت'); sessionStorage.setItem('tab_zad', 'rec'); M.go('zad');
     };
   });
 
-  /* ---------- ملفّ الملتحق وخريطة حفظه ---------- */
+  /* ---------- ملفّ الطالب وخريطة حفظه ---------- */
   M.route('zad_student', async (view, id) => {
     if (!id) return M.go('zad');
     const d = await api.get('/zad/student/' + id);
-    const st = d.student, sm = d.summary, mp = d.map, ro = M.readOnly();
+    const st = d.student, sm = d.summary, mp = d.map, ro = !d.may;
     let editPrior = false;
     const prior = new Set(st.prior);
     const juzOf = (h) => Math.ceil(h / 2);
@@ -677,7 +703,7 @@ img{width:34mm;height:34mm}
         <div class="card"><header><h3>${icon('users')} ملفّ الشخص الواحد</h3></header>
           ${d.member ? `<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span>مرتبط في المنهل بالمتربّي <b>${esc(d.member.full_name)}</b> — ${esc(d.member.group)}</span>
               ${ro ? '' : '<button class="btn-link bad" id="unlink">فكّ الربط</button>'}</div>`
-            : `<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span class="muted">إن كان هذا الملتحق متربّيًا في أحد أفواج المنهل فاربطهما، ليظهر حفظه في ملفّه التربويّ.</span>
+            : `<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span class="muted">إن كان هذا الطالب متربّيًا في أحد أفواج المنهل فاربطهما، ليظهر حفظه في ملفّه التربويّ.</span>
               ${ro || !M.allowedViews().includes('members') ? '' : '<button class="btn-2 btn-s" id="link">ربط بمتربٍّ</button>'}</div>`}
         </div>
 
@@ -792,8 +818,8 @@ img{width:34mm;height:34mm}
   /* ===================== مركز النور ===================== */
   M.route('nour', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'nour', title: 'مركز النور التربوي',
-      sub: 'محضنٌ تربويّ موسميّ يمتدّ أسابيع بملتحقين وإدارة ثابتين، ولكلّ نادٍ مركزه؛ أمّا النشاط الميداني لأيّام (خرجة، مبيت، مخيّم) فمكانه أوتاد',
-      tabs: [{ k: 'centers', t: 'المراكز' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'campers', t: 'الملتحقون' }] });
+      sub: 'محضنٌ تربويّ موسميّ يمتدّ أسابيع بطلبة وإدارة ثابتين، ولكلّ نادٍ مركزه؛ أمّا النشاط الميداني لأيّام (خرجة، مبيت، مخيّم) فمكانه أوتاد',
+      tabs: [{ k: 'centers', t: 'المراكز' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'campers', t: 'الطلبة' }] });
     if (tab.k === 'centers') return entityPane(pane, 'centers',
       { emptyHint: 'مركزٌ في كلّ نادٍ، ولو كان فيه فوج واحد.' });
     if (tab.k === 'center_staff') return entityPane(pane, 'center_staff',
@@ -1997,7 +2023,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <section class="hub">
         <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="مُرتقى" onerror="this.remove()">
         <h2>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h2>
-        ${M.officeOnly() ? `<button class="pill-cta" data-go="office"><span>افتح مكتبي</span><i aria-hidden="true"></i></button>`
+        ${M.teacherOnly() ? `<button class="pill-cta" data-go="zad"><span>افتح حلقتي</span><i aria-hidden="true"></i></button>`
+          : M.officeOnly() ? `<button class="pill-cta" data-go="office"><span>افتح مكتبي</span><i aria-hidden="true"></i></button>`
           : M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}
         <div id="hub-ops"></div>
