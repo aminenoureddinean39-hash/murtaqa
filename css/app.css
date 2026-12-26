@@ -1661,7 +1661,7 @@ td .hj{white-space:nowrap;min-height:0}
 }
 /* زرّ حفظٍ ينتظر: في الصفحة ما لم يُحفظ */
 [data-proj] .btn-2:not(.zad *){color:color-mix(in srgb,var(--brand-2) 78%,var(--ink))}
-[data-proj=sabili] .tabs2 button.on,[data-proj=sabili] #tabbar .on{color:color-mix(in srgb,var(--brand-2) 78%,var(--ink))}
+[data-proj=sabili] .btn-link:not(.bad),[data-proj=sabili] .tabs2 button.on,[data-proj=sabili] #tabbar .on{color:color-mix(in srgb,var(--brand-2) 78%,var(--ink))}
 button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
 @media(max-width:600px){
   .btn-link{min-width:36px;text-align:center}
