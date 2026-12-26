@@ -1794,6 +1794,7 @@ button[aria-busy=true]::after{content:"";flex:none;display:inline-block;width:.9
   .modal table.wg thead th.wd{min-width:0;font-size:.6rem}
   .modal .wlbl{font-size:.82rem}
   .modal .wday{width:100%;max-width:40px;height:38px}
+  .modal table.wg tbody td:not([colspan]){width:100%;justify-self:stretch}
 }
 
 /* أفواج كثيرة: اسم النادي سطر يُفتح */
