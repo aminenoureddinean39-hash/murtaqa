@@ -721,7 +721,7 @@ const Murtaqa = (() => {
     }
     return { sections: sec, total: wsum ? Math.round(acc / wsum) : null };
   }
-  const VISIT_DAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+  const VISIT_DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
   function visitClean(body, groups) {
     const g = groups.find(x => x.id === String(body.group_id || ''));
     if (!g) throw new Error('اختر الفوج الذي نزلت إليه');
@@ -740,7 +740,7 @@ const Murtaqa = (() => {
     const sc = visitScore(scores);
     return clean({
       group_id: g.id, club_id: g.club_id || null, date: fixDone(S(body.date, 10) || today(), 'النزول'),
-      mentor_name: S(body.mentor_name, 120), day: VISIT_DAYS.includes(body.day) ? body.day : undefined,
+      mentor_name: S(body.mentor_name, 120), day: VISIT_DAYS.includes(fixDay(body.day)) ? fixDay(body.day) : undefined,
       start, end, present, enrolled,
       scores, notes, strengths: S(body.strengths, 2000), improve: S(body.improve, 2000), recs: S(body.recs, 2000),
       total: sc.total, sections: sc.sections
@@ -2774,7 +2774,7 @@ const Murtaqa = (() => {
         ${field('تاريخ النزول', 'date', { type: 'date', value: v.date || today(), max: today() })}
         <div class="field"><label for="f_mentor_name">اسم المربّي</label>
           <input id="f_mentor_name" name="mentor_name" list="vf-mentors" value="${esc(v.mentor_name || '')}"><datalist id="vf-mentors"></datalist></div>
-        ${select('يوم اللقاء التربوي', 'day', [{ v: '', t: '—' }, ...VISIT_DAYS], v.day || '')}
+        ${select('يوم اللقاء التربوي', 'day', [{ v: '', t: '—' }, ...VISIT_DAYS], fixDay(v.day) || '')}
         ${field('بداية اللقاء فعليًّا', 'start', { type: 'time', value: v.start || '' })}
         ${field('نهايته', 'end', { type: 'time', value: v.end || '' })}
         ${field('الحاضرون', 'present', { type: 'number', min: 0, value: v.present ?? '' })}
@@ -3005,7 +3005,8 @@ const Murtaqa = (() => {
     if (!hold && !same && !rep) try { history.replaceState(mark(), ''); } catch { /* لا شيء */ }
     state.view = view; state.arg = arg ?? null;
     if (!same) { if (hold && !rep) depth++; step(hold || rep); }
-    window.scrollTo({ top: 0 }); return render();
+    if (same) window.scrollTo({ top: 0 });   // والصفحة الجديدة تبدأ من أعلاها حين تُعرض
+    return render();
   }
 
   function allowedViews() {
@@ -3162,12 +3163,12 @@ const Murtaqa = (() => {
     i.textContent = n;
   });
   async function refreshBadge() {
-    // طلبات الانضمام المنتظرة على زرّ «الصلاحيات» (للإدارة)
-    if (state.admin) try {
+    // طلبات الانضمام المنتظرة على زرّ «الصلاحيات» (للإدارة). والثلاثة معًا لا واحدًا بعد واحد
+    const b1 = async () => { if (state.admin) try {
       const [reqs, acc] = await Promise.all([rowsOf('access_requests'), rowsOf('access')]);
       setBadge('access', reqs.filter(r => r.id !== state.myId && !acc.some(a => a.id === r.id)).length);
-    } catch { /* لا شيء */ }
-    try {
+    } catch { /* لا شيء */ } };
+    const b2 = async () => { try {
       const n = (await routeApi('GET', '/tasks', { mine: '1', status: TASK_OPEN }, {})).length;
       state.myOpen = n;
       $$('#nav [data-k="tasks"], #tabbar [data-k="tasks"]').forEach(b => {
@@ -3176,8 +3177,8 @@ const Murtaqa = (() => {
         if (!i) { i = document.createElement('i'); i.className = 'badge'; b.appendChild(i); }
         i.textContent = n;
       });
-    } catch { /* لا شيء */ }
-    try {
+    } catch { /* لا شيء */ } };
+    const b3 = async () => { try {
       if (!allowedViews().includes('cell')) return;
       const ib = await routeApi('GET', '/cell/inbox', {}, {});
       const n = ib.review.length + ib.returned.length;
@@ -3188,12 +3189,24 @@ const Murtaqa = (() => {
         if (!i) { i = document.createElement('i'); i.className = 'badge'; b.appendChild(i); }
         i.textContent = n;
       });
-    } catch { /* لا شيء */ }
-    finally { moreBadge(); }
+    } catch { /* لا شيء */ } };
+    db.lazy?.(1);
+    try { await Promise.all([b1(), b2(), b3()]); } finally { db.lazy?.(-1); moreBadge(); }
   }
 
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
-  let renderSeq = 0, doneSeq = 0;
+  let renderSeq = 0, doneSeq = 0, painted = null, touched = false;
+  /* وصلت من الخادم نسخة أحدث ممّا عُرض: يُعاد الرسم في مكانه. ومن لمس شيئًا في الصفحة لا تُعاد من تحته، بل يُعرض عليه زرّ التحديث */
+  async function fresh(cols) {
+    if (!state.ready || painted === null || renderSeq !== doneSeq) { if (state.ready && painted !== null) setTimeout(() => renderSeq === doneSeq && fresh(cols), 400); return; }
+    if (cols.some(c => ['clubs', 'groups', 'axes'].includes(c))) await loadRefs().catch(() => {});
+    if (unsaved()) return;
+    if (!touched && !$('#modal-root')?.innerHTML && !$('.modal-bg,.more-sheet')) return render();
+    if ($('#fresh')) return;
+    const b = document.createElement('button'); b.id = 'fresh'; b.type = 'button'; b.textContent = 'وصلت بيانات أحدث · حدّث';
+    b.onclick = () => { b.remove(); if (!unsaved()) render(); }; document.body.appendChild(b);
+  }
+  ['input', 'change', 'click'].forEach(ev => addEventListener(ev, (e) => { if (e.isTrusted && e.target.closest?.('#view')) touched = true; }, true));
   // علامة الصفحة الحاليّة في القائمتين، ويقرؤها قارئ الشاشة أيضًا
   function paintTabs() {
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub', tk = key !== 'rowdoc' && PARENT[key] || key;
@@ -3203,17 +3216,24 @@ const Murtaqa = (() => {
     $('#tabbar [data-more]')?.classList.toggle('active', !onTab);
   }
   async function render() {
-    const my = ++renderSeq; held = null;
+    const my = ++renderSeq; held = null; $('#fresh')?.remove();
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
-    paintMod(key, state.arg);
-    document.documentElement.dataset.page = key;
     paintTabs();
-    await refreshBadge();
-    view.innerHTML = '<div class="boot"><div><div class="spin"></div><div class="muted">جارٍ التحميل…</div></div></div>';
+    // الصفحة المعروضة تبقى حتّى تجهز التالية، وعليها علامة انتظار؛ وإعادة رسم الصفحة نفسها لا تحرّك موضع القارئ
+    const pk = key + '|' + (state.arg ?? ''), same = painted === pk;
+    const swap = () => { if (!mo) return; mo.disconnect(); mo = null; view.classList.remove('busy');
+      paintMod(key, state.arg); document.documentElement.dataset.page = key; if (!same) window.scrollTo({ top: 0 }); };
+    let mo = new MutationObserver(swap);
+    if (painted === null || !view.firstElementChild) { swap(); view.innerHTML = '<div class="boot"><div><div class="spin"></div><div class="muted">جارٍ التحميل…</div></div></div>'; }
+    else { view.classList.add('busy'); if (same) view.style.minHeight = view.offsetHeight + 'px'; mo.observe(view, { childList: true }); }
+    const badge = refreshBadge(); if (key === 'dashboard') await badge;
+    db.lazy?.(1);
     try { await routes[key](view, state.arg); }
     catch (e) { view.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    finally { db.lazy?.(-1); }
     if (my !== renderSeq) { if (doneSeq === renderSeq) return render(); return; }
+    swap(); view.style.minHeight = ''; painted = pk; touched = false;
     doneSeq = my; paintTabs();
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
     $$('button', view).forEach(b => { if (/^[×✕]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'حذف'); });
@@ -3540,15 +3560,14 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
       return;
     }
 
-    let owner = false, myId = null;
-    try {
-      state.me = (await userCap?.me?.()) || null;
-      owner = (await userCap?.isOwner?.()) ?? false;
-      myId = (await userCap?.id?.()) || null;
-    } catch { /* نكمل بما توفّر */ }
-
-    let doc = null;
-    if (myId) { try { doc = await oneOf('access', myId); } catch { /* لا شيء */ } }
+    // معًا لا واحدًا بعد واحد: من هو، وصفته، وما تحتاجه كلّ صفحة
+    let owner = false, myId = null, doc = null;
+    try { [state.me, myId] = await Promise.all([userCap?.me?.(), userCap?.id?.()]).then(x => x.map(v => v || null)); } catch { /* نكمل بما توفّر */ }
+    db.lazy?.(1);
+    const warm = Promise.allSettled(['clubs', 'groups', 'axes'].map(c => rowsOf(c)).concat(docOf('config', 'ward').get())).finally(() => db.lazy?.(-1));
+    await Promise.all([
+      (async () => { try { owner = (await userCap?.isOwner?.()) ?? false; } catch { /* نكمل بما توفّر */ } })(),
+      (async () => { if (myId) try { doc = await oneOf('access', myId); } catch { /* لا شيء */ } })()]);
 
     // لا إسناد ولا ملكية: نسجّل طلب دخول وننتظر
     if (!owner && !doc) {
@@ -3588,7 +3607,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     screen.classList.add('hidden');
     $('#app').classList.remove('hidden');
     renderShell();
-    await loadRefs();
+    await warm; db.lazy?.(1); try { await loadRefs(); } finally { db.lazy?.(-1); }
     // فتح صفحة بعينها من رابط (مثل الضغط على إشعار): ?v=access
     try {
       const qv = new URLSearchParams(location.search).get('v');
@@ -3621,7 +3640,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

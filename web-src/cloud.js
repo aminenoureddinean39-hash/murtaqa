@@ -175,7 +175,8 @@
   }
   // قراءة مع بديل من ذاكرة الجهاز عند انقطاع الاتّصال
   async function readThrough(k, fn) {
-    try { const v = await fn(); idb.set(ckey(k), v); return v; }
+    const g = gen.get(k);
+    try { const v = await fn(); if (gen.get(k) === g) idb.set(ckey(k), v); return v; }
     catch (e) {
       if (!e.offline) throw e;
       const v = await idb.get(ckey(k));
@@ -186,7 +187,36 @@
 
   // ذاكرة قصيرة داخل الصفحة: تُجمِّع طلبات المجموعة نفسها في العرض الواحد، وتُفرَّغ عند كلّ حفظ
   const memo = new Map(); const TTL = 4000;
-  const invalidate = (col) => { for (const k of memo.keys()) if (k === 'c:' + col || k.startsWith('d:' + col + '/')) memo.delete(k); };
+  // gen: قراءة بدأت قبل الحفظ لا تُخزَّن بعده
+  const gen = new Map();
+  const invalidate = (col) => { for (const k of memo.keys()) if (k === 'c:' + col || k.startsWith('d:' + col + '/')) memo.delete(k);
+    const k = 'c:' + col; gen.set(k, (gen.get(k) || 0) + 1); idb.set(ckey(k), undefined); };
+  /* أثناء رسم الصفحة وحده: تُعرض القائمة من ذاكرة الجهاز فورًا وتُطلب أحدث نسخة منها في الخلفيّة، فإن اختلفت أُعيد الرسم بهدوء (Murtaqa.fresh).
+     أمّا الحفظ والتحقّق فيقرآن أحدث نسخة دائمًا، وما حُفظ لا يُعرض قديمه */
+  let lazyN = 0; const wait = { n: 0, cols: new Set() };
+  const settle = (col, changed) => { if (changed) wait.cols.add(col); if (--wait.n || !wait.cols.size) return;
+    const cs = [...wait.cols]; wait.cols.clear(); if (typeof Murtaqa !== 'undefined') Murtaqa.fresh?.(cs); };
+  function renew(col, k, old) {
+    const e = { t: Date.now(), v: Promise.resolve(old), ok: 1 }; memo.set(k, e); wait.n++;
+    e.re = readThrough(k, () => loadCollection(col)).then(v => { const on = memo.get(k) === e;
+      if (on) memo.set(k, { t: Date.now(), v: Promise.resolve(v), ok: 1 });
+      settle(col, on && JSON.stringify(v) !== JSON.stringify(old)); return v;
+    }, x => { if (memo.get(k) === e) memo.delete(k); idb.set(ckey(k), undefined); settle(col, true); throw x; });
+    e.re.catch(() => {});
+  }
+  async function readCol(col) {
+    const k = 'c:' + col, m = memo.get(k);
+    if (m?.re) return lazyN ? m.v : m.re;
+    if (m && Date.now() - m.t < TTL) return m.v;
+    if (lazyN) {
+      const old = m?.ok ? await m.v : await idb.get(ckey(k));
+      if (memo.get(k) !== m) return readCol(col);
+      if (old !== undefined) { renew(col, k, old); return old; }
+    }
+    const e = { t: Date.now() }; e.v = readThrough(k, () => loadCollection(col)); memo.set(k, e);
+    e.v.then(() => { e.ok = 1; }, () => { if (memo.get(k) === e) memo.delete(k); });
+    return e.v;
+  }
   const enc = encodeURIComponent;
 
   /* البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد) في جدول مستقلّ في الخادم (web-src/private.sql):
@@ -263,14 +293,9 @@
       fresh();
     },
     collection(col) {
-      return { get: async () => {
-        const k = 'c:' + col, m = memo.get(k);
-        let v;
-        if (m && Date.now() - m.t < TTL) v = m.v;
-        else { v = readThrough(k, () => loadCollection(col)); memo.set(k, { t: Date.now(), v }); v.catch(() => memo.delete(k)); }
-        return { docs: (await v).map(r => snap(r.path, r.data)) };
-      } };
+      return { get: async () => ({ docs: (await readCol(col)).map(r => snap(r.path, r.data)) }) };
     },
+    lazy: (d) => { lazyN += d; },
   };
 
   const user = {
@@ -541,12 +566,15 @@
       if (w.q && !location.search) history.replaceState(history.state, '', location.pathname + w.q);
       return codeScreen(w.kind, w.email, w.at); }
     // تحقّق من الجلسة عند الإقلاع (ومن تحديث بيانات الحساب)، ولا نعطّل العمل دون اتّصال
-    if (navigator.onLine !== false) {
-      try { const t = await token(); auth.user = await authCall('user', null, 'GET', t); saveAuth(auth); }
-      catch (e) { if (!auth || e.status === 401 || e.status === 403) { saveAuth(null); return loginScreen('in', 'انتهت الجلسة؛ ادخل من جديد.'); } }
-    }
+    // والتحقّق واختيار المنظومة معًا في رحلة واحدة
+    let out = false;
+    const check = async (t) => { try { const u = await authCall('user', null, 'GET', t); if (auth) { auth.user = u; saveAuth(auth); } } catch (e) { out = !auth || e.status === 401 || e.status === 403; } };
+    const gone = () => { saveAuth(null); return loginScreen('in', 'انتهت الجلسة؛ ادخل من جديد.'); };
     $('#boot').innerHTML = '<div><div class="spin"></div><div class="muted">جارٍ فتح قاعدة البيانات…</div></div>';
-    await pickOrg();
+    let chk = null;
+    if (navigator.onLine !== false) try { chk = check(await token()); } catch (e) { if (!auth || e.status === 401 || e.status === 403) return gone(); }
+    if (/[?&](join|seat)=/.test(location.search) || sessionStorage.getItem(JOIN_KEY) || sessionStorage.getItem(SEAT_KEY)) { await chk; if (out) return gone(); }   // الدعوة لا تُصرف قبل التحقّق
+    await Promise.all([pickOrg(), chk]); if (out) return gone();
     const app = typeof Murtaqa !== 'undefined' ? Murtaqa : null;   // معرَّف في core.js بـ const، فلا يكون على window
     await app.boot();
     decorate($('#who'));

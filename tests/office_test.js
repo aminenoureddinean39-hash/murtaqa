@@ -521,7 +521,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform');
   const gm = await M(() => Murtaqa.state.arg), mrow = () => M(async (id) => await Murtaqa.oneOf('meetings', id), gm);
   await go('hub'); check('untouched meeting leaves without asking', !(await ask())); await go('meeting', gm);
-  await pg.fill('#f_invname', 'ضيف'); await go('hub'); check('half-typed guest name is not unsaved work', !(await ask())); await go('meeting', gm);
+  await pg.click('.m-inv summary'); await pg.fill('#f_invname', 'ضيف'); await go('hub'); check('half-typed guest name is not unsaved work', !(await ask())); await go('meeting', gm);
   await pg.click('[data-dcadd]'); await pg.waitForTimeout(300); await pg.click('[data-dcadd]'); await pg.waitForTimeout(300);
   check('adding a row saves, nothing left unsaved', !(await pg.textContent('#m-state')));
   await pg.locator('[name=dc_t]').nth(0).fill('قرار له صاحب'); await pg.locator('[name=dc_o]').nth(0).selectOption({ index: 1 }); await pg.locator('[name=dc_t]').nth(1).fill('قرار يتيم');

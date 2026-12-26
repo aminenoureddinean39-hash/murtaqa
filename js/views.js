@@ -210,14 +210,15 @@ img{width:34mm;height:34mm}
         </tr>`).join('')}</tbody></table></div></div>` : ''}
 
       <div class="card"><header><h3>المُسنَد إليهم (${people.length})</h3></header>
-        ${people.length ? `<div class="tw"><table class="stack st1"><thead><tr>
+        ${people.length > 8 ? '<input id="acq" type="search" placeholder="ابحث باسم أو صفة أو نطاق" aria-label="بحث في الحسابات" style="margin-bottom:.6rem">' : ''}
+        ${people.length ? `<div class="tw"><table class="stack st1 tight" id="acl"><thead><tr>
           <th>الاسم</th><th>الصفة</th><th>النطاق</th><th>الحالة</th><th></th></tr></thead><tbody>
           ${people.map(p => `<tr>
             <td><b>${esc(p.name || 'مستخدم')}</b>${p.id === M.state.myId ? ' <span class="tag ok">أنت</span>' : ''}${p.account_name && p.account_name !== p.name ? `<div class="muted" style="font-size:.74rem">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div class="muted" style="font-size:.74rem" dir="ltr">${esc(p.email)}</div>` : ''}
               ${seatOf(p.id) ? `<div style="font-size:.74rem"><span class="tag ok">مقعده</span> ${esc(seatOf(p.id).group.name)}</div>` : ''}</td>
-            <td>${M.rolesOf(p).map(roleTag).join(' ')}</td>
+            <td class="nl">${M.rolesOf(p).map(roleTag).join(' ')}</td>
             <td class="muted">${scopeText(p)}</td>
-            <td>${p.status === 'suspended' ? '<span class="tag bad">موقوف</span>' : '<span class="tag ok">نشط</span>'}</td>
+            <td class="nl${p.status === 'suspended' ? '' : ' px'}">${p.status === 'suspended' ? '<span class="tag bad">موقوف</span>' : '<span class="tag ok">نشط</span>'}</td>
             <td style="white-space:nowrap">
               <button class="btn-link" data-edit="${esc(p.id)}">تعديل</button>
               ${p.id === M.state.myId ? '' : `<button class="btn-link bad" data-del="${esc(p.id)}">إزالة</button>`}</td>
@@ -343,6 +344,7 @@ img{width:34mm;height:34mm}
         const rb = $(`#rpick input[data-r="${r}"]`); if (rb && !rb.checked) { rb.checked = true; rb.closest('.chip')?.classList.add('on'); }
         const cs = $('[name=club_id]', sel.closest('.modal') || document); if (cs && !cs.value && st.group.club_id) cs.value = st.group.club_id;
         const gb = $(`#gpick input[data-g="${st.group.id}"]`); if (gb && !gb.checked) { gb.checked = true; gb.closest('.chip')?.classList.add('on'); } }; };
+    if ($('#acq')) $('#acq').oninput = (e) => { const hit = M.finder(e.target.value); $$('#acl tbody tr').forEach(tr => { tr.hidden = !hit(tr.textContent); }); };
     $$('[data-assign]').forEach(b => b.onclick = () => { modal({ wide: true,
       title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm, b.dataset.em) }),
       actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); wireSeat(); wirePreset(); $('#f_staff_id')?.dispatchEvent(new Event('change')); });
@@ -389,7 +391,7 @@ img{width:34mm;height:34mm}
   }
   async function entityPane(box, name, opts = {}) {
     const allF = M.entFields(name), fields = opts.hide ? allF.filter(f => !opts.hide(f)) : allF;
-    const label = M.ENT[name].label;
+    const label = M.ENT[name].label, one = label.replace(/(^| )ال/g, '$1');   // «إضافة متكوّن» لا «إضافة المتكوّن»
     const rows = await api.get('/' + name + qsOf(opts.filter));
     const refs = {};
     for (const f of fields) if (f.type === 'ref') refs[f.k] = await refRows(f.ref);
@@ -411,14 +413,14 @@ img{width:34mm;height:34mm}
     };
 
     box.innerHTML = `${opts.hideAdd || M.readOnly() ? '' :
-        `<div style="margin-bottom:.7rem;display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn-2 btn-s" data-add>${icon('plus')} إضافة ${esc(label)}</button>${opts.extra || ''}</div>`}
-      ${rows.length ? `<div class="tw"><table class="stack st1"><thead><tr>
+        `<div style="margin-bottom:.7rem;display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn-2 btn-s" data-add>${icon('plus')} إضافة ${esc(one)}</button>${opts.extra || ''}</div>`}
+      ${rows.length ? `<div class="tw"><table class="stack st1 tight"><thead><tr>
         ${cols.map(f => `<th>${esc(f.t)}</th>`).join('')}${M.readOnly() ? '' : '<th></th>'}</tr></thead><tbody>
-        ${rows.map(r => `<tr>${cols.map((f, i) => `<td>${i === 0 ? `<b>${cell(r, f)}</b>` : cell(r, f)}</td>`).join('')}
+        ${rows.map(r => `<tr>${cols.map((f, i) => `<td${f.type === 'select' ? ` class="nl${r[f.k] === 'نشط' ? ' px' : ''}"` : ''}>${i === 0 ? `<b>${cell(r, f)}</b>` : cell(r, f)}</td>`).join('')}
           ${M.readOnly() ? '' : `<td style="white-space:nowrap">
             ${mayEdit(r) ? `<button class="btn-link" data-eid="${r.id}">تعديل</button>
             <button class="btn-link bad" data-did="${r.id}">حذف</button>` : '<span class="muted">للاطّلاع</span>'}</td>`}</tr>`).join('')}
-      </tbody></table></div>` : empty(`لا ${esc(label)} بعد`, opts.emptyHint || '')}`;
+      </tbody></table></div>` : empty(`لا ${esc(one)} بعد`, opts.emptyHint || '')}`;
 
     const formHtml = (r = {}) => fields.filter(f => !(f.priv && r.id && opts.noPriv?.(r))).map(f => {
       const v = r[f.k] ?? (opts.filter && opts.filter[f.k]) ?? (r.id ? '' : firstVal(f));
@@ -433,7 +435,7 @@ img{width:34mm;height:34mm}
     const reload = async () => { delete refCache[name]; await entityPane(box, name, opts); if (opts.after) opts.after(); };
     const addBtn = box.querySelector('[data-add]');
     if (opts.wire) opts.wire(box);
-    if (addBtn) addBtn.onclick = () => modal({ title: 'إضافة ' + label, body: formHtml(),
+    if (addBtn) addBtn.onclick = () => modal({ title: 'إضافة ' + one, body: formHtml(),
       actions: [{ label: 'حفظ', run: async (b) => { if (await sameAsk(() => api.post('/' + name, vals(b)), () => api.post('/' + name, { ...vals(b), same_ok: 1 }))) return true; await reload(); toast('أُضيف'); } }] });
     $$('[data-eid]', box).forEach(b => b.onclick = () => {
       const r = rows.find(x => x.id === b.dataset.eid);
@@ -806,9 +808,9 @@ img{width:34mm;height:34mm}
         <div class="zp-top">
           <div class="zp-ring" style="--p:${sm.pct}"><div><b>${sm.pct}٪</b><span>من القرآن</span></div></div>
           <div class="zp-figs">
-            <div><span>المحفوظ</span><b>${esc(sm.text)}</b><small>${sm.surahs_done ? `${sm.surahs_done} سورة كاملة` : ''}</small></div>
+            <div><span>المحفوظ</span><b>${esc(sm.text)}</b><small>${sm.surahs_done ? `أتمّ ${M.countAr(sm.surahs_done, 'سورة واحدة', 'سورتين', 'سور', 'سورة')}` : ''}</small></div>
             <div><span>هذا الشهر</span><b>${sm.month_ayahs ? '+' + esc(sm.month_text) : '—'}</b></div>
-            <div><span>الحضور</span><b>${sm.rate == null ? '—' : sm.rate + '٪'}</b><small>${sm.present} من ${sm.total} جلسة</small></div>
+            <div><span>الحضور</span><b>${sm.rate == null ? '—' : sm.rate + '٪'}</b><small>${sm.total ? `${sm.present} من ${M.countAr(sm.total, 'جلسة واحدة', 'جلستين', 'جلسات', 'جلسة')}` : ''}</small></div>
             <div><span>آخر حفظ</span><b class="sm">${esc(nz(sm.last_hifz, '—'))}</b><small>${sm.last_grade ? esc(sm.last_grade) : ''}</small></div>
           </div>
         </div>
@@ -877,7 +879,7 @@ img{width:34mm;height:34mm}
     if (tab.k === 'prog') {
       const rows = await api.get('/rawahil/progress');
       pane.innerHTML = rows.length ? `<p class="muted" style="margin-top:0">الواجبان محسوبان من الحصص التي حضرها المتكوّن.</p>
-        <div class="tw"><table class="stack"><thead><tr><th>المتكوّن</th><th>الفوج</th><th>النادي</th><th class="num">الحضور</th>
+        <div class="tw"><table class="stack st1 tight"><thead><tr><th>المتكوّن</th><th>الفوج</th><th>النادي</th><th class="num">الحضور</th>
         <th class="num">الكتاب</th><th class="num">المادّة المسموعة</th><th>آخر امتحان</th></tr></thead><tbody>
         ${rows.map(x => `<tr${x.status === 'منقطع' ? ' style="opacity:.55"' : ''}><td><b>${esc(x.full_name)}</b></td>
           <td class="muted">${esc(nz(x.cohort))}</td><td class="muted">${esc(x.club)}</td>
@@ -897,7 +899,7 @@ img{width:34mm;height:34mm}
           const ls = lessons.filter(l => l.track === t);
           return `<div style="border:1px solid var(--line);border-radius:var(--r-s);padding:.7rem .85rem;background:var(--surface-2)">
             <div style="display:flex;align-items:center;gap:.5rem"><b>${esc(t)}</b>
-              <span class="tag ${ls.length ? 'ok' : 'mut'}" style="margin-inline-start:auto">${ls.length} مادّة</span></div>
+              <span class="tag ${ls.length ? 'ok' : 'mut'}" style="margin-inline-start:auto">${ls.length ? M.countAr(ls.length, 'مادّة واحدة', 'مادّتان', 'موادّ', 'مادّة') : 'لا شيء بعد'}</span></div>
             ${ls.length ? `<div class="muted" style="font-size:.8rem;margin-top:.3rem">${ls.map(l => esc(l.title || M.dt(l.date))).join(' • ')}</div>` : ''}
           </div>`;
         }).join('')}</div>`;
@@ -915,7 +917,7 @@ img{width:34mm;height:34mm}
     pane.innerHTML = `${M.readOnly() ? '' : `<div style="margin-bottom:.7rem">
         <button class="btn-2 btn-s" id="new">${icon('plus')} لقاء جديد</button></div>`}
       ${lessons.length ? `<p class="muted" style="margin-top:0">المدرسة واحدة ولقاءاتها مشتركة بين النوادي. ${clubsN > 1 ? 'والحضور هنا لكلّ من في نطاقك.' : 'والحضور هنا لمتكوّني ناديك وحدهم.'}</p>
-        <div class="tw"><table class="stack st1"><thead><tr><th>المادّة</th><th>التاريخ</th><th>الفوج</th><th>المسار</th>
+        <div class="tw"><table class="stack st1 tight"><thead><tr><th>المادّة</th><th>التاريخ</th><th>الفوج</th><th>المسار</th>
         <th>المقدّم</th><th>الحضور</th><th></th></tr></thead><tbody>
         ${lessons.map(l => `<tr><td><b>${esc(nz(l.title, 'لقاء بلا عنوان'))}</b></td><td>${esc(M.dt(l.date))}</td><td>${esc(nz(l.cohort, '—'))}</td>
             <td><span class="tag">${esc(nz(l.track, '—'))}</span></td><td>${esc(nz(l.presenter, '—'))}</td>
@@ -1138,18 +1140,18 @@ img{width:34mm;height:34mm}
       </div>
 
       ${r.sessions.length ? `<h3>الحصص ومضمونها</h3>
-      <table class="mr-t"><thead><tr><th>التاريخ</th><th>#</th><th>المادّة الأولى</th><th>المادّة الثانية</th><th>الكلمة التوجيهية</th><th>الحضور</th></tr></thead><tbody>
+      <table class="mr-t stack st1 tight"><thead><tr><th>التاريخ</th><th>#</th><th>المادّة الأولى</th><th>المادّة الثانية</th><th>الكلمة التوجيهية</th><th>الحضور</th></tr></thead><tbody>
         ${r.sessions.map(x => `<tr><td>${esc(M.dt(x.date))}<div class="mr-m">${esc(M.dayOf(x.date))}</div></td><td>${esc(nz(x.session_no))}</td>
-          ${x.kind === 'athar' ? `<td colspan="2"><b>قياس الأثر والمراجعة</b><div class="mr-m">مراجعة موادّ الشهر وتقدير أثرها في المتربّين</div></td>`
-          : x.kind === 'takmili' ? `<td colspan="2"><b>النشاط التكميلي</b>${x.activity || x.act_type ? `: ${esc(x.activity || x.act_type)}` : ''}<div class="mr-m">${esc([x.act_type && x.activity ? x.act_type : '', x.act_place].filter(Boolean).join(' · '))}</div></td>`
+          ${x.kind === 'athar' ? `<td colspan="2" class="nl fw"><b>قياس الأثر والمراجعة</b><div class="mr-m">مراجعة موادّ الشهر وتقدير أثرها في المتربّين</div></td>`
+          : x.kind === 'takmili' ? `<td colspan="2" class="nl fw"><b>النشاط التكميلي</b>${x.activity || x.act_type ? `: ${esc(x.activity || x.act_type)}` : ''}<div class="mr-m">${esc([x.act_type && x.activity ? x.act_type : '', x.act_place].filter(Boolean).join(' · '))}</div></td>`
           : `<td>${esc(nz(x.material_1))}${x.axis_1 ? `<div class="mr-m">${esc(x.axis_1)}</div>` : ''}</td>
           <td>${esc(nz(x.material_2))}${x.axis_2 ? `<div class="mr-m">${esc(x.axis_2)}</div>` : ''}</td>`}
-          <td class="mr-wrap">${esc(nz(String(x.guiding_word || '').slice(0, 140)))}</td>
+          <td class="mr-wrap fw">${esc(nz(String(x.guiding_word || '').slice(0, 140)))}</td>
           <td>${x.marked ? `${x.present}/${x.marked}` : '—'}</td></tr>`).join('')}
       </tbody></table>` : ''}
 
       ${r.impact ? `<h3>أثر موادّ الشهر${r.impact.score != null ? ` — درجة التمكّن العامّة ${r.impact.score}٪` : ''}</h3>
-      <table class="mr-t"><thead><tr><th>المادّة</th><th>متمكّن</th><th>متوسّط</th><th>يحتاج متابعة</th><th>التمكّن</th></tr></thead><tbody>
+      <table class="mr-t stack st1 tight"><thead><tr><th>المادّة</th><th>متمكّن</th><th>متوسّط</th><th>يحتاج متابعة</th><th>التمكّن</th></tr></thead><tbody>
         ${r.impact.materials.map(m => `<tr${m.low * 2 >= m.n ? ' class="mr-low"' : ''}><td><b>${esc(m.title)}</b>${m.axis ? `<div class="mr-m">${esc(m.axis)}</div>` : ''}</td>
           <td>${m.good}</td><td>${m.mid}</td><td>${m.low}</td>
           <td><span class="mr-bar"><i style="width:${Math.round(m.good / m.n * 100)}%"></i></span> ${Math.round(m.good / m.n * 100)}٪</td></tr>`).join('')}
@@ -1163,7 +1165,7 @@ img{width:34mm;height:34mm}
       </div>
 
       <h3>المتربّون</h3>
-      <table class="mr-t"><thead><tr><th>المتربّي</th><th>نسبة الحضور</th><th>الوِرد</th><th>حضر</th><th>تأخّر</th><th>بعذر</th><th>غاب</th><th>متابعات</th></tr></thead><tbody>
+      <table class="mr-t stack st1 tight"><thead><tr><th>المتربّي</th><th>نسبة الحضور</th><th>الوِرد</th><th>حضر</th><th>تأخّر</th><th>بعذر</th><th>غاب</th><th>متابعات</th></tr></thead><tbody>
         ${r.rows.map(x => `<tr${x.rate != null && x.rate < 50 ? ' class="mr-low"' : ''}><td><b>${esc(x.full_name)}</b>${x.status !== 'نشط' ? ` <span class="mr-m">(${esc(x.status)})</span>` : ''}</td>
           <td class="mr-r"><span class="mr-bar"><i style="width:${x.rate || 0}%"></i></span> ${pctTxt(x.rate)}</td><td>${pctTxt(x.ward)}</td>
           <td>${x.present}</td><td>${x.late}</td><td>${x.excused}</td><td>${x.absent}</td>
@@ -1448,7 +1450,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         + (sm.rate != null ? ` بلغ حضور النادي ${sm.rate}٪${pdelta ? ` (${pdelta})` : ''}` : '')
         + (sm.ward != null ? `، ومعدّل الوِرد ${sm.ward}٪.` : '.')
         + (c.silent.length && sm.met ? ` ولم يسجّل ${groupsWord(c.silent.length)} أيّ حصة.` : '')
-        + (sm.alerts ? ` وفي دائرة التنبيه ${sm.alerts === 1 ? 'متربٍّ واحد' : sm.alerts === 2 ? 'متربّيان' : sm.alerts + ' من المتربّين'}${sm.tasks_overdue ? `، و${sm.tasks_overdue} مهمّة متابعة تجاوزت موعدها` : ''}.` : '');
+        + (sm.alerts ? ` وفي دائرة التنبيه ${sm.alerts === 1 ? 'متربٍّ واحد' : sm.alerts === 2 ? 'متربّيان' : sm.alerts + ' من المتربّين'}${sm.tasks_overdue ? `، و${M.countAr(sm.tasks_overdue, 'مهمّة متابعة واحدة', 'مهمّتا متابعة', 'مهامّ متابعة', 'مهمّة متابعة')} تجاوزت موعدها` : ''}.` : '');
     const nt = c.note || {};
     return `<section class="mr">
       <header class="mr-head">
@@ -1464,11 +1466,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${fig('الحصص', sm.sessions, pd.expected ? `من ${pd.expected} منتظرة` : '')}
         ${fig('حضور النادي', pctTxt(sm.rate), pdelta, 'gold')}
         ${fig('وِرد المحاسبة', pctTxt(sm.ward))}
-        ${fig('المتابعة', sm.alerts, `في التنبيه · ${sm.tasks_open} مهمّة مفتوحة${sm.tasks_overdue ? ` · ${sm.tasks_overdue} متأخّرة` : ''}`)}
+        ${fig('المتابعة', sm.alerts, `في التنبيه · المهامّ المفتوحة: ${sm.tasks_open}${sm.tasks_overdue ? ` · ${sm.tasks_overdue} متأخّرة` : ''}`)}
       </div>
 
       <h3>الأفواج</h3>
-      <table class="mr-t"><thead><tr><th>الفوج</th><th>المربّي</th><th>الحصص</th><th>الحضور</th><th>عن الشهر السابق</th><th>الوِرد</th><th>تنبيهات</th><th>التقييم</th></tr></thead><tbody>
+      <table class="mr-t stack st1 tight"><thead><tr><th>الفوج</th><th>المربّي</th><th>الحصص</th><th>الحضور</th><th>عن الشهر السابق</th><th>الوِرد</th><th>تنبيهات</th><th>التقييم</th></tr></thead><tbody>
         ${c.groups.map(g => `<tr${!g.sessions ? ' class="mr-low"' : ''}><td><b>${esc(g.name)}</b><div class="mr-m">${esc(dots(g.level, g.gender))}</div></td>
           <td>${esc(nz(g.staff.join('، ')))}</td>
           <td>${g.sessions}${g.expected ? ` من ${g.expected}` : ''}</td>
@@ -1587,6 +1589,18 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       onOpen: (bd) => {
         const wire = () => M.visitWire(bd, (gid) => { mentorsFor(gid).then(ns => { const dl = $('#vf-mentors', bd); if (dl) dl.innerHTML = ns.map(n => `<option value="${esc(n)}">`).join(''); }); return vMentors[gid] || []; });
         wire();
+        // ما يعرفه التطبيق عن الفوج لا يُسأل عنه المتابع؛ ولا يُمسّ ما كتبه بيده
+        const gs = $('[name=group_id]', bd), auto = new Map();
+        const put = (n, x) => { const el = $(`[name=${n}]`, bd); if (!el || (el.value && el.value !== auto.get(n))) return; el.value = x ?? ''; auto.set(n, el.value); };
+        const known = async () => {
+          const gid = gs.value, g = M.state.groups.find(x => x.id === gid); if (!g) return;
+          put('day', g.meeting_day);
+          const [ns, all] = await Promise.all([mentorsFor(gid), api.get('/groups').catch(() => [])]);
+          if (gs.value !== gid) return;
+          const x = all.find(x => x.id === gid), lead = (x?.staff || []).filter(s => s.role !== 'مساعد المربّي').map(s => s.name);
+          put('mentor_name', lead.length === 1 ? lead[0] : ns.length === 1 ? ns[0] : ''); put('enrolled', x?.members_count);
+        };
+        if (!v && gs) { gs.addEventListener('change', known); if (groups.length === 1) gs.value = groups[0].id; known(); }
       },
       actions: [{ label: 'حفظ الاستمارة', run: async (bd) => {
         const body = M.visitRead(bd);
@@ -1623,10 +1637,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${low.map(x => `<div class="vrow"><span>${esc(x.t)} <small class="muted">${esc(x.sec)}</small></span>${bar(x.p, 100, x.p < 50 ? 'bad' : x.p < 70 ? 'warn' : '')}<b>${x.p}٪</b></div>`).join('')}
           <p class="muted" style="margin:.6rem 0 0;font-size:.78rem">متوسّط كلّ بند في الاستمارات كلّها؛ أدناها أولاها بلقاء تكوينيّ للمربّين.</p></div>
       </div>
-      <div class="card"><header><h3>الاستمارات</h3></header><div class="tw"><table class="stack"><thead><tr>
-        <th>التاريخ</th><th>الفوج</th><th>المربّي</th><th>المتابِع</th><th>النتيجة</th><th></th></tr></thead><tbody>
-        ${rows.map(r => `<tr><td>${esc(M.dt(r.date) || '—')}</td><td><b>${esc(r.group_name)}</b><div class="muted" style="font-size:.74rem">${esc(r.club_name)}</div></td>
-          <td>${esc(r.mentor_name || '—')}</td><td>${esc(r.by_name || '—')}</td><td>${vBand(r.total)}</td>
+      <div class="card"><header><h3>الاستمارات</h3></header><div class="tw"><table class="stack st1 tight"><thead><tr>
+        <th>الفوج</th><th>التاريخ</th><th>المربّي</th><th>المتابِع</th><th>النتيجة</th><th></th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td><b>${esc(r.group_name)}</b><div class="muted" style="font-size:.74rem">${esc(r.club_name)}</div></td><td class="nl">${esc(M.dt(r.date) || '—')}</td>
+          <td>${esc(r.mentor_name || '—')}</td><td>${esc(r.by_name || '—')}</td><td class="nl">${vBand(r.total)}</td>
           <td><button class="btn-link" data-v="${esc(r.id)}">عرض</button></td></tr>`).join('')}
       </tbody></table></div></div>`
       : `<div class="card">${empty('لا استمارات بعد', 'حين تنزل إلى فوج تربويّ املأ الاستمارة هنا؛ تُحسب النتيجة تلقائيًّا وتصل إلى من يعنيهم الأمر.')}</div>`}`;
@@ -1806,7 +1820,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${fig('الأفواج التي اجتمعت', `${sm.met} من ${sm.groups}`, F.silent?.length ? `لم يجتمع: ${F.silent.map(x => x.name).join('، ')}` : 'كلّها اجتمعت', F.silent?.length ? 'gold' : '')}
         ${fig('الحصص', sm.sessions, F.period.expected ? `المنتظر ${F.period.expected}` : '')}
         ${fig('نسبة الحضور', pctTxt(sm.rate), F.prev?.rate != null ? `كانت ${F.prev.rate}٪ في «${F.prev.name}»` : '')}
-        ${fig('وِرد المحاسبة', pctTxt(sm.ward), `${sm.alerts} في دائرة التنبيه · ${sm.tasks_overdue} مهمّة متأخّرة`, sm.tasks_overdue ? 'gold' : '')}
+        ${fig('وِرد المحاسبة', pctTxt(sm.ward), `${sm.alerts} في دائرة التنبيه · المهامّ المتأخّرة: ${sm.tasks_overdue}`, sm.tasks_overdue ? 'gold' : '')}
       </div>
 
       <div class="card"><header><h3>${icon('layers')} الأفواج — تقييم المتابع</h3>${F.groups.length && F.groups[0].visits ? `<span class="muted" style="font-size:.8rem">نُزل إلى ${F.groups.filter(g => g.visits.length).length} من ${F.groups.length}</span>` : ''}</header>
@@ -1954,12 +1968,12 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     <div class="mr-fig"><span>الحصص</span><b>${sm.sessions}</b>${F.period.expected ? `<small>من ${F.period.expected}</small>` : ''}</div>
     <div class="mr-fig"><span>الحضور</span><b>${pctTxt(sm.rate)}</b></div>
     <div class="mr-fig"><span>الوِرد</span><b>${pctTxt(sm.ward)}</b></div>
-    <div class="mr-fig gold"><span>في التنبيه</span><b>${sm.alerts}</b><small>${sm.tasks_overdue} مهمّة متأخّرة</small></div></div>
+    <div class="mr-fig gold"><span>في التنبيه</span><b>${sm.alerts}</b><small>المهامّ المتأخّرة: ${sm.tasks_overdue}</small></div></div>
   <h3>الأفواج</h3>
   <table class="mr-t"><thead><tr><th>الفوج</th><th>الحصص</th><th>الحضور</th><th>الوِرد</th><th>تقرير المربّي</th><th>النزول</th><th>التقييم</th><th>الملاحظة</th></tr></thead><tbody>
   ${F.groups.map(g => `<tr><td>${esc(g.name)} <span class="mr-m">${esc(g.level || '')}</span></td><td>${g.sessions}${g.expected ? ' من ' + g.expected : ''}</td>
     <td>${pctTxt(g.rate)}</td><td>${pctTxt(g.ward)}</td><td>${g.noted ? 'كُتب' : '—'}</td><td>${(g.visits || []).map(x => esc(M.dt(x.date)) + (x.total != null ? ` · ${x.total}٪` : '')).join('، ') || '—'}</td><td>${esc(nz(gs[g.id]?.rating, '—'))}</td>
-    <td class="mr-wrap">${esc(nz(gs[g.id]?.note, ''))}</td></tr>`).join('')}</tbody></table>
+    <td class="mr-wrap fw">${esc(nz(gs[g.id]?.note, ''))}</td></tr>`).join('')}</tbody></table>
   <h3>الحصيلة العامّة</h3><p class="mr-pre">${esc(nz(r.summary, '—'))}</p>
   <div class="mr-notes"><div><b>ما تحقّق</b><p>${esc(nz(r.strengths, '—'))}</p></div>
     <div><b>مواطن الخلل</b><p>${esc(nz(r.concerns, '—'))}</p></div>
@@ -2273,7 +2287,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${stat('الأفواج', t.groups, [r.clubs.length && 'في ' + (r.clubs.length === 2 ? 'ناديين' : N.club(r.clubs.length)), offNote(t.off)].filter(Boolean).join('، '))}
         ${stat('المتربّون النشطون', t.members)}
         ${stat('الحصص المسجَّلة', t.sessions)}
-        ${stat('نسبة الحضور', t.marks ? pct(t.presents, t.marks) + '٪' : '—', t.marks ? `${t.presents} من ${t.marks} تسجيلة` : '', 'gold')}
+        ${stat('نسبة الحضور', t.marks ? pct(t.presents, t.marks) + '٪' : '—', t.marks ? `${t.presents} من ${M.countAr(t.marks, 'تسجيلة واحدة', 'تسجيلتين', 'تسجيلات', 'تسجيلة')}` : '', 'gold')}
       </div>
 
       ${M.state.myOpen ? `<div class="msg info" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
@@ -2459,7 +2473,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
   M.route('groups', async (view) => {
     const groups = await api.get('/groups');
-    const lv = sessionStorage.getItem('g_lv') || '';
+    const lvs = ['بنيان', 'رواسي', 'رسوخ'].filter(x => groups.some(g => g.level === x));
+    let lv = sessionStorage.getItem('g_lv') || ''; if (lvs.length < 2 || !lvs.includes(lv)) lv = '';   // مستوى واحد: لا شيء يُصفّى
     // كلّ نادٍ وأفواجه: لا تختلط أفواج النوادي في قائمة واحدة
     const clubsHere = M.state.clubs.filter(c => groups.some(g => g.club_id === c.id));
     if (groups.some(g => !clubsHere.some(c => c.id === g.club_id))) clubsHere.push({ id: '', name: 'بلا نادٍ' });
@@ -2474,10 +2489,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <button class="chip ${cl ? '' : 'on'}" data-cl="">كلّ النوادي</button>
         ${clubsHere.map(c => `<button class="chip ${cl === c.id ? 'on' : ''}" data-cl="${esc(c.id)}">${esc(c.name)}</button>`).join('')}
       </div>` : ''}
-      <div class="chips" style="margin-bottom:.9rem">
+      ${lvs.length > 1 ? `<div class="chips" style="margin-bottom:.9rem">
         <button class="chip ${lv ? '' : 'on'}" data-lv="">كلّ المستويات</button>
-        ${['بنيان', 'رواسي', 'رسوخ'].map(x => `<button class="chip ${lv === x ? 'on' : ''}" data-lv="${x}">${x}</button>`).join('')}
-      </div>
+        ${lvs.map(x => `<button class="chip ${lv === x ? 'on' : ''}" data-lv="${x}">${x}</button>`).join('')}
+      </div>` : ''}
       ${sections.length ? sections.map(({ c, gs }) => `<section class="club-sec">
         <h3 class="club-h">${esc(c.name)} <span class="muted">· ${N.group(gs.length)}</span></h3>
         <div class="grid g3">${gs.map(g => `
@@ -2752,7 +2767,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       (!f.club || m.club_id === f.club) && (!f.level || m.level === f.level) && (!f.stage || m.world_stage === f.stage)); };
 
     // يُعرض المتربّون دفعاتٍ؛ فالقائمة الطويلة تُثقل الهاتف
-    const PAGE = 120; let shown = PAGE;
+    const PAGE = M.isPhone() ? 30 : 120; let shown = PAGE;
     const draw = (keep) => {
       if (!keep) shown = PAGE;
       const all = filtered(), rows = all.slice(0, shown);
@@ -3314,9 +3329,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <div class="card"><header><h3>التقارير الشهرية</h3>
         ${mkey ? `<div class="sp"><button class="btn-s" id="mr-all">${icon('download')} تنزيل تقارير كلّ الأفواج</button></div>` : ''}</header>
         ${mkey ? `<div class="toolbar"><div class="field"><label>الشهر</label>${periodSelect(per, mkey, 'mper')}</div></div>
-          ${monthly.length ? `<div class="tw"><table class="stack"><thead><tr><th>الفوج</th><th>النادي</th><th class="num">الحصص</th>
-            <th class="num">الحضور</th><th>التغيّر</th><th class="num">الوِرد</th><th>تقييم المربّي</th><th></th></tr></thead><tbody>
-            ${monthly.map(x => `<tr><td><b>${esc(x.group.name)}</b></td><td class="muted">${esc(x.group.club_name)}</td>
+          ${monthly.length ? `<div class="tw"><table class="stack st1 tight"><thead><tr><th>الفوج</th><th>النادي</th><th class="num">الحصص</th>
+            <th class="num">الحضور</th><th>التغيّر</th><th class="num">الوِرد</th><th>التقييم</th><th></th></tr></thead><tbody>
+            ${monthly.map(x => `<tr><td><b>${esc(x.group.name)}</b></td><td class="muted nl">${esc(x.group.club_name)}</td>
               <td class="num">${x.summary.sessions}${x.period.expected ? `/${x.period.expected}` : ''}</td>
               <td class="num">${pctTxt(x.summary.rate)}</td><td class="muted" style="font-size:.8rem">${delta(x) || '—'}</td>
               <td class="num">${pctTxt(x.summary.ward)}</td>
@@ -3439,10 +3454,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <p class="muted" style="margin-top:0">سمِّ البند كما تريد، وحدّد الفئات التي يظهر فيها وطريقة محاسبته:
         <b>يوميّ</b> يُعلَّم في أيام الأسبوع السبعة التي تسبق الحصة (حصة الثلاثاء تحاسب من الأربعاء إلى الثلاثاء)،
         و<b>بالنسبة</b> تُكتب نسبته المئويّة عن الأسبوع كلّه، و<b>بالتقدير</b> يُقدَّر مرّة في الأسبوع.</p>
-        <div class="tw"><table class="stack st1"><thead><tr><th>البند</th><th>الطريقة</th><th>الفئات</th>${M.readOnly() ? '' : '<th></th>'}</tr></thead><tbody>
+        <div class="tw"><table class="stack st1 tight"><thead><tr><th>البند</th><th>الطريقة</th><th>الفئات</th>${M.readOnly() ? '' : '<th></th>'}</tr></thead><tbody>
           ${ward.map((w, i) => `<tr>
             <td><b>${esc(w.label)}</b></td>
-            <td>${M.modeOf(w) === 'daily' ? '<span class="tag">يوميّ — من 7 أيام</span>' : M.modeOf(w) === 'percent' ? '<span class="tag gold">بالنسبة المئويّة</span>' : '<span class="tag mut">بالتقدير</span>'}</td>
+            <td class="nl">${M.modeOf(w) === 'daily' ? '<span class="tag">يوميّ — من 7 أيام</span>' : M.modeOf(w) === 'percent' ? '<span class="tag gold">بالنسبة المئويّة</span>' : '<span class="tag mut">بالتقدير</span>'}</td>
             <td>${(w.levels || ['بنيان', 'رواسي', 'رسوخ']).map(l => `<span class="tag">${esc(l)}</span>`).join(' ')}</td>
             ${M.readOnly() ? '' : `<td style="white-space:nowrap">
               <button class="btn-link" data-wed="${i}">تعديل</button>
@@ -3557,7 +3572,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       const n = BACKUP_SIZE(body);
       if (!n) return toast('لا سجلّات في هذه النسخة', 'err');
       if (!(await M.confirmBox(`استرجاع ${n} سجلّ من نسخة ${body?.exported || ''}؟ يُحدَّث المتطابق ولا يُحذف شيء.`))) return;
-      try { const r = await api.post('/backup', body); await M.loadRefs(); M.render(); toast(`استُرجع ${r.count} سجلّ`); }
+      try { const r = await api.post('/backup', body); await M.loadRefs(); M.render(); toast(`استُرجع ${M.countAr(r.count, 'سجلّ واحد', 'سجلّان', 'سجلّات', 'سجلًّا')}`); }
       catch (err) { toast(err.message, 'err'); }
     };
     if ($('#reset-ward')) $('#reset-ward').onclick = async () => {

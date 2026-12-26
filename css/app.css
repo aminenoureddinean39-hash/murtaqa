@@ -1733,3 +1733,37 @@ button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
   .stack.d-log td:nth-child(5),.stack.d-log td:nth-child(6){flex-basis:100%;font-size:.8rem;order:2}
   .stack.d-log td:nth-child(7){margin-inline-start:auto!important}
 }
+
+/* صفوف متراصّة على الهاتف: العنوان في سطر، وسائر الخانات متتابعة في سطر أو سطرين بأسمائها القصيرة */
+.m-inv{margin:.6rem 0 0}.m-inv summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:.88rem;padding:.55rem 0}
+@media(max-width:600px){
+  .stack.tight tr{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .9rem;padding:.6rem .7rem}
+  .stack.tight tr[hidden]{display:none}
+  .stack.tight td{display:block;padding:0!important;margin:0!important;font-size:.84rem;white-space:normal!important}
+  .stack.tight td::before{float:none;width:auto;margin:0;font-size:.76rem}
+  .stack.tight td:not([data-l=""]):not(.nl):not(:first-child)::before{content:attr(data-l) ": "}
+  .stack.tight td.nl::before{display:none}
+  .stack.tight td:first-child,.stack.tight td.fw{flex-basis:100%}
+  .stack.tight td.nil,.stack.tight td.px{display:none}
+  .stack.tight td[data-l=""]:last-child{margin-inline-start:auto!important}
+  .stack.tight td[data-l=""] .btn-link{margin-inline:0;padding-inline:.35rem}
+  .mr-screen .mr-t.tight{min-width:0}
+  .mr-screen .mr-t.tight tr.mr-low{background:var(--bad-soft)}.mr-screen .mr-t.tight tr.mr-low td{background:none}
+  .stack.tight tr.cr-gen{background:var(--brand-tint)}.stack.tight tr.cr-gen td{background:none}
+  .grid:has(>.role-sheet){gap:0}
+  .prep .grid{gap:0 .8rem}.prep .chk{margin-top:0!important}
+  .zp-top{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.5rem}
+  .zp-ring{grid-column:span 2;width:100%;max-width:7rem;height:auto;aspect-ratio:1}
+  .zp-ring>div{width:79%;height:79%}.zp-ring b{font-size:1.3rem}.zp-ring span{font-size:.72rem}
+  .zp-figs{display:contents}
+  .zp-figs>div{grid-column:span 2;padding:.5rem .6rem}
+  .zp-figs>div:first-child{grid-column:span 4;align-self:center}
+}
+
+/* انتظار الصفحة التالية: شريط رفيع في الأعلى، والصفحة الحاليّة باقية. ولا يظهر إن وصلت سريعًا */
+#view.busy{pointer-events:none}
+#view.busy::before{content:"";position:fixed;inset-inline:0;top:0;height:3px;z-index:120;background:linear-gradient(90deg,transparent,var(--gold),transparent) 0/40% 100% no-repeat;opacity:0;animation:busy 1s .15s linear infinite}
+@keyframes busy{from{background-position:-60% 0;opacity:1}to{background-position:160% 0;opacity:1}}
+@media(prefers-reduced-motion:reduce){#view.busy::before{animation:none;opacity:1;background:var(--gold)}}
+#fresh{position:fixed;inset-inline:0;margin:auto;width:max-content;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);z-index:60;border-radius:999px;padding:.55rem 1.1rem;font-size:.85rem;box-shadow:0 6px 20px rgba(0,0,0,.22)}
+@media print{#fresh{display:none}}
