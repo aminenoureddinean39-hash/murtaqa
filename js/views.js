@@ -63,7 +63,7 @@
     if (t.kind === 'cell' || t.kind === 'office') return modal({ title: t.kind === 'office' ? 'إنجاز مهمّة' : 'إنجاز توجيه',
       body: `<div class="msg info" style="margin-top:0"><b>التوجيه:</b> ${esc(t.title)}${t.note ? `<br>${esc(t.note)}` : ''}
           <br><span class="muted">${esc(nz(t.reason, ''))}${t.created_by ? ' — ' + esc(t.created_by) : ''}</span></div>
-        ${field('تاريخ الإنجاز', 'date', { type: 'date', value: today() })}
+        ${field('تاريخ الإنجاز', 'date', { type: 'date', value: today(), max: today() })}
         ${area('ما الذي أُنجز؟', 'content', '', 'ما الذي فعلته، ومع من، وما النتيجة…')}
         <p class="muted" style="margin:0;font-size:.8rem">${t.kind === 'office' ? 'يظهر ما كتبته في الاجتماع القادم تحت «متابعة قرارات الاجتماع السابق».' : 'يظهر ما كتبته لمن وجّهك، وفي تقرير الشهر القادم تحت «ما وُجِّه في التقرير السابق».'}</p>`,
       actions: [{ label: 'حفظ الإنجاز', run: async (b) => {
@@ -73,7 +73,7 @@
       } }] });
     modal({ title: 'إغلاق المهمّة — ' + t.member_name,
       body: `${t.reason ? `<div class="msg info" style="margin-top:0"><b>السبب:</b> ${esc(t.reason)}${t.note ? `<br><b>التوجيه:</b> ${esc(t.note)}` : ''}</div>` : ''}
-        <div class="row">${field('تاريخ المتابعة', 'date', { type: 'date', value: today() })}
+        <div class="row">${field('تاريخ المتابعة', 'date', { type: 'date', value: today(), max: today() })}
         ${select('نوعها', 'kind', ['لقاء فردي', 'اتصال', 'زيارة', 'اتصال بالوليّ', 'ملاحظة'], 'لقاء فردي')}</div>
         ${area('ما الذي جرى؟', 'content', '', 'ماذا قال، وما سبب غيابه، وكيف تفاعل…')}
         ${field('الخطوة التالية', 'next_step', { placeholder: 'اختياري' })}
@@ -380,6 +380,13 @@ img{width:34mm;height:34mm}
     return e.length ? '?' + e.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&') : '';
   };
 
+  // قد يتشابه اسمان: يُنبَّه ولا يُمنع. وتبقى النافذة مفتوحة لمن تراجع
+  async function sameAsk(first, again) {
+    try { await first(); } catch (e) { if (e.code !== 'same_name') throw e;
+      if (!(await M.confirmBox(e.message, { title: 'اسم مكرّر', yes: 'شخص آخر، احفظه', no: 'رجوع' }))) return true;
+      await again(); }
+    return false;
+  }
   async function entityPane(box, name, opts = {}) {
     const allF = M.entFields(name), fields = opts.hide ? allF.filter(f => !opts.hide(f)) : allF;
     const label = M.ENT[name].label;
@@ -427,11 +434,12 @@ img{width:34mm;height:34mm}
     const addBtn = box.querySelector('[data-add]');
     if (opts.wire) opts.wire(box);
     if (addBtn) addBtn.onclick = () => modal({ title: 'إضافة ' + label, body: formHtml(),
-      actions: [{ label: 'حفظ', run: async (b) => { await api.post('/' + name, vals(b)); await reload(); toast('أُضيف'); } }] });
+      actions: [{ label: 'حفظ', run: async (b) => { if (await sameAsk(() => api.post('/' + name, vals(b)), () => api.post('/' + name, { ...vals(b), same_ok: 1 }))) return true; await reload(); toast('أُضيف'); } }] });
     $$('[data-eid]', box).forEach(b => b.onclick = () => {
       const r = rows.find(x => x.id === b.dataset.eid);
       modal({ title: 'تعديل ' + label, body: formHtml(r),
-        actions: [{ label: 'حفظ', run: async (bd) => { await api.put(`/${name}/${r.id}`, vals(bd)); await reload(); toast('حُفظ'); } }] });
+        actions: [{ label: 'حفظ', run: async (bd) => { const to = name === 'students' && vals(bd).circle_id !== r.circle_id;
+          if (await sameAsk(() => api.put(`/${name}/${r.id}`, vals(bd)), () => api.put(`/${name}/${r.id}`, { ...vals(bd), same_ok: 1 }))) return true; await reload(); toast(to ? 'نُقل الطالب، وانتقل محفوظه وحضوره معه' : 'حُفظ'); } }] });
     });
     $$('[data-did]', box).forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('حذف هذا السجلّ؟'))) return;
@@ -660,7 +668,7 @@ img{width:34mm;height:34mm}
         ${ro ? '' : `<button class="btn-2 btn-s" id="allp">${icon('check')} الجميع حاضرون</button>`}
         <span class="muted" style="font-size:.8rem">يُقترح «من» تلقائيًّا: الآية التالية لآخر ما حفظه الطالب. والتقدير «يُعاد» لا يُحسب في خريطته. ومن لم تؤشّر حضوره يبقى بلا تسجيل.</span></div></div>
       ${d.rows.length ? `<div class="zss">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}">
-          <header><div><b>${esc(r.full_name)}</b><small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small></div>
+          <header><div><b>${esc(r.full_name)}</b>${r.moved ? ' <span class="tag mut">نُقل إلى حلقة أخرى</span>' : ''}<small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small></div>
             <div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `<input type="radio" id="z_${r.student_id}_${i}" name="z_${r.student_id}" value="${st}"
               ${r.state === st ? 'checked' : ''} ${dis}><label for="z_${r.student_id}_${i}">${st}</label>`).join('')}</div></header>
           <div class="zsc-b">
@@ -904,7 +912,7 @@ img{width:34mm;height:34mm}
         select('الفوج', 'cohort', ['فوج الخميس', 'فوج السبت'], 'فوج الخميس') +
         `<div class="row">${field('الكتاب المقرَّر', 'reading')}${field('المادّة المسموعة', 'listening')}</div>`,
       actions: [{ label: 'إنشاء وفتح', run: async (b) => {
-        const r = await api.post('/lessons', vals(b)); M.go('rowdoc', 'lessons:' + r.id);
+        const r = await api.post('/lessons', vals(b)); if (r.existed) toast('هذا اللقاء مفتوح من قبل'); M.go('rowdoc', 'lessons:' + r.id);
       } }] });
   });
 
@@ -2826,7 +2834,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <div style="white-space:pre-wrap">${esc(nz(f.content, ''))}</div>
             ${f.next_step ? `<div class="muted">الخطوة التالية: ${esc(f.next_step)}</div>` : ''}
           </div>`).join('') : '<p class="muted">لا متابعات مسجَّلة.</p>'}</div>
-        ${M.readOnly() ? '' : `<div class="row">${field('التاريخ', 'date', { type: 'date', value: today() })}
+        ${M.readOnly() ? '' : `<div class="row">${field('التاريخ', 'date', { type: 'date', value: today(), max: today() })}
         ${select('النوع', 'kind', ['لقاء فردي', 'اتصال', 'زيارة', 'ملاحظة', 'تكليف'], 'لقاء فردي')}</div>
         ${area('مضمون المتابعة', 'content')}${field('الخطوة التالية', 'next_step')}`}
       </fieldset>
