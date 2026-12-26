@@ -51,3 +51,8 @@ html:not([data-page=hub]) #mq-orgbar{display:none}
 .mq-row{display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap}
 .mq-row label{margin:0}
 .mq-req{padding:.5rem 0;border-top:1px solid var(--line,#e5e0d4)}
+
+.mq-google{display:flex;align-items:center;justify-content:center;gap:.7rem;width:100%;background:#fff;color:#1F1F1F;border:1px solid #747775;box-shadow:none;font-weight:600}
+.mq-google:hover{background:#F2F2F2;color:#1F1F1F}
+.mq-or{display:flex;align-items:center;gap:.7rem;margin:.9rem 0 .2rem;color:var(--ink-3);font-size:.8rem}
+.mq-or::before,.mq-or::after{content:"";flex:1;height:1px;background:var(--line)}

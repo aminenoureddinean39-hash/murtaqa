@@ -105,7 +105,7 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
 const send = (r, code, obj, h = {}) => { r.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', ...h }); r.end(obj === undefined ? '' : JSON.stringify(obj)); };
 
 const fileHits = {};
-const bad = { mode: '' };
+const bad = { mode: '' }, goo = {};
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'); let body = ''; fileHits[u.pathname] = (fileHits[u.pathname] || 0) + 1;
   q.on('data', c => body += c); q.on('end', () => {
@@ -134,9 +134,15 @@ const srv = http.createServer((q, r) => {
       if (bad.mode === 'html') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<html>login</html>'); }
       if (bad.mode === '503' && u.pathname.includes('/rest/')) return send(r, 503, { message: 'down' });
       if (bad.mode === '429' && u.pathname.endsWith('/token')) return send(r, 429, { error_code: 'over_request_rate_limit' });
+      if (u.pathname.endsWith('/auth/v1/authorize')) { goo.q = Object.fromEntries(u.searchParams); const t = new URL(goo.q.redirect_to); t.searchParams.set(goo.deny ? 'error' : 'code', goo.deny ? 'access_denied' : 'gcode'); r.writeHead(302, { location: t.href }); return r.end(); }
       if (q.headers.apikey !== KEY) return send(r, 401, { message: 'no apikey' });
       const uid = tokens[(q.headers.authorization || '').replace('Bearer ', '')];
       const a = u.pathname.slice(4);
+      if (a === 'auth/v1/settings') return send(r, 200, { external: { email: true, google: !!goo.on } });
+      if (a === 'auth/v1/token' && u.searchParams.get('grant_type') === 'pkce') {
+        if (B.auth_code !== 'gcode' || crypto.createHash('sha256').update(B.code_verifier).digest('base64url') !== goo.q.code_challenge) return send(r, 400, { error_code: 'bad_code_verifier' });
+        const x = Object.values(users).find(x => x.email === 'google@x.org') || (users.goog = { id: crypto.randomUUID(), email: 'google@x.org', meta: { name: 'يوسف من Google' } }); if (users.goog) { users[x.id] = x; delete users.goog; }
+        return send(r, 200, sess(x)); }
       if (a === 'auth/v1/signup') {
         if (Object.values(users).some(x => x.email === B.email)) return send(r, 422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' });
         if ((B.password || '').length < 6) return send(r, 422, { code: 422, error_code: 'weak_password', msg: 'weak' });
@@ -228,6 +234,14 @@ const srv = http.createServer((q, r) => {
 
   await pg.goto('http://localhost:8780/'); await pg.waitForSelector('.mq-form');
   await shot('w_login');
+  // الدخول بحساب Google: لا يظهر زرّه حتّى يُفعَّل، ثمّ يدخل برمز لا ينفع غير هذا الجهاز، ولا يبقى الرمز في الرابط
+  check(!(await pg.$('.mq-google')), 'google button hidden until enabled');
+  goo.on = true; await pg.goto('http://localhost:8780/?join=NOPE'); await pg.waitForSelector('.mq-google'); await pg.screenshot({ path: `${__dirname}/out/w_google.png` });
+  goo.deny = true; await pg.click('.mq-google'); await pg.waitForSelector('.mq-form .msg.info'); check(/أُلغي الدخول بحساب Google/.test(await pg.textContent('.mq-form')) && !/error/.test(pg.url()), 'google cancelled: said plainly');
+  goo.deny = false; await pg.waitForSelector('.mq-google'); await pg.click('.mq-google'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
+  check(/يوسف من Google/.test(await pg.textContent('#who')) && !/code=/.test(pg.url()) && goo.q.code_challenge_method === 's256' && /join=NOPE/.test(goo.q.redirect_to), 'google sign-in: enters with the name, invite kept, code gone from the link');
+  goo.on = false; await out(); await pg.goto('http://localhost:8780/'); await pg.waitForSelector('.mq-form');
+  { const g = Object.values(users).find(x => x.email === 'google@x.org'); for (const k of Object.keys(orgs)) if (orgs[k].owner === g.id) delete orgs[k]; delete users[g.id]; }
   // كلمة مرور قصيرة ثمّ خاطئة
   await signin('nobody@x.org', '123'); check(/ثمانية/.test(await pg.textContent('[data-err]')), 'short password rejected client-side');
   await signin('nobody@x.org', '12345678'); await pg.waitForTimeout(300);
@@ -366,15 +380,15 @@ const srv = http.createServer((q, r) => {
   { const oid = Object.values(users).find(x => x.email === 'omar2@x.org').id, a = D('access/' + oid);
     check(a?.name === 'عمر' && a.role === 'mentor' && a.group_ids?.includes(seatsIds.gb) && D('staff/' + omarId).account_id === oid && !invites['main::omar2@x.org'], 'mentor email → linked to his group on first login'); }
   // البيانات الشخصيّة: المربّي يرى رواحل فوجه وحدهم ويعدّلها، وحفظه لا يمسّ غيرها
-  { docs.set(K('main', 'members/pv1'), { full_name: 'خاصّ أ', group_id: seatsIds.gb, phone: '0551', guardian_phone: '0661', status: 'نشط' });
-    docs.set(K('main', 'members/pv2'), { full_name: 'خاصّ ب', group_id: 'gx', phone: '0772', status: 'نشط' });
+  { docs.set(K('main', 'members/pv1'), { full_name: 'خاصّ أ', group_id: seatsIds.gb, phone: '0551000000', guardian_phone: '0661000000', status: 'نشط' });
+    docs.set(K('main', 'members/pv2'), { full_name: 'خاصّ ب', group_id: 'gx', phone: '0772000000', status: 'نشط' });
     await pg.waitForTimeout(4200);
     const r = await M(async () => { const m = await Murtaqa.rowsOf('members'); return [m.find(x => x.id === 'pv1'), m.find(x => x.id === 'pv2')]; });
-    check(r[0]?.phone === '0551' && r[0].guardian_phone === '0661' && r[1] && r[1].phone === undefined, 'private data: own group visible, others absent');
-    const cur = r[0]; await M(m => Murtaqa.api.put('/members/pv1', { ...m, phone: '0559', guardian_phone: '' }), cur);
-    check(D('members/pv1').phone === '0559' && !D('members/pv1').guardian_phone && !('_pii' in D('members/pv1')), 'mentor edits and erases private data');
+    check(r[0]?.phone === '0551000000' && r[0].guardian_phone === '0661000000' && r[1] && r[1].phone === undefined, 'private data: own group visible, others absent');
+    const cur = r[0]; await M(m => Murtaqa.api.put('/members/pv1', { ...m, phone: '0559000000', guardian_phone: '' }), cur);
+    check(D('members/pv1').phone === '0559000000' && !D('members/pv1').guardian_phone && !('_pii' in D('members/pv1')), 'mentor edits and erases private data');
     await M(async () => { const x = await Murtaqa.oneOf('members', 'pv2'); const { id, ...d } = x; await Murtaqa.docOf('members', id).set({ ...d, notes: 'ن' }); });
-    check(D('members/pv2').phone === '0772' && D('members/pv2').notes === 'ن', 'saving without the right keeps the hidden phone');
+    check(D('members/pv2').phone === '0772000000' && D('members/pv2').notes === 'ن', 'saving without the right keeps the hidden phone');
     docs.delete(K('main', 'members/pv1')); docs.delete(K('main', 'members/pv2')); }
   // تأكيد البريد مفعّل: رسالة، ثمّ إعادة إرسال، ثمّ دخول من الرابط مع بقاء الدعوة
   await out(); confirmMail.on = true; await pg.goto('http://localhost:8780/?join=KEEPME'); await pg.waitForSelector('.mq-form');
@@ -463,6 +477,8 @@ const srv = http.createServer((q, r) => {
   check(esc !== 'ALLOWED' && D('access/' + mentorId).role === 'mentor', 'mentor cannot raise own role: ' + esc);
   // دون اتّصال: عامل الخدمة + ذاكرة الجهاز
   await pg.evaluate(() => navigator.serviceWorker.ready);
+  for (const [u, t] of [['about.html', 'حول مُرتقى'], ['about.html#show', 'حول مُرتقى'], ['privacy.html', 'سياسة الخصوصية'], ['delete-account.html', 'حذف']]) { const p2 = await ctx.newPage(); await p2.goto('http://localhost:8780/' + u); await p2.waitForTimeout(150);
+    check((await p2.title()).includes(t) && await p2.evaluate(() => !!navigator.serviceWorker.controller), 'installed app: ' + u + ' opens its own page'); await p2.close(); }
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');
   for (const k in fileHits) delete fileHits[k];
   await pg.reload(); await pg.waitForSelector('#app:not(.hidden)');

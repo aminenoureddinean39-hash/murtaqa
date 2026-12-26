@@ -419,7 +419,8 @@ img{width:34mm;height:34mm}
       if (f.type === 'select') return select(f.t, f.k, ['', ...f.opts], v);
       if (f.type === 'ref') return select(f.t, f.k,
         [{ v: '', t: '—' }, ...choices(f, v).map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
-      return field(f.t, f.k, { value: v, type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text', required: f.req });
+      if (f.type === 'clock') return M.timeField(f.t, f.k, v);
+      return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req });
     }).join('');
 
     const reload = async () => { delete refCache[name]; await entityPane(box, name, opts); if (opts.after) opts.after(); };
@@ -1583,7 +1584,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       ${rows.length ? `<div class="grid g4">
         <div class="card stat"><div class="k">الاستمارات</div><div class="v">${rows.length}</div><div class="s">آخرها ${esc(M.dt(rows[0].date) || '—')}</div></div>
         <div class="card stat"><div class="k">متوسّط النتيجة</div><div class="v">${tot ?? '—'}${tot != null ? '٪' : ''}</div><div class="s">${tot != null ? esc(M.visitBand(tot)[1]) : ''}</div></div>
-        <div class="card stat"><div class="k">الأفواج المزورة</div><div class="v">${new Set(rows.map(r => r.group_id)).size}</div><div class="s">من ${M.state.groups.length} فوج</div></div>
+        <div class="card stat"><div class="k">الأفواج المزورة</div><div class="v">${new Set(rows.map(r => r.group_id)).size}</div><div class="s">من ${M.state.groups.filter(g => !M.groupOff(g)).length} فوج</div></div>
         <div class="card stat"><div class="k">أضعف الأقسام</div><div class="v" style="font-size:1.25rem">${weak ? esc(weak.s.t) : '—'}</div><div class="s">${weak ? weak.a + '٪' : ''}</div></div>
       </div>
       <div class="grid g2">
@@ -2240,7 +2241,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
        ${M.readOnly() ? '' : `<button data-go="sessions">${icon('plus')} تسجيل حصة</button>`}`) + scopeNote + `
 
       <div class="grid g4" style="margin-bottom:1rem">
-        ${stat('الأفواج', t.groups, r.clubs.length ? 'في ' + (r.clubs.length === 2 ? 'ناديين' : N.club(r.clubs.length)) : '')}
+        ${stat('الأفواج', t.groups, [r.clubs.length && 'في ' + (r.clubs.length === 2 ? 'ناديين' : N.club(r.clubs.length)), offNote(t.off)].filter(Boolean).join('، '))}
         ${stat('المتربّون النشطون', t.members)}
         ${stat('الحصص المسجَّلة', t.sessions)}
         ${stat('نسبة الحضور', t.marks ? pct(t.presents, t.marks) + '٪' : '—', t.marks ? `${t.presents} من ${t.marks} تسجيلة` : '', 'gold')}
@@ -2358,7 +2359,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     $$('[data-rdy]', view).forEach(b => b.onclick = async () => {
       if (b.dataset.tab2) { sessionStorage.setItem('gtab', b.dataset.tab2); return M.go('group', b.dataset.rdy); }
       const g = M.state.groups.find(x => x.id === b.dataset.rdy);
-      modal({ title: 'موعد لقاء ' + g.name, body: `<div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` + field('المكان', 'place', { value: g.place }),
+      modal({ title: 'موعد لقاء ' + g.name, body: `<div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}${M.timeField('التوقيت', 'meeting_time', g.meeting_time)}</div>` + field('المكان', 'place', { value: g.place }),
         actions: [{ label: 'حفظ', run: async (x) => { await api.put('/groups/' + g.id, { ...g, ...vals(x) }); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
     });
   });
@@ -2376,7 +2377,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <button class="btn-link bad" data-del="${c.id}">حذف</button>` : ''}</div>` : ''}</header>
           ${c.commune ? `<div class="muted" style="margin-top:-.4rem">${esc(c.commune)}</div>` : ''}
           <div class="nums" style="display:flex;gap:1.2rem;margin:.5rem 0">
-            <span class="muted"><b style="display:block;font-size:1.2rem;color:var(--ink)">${c.groups_count}</b>فوج</span>
+            <span class="muted"><b style="display:block;font-size:1.2rem;color:var(--ink)">${c.groups_count}</b>فوج${c.groups_off ? ` (${offNote(c.groups_off)})` : ''}</span>
             <span class="muted"><b style="display:block;font-size:1.2rem;color:var(--ink)">${c.members_count}</b>${M.memUnit(c.members_count)}</span>
             <span class="muted"><b style="display:block;font-size:1.2rem;color:var(--ink)">${c.sessions_count}</b>حصة</span>
           </div>
@@ -2424,6 +2425,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   });
 
   /* ===================== الأفواج ===================== */
+  // «وفوج متوقّف» بجانب عدد العاملة، فلا يُظنّ أنّه ضاع
+  function offNote(n) { return !n ? '' : n === 1 ? 'وفوج متوقّف' : n === 2 ? 'وفوجان متوقّفان' : `و${N.group(n)} متوقّفة`; }
+
   M.route('groups', async (view) => {
     const groups = await api.get('/groups');
     const lv = sessionStorage.getItem('g_lv') || '';
@@ -2435,7 +2439,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const shown = groups.filter(g => (!lv || g.level === lv) && (!cl || (g.club_id || '') === cl));
     const sections = clubsHere.filter(c => !cl || c.id === cl)
       .map(c => ({ c, gs: shown.filter(g => (clubsHere.some(x => x.id === g.club_id) ? g.club_id : '') === c.id) })).filter(x => x.gs.length);
-    view.innerHTML = head('الأفواج التربوية', groups.length ? `${N.group(groups.length)} في ${clubsHere.length === 2 ? 'ناديين' : N.club(clubsHere.length)}` : '',
+    view.innerHTML = head('الأفواج التربوية', groups.length ? `${N.group(groups.filter(g => g.status !== 'متوقف').length)}${groups.some(g => g.status === 'متوقف') ? ` (${offNote(groups.filter(g => g.status === 'متوقف').length)})` : ''} في ${clubsHere.length === 2 ? 'ناديين' : N.club(clubsHere.length)}` : '',
       (M.canAddGroup() ? `<button id="add">${icon('plus')} إضافة فوج</button>` : '') + (M.bulk?.on() && M.canAddGroup() ? `<button class="btn-2" id="bulk">${icon('clip')} إدخال جماعيّ</button>` : '')) + `
       ${clubsHere.length > 1 ? `<div class="chips" style="margin-bottom:.5rem" aria-label="النادي">
         <button class="chip ${cl ? '' : 'on'}" data-cl="">كلّ النوادي</button>
@@ -2487,7 +2491,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     `<div class="row">${select('المستوى', 'level', ['بنيان', 'رواسي', 'رسوخ'], g.level || 'رواسي')}
      ${select('الجنس', 'gender', ['ذكور', 'إناث'], g.gender || 'ذكور')}</div>
      <div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}
-     ${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` +
+     ${M.timeField('التوقيت', 'meeting_time', g.meeting_time)}</div>` +
     field('المكان', 'place', { value: g.place }) +
     (g.id ? select('الحالة', 'status', ['نشط', 'متوقف'], g.status) : '') +
     area('ملاحظات', 'notes', g.notes || '');
@@ -2592,7 +2596,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
        <button class="btn-2" id="cards">بطاقات المتربّين</button>
        ${M.canManageGroup(g.id) ? `<button class="btn-2" id="edit-group">تعديل الفوج</button>`
          : M.canEditMeeting(g.id) ? `<button class="btn-2" id="edit-meet">موعد اللقاء ومكانه</button>` : ''}
-       ${M.readOnly() ? '' : `<button id="new-session">${icon('plus')} تسجيل حصة</button>`}`) + `
+       ${M.readOnly() ? '' : `<button id="new-session">${icon('plus')} تسجيل حصة</button>`}
+       ${M.state.admin && M.state.writable ? '<button class="btn-link bad" id="drop-group">حذف الفوج</button>' : ''}`) + `
 
       <div class="grid g4" style="margin-bottom:1rem">
         ${stat('المتربّون النشطون', d.stats.members)}
@@ -2622,9 +2627,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     if ($('#edit-group')) $('#edit-group').onclick = () => modal({ title: 'تعديل الفوج', body: groupForm(g),
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } },
         ...(M.state.admin && M.state.writable ? [{ label: 'حذف الفوج', cls: 'btn-danger', run: async () => { await dropGroupAsk(g); return true; } }] : [])] });
+    if ($('#drop-group')) $('#drop-group').onclick = () => dropGroupAsk(g).catch(e => toast(e.message, 'err'));
     if ($('#edit-meet')) $('#edit-meet').onclick = () => modal({ title: 'موعد اللقاء ومكانه',
       body: `<div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}
-        ${field('التوقيت', 'meeting_time', { value: g.meeting_time, placeholder: '16:00' })}</div>` + field('المكان', 'place', { value: g.place }) +
+        ${M.timeField('التوقيت', 'meeting_time', g.meeting_time)}</div>` + field('المكان', 'place', { value: g.place }) +
         '<p class="muted" style="font-size:.82rem;margin:.3rem 0 0">اسم الفوج ومستواه وحالته من صلاحية رئيس النادي ومتابعه.</p>',
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
     if ($('#new-session')) $('#new-session').onclick = () => newSession(g.id);
@@ -2633,7 +2639,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const canInvite = M.state.admin && !!window.MurtaqaCloud?.seatInvite;
     const seeStaff = M.canSeeStaffPrivate(g.id);
     const staffForm = (s = {}) => field('الاسم', 'name', { required: true, value: s.name }) + (!seeStaff
-      ? '<p class="muted" style="font-size:.8rem;margin:.1rem 0 .6rem">هاتف المربّي وبريده يراهما ويكتبهما رئيس النادي وإدارة المنظومة وحدهم.</p>' : field('الهاتف', 'phone', { value: s.phone }) +
+      ? '<p class="muted" style="font-size:.8rem;margin:.1rem 0 .6rem">هاتف المربّي وبريده يراهما ويكتبهما رئيس النادي وإدارة المنظومة وحدهم.</p>' : field('الهاتف', 'phone', { type: 'tel', value: s.phone }) +
       field('البريد الإلكترونيّ الذي يدخل به إلى حسابه', 'email', { type: 'email', value: s.email, placeholder: 'name@gmail.com' }) +
       `<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">${s.account_id ? 'له حساب مربوط بهذا المقعد. تغيير البريد هنا يغيّر المعلومة في بطاقته وحدها، ولا يغيّر بريد دخوله.'
         : canInvite ? 'اختياريّ. إذا سجّل الدخول بهذا البريد رُبط بفوجه وصفته تلقائيًّا، دون طلب ولا موافقة؛ فتأكّد من كتابته.'
@@ -2669,10 +2675,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
       `<div class="row">${select('الفوج', 'group_id', M.groupOptions(), m?.group_id || presetGroup || '')}
        ${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', value: m?.birth_date }) : ''}</div>
-       <div class="row">${see ? field('هاتف المتربّي', 'phone', { value: m?.phone }) : ''}
+       <div class="row">${see ? field('هاتف المتربّي', 'phone', { type: 'tel', value: m?.phone }) : ''}
        ${field('المستوى الدراسي', 'school_level', { value: m?.school_level })}</div>
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
-       ${see ? field('هاتف الوليّ', 'guardian_phone', { value: m?.guardian_phone }) : ''}</div>
+       ${see ? field('هاتف الوليّ', 'guardian_phone', { type: 'tel', value: m?.guardian_phone }) : ''}</div>
        ${see ? field('العنوان', 'address', { value: m?.address }) : privHint}
        <div class="row">${select('المرحلة في خطة العوالم الثلاثة', 'world_stage',
           ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'], m?.world_stage)}
@@ -2782,9 +2788,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${M.canSeePrivate(m.group_id) ? `<tr><th>الهاتف</th><td>${esc(nz(m.phone))}</td></tr>` : ''}
           <tr><th>الوليّ</th><td>${esc(nz(m.guardian_name))} ${esc(nz(m.guardian_phone, ''))}</td></tr>
           <tr><th>الانتساب</th><td>${esc(M.dt(m.join_date) || '—')}</td></tr>
-          <tr><th>الحضور</th><td><b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
-            <span class="muted">(${d.stats.present} من ${d.stats.total})</span></td></tr>
-        </tbody></table>${M.readOnly() || M.assistantOnly() ? '' : '<button type="button" class="btn-2 btn-s" id="mp-edit" style="margin-top:.5rem">تعديل البيانات</button>'}</div>
+          <tr><th>الحضور</th><td>${d.stats.total ? `<b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
+            <span class="muted">(${d.stats.present} من ${d.stats.total})</span>` : '<span class="muted">لم تُسجَّل له حصّة بعد</span>'}</td></tr>
+        </tbody></table>${M.readOnly() || M.assistantOnly() ? '' : '<button type="button" class="btn-2 btn-s" id="mp-edit" style="margin-top:.5rem">تعديل البيانات</button>'}${M.canManageGroup(m.group_id) && !M.readOnly() ? ' <button type="button" class="btn-link bad" id="mp-del">حذف المتربّي</button>' : ''}</div>
         <div style="text-align:center"><div class="qr" id="qr-box"></div>
           <div class="muted" style="margin-top:.3rem;font-size:.76rem">رمز الحضور</div></div>
       </div>
@@ -2827,6 +2833,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       onOpen: (b, close) => {
         bindTasks(b, mtasks);
         const me = b.querySelector('#mp-edit'); if (me) me.onclick = () => memberForm(m);
+        const mx = b.querySelector('#mp-del'); if (mx) mx.onclick = () => dropMemberAsk(m).catch(e => toast(e.message, 'err'));
         const zg = b.querySelector('[data-zgo]');
         if (zg) zg.onclick = () => { close(); M.go('zad_student', zg.dataset.zgo); };
         const nt = b.querySelector('#new-task');
@@ -3020,7 +3027,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <div class="row">
             ${field('الشهر التربوي', 'month_label', { value: s.month_label })}
             ${select('رقم الحصة', 'session_no', M.SESSION_NO_OPTS, s.session_no || 1)}
-            ${field('المدّة (دقيقة)', 'duration_min', { type: 'number', value: s.duration_min })}
+            ${field('المدّة (دقيقة)', 'duration_min', { type: 'number', min: 1, max: 600, value: s.duration_min })}
           </div>
           <div data-k="takmili">
             <p class="muted" style="margin:.2rem 0 .6rem">نشاطٌ يكمّل موادّ الشهر ويُنزلها في واقع المتربّين؛ يُسجَّل فيه الحضور ووِرد المحاسبة كسائر الحصص.</p>
@@ -3239,13 +3246,13 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     view.innerHTML = head('التقارير', r.range.from || r.range.to ? [r.range.from && `من ${M.dt(r.range.from, 1)}`, r.range.to && `إلى ${M.dt(r.range.to, 1)}`].filter(Boolean).join(' ') : 'المدّة كلّها',
       `<button class="btn-2" id="csv">${icon('download')} تصدير</button>`) + `
       <div class="card"><div class="toolbar" style="margin:0">
-        <div class="field"><label for="from">من</label><input type="date" id="from" value="${esc(from)}"></div>
-        <div class="field"><label for="to">إلى</label><input type="date" id="to" value="${esc(to)}"></div>
+        <div class="field"><label for="from">من</label><input type="date" id="from" min="2000-01-01" max="2099-12-31" value="${esc(from)}"></div>
+        <div class="field"><label for="to">إلى</label><input type="date" id="to" min="2000-01-01" max="2099-12-31" value="${esc(to)}"></div>
         <button id="apply">تطبيق</button><button class="btn-2" id="clear">كلّ المدّة</button>
       </div></div>
 
       <div class="grid g4" style="margin-bottom:1rem">
-        ${stat('الأفواج', t.groups)}${stat('المتربّون', t.members)}
+        ${stat('الأفواج', t.groups, offNote(t.off))}${stat('المتربّون النشطون', t.members)}
         ${stat('الحصص', t.sessions)}${stat('الحضور', t.marks ? pct(t.presents, t.marks) + '٪' : '—', '', 'gold')}
       </div>
 
@@ -3307,6 +3314,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     if ($('#mr-all')) $('#mr-all').onclick = () => saveMonthly(monthly, `التقارير الشهرية — ${allP.find(x => x.key === mkey)?.name || ''}`);
     $$('[data-mr]').forEach(b => b.onclick = () => { sessionStorage.setItem('mr_' + b.dataset.mr, mkey); M.go('monthly', b.dataset.mr); });
     $('#apply').onclick = () => {
+      if (!$('#from').validity.valid || !$('#to').validity.valid) return toast('أكمل التاريخ: اليوم والشهر والسنة', 'err');
+      if ($('#from').value && $('#to').value && $('#from').value > $('#to').value) return toast('تاريخ «من» بعد تاريخ «إلى»', 'err');
       sessionStorage.setItem('r_from', $('#from').value);
       sessionStorage.setItem('r_to', $('#to').value); M.render();
     };

@@ -1154,13 +1154,13 @@
       const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (holdBack('ألغِ النشاط')) return; if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await guarded(async () => { await save((x) => { allBack('ألغِ النشاط')(x); return { status: 'ملغى' }; }); M.render(); }); };
       $('[data-ainfo]', view).onclick = () => modal({ title: 'تعريف النشاط', body: `${field('اسم النشاط', 'title', { value: a.title })}
         <div class="row">${aw ? '' : select('المشروع', 'project', Object.keys(PROJ).filter(k => projOk(k) && k !== 'awtad').map(k => ({ v: k, t: PROJ[k] })), a.project)}${select('النوع', 'kind', kindOpts(aw ? 'awtad' : null), a.kind)}</div>
-        <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${field('التوقيت', 'time', { value: a.time || '', placeholder: '09:00 – 12:00' })}</div>${sleepField(a.sleep)}
+        <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${M.timeField('التوقيت', 'time', a.time || '', '09:00 – 12:00')}</div>${sleepField(a.sleep)}
         ${field('المكان', 'place', { value: a.place || '' })}${field('المسؤول عن النشاط', 'owner', { value: a.owner || '' })}`,
         onOpen: sleepWire, actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.S(v.title) || !O.D(v.start)) throw new Error('الاسم والتاريخ مطلوبان'); if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
           const kind = KINDS.includes(v.kind) ? v.kind : a.kind;
           let project = aw ? 'awtad' : (PROJ[v.project] ? v.project : a.project);
           if (AW_KINDS.includes(kind)) project = 'awtad'; else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر نوعًا ميدانيًّا');
-          const form = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: O.S(v.time, 60), place: O.S(v.place, 200), owner: O.S(v.owner, 120), sleep: sleepOf({ ...v, kind }) };
+          const form = { title: O.S(v.title, 200), project, kind, start: v.start, end: O.D(v.end), time: M.fixTime(v.time, a.time), place: O.S(v.place, 200), owner: O.S(v.owner, 120), sleep: sleepOf({ ...v, kind }) };
           const info = Object.fromEntries(Object.entries(form).filter(([k, x]) => !same(x || null, a[k] || null)));
           let re = false, again = false, what = [], done;
           done = await save((cur) => {

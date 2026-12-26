@@ -214,9 +214,11 @@
         const gt = tidy(at(r, 'gender')), gender = gt ? isGender(gt) : 'ذكور';
         if (gt && !gender) x.warn.push('الجنس غير مقروء، سُجّل «ذكور»');
         const rt = tidy(at(r, 'riwaya')), rw = isRiwaya(rt); if (rt && !rw) x.warn.push('الرواية غير مقروءة، سُجّلت «ورش»');
+        const tt = tidy(at(r, 'meeting_time')), time = tt ? M.softTime(tt) : null;
+        if (tt && !time) x.warn.push('التوقيت غير مقروء، يُترك فارغًا');
         x.mentor = cap(unlist(at(r, 'mentor')), 120);
-        x.data = Q ? { name, club_id: cid, teacher: x.mentor, riwaya: rw || 'ورش', day, time: cap(at(r, 'meeting_time'), 40), place: cap(at(r, 'place'), 160), status: 'نشطة', notes: cap(at(r, 'notes'), 2000) }
-          : { name, club_id: cid, level, gender: gender || 'ذكور', meeting_day: day, meeting_time: cap(at(r, 'meeting_time'), 40), place: cap(at(r, 'place'), 160), status: 'نشط', notes: cap(at(r, 'notes'), 2000) };
+        x.data = Q ? { name, club_id: cid, teacher: x.mentor, riwaya: rw || 'ورش', day, time: cap(time, 40), place: cap(at(r, 'place'), 160), status: 'نشطة', notes: cap(at(r, 'notes'), 2000) }
+          : { name, club_id: cid, level, gender: gender || 'ذكور', meeting_day: day, meeting_time: cap(time, 40), place: cap(at(r, 'place'), 160), status: 'نشط', notes: cap(at(r, 'notes'), 2000) };
       }
       x.off = D.off.has(i); out.push(x);
     });
