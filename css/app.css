@@ -1772,3 +1772,26 @@ button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
 button[aria-busy=true]{cursor:progress}
 button[aria-busy=true]::after{content:"";flex:none;display:inline-block;width:.9em;height:.9em;margin-inline-start:.45em;vertical-align:-.12em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;opacity:0;animation:sp .7s linear infinite,busyin 0s .12s forwards}
 @keyframes busyin{to{opacity:1}}
+
+/* الرسالة العابرة: في أعلى الشاشة، فوق النوافذ، ولا تحجب خانة ولا زرّ حفظ */
+.toast{position:fixed;inset-block-start:calc(env(safe-area-inset-top,0px) + 72px);inset-inline-end:14px;z-index:130;max-width:330px;margin:0;box-shadow:var(--sh-2);cursor:pointer}
+@media(max-width:719px){.toast{inset-block-start:calc(env(safe-area-inset-top,0px) + 8px);inset-inline:10px;max-width:none;padding-block:.5rem}}
+.draft-n{display:flex;gap:.4rem .8rem;align-items:center;justify-content:space-between;margin-bottom:.8rem}
+.draft-n .btn-link{flex:none}
+.field:has(:required)>label::after{content:" *";color:var(--bad)}
+.qr-d{text-align:center}.qr-d summary{cursor:pointer;font-size:.82rem;color:var(--brand);padding:.45rem}
+/* آيفون يكبّر الصفحة كلّها عند لمس خانة خطّها دون 16، فلا يعود المستعمل يرى أطرافها */
+@supports(-webkit-touch-callout:none){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}}
+
+/* شبكة الوِرد في النافذة: اسم البند فوق أيّامه، فتظهر الأيّام السبعة كلّها على أضيق هاتف */
+@media(max-width:480px){
+  .modal table.wg,.modal table.wg thead,.modal table.wg tbody{display:block}
+  .modal table.wg tr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;justify-items:center}
+  .modal table.wg tbody tr{padding:.35rem 0 .45rem;border-top:1px solid var(--line)}
+  .modal table.wg thead th:first-child{display:none}
+  .modal table.wg tbody th{grid-column:1/-1;justify-self:start;max-width:none;padding-bottom:.15rem}
+  .modal table.wg td[colspan]{grid-column:1/-1;justify-self:start}
+  .modal table.wg thead th.wd{min-width:0;font-size:.6rem}
+  .modal .wlbl{font-size:.82rem}
+  .modal .wday{width:100%;max-width:40px;height:38px}
+}
