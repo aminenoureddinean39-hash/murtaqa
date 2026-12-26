@@ -182,7 +182,7 @@ img{width:34mm;height:34mm}
       const bits = [];
       if (rs.includes('followup')) bits.push('كلّ النوادي: إضافة وتعديل واعتماد نهائيّ');
       if (p.club_id) bits.push(esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—').replace(/^(?!نادي )/, 'نادي '));
-      if (p.group_ids?.length) bits.push(`${p.group_ids.length} فوج`);
+      if (p.group_ids?.length) bits.push(`${p.group_ids.length} ${M.grpUnit(p.group_ids.length)}`);
       if (rs.includes('circle_teacher')) { const cs = circles.filter(c => (p.circle_ids || []).includes(c.id));
         bits.push(cs.length ? cs.map(c => esc(c.name)).join('، ') : '<span class="tag bad">بلا حلقة: لا يستطيع تسجيل التسميع</span>'); }
       if (['mentor', 'assistant'].some(r => rs.includes(r)) && !p.group_ids?.length && !['followup', 'club_manager', 'club_followup', 'module_lead'].some(r => rs.includes(r)))
@@ -607,7 +607,7 @@ img{width:34mm;height:34mm}
     }
     if (tab.k === 'prog') {
       pane.innerHTML = `<div class="toolbar">${circleSel}
-          <div class="zlegend"><i class="z4"></i> حزب كامل <i class="z2"></i> بعضه <i class="z0"></i> لم يُحفظ</div></div>
+          <div class="zlegend"><span><i class="z4"></i> حزب كامل</span><span><i class="z2"></i> بعضه</span><span><i class="z0"></i> لم يُحفظ</span></div></div>
         ${P.students.length ? `<div class="zs-grid">${P.students.map(x => `<button class="zs ${x.status === 'منقطع' ? 'off' : ''}" data-zst="${esc(x.id)}">
             <div class="zs-h"><b>${esc(x.full_name)}</b><span class="zs-p">${x.pct}٪</span></div>
             <div class="muted" style="font-size:.76rem">${esc(x.circle)} · ${esc(x.riwaya)}${x.status === 'منقطع' ? ' · منقطع' : ''}</div>
@@ -801,7 +801,7 @@ img{width:34mm;height:34mm}
           ${editPrior ? `<div class="msg info" style="margin-top:0">انقر الأحزاب التي كان يحفظها قبل التحاقه بالحلقة، ثمّ «تمّ». تُحسب في خريطته دون أن تُنسب إلى الحلقة.</div>` : ''}
           <div class="zmap ${editPrior ? 'editing' : ''}">${Array.from({ length: 30 }, (_, j) => `<div class="zj"><span class="zj-n">الجزء ${j + 1}</span>
             ${tile(j * 2 + 1)}${tile(j * 2 + 2)}</div>`).join('')}</div>
-          <div class="zlegend" style="margin-top:.7rem"><i class="z4"></i> حُفظ في الحلقة <i class="zpre"></i> قبل الالتحاق <i class="z2"></i> بعض الحزب <i class="z0"></i> لم يُحفظ</div>
+          <div class="zlegend" style="margin-top:.7rem"><span><i class="z4"></i> حُفظ في الحلقة</span><span><i class="zpre"></i> قبل الالتحاق</span><span><i class="z2"></i> بعض الحزب</span><span><i class="z0"></i> لم يُحفظ</span></div>
         </div>
 
         <div class="grid g2">
@@ -1145,11 +1145,11 @@ img{width:34mm;height:34mm}
       </div>
 
       <h3>المتربّون</h3>
-      <table class="mr-t"><thead><tr><th>المتربّي</th><th>حضر</th><th>تأخّر</th><th>بعذر</th><th>غاب</th><th>نسبة الحضور</th><th>الوِرد</th><th>متابعات</th></tr></thead><tbody>
+      <table class="mr-t"><thead><tr><th>المتربّي</th><th>نسبة الحضور</th><th>الوِرد</th><th>حضر</th><th>تأخّر</th><th>بعذر</th><th>غاب</th><th>متابعات</th></tr></thead><tbody>
         ${r.rows.map(x => `<tr${x.rate != null && x.rate < 50 ? ' class="mr-low"' : ''}><td><b>${esc(x.full_name)}</b>${x.status !== 'نشط' ? ` <span class="mr-m">(${esc(x.status)})</span>` : ''}</td>
+          <td class="mr-r"><span class="mr-bar"><i style="width:${x.rate || 0}%"></i></span> ${pctTxt(x.rate)}</td><td>${pctTxt(x.ward)}</td>
           <td>${x.present}</td><td>${x.late}</td><td>${x.excused}</td><td>${x.absent}</td>
-          <td><span class="mr-bar"><i style="width:${x.rate || 0}%"></i></span> ${pctTxt(x.rate)}</td>
-          <td>${pctTxt(x.ward)}</td><td>${x.followups || '—'}</td></tr>`).join('')}
+          <td>${x.followups || '—'}</td></tr>`).join('')}
       </tbody></table>
 
       <div class="mr-two">
@@ -1595,7 +1595,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       ${rows.length ? `<div class="grid g4">
         <div class="card stat"><div class="k">الاستمارات</div><div class="v">${rows.length}</div><div class="s">آخرها ${esc(M.dt(rows[0].date) || '—')}</div></div>
         <div class="card stat"><div class="k">متوسّط النتيجة</div><div class="v">${tot ?? '—'}${tot != null ? '٪' : ''}</div><div class="s">${tot != null ? esc(M.visitBand(tot)[1]) : ''}</div></div>
-        <div class="card stat"><div class="k">الأفواج المزورة</div><div class="v">${new Set(rows.map(r => r.group_id)).size}</div><div class="s">من ${M.state.groups.filter(g => !M.groupOff(g)).length} فوج</div></div>
+        <div class="card stat"><div class="k">الأفواج المزورة</div><div class="v">${new Set(rows.map(r => r.group_id)).size}</div><div class="s">من ${((n) => `${n} ${M.grpUnit(n)}`)(M.state.groups.filter(g => !M.groupOff(g)).length)}</div></div>
         <div class="card stat"><div class="k">أضعف الأقسام</div><div class="v" style="font-size:1.25rem">${weak ? esc(weak.s.t) : '—'}</div><div class="s">${weak ? weak.a + '٪' : ''}</div></div>
       </div>
       <div class="grid g2">
@@ -2743,7 +2743,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </tr></thead><tbody>${rows.map(m => `<tr>
         <td class="l1"><b>${esc(m.full_name)}</b></td>
         <td class="muted lx" style="font-family:monospace;font-size:.78rem">${esc(m.code)}</td>
-        <td class="muted l2">${esc(nz(m.group_name))}</td>
+        <td class="muted ${members.every(x => x.group_id === m.group_id) ? 'lx' : 'l2'}">${esc(nz(m.group_name))}</td>
         <td class="lx">${m.level ? `<span class="tag">${esc(m.level)}</span>` : '—'}</td>
         <td class="muted l2">${esc(m.world_stage)}</td>
         <td class="muted lx">${esc(nz(m.phone, ''))}</td>
@@ -2923,9 +2923,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <th>التاريخ</th><th>اليوم</th><th>الفوج</th><th>النادي</th><th class="num">رقم الحصة</th>
         <th>المادّتان</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
         ${rows.map((s, i) => `<tr${i < SHOW ? '' : ' hidden'}>
-          <td class="l1"><b>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td>
-          <td class="muted l1">${esc(M.dayOf(s.date))}</td>
-          <td class="l2">${esc(s.group_name)}</td>
+          <td class="l1"><b><span class="dy">${esc(M.dayOf(s.date))} </span>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td>
+          <td class="muted lx">${esc(M.dayOf(s.date))}</td>
+          <td class="${rows.every(x => x.group_id === s.group_id) ? 'lx' : 'l2'}">${esc(s.group_name)}</td>
           <td class="muted lx">${esc(s.club_name)}</td>
           <td class="num lx">${nz(s.session_no, '—')}</td>
           <td class="muted l2 cut">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
@@ -3322,17 +3322,17 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       </div>` : ''}
 
       <div class="card"><header><h3>الأفواج</h3></header>
-        ${r.groups.length ? `<div class="tw"><table><thead><tr>
+        ${r.groups.length ? `<div class="tw"><table class="lite"><thead><tr>
           <th>النادي</th><th>الفوج</th><th>المستوى</th><th class="num">المتربّون</th><th class="num">الحصص</th>
           <th class="num">الحضور</th><th style="width:130px">المؤشّر</th><th>آخر حصة</th></tr></thead><tbody>
           ${r.groups.map(g => `<tr>
-            <td class="muted">${esc(g.club_name)}</td>
-            <td><button class="btn-link" data-go="group" data-arg="${g.id}">${esc(g.name)}</button></td>
-            <td>${g.level ? `<span class="tag">${esc(g.level)}</span>` : '—'}</td>
-            <td class="num">${g.members_count}</td><td class="num">${g.sessions_count}</td>
-            <td class="num">${g.marks ? pct(g.presents, g.marks) + '٪' : '—'}</td>
-            <td>${bar(g.presents, g.marks)}</td>
-            <td class="muted">${esc(M.dt(g.last_session) || '—')}</td></tr>`).join('')}
+            <td class="muted lx">${esc(g.club_name)}</td>
+            <td class="l1"><button class="btn-link" data-go="group" data-arg="${g.id}">${esc(g.name)}</button><small class="on-ph">${esc([M.state.clubs.length > 1 ? g.club_name : '', M.memCount ? M.memCount(g.members_count) : g.members_count, M.countAr(g.sessions_count, 'حصّة واحدة', 'حصّتان', 'حصص', 'حصّة')].filter(Boolean).join(' · '))}</small></td>
+            <td class="lx">${g.level ? `<span class="tag">${esc(g.level)}</span>` : '—'}</td>
+            <td class="num lx">${g.members_count}</td><td class="num lx">${g.sessions_count}</td>
+            <td class="num le"><b>${g.marks ? pct(g.presents, g.marks) + '٪' : '—'}</b></td>
+            <td class="lx">${bar(g.presents, g.marks)}</td>
+            <td class="muted lx">${esc(M.dt(g.last_session) || '—')}</td></tr>`).join('')}
         </tbody></table></div>` : empty('لا أفواج بعد')}
       </div>
 

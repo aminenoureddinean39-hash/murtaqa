@@ -601,7 +601,7 @@ button.wlbl:hover{background:transparent;color:var(--brand-2)}
 .zstrip .z3{background:color-mix(in srgb,var(--z3) 80%,var(--line))}
 .zstrip .z4,.zlegend .z4{background:var(--z2)}
 .zlegend{display:flex;align-items:center;gap:.35rem;font-size:.76rem;color:var(--ink-2);flex-wrap:wrap}
-.zlegend i{width:14px;height:10px;margin-inline-start:.5rem}
+.zlegend{gap:.35rem .9rem}.zlegend span{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}.zlegend i{width:14px;height:10px;flex:none}
 .zlegend .zpre{background:var(--zg)}
 .zrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,1.1fr) auto;gap:.7rem;align-items:center;width:100%;text-align:start;
   background:transparent;border:0;border-bottom:1px solid var(--line-2);border-radius:0;padding:.5rem .1rem;color:var(--ink);font-weight:400}
@@ -1668,3 +1668,19 @@ button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
   .wtoggle{min-height:38px}
   .zg{min-height:36px;padding-inline:.75rem;font-size:.8rem}.zr-g{gap:6px}
 }
+
+/* القوائم على الهاتف: اليوم مع تاريخه، والهجريّ تحته، وما لا قيمة له لا يأخذ سطرًا */
+.dy,.on-ph{display:none}
+@media(max-width:600px){
+  .dy{display:inline}
+  .on-ph{display:block;color:var(--ink-2);font-size:.8rem}
+  .lite td.l1 .btn-link{padding-inline:0;min-width:0;text-align:start}
+  .lite td.l1:has(.dy){display:block;margin:0}
+  .lite td b:has(.dy)+.hj{display:block;margin:0}
+  .stack td.nil:not(:first-child){display:none}
+  .mr-t .mr-r .mr-bar{display:none}
+  .m-agenda input,.m-agenda textarea,.m-agenda [name=ag_t]{min-width:0;width:100%}.m-agenda [name=ag_m]{width:4.5rem}
+  .m-agenda .btn-link.bad::after{content:" حذف";font-size:.8rem}
+}
+.phead .sp>.tag{align-self:center;border-radius:999px}
+.vrow small{display:block}
