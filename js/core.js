@@ -153,16 +153,34 @@ const Murtaqa = (() => {
   const icon = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n] || ''}"/></svg>`;
 
-  function toast(text, kind = 'ok') {
+  function toast(text, kind = 'ok', act) {
     const d = document.createElement('div');
     // رسالة واحدة في الوقت الواحد، تُقرأ لقارئ الشاشة، وتزول بلمسها، وتبقى بقدر طولها
     $$('.toast').forEach(x => x.remove());
     d.className = `msg toast ${kind}`; d.setAttribute('role', kind === 'err' ? 'alert' : 'status');
     d.textContent = text; d.onclick = () => d.remove();
+    if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-s'; b.textContent = act.label; b.onclick = (e) => { e.stopPropagation(); b.disabled = true; act.run().catch(x => toast(errAr(x), 'err')); }; d.append(b); }
     document.body.appendChild(d);
-    const ms = Math.min(9000, Math.max(3200, String(text).length * 75) + (kind === 'err' ? 1200 : 0));
+    const ms = act ? 12000 : Math.min(9000, Math.max(3200, String(text).length * 75) + (kind === 'err' ? 1200 : 0));
     setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity .3s'; }, ms);
     setTimeout(() => d.remove(), ms + 400);
+  }
+
+  /* حذفٌ يُتراجع عنه: تُؤخذ نسخة السجلّ قبل حذفه، ويبقى زرّ «تراجع» بضع ثوانٍ يعيده كما كان في مكانه.
+     ومن لا يرى هواتف السجلّ لا يُعرض عليه التراجع، لأنّ إعادته تنقصها */
+  async function removeDoc(col, id, run, text, back) {
+    let was = null; try { const s = await docOf(col, id).get(); if (s.exists) was = s.data(); } catch { /* يُحذف دون تراجع */ }
+    // من يرى الهواتف في الخادم (murtaqa_private): الإدارة، ورئيس النادي، والمربّي في فوجه، والمعلّم في حلقته
+    if (was && !state.admin && ['members', 'students', 'staff', 'trainees', 'campers', 'center_staff'].includes(col)) {
+      const up = (c, k) => oneOf(c, k).then(x => x?.club_id, () => null);
+      const cid = was.club_id || (col === 'students' ? await up('circles', was.circle_id) : was.center_id ? await up('centers', was.center_id) : state.groups.find(x => x.id === was.group_id)?.club_id);
+      const own = !!cid && cid === state.user?.club_id && has('club_manager'), sc = state.scope || {};
+      if (!(own || (col === 'members' && ['mentor', 'assistant'].some(has) && sc.groups?.includes(was.group_id)) || (col === 'students' && sc.circles?.includes(was.circle_id))
+        || (CONTACT[col] && canSeeContact(col, cid)))) was = null; }
+    await run();
+    toast(text, 'ok', was && { label: 'تراجع', run: async () => {
+      if ((await docOf(col, id).get()).exists) return toast('أُعيد من قبل');
+      await docOf(col, id).set(was); toast('عاد كما كان'); if (unsaved()) return; if (back) go(...back); else render(); } });
   }
 
   /* ---------- الرسوم ---------- */
@@ -3263,7 +3281,7 @@ const Murtaqa = (() => {
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
   // ما تقرؤه الصفحة من قوائم، ليُطلب معًا من البداية
   const NEED = {
-    hub: () => [...(allowedViews().includes('dashboard') ? ['members', 'sessions'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
+    hub: () => [...(allowedViews().includes('dashboard') || state.scope?.groups?.length ? ['members', 'sessions'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
       ...(okModule('sabili') ? ['missions', 'media'] : []), ...(okModule('nour') ? ['centers', 'campers'] : []), ...(okModule('awtad') ? ['activities'] : []),
       ...(Murtaqa.inOffice?.() ? ['meetings', 'office_reports', 'activities'] : [])],
     zad_student: () => ['circles', 'circle_sessions', 'members'],
@@ -3312,6 +3330,9 @@ const Murtaqa = (() => {
     swap(); view.style.minHeight = ''; painted = pk; touched = false;
     heldDraft(view); doneSeq = my; paintTabs();
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
+    $$('.tabs2', view).forEach(t => { const on = $('.on', t), edge = () => t.classList.toggle('more', t.scrollWidth - t.clientWidth - Math.abs(t.scrollLeft) > 8);
+      if (on && t.scrollWidth > t.clientWidth) { const a = on.getBoundingClientRect(), b = t.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) t.scrollLeft += (a.left + a.right - b.left - b.right) / 2; }
+      edge(); t.addEventListener('scroll', edge, { passive: true }); });
     $$('button', view).forEach(b => { if (/^[×✕]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'حذف'); });
     polish(view, key);
   }
@@ -3714,7 +3735,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(errAr(e.reason), 'err');
   });
 
-  return { unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
+  return { removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,

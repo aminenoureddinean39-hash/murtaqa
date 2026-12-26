@@ -288,7 +288,7 @@
   const myTeach = () => (st().admin || M.readOnly() || !['mentor', 'assistant'].some(M.has) || !M.allowedViews().includes('sessions')) ? []
     : st().groups.filter(g => (st().scope?.groups || []).includes(g.id) && g.status !== 'متوقف' && !M.clubOff(g.club_id)).slice(0, 3);
   // حال حصّة الفوج الآن: ما لم يُسجَّل، ثمّ ما ينقصه الحضور، ثمّ الموعد القادم
-  const sessionCard = (g, all) => {
+  const sessionCard = (g, all, mem) => {
     const ss = all.filter(x => x.group_id === g.id).sort((a, b) => String(b.date).localeCompare(String(a.date))), last = ss[0];
     const target = M.dayIdx(g.meeting_day), time = g.meeting_time ? ' · ' + g.meeting_time : '';
     const back = target === undefined ? null : (new Date().getDay() - target + 7) % 7, due = back === null ? null : M.daysAgo(back);
@@ -298,6 +298,7 @@
       <b class="next-t">${t}</b>${sub ? `<p class="muted">${sub}</p>` : ''}<div class="next-b">${btn}</div></div>`;
     const reg = (d, t = 'تسجيل الحصة') => `<button data-reg="${esc(g.id)}" data-date="${d}">${icon('plus')} ${t}</button>`;
     const grp = `<button class="btn-2" data-tg="group" data-ta="${esc(g.id)}">الفوج</button>`;
+    if (mem && !last && !mem.some(m => m.group_id === g.id)) return box('warn', 'ابدأ من هنا', 'فوجك بلا متربّين بعد', M.canManageGroup(g.id) ? 'أضف متربّي الفوج أوّلًا، فيظهروا في كشف الحضور يوم الحصّة.' : 'أعطِ رئيس النادي أسماءهم ليضيفهم، فيظهروا في كشف الحضور يوم الحصّة.', M.canManageGroup(g.id) ? `<button data-tg="group" data-ta="${esc(g.id)}">${icon('plus')} إضافة المتربّين</button>` : grp);
     if (bare) return box('warn', 'حصّة ينقصها الحضور', `حصّة ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}`, 'فُتحت الحصّة ولم يُؤشَّر حضور المتربّين بعد.', `<button data-tg="session" data-ta="${esc(last.id)}">${icon('check')} أكمل الحضور</button>${grp}`);
     if (due && !rec) return back === 0 ? box('warn', 'حصّتك اليوم', `${esc(g.meeting_day)} ${esc(M.dt(due))}${esc(time)}`, '', reg(due) + grp)
       : box('bad', 'حصّة لم تُسجَّل', `حصّة ${esc(g.meeting_day)} ${esc(M.dt(due))}`, 'مضى موعدها ولم تُسجَّل. إن لم تنعقد فلا يلزمك شيء.', reg(due) + grp);
@@ -328,8 +329,8 @@
     const teach = myTeach(), safe = (p) => Promise.resolve().then(p).catch(() => []);
     const oversees = ov && M.okModule('manhal') && M.allowedViews().includes('dashboard') && (st().admin || ['followup', 'club_manager', 'club_followup'].some(M.has));
     const inOff = M.inOffice() && !st().admin;
-    const [zc, all, alerts, sess, ps, meets] = await Promise.all([safe(O.circleDue), safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
-      teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : []]);
+    const [zc, all, alerts, sess, ps, meets, mem] = await Promise.all([safe(O.circleDue), safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
+      teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : [], teach.length ? M.rowsOf('members').catch(() => null) : null]);
     // رئيس النادي ومتابعه: ما بقي لتجهيز النادي، ويختفي السطر باكتماله
     const rc = oversees && !st().admin && ['club_manager', 'club_followup'].some(M.has) && st().user?.club_id && M.allowedViews().includes('ready') ? st().user.club_id : null;
     const rdy = rc ? await M.readiness([rc]).then(l => l[0]).catch(() => null) : null;
@@ -339,14 +340,15 @@
     const pi = pend.findIndex(x => x.g === 'me'); if (pi > 2) pend.splice(2, 0, pend.splice(pi, 1)[0]);
     const cid = inOff ? O.curClub() : null;
     const meet = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
-    const late = oversees ? ov.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10))).length : 0;
+    const bareG = oversees ? ov.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && !g.members_count).length : 0;
+    const late = oversees ? ov.groups.filter(g => g.status === 'نشط' && g.members_count && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10))).length : 0;
     const eye = !oversees ? '' : !ov.groups.length
       ? `<div class="card"><h2>${icon('grid')} ابدأ من هنا</h2><p class="muted">لا أفواج في نطاقك بعد. النادي أوّلًا، ثمّ أفواجه، ثمّ متربّيها.</p>${M.allowedViews().includes('clubs') ? '<button data-tg="clubs">النوادي</button>' : ''}</div>`
       : `<div class="card"><h2>${icon('chart')} يحتاج انتباهك</h2><div class="eye">
         <button data-tg="dashboard" class="${alerts.length ? 'bad' : 'ok'}"><b>${alerts.length}</b><span>${alerts.length ? 'من المتربّين يحتاجون متابعة' : 'لا أحد من المتربّين يحتاج متابعة'}</span></button>
-        <button data-tg="dashboard" class="${late ? 'warn' : 'ok'}"><b>${late}</b><span>${late ? 'من الأفواج تأخّر تسجيل حصصه' : 'لا فوج تأخّر تسجيله'}</span></button></div></div>`;
+        <button data-tg="dashboard" class="${late ? 'warn' : 'ok'}"><b>${late}</b><span>${late ? 'من الأفواج تأخّر تسجيل حصصه' : 'لا فوج تأخّر تسجيله'}</span></button></div>${bareG ? `<p class="muted" style="margin:.6rem 0 0">بلا متربّين بعد: ${bareG === 1 ? 'فوج واحد' : bareG === 2 ? 'فوجان' : M.grpUnit ? `${bareG} ${M.grpUnit(bareG)}` : bareG}. <button class="btn-link" data-tg="groups">الأفواج</button></p>` : ''}</div>`;
     el.innerHTML = hi + `<div class="today-g">
-      ${teach.map(g => sessionCard(g, sess)).join('')}${zc.length <= 3 ? zc.map(circleCard).join('') : ''}
+      ${teach.map(g => sessionCard(g, sess, mem)).join('')}${zc.length <= 3 ? zc.map(circleCard).join('') : ''}
       <div class="card"><h2 class="hub-inbox">${icon('bell')} مهامّي ${pend.length ? `<span class="n">${pend.length}</span>` : ''}</h2>
         ${pend.slice(0, 3).map((x, i) => `<button class="inbox-i ${x.urg || ''}" data-tp="${i}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')
           || `<p class="muted" style="margin:0">${teach.length || zc.length ? 'لا شيء آخر ينتظرك الآن.' : 'لا شيء ينتظرك الآن.'}</p>`}
@@ -658,7 +660,7 @@
           await save({ kind: KINDS[v.kind] ? v.kind : m.kind, title: O.S(v.title, 160), date: v.date, time: O.T(v.time), place: O.S(v.place, 160) }); M.render(); } }] });
     }
     const del = $('[data-mdel]', view);
-    if (del) del.onclick = async () => { if (!(await M.confirmBox('حذف هذا الاجتماع المبرمج؟'))) return; await M.docOf('meetings', m.id).delete(); keep?.clean(); M.go('meetings'); };
+    if (del) del.onclick = async () => { if (!(await M.confirmBox('حذف هذا الاجتماع المبرمج؟'))) return; await M.removeDoc('meetings', m.id, () => M.docOf('meetings', m.id).delete(), 'حُذف الاجتماع', ['meeting', m.id]); keep?.clean(); M.go('meetings'); };
     const ul = $('[data-munlock]', view);
     if (ul) ul.onclick = async () => { const x = { ...m, status: STATUS.HELD }; delete x.id; await M.docOf('meetings', m.id).set(M.clean(x)); M.render(); };
     const summaryText = () => [`${m.title || m.kind} — ${O.dFull(m.date)}${m.place ? ' — ' + m.place : ''}`,
@@ -1535,7 +1537,7 @@
       // ما نُشر قبل موعده المخطّط يأخذ تاريخ اليوم، فيُحسب في شهره
       onOpen: (b) => { const st = $('[name=status]', b), dt = $('[name=date]', b); st.addEventListener('change', () => { if (st.value === 'منشور' && dt.value > today()) dt.value = today(); }); },
       actions: [
-        ...(isNew ? [] : [{ label: 'حذف', cls: 'btn-danger', run: async () => { if (!(await M.confirmBox('حذف هذا المنشور من السجلّ؟'))) return true; await M.docOf('tg_posts', p.id).delete(); M.render(); } }]),
+        ...(isNew ? [] : [{ label: 'حذف', cls: 'btn-danger', run: async () => { if (!(await M.confirmBox('حذف هذا المنشور من السجلّ؟'))) return true; await M.removeDoc('tg_posts', p.id, () => M.docOf('tg_posts', p.id).delete(), 'حُذف المنشور'); M.render(); } }]),
         { label: 'حفظ', run: async (b) => {
           const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب عنوان المنشور');
           if (v.status === 'منشور') {

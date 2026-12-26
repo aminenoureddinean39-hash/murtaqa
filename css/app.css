@@ -1802,3 +1802,13 @@ details.club-sec{margin:0 0 .5rem;border:1px solid var(--line);border-radius:var
 details.club-sec>summary.club-h{margin:0;padding:.75rem .9rem;border:0;cursor:pointer;min-height:44px}
 details.club-sec[open]>summary.club-h{border-bottom:1px solid var(--line)}
 details.club-sec>.grid{padding:.7rem}
+
+/* الخطّ المكبّر في الهاتف: الاختصارات عمود واحد بدل كلمة مقطوعة، وأسماء الأيّام لا تتراكب */
+@media (max-width:720px){.doors{grid-template-columns:repeat(auto-fit,minmax(min(9.6rem,100%),1fr))}}
+.doors button{overflow-wrap:normal;word-break:normal}
+@media(max-width:480px){.modal table.wg thead th.wd{font-size:min(.6rem,10px)}}
+/* ألسنة أكثر من عرض الشاشة: طرفها يتلاشى، فيُعلم أنّ وراءه بقيّة */
+.tabs2.more{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent)}
+.toast button{margin-inline-start:.7rem;flex:none}
+/* الأزرار الفاتحة تبقى فاتحة تحت المؤشّر والإصبع فيُقرأ نصّها؛ والمختار منها على حاله */
+.chip:not(.on):hover,.lib-mods button:not(.on):hover,.lib-tabs button:not(.on):hover,button.inbox-i:hover,button.ops-hub:hover{background:var(--brand-tint);border-color:var(--brand-3);color:var(--ink)}

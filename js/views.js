@@ -445,7 +445,7 @@ img{width:34mm;height:34mm}
     });
     $$('[data-did]', box).forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('حذف هذا السجلّ؟'))) return;
-      await api.del(`/${name}/${b.dataset.did}`); await reload(); toast('حُذف');
+      await M.removeDoc(name, b.dataset.did, () => api.del(`/${name}/${b.dataset.did}`), 'حُذف السجلّ'); await reload();
     });
     $$('[data-go]', box).forEach(b => b.onclick = () => M.go(b.dataset.go, b.dataset.arg || null));
   }
@@ -784,7 +784,7 @@ img{width:34mm;height:34mm}
     if ($('#save')) $('#save').onclick = async (e) => { e.target.disabled = true; const ok = await save(); e.target.disabled = false; if (ok && !keep.count()) M.render(); };
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف جلسة التسميع هذه؟'))) return;
-      await api.del('/circle_sessions/' + id); keep.clean(); toast('حُذفت'); sessionStorage.setItem('tab_zad', 'rec'); M.go('zad');
+      await M.removeDoc('circle_sessions', id, () => api.del('/circle_sessions/' + id), 'حُذفت الجلسة', ['zad_session', id]); keep.clean(); sessionStorage.setItem('tab_zad', 'rec'); M.go('zad');
     };
   });
 
@@ -1039,7 +1039,7 @@ img{width:34mm;height:34mm}
     $('#save').onclick = async (e) => { e.target.disabled = true; const ok = await save(); e.target.disabled = false; if (ok && meta && ($('#meta [name=cohort]').value !== (doc.cohort || '') || $('#meta [name=date]').value !== doc.date)) M.render(); };
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف هذا اللقاء وحضوره وواجباته؟'))) return;
-      try { await api.del(`/lessons/${id}`); keep.clean(); toast('حُذف'); M.go('rawahil'); } catch (e) { toast(e.message, 'err'); }
+      try { const at = M.state.view; await M.removeDoc('lessons', id, () => api.del(`/lessons/${id}`), 'حُذف اللقاء', [at, id]); keep.clean(); M.go('rawahil'); } catch (e) { toast(e.message, 'err'); }
     };
   });
 
@@ -1696,8 +1696,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     $('#vdl').onclick = () => M.saveFile(`استمارة النزول - ${v.group_name} - ${v.date || ''}.html`.replace(/[\\/:*?"<>|]/g, '-'), visitDoc(v));
     $('#ved')?.addEventListener('click', () => openVisitForm(v));
     $('#vdel')?.addEventListener('click', async () => {
-      if (!(await M.confirmBox('حذف هذه الاستمارة نهائيًّا؟'))) return;
-      await api.del('/visits/' + v.id); toast('حُذفت'); M.go('visits');
+      if (!(await M.confirmBox('حذف هذه الاستمارة؟'))) return;
+      await M.removeDoc('visits', v.id, () => api.del('/visits/' + v.id), 'حُذفت الاستمارة', ['visit', v.id]); M.go('visits');
     });
   });
 
@@ -2271,7 +2271,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     ]);
     const t = r.totals, field = M.fieldOnly();
     const canClubs = M.allowedViews().includes('clubs');
-    const late = r.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10)))
+    const late = r.groups.filter(g => g.status === 'نشط' && g.members_count && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10)))
       .sort((a, b) => String(a.last_session || '').localeCompare(String(b.last_session || ''))).slice(0, 6);
 
     const scopeNote = M.state.scope.all ? '' :
@@ -2571,8 +2571,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <p style="margin-bottom:0">${m.status === 'نشط' ? 'إن ترك الفوج فغيّر حالته: يخرج من كشف الحضور والأعداد، وتبقى سجلّاته.' : `حالته «${esc(m.status)}»، فهو خارج كشف الحضور والأعداد، وسجلّاته محفوظة.`}</p>`,
       actions: m.status === 'نشط' ? [setSt('منقطع'), setSt('منتقل')] : [] });
     modal({ title: 'حذف المتربّي: ' + m.full_name,
-      body: '<p style="margin:0">لم يُسجَّل له حضور ولا متابعة، فلا يضيع بحذفه إلّا بطاقته. الحذف نهائيّ.</p>',
-      actions: [{ label: 'حذف نهائيًّا', cls: 'btn-danger', run: async () => { await api.del('/members/' + m.id); M.render(); toast('حُذف المتربّي'); } }] });
+      body: '<p style="margin:0">لم يُسجَّل له حضور ولا متابعة، فلا يضيع بحذفه إلّا بطاقته.</p>',
+      actions: [{ label: 'حذف', cls: 'btn-danger', run: async () => { await M.removeDoc('members', m.id, () => api.del('/members/' + m.id), 'حُذف المتربّي'); M.render(); } }] });
   };
 
   /* ===================== صفحة الفوج ===================== */
@@ -2595,7 +2595,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <td class="muted lx">${esc(nz(m.phone, ''))}</td>
           <td class="${m.status === 'نشط' ? 'lx' : 'l1'}">${m.status === 'نشط' ? '<span class="tag ok">نشط</span>' : `<span class="tag mut">${esc(m.status)}</span>`}</td>
           <td class="le"><button class="btn-link" data-view="${m.id}">الملفّ</button></td></tr>`).join('')}</tbody></table></div>`
-        : empty('لا متربّين في هذا الفوج', 'أضف أوّل متربٍّ من زرّ الإضافة أعلاه.'),
+        : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canManageGroup(g.id) ? `<p><button id="add-first">${icon('plus')} إضافة متربٍّ</button></p>` : 'يضيفهم رئيس النادي أو إدارة المنظومة.'}</div>`,
 
       sessions: () => d.sessions.length ? `<div class="tw"><table class="lite"><thead><tr>
           <th>التاريخ</th><th>اليوم</th><th class="num">الحصة</th><th>المادّتان</th><th class="num">الحضور</th><th></th>
@@ -2665,8 +2665,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${[['members', 'المتربّون'], ['sessions', 'الحصص'], ['month', 'الشهر التربوي'],
              ['coverage', 'المحاور المطروقة'], ['staff', 'الطاقم']]
             .map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}
-          ${!M.canManageGroup(g.id) || tab !== 'members' ? '' : `<button style="margin-inline-start:auto" class="btn-2 btn-s" id="add-member">${icon('plus')} إضافة متربٍّ</button>`}
         </div>
+        ${!M.canManageGroup(g.id) || tab !== 'members' || !d.members.length ? '' : `<p style="margin:0 0 .7rem"><button class="btn-2 btn-s" id="add-member">${icon('plus')} إضافة متربٍّ</button></p>`}
         <div id="pane">${(panes[tab] || panes.members)()}</div>
       </div>`;
 
@@ -2684,7 +2684,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         '<p class="muted" style="font-size:.82rem;margin:.3rem 0 0">اسم الفوج ومستواه وحالته من صلاحية رئيس النادي ومتابعه.</p>',
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
     if ($('#new-session')) $('#new-session').onclick = () => newSession(g.id);
-    if ($('#add-member')) $('#add-member').onclick = () => memberForm(null, g.id);
+    ['#add-member', '#add-first'].forEach(x => { if ($(x)) $(x).onclick = () => memberForm(null, g.id); });
     // بطاقة المربّي: اسمه وهاتفه وبريد حسابه. إذا حفظتها الإدارة صار البريد دعوةً تربطه بمقعده عند دخوله
     const canInvite = M.state.admin && !!window.MurtaqaCloud?.seatInvite;
     const seeStaff = M.canSeeStaffPrivate(g.id);
@@ -2714,7 +2714,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     });
     $$('[data-rmstaff]').forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('إزالة هذا المربّي من الفوج؟'))) return;
-      await api.del('/staff/' + b.dataset.rmstaff); M.render();
+      await M.removeDoc('staff', b.dataset.rmstaff, () => api.del('/staff/' + b.dataset.rmstaff), 'أُزيل من الفوج'); M.render();
     });
   });
 
@@ -3091,7 +3091,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       <div class="card">
         <header><h3>الحضور ووِرد المحاسبة</h3>
           <div class="sp"><span class="tag mut" id="count">—</span>
-            ${ro ? '' : `<button class="btn-2 btn-s" id="all-present">${icon('check')} الجميع حاضرون</button>
+            ${ro || !d.rows.length ? '' : `<button class="btn-2 btn-s" id="all-present">${icon('check')} الجميع حاضرون</button>
             <button class="btn-2 btn-s" id="scan">إدخال بالرمز</button>`}</div></header>
         ${d.rows.length ? `<div class="tw"><table id="att"><thead><tr>
           <th>المتربّي</th><th>الحضور</th><th>وِرد المحاسبة</th><th>ملاحظة</th></tr></thead><tbody>
@@ -3105,7 +3105,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
               <span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span></button></td>
             <td><input data-note aria-label="ملاحظة عن ${esc(r.full_name || 'المتربّي')}" value="${esc(r.note || '')}" placeholder="ملاحظة" ${ro ? 'disabled' : ''}></td>
           </tr>`).join('')}</tbody></table></div>`
-          : empty('لا متربّين في هذا الفوج', 'أضف متربّي الفوج ليظهروا في كشف الحضور.')}
+          : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canManageGroup(s.group_id) ? 'أضف متربّي الفوج أوّلًا ليظهروا في كشف الحضور.' : 'يظهرون في كشف الحضور حين يضيفهم رئيس النادي.'}${ro || !M.canManageGroup(s.group_id) ? '' : `<p><button class="btn-2" data-go="group" data-arg="${s.group_id}">إضافة المتربّين</button></p>`}</div>`}
         ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button><span id="save-state" data-save-state role="status"></span>
           <button type="button" class="btn-link" id="to-content">${icon('book')} مضمون الحصة ↓</button></div>`}
       </div>
@@ -3298,7 +3298,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     if (keep) ['input', 'change'].forEach(ev => $$('#sform, #att, #imp', view).forEach(x => x.addEventListener(ev, keep.touch)));
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف هذه الحصة وحضورها؟'))) return;
-      await api.del('/sessions/' + id); keep.clean(); toast('حُذفت'); M.go('group', s.group_id, true);
+      await M.removeDoc('sessions', id, () => api.del('/sessions/' + id), 'حُذفت الحصّة', ['session', id]); keep.clean(); M.go('group', s.group_id, true);
     };
     if ($('#all-present')) $('#all-present').onclick = () => {
       const gone = new Set(d.rows.filter(r => r.gone).map(r => r.member_id));   // من انقطع أو انتقل يبقى على ما سُجّل له
