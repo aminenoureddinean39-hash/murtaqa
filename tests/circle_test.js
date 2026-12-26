@@ -123,9 +123,11 @@ const MOCK = `
   const box = `.zsc[data-st="${A}"] [data-r="hifz"] `, hit = () => pg.$$eval(box + '.zr-hit', b => b.map(x => x.dataset.su + ':' + x.dataset.ay));
   await pg.waitForFunction(b => /قُلَ/.test(document.querySelector(b + '[data-t="1"]').textContent), box); check('ayah opening shown under the number', true);
   const seek = async (t, q) => { await pg.click(box + `[data-t="${t}"]`); await pg.fill(box + `[data-f="${t}"] [data-q]`, q); await pg.waitForTimeout(150); return hit(); };
+  const unfold = (s) => pg.click(`.zsc[data-st="${s}"] .fh-b`); await unfold(B);   // على الهاتف بطاقة واحدة مفتوحة
   await pg.click(`.zsc[data-st="${B}"] [data-r="rev"] [data-t="1"]`); await pg.fill(`.zsc[data-st="${B}"] [data-r="rev"] [data-f="1"] [data-q]`, 'عم يتساءلون');
   await pg.waitForTimeout(150); check('search finds outside the chosen surah', (await pg.$eval(`.zsc[data-st="${B}"] .zr-hit`, b => b.dataset.su + ':' + b.dataset.ay)) === '78:1');
   check('typing a search changes nothing', (await pg.inputValue(`.zsc[data-st="${B}"] [data-r="rev"] [data-s1]`)) === '');
+  await unfold(A);
   check('chosen surah comes first', (await seek(1, 'الذي يوسوس'))[0] === '114:5', JSON.stringify(await hit())); await pg.click(box + '.zr-hit');
   check('picking fills surah and number', (await pg.inputValue(z(A, 's1'))) === '114' && (await pg.inputValue(z(A, 'a1'))) === '5');
   check('a number works in the search too', (await seek(1, '١'))[0] === '114:1'); await shot('circle_ayah'); await pg.click(box + '[data-f="1"] .zr-hit');

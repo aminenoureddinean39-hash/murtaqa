@@ -651,6 +651,7 @@ img{width:34mm;height:34mm}
       : `<button type="button" class="zr-t ${rw === 'حفص' ? 'hafs' : ''}" data-t="${n}" aria-expanded="false">أو اكتب طرف الآية</button>
         <div class="zr-f" data-f="${n}" hidden><input type="search" data-q autocomplete="off" enterkeyhint="search" aria-label="طرف الآية أو رقمها" placeholder="كلمات من الآية، أو رقمها">
           <div class="zr-hits" aria-live="polite"></div></div>`;
+    const next1 = ro ? null : d.rows.find(r => !r.state) || null;   // على الهاتف تُفتح بطاقة أوّل من لم يُسجَّل
     const rangeBox = (key, r, sug, label, gkey, grade) => {
       const v = r || (sug ? [sug[0], sug[1], sug[0], ''] : null);
       return `<div class="zr" data-r="${key}"${sug && !r ? ` data-sug="${sug[0]},${sug[1]}"` : ''}>
@@ -670,8 +671,8 @@ img{width:34mm;height:34mm}
       <div class="card flat"><div class="toolbar" style="margin:0"><span class="tag mut" id="cnt">—</span>${ro ? '' : '<span class="tag ok" id="z-state">حُفظت</span>'}
         ${ro ? '' : `<button class="btn-2 btn-s" id="allp">${icon('check')} الجميع حاضرون</button>`}
         <span class="muted" style="font-size:.8rem">يُقترح «من» تلقائيًّا: الآية التالية لآخر ما حفظه الطالب. والتقدير «يُعاد» لا يُحسب في خريطته. ومن لم تؤشّر حضوره يبقى بلا تسجيل.</span></div></div>
-      ${d.rows.length ? `<div class="zss">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}">
-          <header><div><b>${esc(r.full_name)}</b>${r.moved ? ' <span class="tag mut">نُقل إلى حلقة أخرى</span>' : ''}<small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small></div>
+      ${d.rows.length ? `<div class="zss">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}" data-fold="${esc(r.student_id)}" ${r === next1 ? 'data-open' : ''}>
+          <header class="fh"><div><b>${esc(r.full_name)}</b><button type="button" class="fh-b" aria-label="تسميع ${esc(r.full_name)}"></button>${r.moved ? ' <span class="tag mut">نُقل إلى حلقة أخرى</span>' : ''}<small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small><small class="fh-s"></small></div>
             <div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `<input type="radio" id="z_${r.student_id}_${i}" name="z_${r.student_id}" value="${st}"
               ${r.state === st ? 'checked' : ''} ${dis}><label for="z_${r.student_id}_${i}">${st}</label>`).join('')}</div></header>
           <div class="zsc-b">
@@ -679,6 +680,7 @@ img{width:34mm;height:34mm}
             ${rangeBox('rev', r.rev, null, 'المراجعة', 'rgrade', r.rgrade)}
           </div>
           <input data-note aria-label="ملاحظة للمعلّم أو الوليّ" value="${esc(r.note || '')}" placeholder="ملاحظة للمعلّم أو الوليّ (اختياري)" ${dis}>
+          ${ro ? '' : '<button type="button" class="btn-2 zsc-n" data-next></button>'}
         </article>`).join('')}</div>`
         : empty('لا طلبة في هذه الحلقة', 'أضف الطلبة من لسان «الطلبة».')}
       <div class="card flat">${area('ملاحظات الجلسة', 'snotes', d.session.notes || '')}</div></div>`;
@@ -689,7 +691,18 @@ img{width:34mm;height:34mm}
       const no = cs.filter(c => !$(`input[name="z_${c.dataset.st}"]:checked`, c)).length;
       if ($('#cnt')) $('#cnt').textContent = cs.length ? `${p} حاضر من ${cs.length}${no ? ` · بقي ${no}` : ''}` : '—'; };
     recount();
-    $$('.zsc input[type=radio]').forEach(x => x.onchange = recount);
+    const said = (c, k, t) => { const v = ['s1', 'a1', 's2', 'a2'].map(x => $(`[data-r="${k}"] [data-${x}]`, c).value); if (v.some(x => !x)) return '';
+      const nm = (i) => QN().names[Number(v[i]) - 1], g = grades[c.dataset.st][k === 'hifz' ? 'grade' : 'rgrade'];
+      return `<span class="tag ok">${t}: ${esc(nm(0))} ${v[1]} إلى ${v[0] === v[2] ? '' : esc(nm(2)) + ' '}${v[3]}${g ? ' · ' + esc(g) : ''}</span>`; };
+    const fold = M.folds(view, 'zad|' + id, { one: true, sum: (c) => said(c, 'hifz', 'الحفظ') + said(c, 'rev', 'المراجعة') });
+    const cards = $$('.zsc'), after = (c) => { const i = cards.indexOf(c), left = (x) => !$('input[type=radio]:checked', x) || (['حاضر', 'متأخر'].includes($('input[type=radio]:checked', x).value) && !said(x, 'hifz', '') && !said(x, 'rev', ''));
+      return cards.slice(i + 1).find(left) || cards.slice(0, i).find(left); };
+    const advance = (c) => { const n = after(c); if (n) fold.set(n, true, true); else fold.set(c, false); };
+    const nameNext = () => cards.forEach(c => { const b = $('[data-next]', c), n = after(c); if (b) b.textContent = n ? 'التالي: ' + n.dataset.name : 'تمّ'; });
+    nameNext(); view.addEventListener('change', nameNext);
+    $$('[data-next]').forEach(b => b.onclick = () => { advance(b.closest('.zsc')); nameNext(); });
+    $$('.zsc input[type=radio]').forEach(x => x.onchange = () => { recount(); const c = x.closest('.zsc');
+      if (M.isPhone() && x.value.startsWith('غائب') && !c.classList.contains('shut')) advance(c); });   // لا تسميع لغائب
     // طرف الآية: عرضه تحت الرقم، والبحث به. والرقم يبقى كما كان لمن أراده
     const short = (ws, end) => ws.length <= 9 ? ws.join(' ') : end ? '… ' + ws.slice(-8).join(' ') : ws.slice(0, 8).join(' ') + ' …';
     const latin = (x) => x.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -728,7 +741,8 @@ img{width:34mm;height:34mm}
       const fit = (sel, inp) => { const n = sLen(rw, Number(sel.value)); inp.max = n || ''; inp.placeholder = n ? `1 – ${n}`.replace('–', 'إلى') : 'آية'; };
       const s1 = $('[data-s1]', box), s2 = $('[data-s2]', box), a1 = $('[data-a1]', box), a2 = $('[data-a2]', box);
       fit(s1, a1); fit(s2, a2);
-      s1.onchange = () => { fit(s1, a1); if (!s2.value) { s2.value = s1.value; fit(s2, a2); } };
+      let was = s1.value;   // «إلى» تتبع سورة «من» ما لم تُكتب آيتها
+      s1.onchange = () => { fit(s1, a1); if (!s2.value || (!a2.value && s2.value === was)) { s2.value = s1.value; fit(s2, a2); s2.dispatchEvent(new Event('change', { bubbles: true })); } was = s1.value; };
       s2.onchange = () => fit(s2, a2);
       wireFind(box, { s1, s2, a1, a2 });
     });
@@ -752,9 +766,9 @@ img{width:34mm;height:34mm}
         const rows = $$('.zsc').map(c => { const sid = c.dataset.st, name = c.dataset.name;
           let hifz, rev;
           try { hifz = readRange($('[data-r="hifz"]', c)); rev = readRange($('[data-r="rev"]', c)); }
-          catch (err) { throw new Error(name + ': ' + err.message); }
+          catch (err) { fold.set(c, true, true); throw new Error(name + ': ' + err.message); }
           const state = $(`input[name="z_${sid}"]:checked`, c)?.value || (hifz || rev ? 'حاضر' : '');
-          if (hifz && !(state === 'حاضر' || state === 'متأخر')) throw new Error(name + ': سُجِّل له حفظ وهو غائب');
+          if (hifz && !(state === 'حاضر' || state === 'متأخر')) fold.set(c, true, true); if (hifz && !(state === 'حاضر' || state === 'متأخر')) throw new Error(name + ': سُجِّل له حفظ وهو غائب');
           return { student_id: sid, name, state, hifz, grade: grades[sid].grade, rev, rgrade: grades[sid].rgrade, note: $('[data-note]', c).value }; });
         await api.put('/zad/session/' + id, { rows, notes: $('#f_snotes').value });
         keep.clean(n); toast('حُفظت الجلسة'); return true;

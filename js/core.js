@@ -2895,6 +2895,34 @@ const Murtaqa = (() => {
     const own = [...new Set(Object.keys(POST_TAB).filter(has).map(r => POST_TAB[r]))];
     return !state.admin && own.length && !['followup', 'club_manager', 'club_followup', 'mentor', 'assistant'].some(has) ? ['hub', ...own.slice(0, 2), 'meetings', 'inbox'].filter((k, i, a) => a.length < 5 || k !== 'meetings') : TABS; };
 
+  /* طيّ ما لا يُحتاج إليه الآن على الهاتف وحده: الحقول تبقى في الصفحة فيقرؤها الحفظ، والعنوان يفتحها، وما فُتح يبقى مفتوحًا بعد إعادة الرسم.
+     العنصر [data-fold]، وعنوانه .fh، وزرّه .fh-b، وخلاصته .fh-s. sum: خلاصة حيّة تُحسب من الحقول، وبدونها يُقال إنّه عُدّل */
+  const foldMem = new Map();
+  const isPhone = () => matchMedia('(max-width:600px)').matches;
+  const foldSet = (scope, key, on) => foldMem.set(scope + '|' + key, on);
+  const folds = (root, scope, { sum = null, one = false } = {}) => {
+    const els = [...root.querySelectorAll('[data-fold]')];
+    const head = (el) => el.querySelector('.fh'), btn = (el) => el.querySelector('.fh-b');
+    const paint = (el) => { const s = el.querySelector('.fh-s'); if (s && sum) s.innerHTML = sum(el); };
+    const set = (el, on, see) => {
+      el.classList.toggle('shut', !on); btn(el)?.setAttribute('aria-expanded', on); foldSet(scope, el.dataset.fold, on); paint(el);
+      if (on && one) els.forEach(x => { if (x !== el && !x.classList.contains('shut')) set(x, false); });
+      if (on && see) el.scrollIntoView({ block: 'start' });
+    };
+    els.forEach(el => {
+      const was = foldMem.get(scope + '|' + el.dataset.fold), on = was ?? el.hasAttribute('data-open');
+      el.classList.toggle('shut', !on); btn(el)?.setAttribute('aria-expanded', on); paint(el);
+      head(el).addEventListener('click', (e) => { if (!isPhone()) return; const b = e.target.closest('button,a,input,select,textarea,label'); if (b && b !== btn(el)) return;
+        set(el, el.classList.contains('shut'), one); });
+      if (!sum) ['input', 'change'].forEach(ev => el.addEventListener(ev, () => { const s = el.querySelector('.fh-s'); if (s) s.innerHTML = '<span class="tag warn">عُدّل ولم يُحفظ</span>'; }));
+    });
+    // خطأ في حقل مطويّ: يُفتح ما هو فيه
+    const forMsg = (msg) => { const q = [...String(msg).matchAll(/«([^»]+)»/g)].map(x => x[1]), low = String(msg);
+      const el = els.find(x => x.classList.contains('shut') && [...x.querySelectorAll('input,textarea')].some(f => q.includes(f.value.trim()))
+        || x.classList.contains('shut') && [...x.querySelectorAll('.field label')].some(l => l.textContent.trim() && low.startsWith(l.textContent.trim())));
+      if (el && isPhone()) set(el, true, true); };
+    return { set, els, forMsg };
+  };
   /* عمل لم يُحفظ في الصفحة المفتوحة: hold({ save }) تُرجع أداة تعلّم التعديل والحفظ، ويُسأل صاحبها قبل الخروج.
      وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
   let held = null;
@@ -3593,7 +3621,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    zadWrite, canSeeContact, actIn, actOut, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
