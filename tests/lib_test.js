@@ -206,7 +206,7 @@ const MOCK = `
   ok(await M(() => document.querySelector('#pp-ev [data-ev] [name=es]').value) === '2', 'AI quran evidence parsed');
 
   /* ---- 7) بلا إجابة آليّة: أقرب المواضع ---- */
-  await M(() => localStorage.setItem('sample', 'off')); await as('mentor');
+  await M(() => { localStorage.setItem('sample', 'off'); Murtaqa.go('hub'); }); await pg.click('#leave-ask [data-l]'); await as('mentor');
   await go('library', 'ask'); await pg.fill('#la-q', 'الصبر عند الأشبال'); await pg.click('#la-go'); await pg.waitForTimeout(500);
   ok(await M(() => document.querySelector('#lar .msg')?.textContent.includes('غير متاح') && document.querySelectorAll('#lar .hit').length > 0), 'fallback shows passages');
   await M(() => localStorage.setItem('sample', 'on'));

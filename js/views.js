@@ -400,7 +400,7 @@ img{width:34mm;height:34mm}
     // سجلّ نادٍ آخر يُقرأ ولا يُغيَّر، ولا يُختار في السجلّ الجديد إلا ناديك
     const mayEdit = opts.mayEdit || ((r) => !fields.some(f => f.k === 'club_id') || M.okClub(r.club_id));
     const choices = (f, v) => opts.choices?.[f.k] ? refs[f.k].filter(x => opts.choices[f.k](x) || x.id === v) : f.ref === 'clubs' ? refs[f.k].filter(x => M.okClub(x.id) || x.id === v) : refs[f.k];
-    const firstVal = (f) => f.def === 'club' ? (choices(f).length === 1 ? choices(f)[0].id : M.state.user?.club_id || '') : f.def || '';
+    const firstVal = (f) => f.def === 'club' ? (choices(f).length === 1 ? choices(f)[0].id : M.state.user?.club_id || '') : f.ref === 'circles' && choices(f).length === 1 ? choices(f)[0].id : f.def || '';
 
     const cell = (r, f) => {
       const v = r[f.k];
@@ -704,7 +704,7 @@ img{width:34mm;height:34mm}
     nameNext(); view.addEventListener('change', nameNext);
     $$('[data-next]').forEach(b => b.onclick = () => { advance(b.closest('.zsc')); nameNext(); });
     $$('.zsc input[type=radio]').forEach(x => x.onchange = () => { recount(); const c = x.closest('.zsc');
-      if (M.isPhone() && x.value.startsWith('غائب') && !c.classList.contains('shut')) advance(c); });   // لا تسميع لغائب
+      if (!M.restoring && M.isPhone() && x.value.startsWith('غائب') && !c.classList.contains('shut')) advance(c); });   // لا تسميع لغائب
     // طرف الآية: عرضه تحت الرقم، والبحث به. والرقم يبقى كما كان لمن أراده
     const short = (ws, end) => ws.length <= 9 ? ws.join(' ') : end ? '… ' + ws.slice(-8).join(' ') : ws.slice(0, 8).join(' ') + ' …';
     const latin = (x) => x.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -776,7 +776,9 @@ img{width:34mm;height:34mm}
         keep.clean(n); toast('حُفظت الجلسة'); return true;
       } catch (err) { toast(err.message, 'err'); return false; }
     };
-    const keep = ro ? null : M.hold({ save, back: 'zad', paint: (x) => { const t = $('#z-state'); if (t) { t.textContent = x ? 'لم تُحفظ بعد' : 'حُفظت'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
+    const marks = { get: () => grades, set: (o) => { for (const k in o) if (grades[k]) Object.assign(grades[k], o[k]);
+      $$('.zg').forEach(b => b.classList.toggle('on', grades[b.closest('.zsc').dataset.st][b.dataset.g] === b.dataset.v)); } };
+    const keep = ro ? null : M.hold({ save, back: 'zad', extra: marks, paint: (x) => { const t = $('#z-state'); if (t) { t.textContent = x ? 'لم تُحفظ بعد' : 'حُفظت'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
     if (keep) { ['input', 'change'].forEach(ev => $$('.zsc, #f_snotes', view).forEach(x => x.addEventListener(ev, keep.touch)));
       $$('.zg, [data-clear]', view).forEach(x => x.addEventListener('click', keep.touch)); }
     if ($('#save')) $('#save').onclick = async (e) => { e.target.disabled = true; const ok = await save(); e.target.disabled = false; if (ok && !keep.count()) M.render(); };
@@ -1584,7 +1586,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   function openVisitForm(v = null) {
     const groups = M.state.groups;
     if (!groups.length) return toast('لا أفواج مسجّلة بعد', 'err');
-    modal({ wide: true, title: v ? 'تعديل استمارة النزول' : 'استمارة النزول الميداني',
+    modal({ wide: true, title: v ? 'تعديل استمارة النزول' : 'استمارة النزول الميداني', draft: v ? '' : 'visit',
       body: M.visitFormHtml(v || {}, groups),
       onOpen: (bd) => {
         const wire = () => M.visitWire(bd, (gid) => { mentorsFor(gid).then(ns => { const dl = $('#vf-mentors', bd); if (dl) dl.innerHTML = ns.map(n => `<option value="${esc(n)}">`).join(''); }); return vMentors[gid] || []; });
@@ -2841,8 +2843,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <tr><th>الحضور</th><td>${d.stats.total ? `<b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
             <span class="muted">(${d.stats.present} من ${d.stats.total})</span>` : '<span class="muted">لم تُسجَّل له حصّة بعد</span>'}</td></tr>
         </tbody></table>${M.readOnly() || M.assistantOnly() ? '' : '<button type="button" class="btn-2 btn-s" id="mp-edit" style="margin-top:.5rem">تعديل البيانات</button>'}${M.canManageGroup(m.group_id) && !M.readOnly() ? ' <button type="button" class="btn-link bad" id="mp-del">حذف المتربّي</button>' : ''}</div>
-        <div style="text-align:center"><div class="qr" id="qr-box"></div>
-          <div class="muted" style="margin-top:.3rem;font-size:.76rem">رمز الحضور</div></div>
+        <details class="qr-d" ${M.isPhone() ? '' : 'open'}><summary>رمز الحضور</summary><div class="qr" id="qr-box"></div></details>
       </div>
       <fieldset><legend>مهمّة المتابعة</legend>
         ${openT ? `<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
@@ -2946,6 +2947,18 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         const v = vals(b); if (!(await oldOk(v.date))) return true;
         const r = await api.post('/sessions', v); M.go('session', r.id);
       } }] });
+  };
+
+  /* من الرئيسيّة: الفوج والتاريخ معروفان، والشهر ورقم الحصّة يتبعان آخر حصصه؛ فتُفتح الحصّة بلمسة واحدة. وما لا يُعرف يُسأل عنه */
+  M.quickSession = async (gid, date) => {
+    const all = await api.get('/sessions'), mine = all.filter(x => x.group_id === gid && x.month_label);
+    const had = all.find(x => x.group_id === gid && x.date === date); if (had) return M.go('session', had.id);
+    if (!mine.length || !myGroupOptions().some(o => o.v === gid) || !M.isDate(date) || date > today()) return newSession(gid, date);
+    const last = mine[0].month_label, used = new Set(mine.filter(x => x.month_label === last).map(x => +x.session_no));
+    let no = [1, 2, 3, 4, 5, 6].find(n => !used.has(n)), month = last;
+    if (!no) { const nm = M.nextEduMonth(last); if (!nm) return newSession(gid, date); month = M.fixMonth(nm, all.map(x => x.month_label)); no = 1; }
+    const r = await api.post('/sessions', { group_id: gid, date, month_label: month, session_no: String(no) });
+    await M.go('session', r.id); toast(`فُتحت حصّة ${M.dayOf(date)} ${M.dt(date)}: ${month}، الحصّة ${no}`);
   };
 
   M.route('sessions', async (view) => {
@@ -3258,7 +3271,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       saveBtns.forEach(b => b.disabled = false);
       return ok;
     };
-    const keep = ro ? null : M.hold({ save: saveSession, paint: (d) => { for (const x of $$('[data-save-state]')) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } });
+    const chips = () => $$('[data-wopen]').forEach(b => { b.innerHTML = `${chip(b.dataset.wopen)}<span class="wcaret">تسجيل</span>`; });
+    const wards = { get: () => Object.fromEntries(Object.keys(wardState).map(k => [k, wardState[k]])),
+      set: (o) => { for (const k in o) if (wardState[k] && JSON.stringify(wardState[k]) !== JSON.stringify(o[k])) { wardState[k] = o[k]; touched[k] = true; } chips(); } };
+    const keep = ro ? null : M.hold({ save: saveSession, extra: wards, paint: (d) => { for (const x of $$('[data-save-state]')) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } });
     saveBtns.forEach(b => b.onclick = saveSession);
     if ($('#to-content')) $('#to-content').onclick = () => $('#content').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (keep) ['input', 'change'].forEach(ev => $$('#sform, #att, #imp', view).forEach(x => x.addEventListener(ev, keep.touch)));

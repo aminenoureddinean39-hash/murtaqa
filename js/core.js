@@ -155,12 +155,14 @@ const Murtaqa = (() => {
 
   function toast(text, kind = 'ok') {
     const d = document.createElement('div');
-    d.className = `msg ${kind}`;
-    d.style.cssText = 'position:fixed;inset-block-start:72px;inset-inline-end:14px;z-index:95;box-shadow:var(--sh-2);max-width:330px';
-    d.textContent = text;
+    // رسالة واحدة في الوقت الواحد، تُقرأ لقارئ الشاشة، وتزول بلمسها، وتبقى بقدر طولها
+    $$('.toast').forEach(x => x.remove());
+    d.className = `msg toast ${kind}`; d.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+    d.textContent = text; d.onclick = () => d.remove();
     document.body.appendChild(d);
-    setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity .3s'; }, 3200);
-    setTimeout(() => d.remove(), 3600);
+    const ms = Math.min(9000, Math.max(3200, String(text).length * 75) + (kind === 'err' ? 1200 : 0));
+    setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity .3s'; }, ms);
+    setTimeout(() => d.remove(), ms + 400);
   }
 
   /* ---------- الرسوم ---------- */
@@ -2681,7 +2683,7 @@ const Murtaqa = (() => {
     w.asking = false;
     if (yes && w.body.isConnected) w.close();
   }
-  function modal({ title, body, actions = [], onOpen, wide }) {
+  function modal({ title, body, actions = [], onOpen, wide, draft }) {
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-bg"><div class="modal" ${wide ? 'style="max-width:860px"' : ''}>
       <header><h3>${esc(title)}</h3><button type="button" data-x aria-label="إغلاق">&times;</button></header>
@@ -2689,7 +2691,7 @@ const Murtaqa = (() => {
       <div class="foot">${actions.map((a, i) =>
         `<button type="button" class="${a.cls || ''}" data-i="${i}">${esc(a.label)}</button>`).join('')}
         <button type="button" class="btn-2" data-x>إغلاق</button></div></div></div>`;
-    const close = () => { root.innerHTML = ''; };
+    const close = () => { w.d?.drop(); root.innerHTML = ''; };
     const box = $('.modal .body', root), w = win = { body: box, close, touched: new Set(), first: new Map(), trap: false, asking: false };
     const leave = () => { if (win === w && winDirty()) askClose(); else close(); };
     // النافذة التي لا زرّ حفظ فيها للعرض أو البحث، فلا يُسأل عنها
@@ -2711,11 +2713,15 @@ const Murtaqa = (() => {
       btn.onclick = async () => {
         btn.disabled = true; btn.setAttribute('aria-busy', 'true');
         try { const keep = await a.run($('.modal .body', root), close); if (!keep) close(); else btn.disabled = false; }
-        catch (e) { toast(e.message, 'err'); btn.disabled = false; }
+        catch (e) { toast(errAr(e), 'err'); btn.disabled = false;
+          const miss = $$(':required', box).find(x => !x.value.trim() && x.offsetParent); if (miss) { miss.scrollIntoView({ block: 'center' }); miss.focus({ preventScroll: true }); } }
         finally { btn.removeAttribute('aria-busy'); }
       };
     });
     if (onOpen) onOpen($('.modal .body', root), close);
+    if (draft) { w.d = drafter(box, dkey('win|' + draft)); const r = w.d.restore();
+      if (r) { $$('input,select,textarea', box).forEach(x => w.touched.add(x)); draftNote((el) => box.prepend(el), r, () => { w.d.drop(); modal(arguments[0]); }); }
+      ['input', 'change'].forEach(ev => box.addEventListener(ev, () => w.d.later())); }
     nameFields(box); w.trap = guard();   // زرّ الرجوع يغلق النافذة، ولا يغادر الصفحة
     return close;
   }
@@ -2928,15 +2934,68 @@ const Murtaqa = (() => {
      وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
   let held = null;
   const unsaved = () => !!(held && held.n);
-  function hold({ save, paint, back = 'sessions' }) {
-    const h = held = { n: 0, save, back, trap: false };
+  function hold({ save, paint, back = 'sessions', extra }) {
+    const h = held = { n: 0, save, back, trap: false, extra, touch() { h.n++; paint(true); h.d?.later();
+      if (!h.trap && held === h) h.trap = guard(); } };
     return {
-      touch() { h.n++; paint(true);
-        if (!h.trap && held === h) h.trap = guard(); },
+      touch: h.touch,
       count: () => h.n,
-      clean(n) { if (n === undefined || n === h.n) { h.n = 0; paint(false); } }
+      clean(n) { if (n === undefined || n === h.n) { h.n = 0; h.d?.drop(true); paint(false); } }
     };
   }
+  /* ما كُتب ولم يُحفظ يبقى نسخةً على هذا الجهاز وحده: فإن أغلق الهاتف الصفحة من نفسه (مكالمة، ذاكرة ممتلئة، بطّاريّة) عاد عند فتحها.
+     تُمحى بالحفظ، وبالخروج دون حفظ عن قصد، وبالخروج من الحساب، وبعد ثلاثة أيّام. ولا يُستعاد حقلٌ تغيّر في الخادم بعد كتابتها. */
+  const DR = 'mq_draft|', dkey = (s) => DR + pageOwner() + '|' + s;
+  const drKeys = () => { try { return Object.keys(localStorage).filter(k => k.startsWith(DR)); } catch { return []; } };
+  function drafter(root, key, extra) {
+    const list = () => { const seen = {}; return $$('input,select,textarea', root).filter(e => !['search', 'file', 'password', 'button'].includes(e.type) && !e.matches('[data-q],[id^=f_inv]')).map(e => {
+      const own = e.name || e.id || '', near = own && e.type === 'radio' ? '' : Object.values(e.closest('[data-m],[data-st],[data-dc],[data-ag],[data-ev],[data-g]')?.dataset || {}).join();
+      let k = [e.tagName, own, e.type === 'radio' ? e.value : '', Object.entries(e.dataset).join(), near].join('~'); const n = seen[k] = (seen[k] || 0) + 1; return [k + '~' + n, e]; }); };
+    const val = (e) => e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? 1 : 0) : e.value;
+    const snap = () => Object.fromEntries(list().map(([k, e]) => [k, val(e)]));
+    const x = () => extra ? JSON.stringify(extra.get()) : '';
+    let base = snap(), bx = x(), t = 0, on = true;
+    const o = {
+      flush() { clearTimeout(t); t = 0; if (!on || !root.isConnected) return;
+        const d = {}, now = snap(); for (const k in now) if (now[k] !== base[k]) d[k] = [base[k] ?? null, now[k]];
+        const nx = x(); try { if (!Object.keys(d).length && nx === bx) localStorage.removeItem(key);
+          else localStorage.setItem(key, JSON.stringify({ t: Date.now(), d, x: nx === bx ? undefined : [bx, nx] })); } catch { /* الجهاز ممتلئ أو يمنع الحفظ */ } },
+      later() { if (!t && on) t = setTimeout(o.flush, 500); },
+      drop(rebase) { clearTimeout(t); t = 0; try { localStorage.removeItem(key); } catch { /* لا شيء */ } if (rebase) { base = snap(); bx = x(); } else on = false; },
+      restore() {
+        let s = null; try { s = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* لا شيء */ }
+        if (!s || Date.now() - s.t > 3 * 864e5) return null;
+        let did = 0, skip = 0; const hit = [];
+        if (s.x) { if (s.x[0] === bx) { extra?.set(JSON.parse(s.x[1])); did++; } else if (s.x[1] !== bx) skip++; }
+        const now = Object.fromEntries(list());
+        for (const k in s.d) { const e = now[k], [was, v] = s.d[k]; if (!e || e.disabled && !e.closest('[hidden]')) { skip++; continue; }
+          const c = val(e); if (c === v) continue; if (was !== null && c !== was) { skip++; continue; }
+          if (e.type === 'checkbox' || e.type === 'radio') e.checked = !!v; else e.value = v;
+          did++; if (e.type !== 'radio' || v) hit.push(e); }
+        Murtaqa.restoring = true;
+        try { for (const e of hit) for (const ev of ['input', 'change']) e.dispatchEvent(new Event(ev, { bubbles: true })); } finally { Murtaqa.restoring = false; }
+        return did ? { t: s.t, skip } : (o.drop(true), null);
+      }
+    };
+    return o;
+  }
+  // سطر يخبر بما استُعيد، وزرّ يتركه
+  function draftNote(at, r, undo) {
+    const d = new Date(r.t), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const el = document.createElement('div'); el.className = 'msg info draft-n'; el.setAttribute('role', 'status');
+    el.innerHTML = `<span>استعدنا ما كتبته ${iso === today() ? 'اليوم' : esc(dt(iso))} الساعة <bdi>${hm}</bdi> ولم تحفظه. راجعه ثمّ احفظ.${r.skip ? ' وبعضه لم يُستعد لأنّ الصفحة تغيّرت بعده.' : ''}</span> <button type="button" class="btn-link">اتركه</button>`;
+    $('button', el).onclick = undo; at(el);
+  }
+  function heldDraft(view) {
+    const h = held; if (!h || h.d) return;
+    h.d = drafter(view, dkey(state.view + '|' + (state.arg ?? '') + '|' + ($('.phead h1', view)?.textContent || '') + '|' + ($('.phead .sub', view)?.textContent || '').slice(0, 90)), h.extra);
+    const r = h.d.restore(); if (!r) return;
+    if (!h.n) h.touch();
+    draftNote((el) => { const p = $('.phead', view); if (p) p.after(el); else view.prepend(el); }, r, () => { h.d.drop(); h.n = 0; held = null; render(); });
+  }
+  const flushDrafts = () => { held?.n && held.d?.flush(); win?.d?.flush(); };
+  addEventListener('pagehide', flushDrafts); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushDrafts(); });
+  for (const k of drKeys()) try { if (Date.now() - JSON.parse(localStorage.getItem(k)).t > 3 * 864e5) localStorage.removeItem(k); } catch { localStorage.removeItem(k); }
   let asking = false;
   function askLeave(then) {
     if (asking) return; asking = true;
@@ -2947,7 +3006,7 @@ const Murtaqa = (() => {
     document.body.appendChild(root);
     const close = () => { root.remove(); asking = false; };
     root.querySelector('[data-b]').onclick = close;
-    root.querySelector('[data-l]').onclick = () => { close(); held = null; then(); };
+    root.querySelector('[data-l]').onclick = () => { close(); h.d?.drop(); held = null; then(); };
     root.querySelector('[data-s]').onclick = async (e) => { e.target.disabled = true; const ok = await h.save(); close(); if (ok && !h.n) { held = null; then(); } };
     root.querySelector('[data-s]').focus();
   }
@@ -3226,7 +3285,7 @@ const Murtaqa = (() => {
     $('#tabbar [data-more]')?.classList.toggle('active', !onTab);
   }
   async function render() {
-    const my = ++renderSeq; held = null; $('#fresh')?.remove();
+    const my = ++renderSeq; held?.d?.drop(); held = null;   // من أعاد رسم الصفحة فقد حفظ ما فيها أو تركه $('#fresh')?.remove();
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
     paintTabs();
@@ -3245,7 +3304,7 @@ const Murtaqa = (() => {
     finally { db.lazy?.(-1); }
     if (my !== renderSeq) { if (doneSeq === renderSeq) return render(); return; }
     swap(); view.style.minHeight = ''; painted = pk; touched = false;
-    doneSeq = my; paintTabs();
+    heldDraft(view); doneSeq = my; paintTabs();
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
     $$('button', view).forEach(b => { if (/^[×✕]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'حذف'); });
     polish(view, key);

@@ -930,7 +930,8 @@
       m.textContent = `اكتمل ${filled} من 6 أركان · ${ok}/${evs.length} دليل موثَّق`;
     };
     form.oninput = meter; form.onchange = meter; meter();
-    const keep = editable ? M.hold({ back: 'library', paint: (d) => $('#pp-save', view)?.classList.toggle('need', d), save: () => savePrep() }) : null;
+    const keep = editable ? M.hold({ back: 'library', extra: { get: () => $$('[data-ev]', view).length,
+      set: (n) => { const box = $('#pp-ev', view); while (box.children.length > n) box.lastElementChild.remove(); while (box.children.length < n) { box.insertAdjacentHTML('beforeend', evRow({ k: 'q' })); wireEv(box.lastElementChild); } } }, paint: (d) => $('#pp-save', view)?.classList.toggle('need', d), save: () => savePrep() }) : null;
     if (keep) ['input', 'change'].forEach(ev => form.addEventListener(ev, keep.touch));
     $('#pp-evadd', view)?.addEventListener('click', () => {
       $('#pp-ev', view).insertAdjacentHTML('beforeend', evRow({ k: 'q' })); wireEv($('#pp-ev', view).lastElementChild); meter();

@@ -357,7 +357,8 @@
     </div>`;
     $$('[data-tg]', el).forEach(b => b.onclick = () => M.go(b.dataset.tg, b.dataset.ta || null));
     $$('[data-zreg]', el).forEach(b => b.onclick = () => M.newCircleSession(b.dataset.zreg, b.dataset.date).catch(e => toast(e.message, 'err')));
-    $$('[data-reg]', el).forEach(b => b.onclick = () => M.newSession(b.dataset.reg, b.dataset.date));
+    $$('[data-reg]', el).forEach(b => b.onclick = async () => { b.disabled = true; b.setAttribute('aria-busy', 'true');
+      try { await M.quickSession(b.dataset.reg, b.dataset.date); } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; b.removeAttribute('aria-busy'); } });
     $$('[data-tp]', el).forEach(b => b.onclick = () => { const x = pend[+b.dataset.tp];
       if (x.run) return x.run();
       if (x.club) sessionStorage.setItem('mq-oclub', x.club);
@@ -506,11 +507,12 @@
     $$('[data-mopen]', view).forEach(b => b.onclick = () => M.go('meeting', b.dataset.mopen));
     const nb = $('[data-mnew]', view);
     if (nb) nb.onclick = () => modal({ title: 'اجتماع جديد',
-      body: `${select('النوع', 'kind', Object.keys(KINDS).map(k => ({ v: k, t: `${k} — ${KINDS[k].d}` })), 'اجتماع دوري')}
+      body: `${select('النوع', 'kind', Object.keys(KINDS), 'اجتماع دوري')}<p class="muted" id="mk-d" style="font-size:.8rem;margin:-.4rem 0 .7rem">${esc(KINDS['اجتماع دوري'].d)}</p>
         ${field('العنوان (اختياري)', 'title', { placeholder: 'مثلًا: الاجتماع الشهري لشهر جانفي' })}
-        <div class="row">${field('التاريخ', 'date', { type: 'date', value: today() })}${field('الساعة', 'time', { type: 'time' })}</div>
+        <div class="row">${field('التاريخ', 'date', { type: 'date', value: today(), required: true })}${field('الساعة', 'time', { type: 'time' })}</div>
         ${field('المكان', 'place', { placeholder: 'مقرّ النادي' })}
         <p class="muted" style="font-size:.8rem;margin:0">يُعدّ جدول الأعمال من نموذج النوع، ويُدعى أعضاء المكتب (ومربّو النادي في «لقاء المربّين»)، ويمكنك تعديل ذلك كلّه.</p>`,
+      onOpen: (b) => { const k = $('[name=kind]', b); k.onchange = () => { $('#mk-d', b).textContent = KINDS[k.value].d; }; },
       actions: [{ label: 'إنشاء', run: async (b) => {
         const v = vals(b); if (!O.D(v.date)) throw new Error('التاريخ مطلوب'); M.fixPlan(v.date, null, 'تاريخ الاجتماع');
         const id = M.uid(), K = KINDS[v.kind] ? v.kind : 'اجتماع دوري';
@@ -781,10 +783,10 @@
   // إنشاء نشاط: النوع الميداني يذهب إلى أوتاد تلقائيًّا
   function newActivity({ only = null, cid = null } = {}) {
     const projs = Object.keys(PROJ).filter(projOk);
-    modal({ title: only === 'awtad' ? 'نشاط ميداني جديد — أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title')}
+    modal({ title: only === 'awtad' ? 'نشاط ميداني جديد — أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title', { required: true })}
       <div class="row">${only === 'awtad' ? '' : select('المشروع', 'project', projs.map(k => ({ v: k, t: PROJ[k] })), 'club')}${select('النوع', 'kind', kindOpts(only), only === 'awtad' ? 'خرجة' : 'تربوي')}</div>
       ${only === 'awtad' ? '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بطلبة ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
-      <div class="row">${field('من', 'start', { type: 'date', value: today() })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>${sleepField()}
+      <div class="row">${field('من', 'start', { type: 'date', value: today(), required: true })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>${sleepField()}
       ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: '— نشاط مركزي —' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
       onOpen: sleepWire, actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
         const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب اسم النشاط'); if (!O.D(v.start)) throw new Error('حدّد تاريخ النشاط');
@@ -1521,7 +1523,7 @@
   function postModal(p, cid, acts, cfg, media = [], all = acts) {
     const isNew = !p.id, linked = p.activity_id && !acts.some(a => a.id === p.activity_id) && all.find(a => a.id === p.activity_id);
     if (linked) acts = [linked, ...acts];   // يبقى الرابط بالنشاط الملغى أو القديم ظاهرًا، فلا يسقط عند الحفظ
-    modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '' })}
+    modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '', required: true })}
       <div class="row">${select('النوع', 'kind', KINDS, p.kind || 'إعلان')}${field('تاريخ النشر', 'date', { type: 'date', value: p.date || today() })}${select('الحال', 'status', STATUS, p.status || 'فكرة')}</div>
       <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: a.start ? `${a.title} (${M.dt(a.start)})` : a.title }))], p.activity_id || '')}
       ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.id === p.media_id || (x.club_id && x.club_id !== cid ? ['جاهزة', 'نُشرت'].includes(x.status) : x.status !== 'نُشرت')).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' — ' + x.series : ''}${x.club_id && x.club_id !== cid ? ' (' + M.clubName(x.club_id) + ')' : ''}` }))], p.media_id || '') : ''}</div>

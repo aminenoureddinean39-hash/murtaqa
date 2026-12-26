@@ -354,7 +354,7 @@
     // قبل الخروج: لا تصل إشعارات هذا الحساب إلى جهازٍ صار لغيره
     try { if (auth && push.supported()) await Promise.race([push.disable(), new Promise(z => setTimeout(z, 4000))]); } catch { /* نكمل */ }
     try { if (auth) await authCall('logout', null, 'POST', auth.access_token); } catch { /* نكمل */ }
-    saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); await idb.clear(); memo.clear();
+    saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); for (const k of Object.keys(localStorage)) if (k.startsWith('mq_draft|')) localStorage.removeItem(k); await idb.clear(); memo.clear();
     location.reload();
   }
 
@@ -402,7 +402,7 @@
       try {
         const r = await rest('POST', 'rpc/murtaqa_delete_me', { body: {} });
         if (r === 'owner') { err.textContent = 'أنت مالك منظومة فعليّة؛ لا يُحذف حسابك من هنا حتى لا تبقى المنظومة بلا مالك. انقل الملكية أوّلًا.'; err.classList.remove('hidden'); return; }
-        saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); await idb.clear(); memo.clear(); close();
+        saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); for (const k of Object.keys(localStorage)) if (k.startsWith('mq_draft|')) localStorage.removeItem(k); await idb.clear(); memo.clear(); close();
         loginScreen('in', 'حُذف حسابك وبياناتك الشخصيّة نهائيًّا. جزاك الله خيرًا على ما قدّمت.');
       } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); btn.disabled = false; }
     };
