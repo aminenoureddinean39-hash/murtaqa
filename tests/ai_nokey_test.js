@@ -71,8 +71,8 @@ const MOCK = `
   ok(await M(() => !window.__cloudAsk && /غير مفعَّل/.test(document.querySelector('#lar .msg').textContent) && document.querySelector('#lar .msg').classList.contains('info')), 'no key: no server call, library fallback');
   await go('library', 'quran'); await pg.waitForSelector('#lqt .ayt-more'); await pg.waitForTimeout(200);
   ok(await M(() => document.querySelector('#lqt .ayt-ai').hidden && document.querySelector('#lqt .ayt-more').open), 'no key: ayah books shown, ai button hidden');
-  const s5 = await M(async (g) => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date: '2027-01-05', month_label: 'م', session_no: 1 }); await Murtaqa.api.put('/sessions/' + r.id, { material_1: 'الإخلاص' });
-    return (await Murtaqa.api.post('/sessions', { group_id: g, date: '2027-01-26', month_label: 'م', session_no: 5 })).id; }, g1);
+  const s5 = await M(async (g) => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date: '2025-01-05', month_label: 'م', session_no: 1 }); await Murtaqa.api.put('/sessions/' + r.id, { material_1: 'الإخلاص' });
+    return (await Murtaqa.api.post('/sessions', { group_id: g, date: '2025-01-26', month_label: 'م', session_no: 5 })).id; }, g1);
   await M(async (g) => Murtaqa.api.post('/members', { full_name: 'أحمد', group_id: g, status: 'نشط' }), g1);
   await go('session', s5); await pg.waitForTimeout(300);
   ok(await M(() => !!document.querySelector('.imp-t') && !document.querySelector('.imp-ai')), 'no key: session 5 generator hidden');

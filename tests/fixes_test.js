@@ -115,7 +115,7 @@ async function as(br, access, fn) {
     const g1 = (await T(`return (await api.get('/groups/g1')).group`)).v;
     ok(g1.status === 'متوقف' && g1.notes === 'ملاحظة' && g1.meeting_day === 'الأربعاء', 'ويُوقف مع بقاء بياناته');
     ok(!(await T(`return api.del('/members/m2')`)).ok, 'ومن سُجّل غائبًا كذلك');
-    await T(`await api.post('/members', { full_name: 'أُضيف خطأً', group_id: 'g1' })`);
+    await T(`await api.post('/members', { full_name: 'أُضيف خطأً', group_id: 'g2' })`);
     const mx = (await T(`return (await api.get('/members')).find(m => m.full_name === 'أُضيف خطأً').id`)).v;
     await go('members'); await pg.click(`[data-view="${mx}"]`); await pg.waitForTimeout(300); await pg.click('#mp-edit'); await foot('حذف');
     ok((await title()).startsWith('حذف المتربّي'), 'يُفتح التعديل والحذف من الملفّ');
@@ -158,6 +158,54 @@ async function as(br, access, fn) {
     ok(/بعد تاريخ/.test(await pg.innerText('body')), 'مدّة مقلوبة تُنبَّه');
     await pg.setViewportSize({ width: 390, height: 844 }); await pg.click('#tabbar [data-k=inbox]'); await pg.waitForTimeout(400);
     ok(await pg.evaluate(() => [...document.querySelectorAll('#tabbar [aria-current=page]')].map(b => b.dataset.k).join() === 'inbox' && document.querySelectorAll('#tabbar .active').length === 1), 'التحديد السفليّ على «مهامّي»');
+  });
+  console.log('السجلّ والتواريخ والأسماء:');
+  await as(br, { role: 'admin', roles: ['admin'], name: 'المدير', status: 'active' }, async (T, pg) => {
+    const no = async (code, m) => { const r = await T(code); ok(!r.ok, m + ' ← ' + (r.e || 'قُبل!')); }, yes = async (code, m) => { const r = await T(code); ok(r.ok, m + (r.e ? ' ← ' + r.e : '')); return r.v; };
+    const go = async (v, a) => { await pg.evaluate(([v, a]) => { document.querySelector('#modal-root').innerHTML = ''; return Murtaqa.go(v, a); }, [v, a]); await pg.waitForTimeout(150); };
+    for (const d of ['2026-13-45', '2025-02-30', '2099-01-01', '1900-01-01']) await no(`return api.post('/sessions', { group_id: 'g1', date: '${d}' })`, 'حصّة مرفوضة: ' + d);
+    await no(`return api.post('/sessions', { group_id: 'g1', date: M.today(), session_no: -3 })`, 'رقم حصّة سالب');
+    // من انقطع أو انتقل يبقى في حصصه
+    await T(`const m = (await api.get('/members/m1')).member; await api.put('/members/m1', { ...m, status: 'منقطع' })`);
+    let r1 = await yes(`return (await api.get('/sessions/s1')).rows.find(r => r.member_id === 'm1')`, 'حصّة المنقطع'); ok(r1?.state === 'حاضر' && r1.gone === 'منقطع', 'المنقطع يبقى في حصّته القديمة');
+    await go('session', 's1'); ok(/أنس بن علي\s*منقطع/.test(await pg.innerText('#att')), 'وتُكتب حاله بجانب اسمه');
+    await pg.click('#att label:text-is("غائب") >> nth=0'); await pg.click('#all-present'); ok(await pg.$eval('[name=st_m2][value="حاضر"]', e => e.checked), '«الجميع حاضرون» للحاليّين');
+    await pg.click('#save'); await pg.waitForTimeout(400);
+    await T(`const m = (await api.get('/members/m1')).member; await api.put('/members/m1', { ...m, status: 'نشط', group_id: 'g2' })`);
+    ok((await T(`return (await api.get('/sessions/s1')).rows.find(r => r.member_id === 'm1')?.gone`)).v === 'انتقل إلى فوج آخر', 'ومن نُقل كذلك');
+    ok(!(await T(`const r = await api.post('/sessions', { group_id: 'g1', date: M.daysAgo(1) }); return (await api.get('/sessions/' + r.id)).rows.some(x => x.member_id === 'm1')`)).v, 'ولا يظهر في حصّة جديدة لفوجه السابق');
+    await T(`const m = (await api.get('/members/m1')).member; await api.put('/members/m1', { ...m, group_id: 'g1' })`);
+    // تصحيح التاريخ
+    await go('session', 's1'); await pg.click('#fix-date'); await pg.fill('.modal [name=date]', iso(8)); await pg.click('.modal .foot button:text-is("حفظ التاريخ")'); await pg.waitForTimeout(400);
+    r1 = (await T(`return api.get('/sessions/s1')`)).v; ok(r1.session.date === iso(8) && r1.rows.find(r => r.member_id === 'm1').state && r1.session.material_1 === 'مادّة', 'صُحّح التاريخ وبقي الحضور والمضمون');
+    await no(`return api.put('/sessions/s1', { date: M.daysAgo(1) })`, 'لا يُصحَّح إلى يوم فيه حصّة'); await no(`return api.put('/sessions/s1', { date: M.daysAgo(-3) })`, 'ولا إلى يوم لم يأتِ');
+    // التاريخ القديم يُسأل عنه
+    await pg.evaluate(() => Murtaqa.newSession('g1')); await pg.waitForTimeout(200); await pg.fill('.modal [name=date]', iso(100)); await pg.click('.modal .foot button >> nth=0'); await pg.waitForSelector('[data-n]');
+    await pg.click('[data-n]'); await pg.waitForTimeout(150); ok(!(await T(`return (await api.get('/sessions')).some(s => s.date === '${iso(100)}')`)).v && !!(await pg.$('.modal [name=date]')), 'تاريخ قديم: يُسأل، والتراجع لا يُنشئ');
+    // المتوقّف
+    await T(`const g = (await api.get('/groups/g2')).group; await api.put('/groups/g2', { ...g, status: 'متوقف' }); await M.loadRefs()`);
+    await no(`return api.post('/sessions', { group_id: 'g2', date: M.today() })`, 'لا حصّة لفوج متوقّف'); await no(`return api.post('/members', { full_name: 'زيد عمر', group_id: 'g2' })`, 'ولا متربّي');
+    await no(`const m = (await api.get('/members/m1')).member; return api.put('/members/m1', { ...m, group_id: 'g2' })`, 'ولا نقل إليه');
+    await pg.evaluate(() => { document.querySelector('#modal-root').innerHTML = ''; Murtaqa.newSession(); }); await pg.waitForTimeout(200); ok(!/البراء/.test(await pg.innerText('.modal [name=group_id]')), 'ولا يظهر في قائمة «حصّة جديدة»');
+    await go('group', 'g2'); ok(!(await pg.$('#new-session')), 'ولا زرّ حصّة في صفحته');
+    // الأسماء والميلاد والتكرار
+    for (const n of ['12345', '.', '😀', 'أنس 2']) await no(`return api.post('/members', { full_name: '${n}', group_id: 'g1' })`, 'اسم مرفوض: ' + n);
+    for (const b of ['2030-01-01', '1800-01-01', 'abc']) await no(`return api.post('/members', { full_name: 'زيد عمر', group_id: 'g1', birth_date: '${b}' })`, 'ميلاد مرفوض: ' + b);
+    await yes(`return api.post('/members', { full_name: 'زيد عمر', group_id: 'g1', birth_date: '2010-05-05' })`, 'ميلاد معقول');
+    await no(`return api.post('/members', { full_name: 'أنَس ابن علي', group_id: 'g1' })`, 'الاسم نفسه يُنبَّه إليه'); await yes(`return api.post('/members', { full_name: 'أنس بن علي', group_id: 'g1', same_ok: 1 })`, 'ويُضاف إن كان شخصًا آخر');
+    await no(`return api.post('/clubs', { name: 'الفلاح' })`, 'نادٍ مكرّر'); await no(`return api.post('/groups', { name: 'الأنصار', club_id: 'c1', level: 'بنيان' })`, 'فوج مكرّر'); await no(`return api.post('/axes', { name: 'معرفة الله' })`, 'محور مكرّر');
+    await yes(`const g = (await api.get('/groups/g1')).group; return api.put('/groups/g1', { ...g, notes: 'س' })`, 'وتعديل الفوج نفسه لا يُمنع');
+    await no(`return api.post('/tasks', { member_id: 'm1', due: '2001-01-01', assignee_name: 'س' })`, 'مهمّة موعدها مضى'); await yes(`return api.post('/tasks', { member_id: 'm1', due: M.today(), assignee_name: 'س' })`, 'ومهمّة اليوم مقبولة');
+    // زرّ الرجوع والتحديث
+    const at = () => pg.evaluate(() => Murtaqa.state.view + ':' + (Murtaqa.state.arg || '')), back = async () => { await pg.goBack(); await pg.waitForTimeout(250); };
+    await go('hub'); await go('members'); await go('group', 'g1'); await go('session', 's1');
+    await back(); ok(await at() === 'group:g1', 'الرجوع من الحصّة إلى الفوج'); await back(); ok(await at() === 'members:', 'ثمّ إلى المتربّين');
+    await pg.click('[data-view]'); await pg.waitForTimeout(300); await back(); ok(!(await pg.$('.modal')) && await at() === 'members:', 'ونافذة مفتوحة: يغلقها الرجوع وتبقى الصفحة');
+    await pg.click('[data-view]'); await pg.waitForTimeout(300); await pg.click('.modal [data-x]'); await back(); ok(await at() === 'hub:', 'ونافذة أُغلقت لا تستهلك ضغطة رجوع');
+    await go('members'); await pg.click('#add'); await pg.waitForTimeout(150); await pg.fill('.modal [name=full_name]', 'كلام'); await back(); ok(!!(await pg.$('[data-y]')) && !!(await pg.$('.modal [name=full_name]')), 'وما كُتب ولم يُحفظ يُسأل عنه'); await pg.click('[data-y]'); await pg.waitForTimeout(150);
+    await go('session', 's1'); await pg.click('#att label:text-is("متأخر") >> nth=0'); await back(); ok(!!(await pg.$('#leave-ask')), 'وحصّة لم تُحفظ يُسأل عنها'); await pg.click('#leave-ask [data-l]'); await pg.waitForTimeout(400); ok(await at() === 'members:', 'ثمّ يعود إلى ما قبلها ← ' + await at());
+    await go('group', 'g1'); await pg.reload(); await pg.waitForFunction(() => typeof Murtaqa !== 'undefined' && Murtaqa.state.ready); await pg.waitForTimeout(400); ok(await at() === 'group:g1', 'التحديث يبقى في الصفحة نفسها ← ' + await at());
+    await back(); ok(await at() === 'members:', 'والرجوع بعده يعمل ← ' + await at());
   });
   await br.close(); srv.close();
   console.log(fails ? `FAIL ${fails}` : 'ERRORS: none'); process.exit(fails ? 1 : 0);

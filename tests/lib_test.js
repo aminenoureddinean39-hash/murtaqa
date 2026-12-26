@@ -264,11 +264,11 @@ const MOCK = `
   const S = await M(async (g) => {
     const mk = async (date, no, body) => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date, month_label: 'الشهر الأول', session_no: no }); if (body) await Murtaqa.api.put('/sessions/' + r.id, body); return r.id; };
     return {
-      s1: await mk('2027-01-05', 1, { material_1: 'الإخلاص', material_2: 'برّ الوالدين' }),
-      s2: await mk('2027-01-12', 2, { material_1: 'الصبر' }),
-      other: await (async () => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date: '2027-02-01', month_label: 'الشهر الثاني', session_no: 1 }); await Murtaqa.api.put('/sessions/' + r.id, { material_1: 'من شهر آخر' }); return r.id; })(),
-      s5: await mk('2027-01-26', 5),
-      s6: await mk('2027-01-19', 6)
+      s1: await mk('2025-01-05', 1, { material_1: 'الإخلاص', material_2: 'برّ الوالدين' }),
+      s2: await mk('2025-01-12', 2, { material_1: 'الصبر' }),
+      other: await (async () => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date: '2025-02-01', month_label: 'الشهر الثاني', session_no: 1 }); await Murtaqa.api.put('/sessions/' + r.id, { material_1: 'من شهر آخر' }); return r.id; })(),
+      s5: await mk('2025-01-26', 5),
+      s6: await mk('2025-01-19', 6)
     };
   }, ids.g1);
   await go('session', S.s5);

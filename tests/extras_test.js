@@ -22,7 +22,7 @@ const MOCK = `(() => { const store = window.__store = {};
     await api.post('/clubs', { name: 'نادي الهدى' }); await Murtaqa.loadRefs();
     await api.post('/groups', { name: 'فوج الأنصار', club_id: Murtaqa.state.clubs[0].id, level: 'بنيان', meeting_day: 'الخميس' }); await Murtaqa.loadRefs();
     const gid = Murtaqa.state.groups[0].id;
-    for (let i = 0; i < 300; i++) await api.post('/members', { full_name: 'راحلة رقم ' + i, group_id: gid });
+    for (let i = 0; i < 300; i++) await api.post('/members', { full_name: 'راحلة رقم ' + String(i).replace(/\d/g, d => 'ابتثجحخدذر'[d]), group_id: gid });
     await api.post('/members', { full_name: 'أحمد المميّز', group_id: gid });
     await api.post('/sessions', { group_id: gid, date: '2026-12-03', session_no: 1 }); await Murtaqa.loadRefs(); });
   // القائمة على دفعات

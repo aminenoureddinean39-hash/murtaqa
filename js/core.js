@@ -75,6 +75,21 @@ const Murtaqa = (() => {
     if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`${what}: اكتب عددًا بين ${lo} و${hi}.`);
     return n;
   };
+  // تاريخ موجود في التقويم فعلًا: لا 13 شهرًا ولا 31 فيفري
+  const isDate = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); if (!m) return false;
+    const d = new Date(+m[1], m[2] - 1, +m[3]); return +m[1] >= 1900 && d.getMonth() === m[2] - 1 && d.getDate() === +m[3]; };
+  const yearsAgo = (n) => { const t = today(), y = +t.slice(0, 4) - n; return t.slice(5) === '02-29' && new Date(y, 1, 29).getMonth() !== 1 ? `${y}-02-28` : y + t.slice(4); };
+  // ما وقع فعلًا (حصّة أو جلسة): لا يُسجَّل قبل يومه
+  const fixDone = (v, what) => { if (!isDate(v) || v < '2000') throw new Error(`تاريخ ${what} غير صحيح.`); if (v > today()) throw new Error(`تاريخ ${what} لم يأتِ بعد. سجّلها في يومها أو بعده.`); return v; };
+  const fixBirth = (v, cur) => { const s = S(v, 10); if (!s) return null; if (cur && s === String(cur)) return cur;
+    if (!isDate(s) || s > yearsAgo(3) || s < yearsAgo(99)) throw new Error('تاريخ الميلاد غير صحيح: العمر بين 3 سنوات و99 سنة.'); return s; };
+  const fixDue = (v, cur) => { const s = S(v, 10); if (!s) return null; if (cur && s === String(cur)) return cur;
+    if (!isDate(s)) throw new Error('الموعد غير صحيح.'); if (s < today()) throw new Error('الموعد مضى. اختر اليوم أو ما بعده.'); return s; };
+  // اسم شخص: حرفان على الأقلّ، ولا أرقام فيه
+  const fixName = (v, cur, what = 'الاسم') => { const s = S(v, 120); if (!s || (cur && s === cur)) return s;
+    if ((s.match(/\p{L}/gu) || []).length < 2 || /\p{N}/u.test(s)) throw new Error(`${what} غير صحيح: اكتبه حروفًا، دون أرقام.`); return s; };
+  const nmKey = (v) => normAr(v).replace(/(^| )ابن(?= )/g, '$1بن').replace(/(^| )عبد (?=ال)/g, '$1عبد');
+  const groupKey = (v) => nmKey(v).replace(/^(ال)?فوج /, ''), clubKey = (v) => nmKey(v).replace(/^(ال)?نادي /, '');
   const askDay = (v, cur) => {
     const s = String(v ?? '').trim(); if (!s) return null; if (cur && s === String(cur).trim()) return fixDay(s);
     if (dayIdx(s) === undefined) throw new Error('يوم اللقاء غير معروف. اختر يومًا من أيّام الأسبوع.'); return fixDay(s);
@@ -454,6 +469,9 @@ const Murtaqa = (() => {
       if (!Object.prototype.hasOwnProperty.call(body, f.k) && cur[f.k] !== undefined) continue;
       const v = body[f.k];
       if (f.type === 'days' && S(v) && v !== cur[f.k] && !daysIn(v).length) throw new Error('لم تُعرف أيّام الحلقة. اكتبها بأسمائها، مثل: الأحد والأربعاء.');
+      if (f.k === 'full_name') { o[f.k] = fixName(v, cur[f.k], f.t); continue; }
+      if (f.k === 'birth_date') { o[f.k] = fixBirth(v, cur[f.k]); continue; }
+      if (f.type === 'date' && S(v) && S(v, 10) !== cur[f.k] && !isDate(S(v, 10))) throw new Error(f.t + ': التاريخ غير صحيح.');
       o[f.k] = f.type === 'number' ? fixNum(v, cur[f.k], f.min ?? 0, f.max ?? 100000, f.t) : f.type === 'tel' ? fixPhone(v, cur[f.k]) : f.type === 'clock' ? fixTime(v, cur[f.k]) : S(v, f.type === 'area' ? 3000 : 200);
     }
     return clean(o);
@@ -474,16 +492,19 @@ const Murtaqa = (() => {
     if (!see && ['birth_date', 'phone', 'guardian_phone', 'address'].some(k => body[k] && String(body[k]) !== String(cur[k] || '')))
       throw new Error('الهاتف والعنوان وتاريخ الميلاد يكتبها مربّي الفوج أو رئيس ناديه أو الإدارة');
     return see
-    ? { birth_date: S(body.birth_date, 10), phone: fixPhone(body.phone, cur.phone), guardian_phone: fixPhone(body.guardian_phone, cur.guardian_phone), address: S(body.address, 200) }
+    ? { birth_date: fixBirth(body.birth_date, cur.birth_date), phone: fixPhone(body.phone, cur.phone), guardian_phone: fixPhone(body.guardian_phone, cur.guardian_phone), address: S(body.address, 200) }
     : { birth_date: cur.birth_date, phone: cur.phone, guardian_phone: cur.guardian_phone, address: cur.address };
   };
 
+  // الفوج المتوقّف لا يُضاف إليه شيء حتّى يُعاد تنشيطه
+  const needLive = (gid) => { const g = groupOf(gid); if (g && groupOff(g)) throw new Error(g.status === 'متوقف' ? `«${g.name}» متوقّف. أعد تنشيطه من «تعديل الفوج» أوّلًا.` : `نادي «${g.name}» متوقّف. أعد تنشيط النادي أوّلًا.`); };
   // بطاقة متربٍّ جديدة، جاهزة للحفظ
   const newMember = async (body, was = {}) => clean({
-    code: await newCode(await rowsOf('members')), full_name: S(body.full_name, 120), guardian_name: S(body.guardian_name, 120),
+    code: await newCode(await rowsOf('members')), full_name: fixName(body.full_name, was.full_name, 'اسم المتربّي'), guardian_name: S(body.guardian_name, 120),
     ...memberPrivate(body, was, canSeePrivate(String(body.group_id))), school_level: S(body.school_level, 80), group_id: String(body.group_id),
     world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage) ? body.world_stage : 'الاستقامة الراشدة',
     assignment: S(body.assignment, 160), join_date: S(body.join_date, 10) || today(), status: 'نشط', notes: S(body.notes, 2000) });
+  const oneName = async (col, name, key, id, msg, where = () => true) => { if ((await rowsOf(col)).some(x => x.id !== id && where(x) && key(x.name) === key(name))) throw new Error(msg); };
   async function newCode(members) {
     const used = new Set(members.map(m => m.code));
     const ab = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1320,6 +1341,7 @@ const Murtaqa = (() => {
         if (mod === 'zad') await zadGate(name, null, body); else needWriteIn(!clubScoped || okClub(S(body.club_id, 60)));
         const first = entFields(name)[0];
         if (first?.req && !S(body[first.k])) throw new Error(first.t + ' مطلوب');
+        if (name === 'missions' && body.status !== MISSION_DONE) fixDue(body.due);   // وما أُنجز يُسجَّل بتاريخه
         await docOf(name, uid()).set(entCheck(name, entSanitize(name, body)));
         return { ok: true };
       }
@@ -1356,8 +1378,9 @@ const Murtaqa = (() => {
       }
       if (p.length === 1 && method === 'POST') {
         needWrite();
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) throw new Error('التاريخ مطلوب');
+        if (!isDate(body.date)) throw new Error('التاريخ مطلوب');
         if (name === 'circle_sessions') {
+          fixDone(body.date, 'الجلسة');
           const c = await oneOf('circles', S(body.circle_id, 60)); if (!c) throw new Error('اختر الحلقة');
           if (!zadWrite(c)) throw new Error('هذه الحلقة خارج نطاقك');
           const same = (await rowsOf(name)).find(x => x.circle_id === c.id && x.date === body.date);   // جلسة اليوم نفسه تُفتح ولا تُكرَّر
@@ -1459,12 +1482,14 @@ const Murtaqa = (() => {
     if (path === '/clubs' && method === 'POST') {
       needWriteIn(canEditClubs());
       if (!S(body.name)) throw new Error('اسم النادي مطلوب');
+      await oneName('clubs', body.name, clubKey, null, 'يوجد نادٍ بهذا الاسم.');
       await docOf('clubs', uid()).set(clean({ name: S(body.name, 120), commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
       return { ok: true };
     }
     if (p[0] === 'clubs' && p[1] && p.length === 2 && method === 'PUT') {
       needWriteIn(canEditClubs());
       const cur = await oneOf('clubs', p[1]); if (!cur) throw new Error('النادي غير موجود');
+      if (S(body.name) && clubKey(body.name) !== clubKey(cur.name)) await oneName('clubs', body.name, clubKey, p[1], 'يوجد نادٍ بهذا الاسم.');
       await docOf('clubs', p[1]).set(clean({ name: S(body.name, 120) || cur.name, commune: S(body.commune, 120), notes: S(body.notes, 2000),
         status: cur.status, stopped: cur.stopped }));
       return { ok: true };
@@ -1504,6 +1529,7 @@ const Murtaqa = (() => {
       needGroupOpener(String(body.club_id));
       if (!state.clubs.some(c => c.id === String(body.club_id))) throw new Error('النادي غير موجود');
       if (!['بنيان', 'رواسي', 'رسوخ'].includes(body.level)) throw new Error('المستوى مطلوب');
+      await oneName('groups', body.name, groupKey, null, 'في هذا النادي فوج بهذا الاسم.', g => g.club_id === String(body.club_id));
       await docOf('groups', uid()).set(clean({
         name: S(body.name, 120), club_id: String(body.club_id), level: body.level,
         gender: body.gender === 'إناث' ? 'إناث' : 'ذكور', meeting_day: askDay(body.meeting_day),
@@ -1565,7 +1591,7 @@ const Murtaqa = (() => {
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
       const see = canSeeStaffPrivate(String(body.group_id));
       const id = uid(), email = see ? await seatMail(body.email) : null;
-      await docOf('staff', id).set(clean({ name: S(body.name, 120), phone: see ? fixPhone(body.phone) : undefined, email: email || undefined,
+      await docOf('staff', id).set(clean({ name: fixName(body.name, null, 'اسم المربّي'), phone: see ? fixPhone(body.phone) : undefined, email: email || undefined,
         role: body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ', group_id: String(body.group_id) }));
       return { ok: true, id, email };
     }
@@ -1576,7 +1602,7 @@ const Murtaqa = (() => {
       const see = canSeeStaffPrivate(st.group_id);
       const { id, ...d } = st, email = see ? await seatMail(body.email, id) : st.email;
       const role = st.account_id ? st.role : body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ';
-      const next = { ...d, name: S(body.name, 120), phone: see ? fixPhone(body.phone, st.phone) || undefined : st.phone, email: email || undefined, role };
+      const next = { ...d, name: fixName(body.name, st.name, 'اسم المربّي'), phone: see ? fixPhone(body.phone, st.phone) || undefined : st.phone, email: email || undefined, role };
       if (body.invited !== undefined) next.invited = S(body.invited, 160) || undefined;
       await docOf('staff', id).set(clean(next));
       return { ok: true, id, email };
@@ -1630,6 +1656,9 @@ const Murtaqa = (() => {
       needWriteIn(canManageGroup(String(body.group_id)));
       if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
+      needLive(String(body.group_id));
+      if (!body.same_ok) { const x = (await rowsOf('members')).find(m => m.group_id === String(body.group_id) && nmKey(m.full_name) === nmKey(body.full_name));
+        if (x) throw Object.assign(new Error('في هذا الفوج متربٍّ بهذا الاسم.'), { code: 'same_name', off: x.status !== 'نشط' ? x.status : '' }); }
       const mid = uid(); await docOf('members', mid).set(await newMember(body));
       return { ok: true, id: mid };
     }
@@ -1638,8 +1667,9 @@ const Murtaqa = (() => {
       needWriteIn(okGroup(cur.group_id) && !assistantOnly());
       // نقل المتربّي إلى فوجٍ آخر: لمن يدير الفوجين معًا
       if (body.group_id && String(body.group_id) !== cur.group_id) needWriteIn(canManageGroup(cur.group_id) && canManageGroup(String(body.group_id)));
+      if (body.group_id && String(body.group_id) !== cur.group_id) needLive(String(body.group_id));
       await docOf('members', p[1]).set(clean({
-        ...cur, id: undefined, full_name: S(body.full_name, 120) || cur.full_name,
+        ...cur, id: undefined, full_name: fixName(body.full_name, cur.full_name, 'اسم المتربّي') || cur.full_name,
         ...memberPrivate(body, cur, canSeePrivate(cur.group_id)), guardian_name: S(body.guardian_name, 120), school_level: S(body.school_level, 80),
         group_id: body.group_id ? String(body.group_id) : cur.group_id,
         world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage)
@@ -1700,6 +1730,7 @@ const Murtaqa = (() => {
       if (!S(body.name)) throw new Error('اسم المحور مطلوب');
       const ax = await rowsOf('axes');
       if (!ax.length) for (const a of axesOr([])) { await docOf('axes', a.id).set({ name: a.name, sort_order: a.sort_order, active: 1 }); ax.push(a); }   // أوّل تعديل على القائمة الأصليّة يحفظها كلّها
+      if (ax.some(a => a.active !== 0 && nmKey(a.name) === nmKey(body.name))) throw new Error('هذا المحور موجود في القائمة.');
       await docOf('axes', uid()).set({ name: S(body.name, 120), sort_order: ax.length + 1, active: 1 });
       return { ok: true };
     }
@@ -1720,13 +1751,14 @@ const Murtaqa = (() => {
     }
     if (path === '/sessions' && method === 'POST') {
       needWriteIn(okGroup(String(body.group_id)));
-      if (!body.group_id || !/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) throw new Error('الفوج والتاريخ مطلوبان');
+      if (!body.group_id || !body.date) throw new Error('الفوج والتاريخ مطلوبان');
+      fixDone(body.date, 'الحصّة'); needLive(String(body.group_id));
       if ((await rowsOf('sessions')).some(s => s.group_id === String(body.group_id) && s.date === body.date))
         throw new Error('توجد حصة مسجَّلة لهذا الفوج في هذا التاريخ');
       const id = uid();
       await docOf('sessions', id).set(clean({
         group_id: String(body.group_id), date: body.date, month_label: fixMonth(S(body.month_label, 60), (await rowsOf('sessions')).map(s => s.month_label)),
-        session_no: N(body.session_no), material_1: null, axis_1: null, material_2: null, axis_2: null,
+        session_no: fixNum(body.session_no, null, 1, 60, 'رقم الحصّة'), material_1: null, axis_1: null, material_2: null, axis_2: null,
         guiding_word: null, sermon: null, activity: null, duration_min: null, notes: null,
         rows: {}, recorder: state.user.full_name
       }));
@@ -1736,7 +1768,8 @@ const Murtaqa = (() => {
       const s = await oneOf('sessions', p[1]); if (!s) throw new Error('الحصة غير موجودة');
       if (!okGroup(s.group_id)) throw new Error('هذه الحصة خارج نطاقك');
       const g = groupOf(s.group_id);
-      const members = (await rowsOf('members')).filter(m => m.group_id === s.group_id && m.status === 'نشط')
+      // من سُجّل في الحصّة يبقى في كشفها، وإن انقطع بعدها أو انتقل
+      const members = (await rowsOf('members')).filter(m => (m.group_id === s.group_id && m.status === 'نشط') || s.rows?.[m.id]?.state || s.impact?.[m.id])
         .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
       return { session: { ...s, group_name: g?.name || '—', club_name: g ? clubName(g.club_id) : '—', level: g?.level || null },
         ...(sessionKind(s.session_no) === 'athar' ? await (async () => {
@@ -1745,13 +1778,17 @@ const Murtaqa = (() => {
             month_talks: monthSessions(s, all).map(x => ({ session_no: x.session_no || null, guiding_word: x.guiding_word || null, sermon: x.sermon || null }))
               .filter(x => x.guiding_word || x.sermon) };
         })() : { materials: [], month_talks: [] }),
-        rows: members.map(m => ({ member_id: m.id, full_name: m.full_name, code: m.code, ...(s.rows?.[m.id] || {}) })) };
+        rows: members.map(m => ({ member_id: m.id, full_name: m.full_name, code: m.code, gone: m.status !== 'نشط' ? m.status : m.group_id !== s.group_id ? 'انتقل إلى فوج آخر' : undefined, ...(s.rows?.[m.id] || {}) })) };
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'PUT') {
       const cur0 = await oneOf('sessions', p[1]); if (!cur0) throw new Error('الحصة غير موجودة');
       needWriteIn(okGroup(cur0.group_id));
       const allSes = body.month_label || body.impact || body.impact_set ? await rowsOf('sessions') : [];
-      const memIds = body.impact || body.impact_set ? new Set((await rowsOf('members')).filter(m => m.group_id === cur0.group_id).map(m => m.id)) : null;
+      const memIds = body.impact || body.impact_set ? new Set((await rowsOf('members')).filter(m => m.group_id === cur0.group_id || cur0.rows?.[m.id] || cur0.impact?.[m.id]).map(m => m.id)) : null;
+      if (body.date && body.date !== cur0.date) {
+        fixDone(body.date, 'الحصّة');
+        if ((await rowsOf('sessions')).some(x => x.id !== p[1] && x.group_id === cur0.group_id && x.date === body.date)) throw new Error('للفوج حصّة أخرى مسجَّلة في هذا التاريخ');
+      }
       // على أحدث نسخة في الخادم: المربّي ومساعده يسجّلان الحصّة نفسها من جهازين، فلا يمحو أحدهما عمل الآخر
       await mutate('sessions', p[1], (cur) => {
       if (!cur) throw new Error('حُذفت هذه الحصة من جهاز آخر');
@@ -1769,8 +1806,8 @@ const Murtaqa = (() => {
       const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
       const keep = (k, f = (v) => S(v, 400)) => (has(k) ? f(body[k]) : cur[k]);
       return clean({
-        ...cur, id: undefined, rows,
-        month_label: keep('month_label', v => fixMonth(S(v, 60), allSes.filter(x => x.id !== p[1]).map(x => x.month_label))), session_no: keep('session_no', N),
+        ...cur, id: undefined, rows, date: body.date || cur.date,
+        month_label: keep('month_label', v => fixMonth(S(v, 60), allSes.filter(x => x.id !== p[1]).map(x => x.month_label))), session_no: keep('session_no', v => fixNum(v, cur.session_no, 1, 60, 'رقم الحصّة')),
         material_1: keep('material_1', v => S(v, 200)), axis_1: keep('axis_1', v => S(v, 120)),
         material_2: keep('material_2', v => S(v, 200)), axis_2: keep('axis_2', v => S(v, 120)),
         guiding_word: keep('guiding_word', v => S(v, 2000)), sermon: keep('sermon', v => S(v, 2000)),
@@ -1869,7 +1906,7 @@ const Murtaqa = (() => {
       const id = uid();
       await docOf('tasks', id).set(clean({ kind: 'cell', club_id: cid, group_id: g?.id || null, report_id: rid, period: S(body.period, 80),
         title: S(body.title, 300), note: S(body.note, 1000), assignee_id: S(body.assignee_id, 80), assignee_name: S(body.assignee_name, 120),
-        reason: 'توجيه من ' + state.user.role_label, due: /^\d{4}-\d{2}-\d{2}$/.test(body.due || '') ? body.due : daysAgo(-7),
+        reason: 'توجيه من ' + state.user.role_label, due: fixDue(body.due) || daysAgo(-7),
         status: TASK_OPEN, created: today(), created_by: state.user.full_name }));
       return { ok: true, id };
     }
@@ -1884,7 +1921,7 @@ const Murtaqa = (() => {
         member_id: m.id, member_name: m.full_name, group_id: m.group_id,
         assignee_id: S(body.assignee_id, 80), assignee_name: S(body.assignee_name, 120),
         reason: S(body.reason, 300), note: S(body.note, 1000),
-        due: /^\d{4}-\d{2}-\d{2}$/.test(body.due || '') ? body.due : daysAgo(-7),
+        due: fixDue(body.due) || daysAgo(-7),
         status: TASK_OPEN, created: today(), created_by: state.user.full_name
       }));
       return { ok: true, id };
@@ -1923,7 +1960,7 @@ const Murtaqa = (() => {
       else {
         if (t.status !== TASK_OPEN) throw new Error('هذه المهمّة مغلقة');
         if (S(body.assignee_name)) { next.assignee_name = S(body.assignee_name, 120); next.assignee_id = S(body.assignee_id, 80); }
-        if (/^\d{4}-\d{2}-\d{2}$/.test(body.due || '')) next.due = body.due;
+        if (S(body.due)) next.due = fixDue(body.due, t.due);
         if (Object.prototype.hasOwnProperty.call(body, 'note')) next.note = S(body.note, 1000);
         if ((t.kind === 'cell' || t.kind === 'office') && S(body.title)) next.title = S(body.title, 300);
       }
@@ -2134,14 +2171,14 @@ const Murtaqa = (() => {
       if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
       const gid = String(body.group_id || ''), st = await oneOf('students', String(body.student_id || '')); if (!st) throw new Error('الطالب غير موجود');
       const c = await oneOf('circles', st.circle_id);
-      if (!groupOf(gid)) throw new Error('اختر الفوج');
+      if (!groupOf(gid)) throw new Error('اختر الفوج'); needLive(gid);
       if (!zadWrite(c) || !canManageGroup(gid)) throw new Error('الضمّ إلى الفوج لرئيس النادي ومتابعه والإدارة');
       const old = st.member_id && await oneOf('members', st.member_id);
       if (old && (old.status || 'نشط') === 'نشط') throw new Error('هو في فوج من قبل: ' + (groupOf(old.group_id)?.name || ''));
       // معرّف البطاقة من معرّف الطالب: فلو أُعيد الضمّ بعد انقطاع، أو ضمّه اثنان معًا، لم تُفتح له بطاقتان
       const see = canSeePrivate(gid), mid = st.member_id ? uid() : 'z' + st.id, next = { ...st, member_id: mid, joined: today() };
       delete next.id; delete next.nom; delete next.nom_off;
-      const card = await newMember({ full_name: st.full_name, group_id: gid, notes: S(body.notes, 500), ...(see ? { birth_date: st.birth_date, guardian_phone: st.guardian_phone } : {}) }, see ? { guardian_phone: st.guardian_phone } : {});
+      const card = await newMember({ full_name: st.full_name, group_id: gid, notes: S(body.notes, 500), ...(see ? { birth_date: st.birth_date, guardian_phone: st.guardian_phone } : {}) }, see ? { full_name: st.full_name, guardian_phone: st.guardian_phone, birth_date: st.birth_date } : { full_name: st.full_name });
       await setTogether([{ path: 'members/' + mid, data: card }, { path: 'students/' + st.id, data: clean(next) }]);   // معًا: لا بطاقة بلا ربط
       // ثمّ يُقرأ ما حُفظ فعلًا: فلا يُقال «ضُمّ» إلا وهو في الفوج
       const [m1, s1] = await Promise.all([oneOf('members', mid), oneOf('students', st.id)]).catch(() => []);
@@ -2534,7 +2571,7 @@ const Murtaqa = (() => {
         const t = e.target; if (!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.type === 'search') return;
         if (t.tagName === 'SELECT' && !w.first.has(t)) w.first.set(t, ([...t.options].find(o => o.defaultSelected) || t.options[0])?.value);
         w.touched.add(t);
-        if (!w.trap && winDirty()) { w.trap = true; try { history.pushState({ mqHold: 1 }, ''); } catch { w.trap = false; } }
+        if (!w.trap && winDirty()) w.trap = guard();
       };
       box.addEventListener('input', touch); box.addEventListener('change', touch);
     }
@@ -2549,7 +2586,7 @@ const Murtaqa = (() => {
       };
     });
     if (onOpen) onOpen($('.modal .body', root), close);
-    nameFields(box);
+    nameFields(box); w.trap = guard();   // زرّ الرجوع يغلق النافذة، ولا يغادر الصفحة
     return close;
   }
 
@@ -2674,7 +2711,8 @@ const Murtaqa = (() => {
     state.scale = Array.isArray(ward?.scale) && ward.scale.length >= 2 ? ward.scale : SCALE_DEFAULT;
     state.hijri = hjAdj(ward?.hijri);
   }
-  const groupOptions = () => state.groups.map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }));
+  // قوائم الإضافة: الأفواج العاملة، ومعها فوج السجلّ المفتوح إن كان متوقّفًا
+  const groupOptions = (cur) => state.groups.filter(g => !groupOff(g) || g.id === cur).map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }));
   // والمحور المسجَّل من قبل يبقى خيارًا وإن حُذف من القائمة، فلا يمحوه حفظ الحصة
   const axisOptions = (cur) => [{ v: '', t: '—' }, ...state.axes.map(a => ({ v: a.name, t: a.name })),
     ...(cur && !state.axes.some(a => a.name === cur) ? [{ v: cur, t: cur + ' (ليس في القائمة)' }] : [])];
@@ -2728,7 +2766,7 @@ const Murtaqa = (() => {
     const h = held = { n: 0, save, back, trap: false };
     return {
       touch() { h.n++; paint(true);
-        if (!h.trap && held === h) { h.trap = true; try { history.pushState({ mqHold: 1 }, ''); } catch { h.trap = false; } } },
+        if (!h.trap && held === h) h.trap = guard(); },
       count: () => h.n,
       clean(n) { if (n === undefined || n === h.n) { h.n = 0; paint(false); } }
     };
@@ -2748,25 +2786,59 @@ const Murtaqa = (() => {
     root.querySelector('[data-s]').focus();
   }
   addEventListener('beforeunload', (e) => { if (unsaved() || winDirty()) { e.preventDefault(); e.returnValue = ''; } });
-  addEventListener('popstate', () => {
+  /* زرّ الرجوع: كلّ صفحة خطوة في سجلّ التصفّح، تحمل اسمها وعمقها وصاحبها. فالرجوع يعود صفحةً واحدة، وتحديث المتصفّح يبقى في الصفحة نفسها.
+     وخطوة mqHold فوق الصفحة تحرس ما لم يُحفظ. */
+  const pageOwner = () => (state.myId || '') + '|' + (window.MurtaqaCloud?.orgKey?.() || '');
+  const here = (n) => ({ mq: { v: state.view, a: state.arg, n, o: pageOwner() } });
+  const samePage = (q) => !!q && q.v === state.view && (q.a ?? null) === (state.arg ?? null);
+  let depth = 0;
+  const mark = () => { const st = here(depth); st.mq.y = Math.round(scrollY); return st; };
+  // خطوة حراسة واحدة فوق الصفحة لا أكثر؛ وتحمل اسم صفحتها، فيبقى التحديث في مكانه
+  function guard() { if (!state.ready) return false; if (history.state?.mqHold) return true;
+    try { const st = mark(); history.replaceState(st, ''); history.pushState({ mqHold: 1, at: st.mq }, ''); return true; } catch { return false; } }
+  const step = (rep) => { try { if (rep) history.replaceState(here(depth), ''); else history.pushState(here(++depth), ''); } catch { /* لا شيء */ } };
+  function firstStep() {
+    const q = history.state?.mq || history.state?.at;
+    if (q && samePage(q) && q.o === pageOwner()) { depth = q.n || 0; return; }
+    depth = 0;
+    // فُتح على غير الرئيسيّة (إشعار): الرجوع يمرّ بالرئيسيّة قبل الخروج
+    if (state.view !== 'hub') { const v = state.view, a = state.arg; state.view = 'hub'; state.arg = null; step(true); state.view = v; state.arg = a; step(); } else step(true);
+  }
+  addEventListener('popstate', (e) => {
+    const q = e.state?.mq, box = $$('.modal-bg').find(x => x.id !== 'leave-ask' && !x.closest('#modal-root'));
+    // نافذة مفتوحة: الرجوع يغلقها هي، وتبقى الصفحة
+    const stay = () => { if (!samePage(q)) step(); };
+    if (state.ready && !asking && !win?.asking) {
+      if (box) { $('[data-n]', box)?.click(); return stay(); }
+      if ($('.more-sheet')) { closeMore(); return stay(); }
+      if ($('#modal-root')?.innerHTML && !winDirty()) { if (win) win.trap = false; $('#modal-root').innerHTML = ''; return stay(); }
+    }
     if (win && win.trap && win.body.isConnected) {
       win.trap = false;
       if (!winDirty()) return win.close();
-      try { history.pushState({ mqHold: 1 }, ''); win.trap = true; } catch { /* لا شيء */ }
+      win.trap = guard();
       return askClose();
     }
-    if (!held || !held.trap) return;
-    held.trap = false;
-    if (!held.n) return;
-    try { history.pushState({ mqHold: 1 }, ''); held.trap = true; } catch { /* لا شيء */ }
+    if (!held?.n) {
+      if (held) held.trap = false;
+      if (!state.ready || !q) return;
+      if (samePage(q)) return history.back();   // كانت فوقها خطوة حراسة انتهى أمرها
+      depth = q.n || 0; state.view = q.v; state.arg = q.a ?? null; const y = q.y || 0;
+      return void render().then(() => { if (samePage(q)) window.scrollTo({ top: y }); });
+    }
+    held.trap = guard();
     const back = held.back;
-    askLeave(() => go(allowedViews().includes(back) ? back : 'hub'));
+    askLeave(() => { if (depth > 0) return history.go(-2); go(allowedViews().includes(back) ? back : 'hub'); });
   });
 
-  function go(view, arg) {
-    if (unsaved()) return askLeave(() => go(view, arg));
+  function go(view, arg, rep) {
+    if (unsaved()) return askLeave(() => go(view, arg, rep));
     if (!allowedViews().includes(view)) { toast('هذا خارج نطاق صلاحيتك', 'err'); view = 'hub'; arg = null; }
-    state.view = view; state.arg = arg ?? null; window.scrollTo({ top: 0 }); render();
+    const hold = !!history.state?.mqHold, same = samePage({ v: view, a: arg ?? null });
+    if (!hold && !same && !rep) try { history.replaceState(mark(), ''); } catch { /* لا شيء */ }
+    state.view = view; state.arg = arg ?? null;
+    if (!same) { if (hold && !rep) depth++; step(hold || rep); }
+    window.scrollTo({ top: 0 }); return render();
   }
 
   function allowedViews() {
@@ -2896,7 +2968,7 @@ const Murtaqa = (() => {
     $('[data-about]', d).onclick = () => { closeMore(); go('about'); };
     $('[data-mq-org]', d)?.addEventListener('click', () => { closeMore(); window.MurtaqaCloud?.accountSheet?.(); });
     d.onclick = (e) => { if (e.target === d) closeMore(); };
-    document.body.appendChild(d);
+    document.body.appendChild(d); guard();
     document.addEventListener('keydown', escMore);
     paintTheme();
     requestAnimationFrame(() => d.classList.add('on'));
@@ -3351,9 +3423,12 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     // فتح صفحة بعينها من رابط (مثل الضغط على إشعار): ?v=access
     try {
       const qv = new URLSearchParams(location.search).get('v');
+      const was = history.state?.mq || history.state?.at;
       if (qv) { state.view = qv; history.replaceState(null, '', location.pathname + location.hash); }
+      else if (was && was.o === pageOwner()) { state.view = was.v; state.arg = was.a ?? null; }
     } catch { /* لا شيء */ }
-    if (!routes[state.view] || !allowedViews().includes(state.view)) state.view = 'hub';
+    if (!routes[state.view] || !allowedViews().includes(state.view)) { state.view = 'hub'; state.arg = null; }
+    firstStep();
     await render();
     if (state.admin) setInterval(() => { if (document.visibilityState === 'visible') refreshBadge(); }, 90000);
     if (state.admin && state.writable && !window.MurtaqaCloud) setTimeout(autoSync, 800);
@@ -3379,5 +3454,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, groupOff, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo,  softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

@@ -537,7 +537,7 @@
   /* ---------- الإقلاع ---------- */
   async function start() {
     if (!auth) { const w = codeWait(); if (!w) return loginScreen();
-      if (w.q && !location.search) history.replaceState(null, '', location.pathname + w.q);
+      if (w.q && !location.search) history.replaceState(history.state, '', location.pathname + w.q);
       return codeScreen(w.kind, w.email, w.at); }
     // تحقّق من الجلسة عند الإقلاع (ومن تحديث بيانات الحساب)، ولا نعطّل العمل دون اتّصال
     if (navigator.onLine !== false) {
@@ -564,7 +564,7 @@
       const q = new URLSearchParams(location.search), j = q.get('join'), st = q.get('seat');
       if (j) sessionStorage.setItem(JOIN_KEY, j);
       if (st) sessionStorage.setItem(SEAT_KEY, st);
-      if (j || st) { q.delete('join'); q.delete('seat'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+      if (j || st) { q.delete('join'); q.delete('seat'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
     } catch { /* لا شيء */ }
     try { orgs = await readThrough('orgs', () => rpc('murtaqa_start')) || []; } catch { orgs = []; }
     // رابط مقعد: ?seat=المنظومة.الرمز — يُربط الحساب بمقعده في الفوج مباشرة
@@ -904,7 +904,7 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
+  window.MurtaqaCloud = { orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
   addEventListener('DOMContentLoaded', async () => {
     if (!configured) {
