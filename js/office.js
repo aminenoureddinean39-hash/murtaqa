@@ -588,7 +588,7 @@
     const read = () => {
       const f = $('#mform', view);
       const agenda = $$('[data-ag]', f).map(tr => M.clean({ id: tr.dataset.ag, t: O.S($('[name=ag_t]', tr).value, 300), owner: O.S($('[name=ag_o]', tr).value, 120),
-        mins: +$('[name=ag_m]', tr).value || null, notes: O.S($('[name=ag_n]', tr).value, 3000) })).filter(a => a.t);
+        mins: $('[name=ag_m]', tr).value.trim() || null, notes: O.S($('[name=ag_n]', tr).value, 3000) })).filter(a => a.t);
       const att = {}; $$('[name=att]', f).forEach(s => { if (s.value) att[s.dataset.k] = s.value; });
       const decisions = $$('[data-dc]', f).map(tr => {
         const old = (m.decisions || []).find(d => d.id === tr.dataset.dc) || { id: tr.dataset.dc };
@@ -601,6 +601,9 @@
     };
     const save = async (patch = {}) => {
       const r = read(), next = { ...m, ...r, ...patch }; delete next.id;
+      for (const x of next.agenda) x.mins = M.fixNum(x.mins, null, 1, 600, `مدّة «${x.t}» بالدقائق`);
+      if (next.status !== STATUS.PLAN && next.date > today()) throw new Error(`موعد الاجتماع ${O.dLong(next.date)} لم يحن. إن قُدّم فغيّر تاريخه من «بيانات الاجتماع»`);
+      if (next.next_date && next.next_date !== base.next_date && next.next_date <= next.date) throw new Error('موعد الاجتماع القادم قبل هذا الاجتماع أو في يومه. راجع التاريخ.');
       const now = await M.oneOf('meetings', m.id);   // قبل إنشاء أيّ مهمّة
       if (!now) throw new Error('حُذف هذا الاجتماع من جهاز آخر'); if (now.status !== base.status) throw new Error(M.MOVED);
       // اسمٌ وضعه التطبيق ولم يلمسه أحد لا يغلب ما كتبه غيره
@@ -632,7 +635,7 @@
       $('[data-allp]', view).onclick = () => { $$('[name=att]', view).forEach(s => { if (!s.value) s.value = 'حاضر'; }); keep.touch(); };
       $('[data-msave]', view).onclick = async () => { await save(); toast('حُفظ الاجتماع'); M.render(); };
       const hb = $('[data-mheld]', view);
-      if (hb) hb.onclick = async () => { const r = read(); if (!Object.keys(r.att).length) return toast('سجّل الحضور أوّلًا', 'err');
+      if (hb) hb.onclick = async () => { const r = read(); if (m.date > today()) return toast(`موعد الاجتماع ${O.dLong(m.date)} لم يحن. إن قُدّم فغيّر تاريخه من «بيانات الاجتماع»`, 'err'); if (!Object.keys(r.att).length) return toast('سجّل الحضور أوّلًا', 'err');
         const orphan = r.decisions.filter(d => !d.task_id && !d.owner_name).map(d => `«${d.t}»`);
         if (orphan.length && !(await M.confirmBox(`${orphan.length === 1 ? 'قرار بلا مسؤول' : 'قرارات بلا مسؤول'}: ${orphan.join('، ')}. لن ${orphan.length === 1 ? 'يصير مهمّة، ولن يتابعه' : 'تصير مهامّ، ولن يتابعها'} أحد. أتسجّل الانعقاد على هذه الحال؟`))) return;
         const n = await save({ status: STATUS.HELD }); const k = n.decisions.filter(d => d.task_id).length;
@@ -1015,8 +1018,8 @@
             gphone: tr.dataset.pid ? null : O.S($('[name=pt_ph]', tr)?.value, 40), team: O.S($('[name=pt_t]', tr)?.value, 60) });
         }).filter(p => p.name);
         out.staff = $$('[data-sf]', f).map(tr => M.clean({ name: O.S($('[name=sf_n]', tr)?.value, 120), role: O.S($('[name=sf_r]', tr)?.value, 60), phone: O.S($('[name=sf_p]', tr)?.value, 40) })).filter(x => x.name);
-        out.program = $$('[data-pg]', f).map(tr => M.clean({ day: +($('[name=pg_d]', tr)?.value || 1), time: O.T($('[name=pg_h]', tr)?.value) || O.S($('[name=pg_h]', tr)?.value, 12), t: O.S($('[name=pg_t]', tr)?.value, 200), who: O.S($('[name=pg_w]', tr)?.value, 120) })).filter(x => x.t);
-        Object.assign(out, { gather_place: O.S(v.gather_place, 200), gather_time: O.S(v.gather_time, 20), return_time: O.S(v.return_time, 20), transport: O.S(v.transport, 300), packing: O.lines(v.packing, 40) });
+        out.program = $$('[data-pg]', f).map(tr => M.clean({ day: +($('[name=pg_d]', tr)?.value || 1), time: O.S($('[name=pg_h]', tr)?.value, 40), t: O.S($('[name=pg_t]', tr)?.value, 200), who: O.S($('[name=pg_w]', tr)?.value, 120) })).filter(x => x.t);
+        Object.assign(out, { gather_place: O.S(v.gather_place, 200), gather_time: O.S(v.gather_time, 40), return_time: O.S(v.return_time, 40), transport: O.S(v.transport, 300), packing: O.lines(v.packing, 40) });
       }
       if (evalOn) out.eval = M.clean({ actual: +v.ev_actual || null, rating: O.S(v.ev_rating, 20), good: O.S(v.ev_good, 3000), bad: O.S(v.ev_bad, 3000), rec: O.S(v.ev_rec, 3000),
         goals: (a.goals || []).map((_, i) => v['ev_g' + i] || null) });
@@ -1059,8 +1062,20 @@
     let base = read(); if (base.eval && !a.eval?.actual) base.eval.actual = null;   // عدد الحاضرين المقترح من التعداد يُحفظ مع أوّل حفظ
     const latest = (fn) => M.mutate('activities', a.id, (cur) => { if (!cur) throw new Error('حُذف هذا النشاط من جهاز آخر'); const n = fn(cur); delete n.id; return M.clean({ ...n, updated: today(), updated_by: O.me() }); });
     // patch: ما يُزاد على البطاقة، أو دالّة تُرجعه من أحدث نسخة. ومع تغيير الحال يُشترط ألّا يكون غيرك قد غيّرها قبلك
+    // ما كُتب جديدًا يُراجع: الأعداد والهواتف والأوقات. وما كان في البطاقة من قبل لا يمنع الحفظ
+    const review = (n) => {
+      const was = (k, f) => new Set((base[k] || []).map(x => x[f]).filter(Boolean));
+      n.expected = M.fixNum(n.expected, base.expected, 1, 100000, 'العدد المتوقّع');
+      if (n.eval) { n.eval.actual = M.fixNum(n.eval.actual, base.eval?.actual, 0, 100000, 'عدد الحاضرين فعلًا') ?? undefined; n.eval = M.clean(n.eval); }
+      for (const [k, f, t] of [['participants', 'gphone', 'هاتف وليّ'], ['staff', 'phone', 'هاتف']]) { const old = was(k, f);
+        for (const x of n[k] || []) if (x[f] && !old.has(x[f])) try { x[f] = M.fixPhone(x[f]); } catch (e) { throw new Error(`${t} «${x.name}»: ${e.message}`); } }
+      const old = was('program', 'time');
+      for (const x of n.program || []) if (x.time && !old.has(x.time)) try { x.time = M.fixTime(x.time); } catch (e) { throw new Error(`برنامج «${x.t}»: ${e.message}`); }
+      for (const [k, t] of [['gather_time', 'وقت الانطلاق'], ['return_time', 'وقت العودة']]) if (n[k] && n[k] !== base[k]) try { n[k] = M.fixTime(n[k]); } catch (e) { throw new Error(`${t}: ${e.message}`); }
+      return n;
+    };
     const save = async (patch = {}, mut = null) => {
-      const now = read();
+      const now = review(read());
       const n = await latest((cur) => {
         let x = mergeCard(cur, base, now);
         if (mut) { const m = JSON.parse(J(now)); mut(m); x = mergeCard(x, now, m); }
@@ -1636,11 +1651,18 @@
     const sb = $('[data-dsched]', view);
     if (sb) sb.onclick = () => {
       const rowsHtml = (xs) => xs.map((s, i) => `<div class="row d-slot">${select('اليوم', 'sd_' + i, DAYS, s.day || 'السبت')}${field('من', 'sf_' + i, { type: 'time', value: s.from || '' })}${field('إلى', 'st_' + i, { type: 'time', value: s.to || '' })}
-        ${select('المداوم', 'sw_' + i, [{ v: '', t: '—' }, ...O.peopleOf(off).map(p => ({ v: p.name, t: p.name })), ...(s.who && !O.peopleOf(off).some(p => p.name === s.who) ? [{ v: s.who, t: s.who }] : [])], s.who || '')}</div>`).join('');
+        ${select('المداوم', 'sw_' + i, [{ v: '', t: '—' }, ...O.peopleOf(off).map(p => ({ v: p.name, t: p.name })), ...(s.who && !O.peopleOf(off).some(p => p.name === s.who) ? [{ v: s.who, t: s.who }] : [])], s.who || '')}
+        <button type="button" class="btn-link bad d-del" data-dsdel="${i}" aria-label="حذف الفترة ${i + 1}">حذف الفترة</button></div>`).join('') || '<p class="muted">لا فترات. أضف فترة، أو احفظ ليبقى الجدول فارغًا.</p>';
       let xs = slots.length ? slots.map(x => ({ ...x })) : [{}];
       modal({ title: 'جدول المداومة', wide: true, body: `<div id="dslots">${rowsHtml(xs)}</div><button type="button" class="btn-2 btn-s" data-dsadd>${icon('plus')} فترة</button>`,
-        onOpen: (b) => { $('[data-dsadd]', b).onclick = () => { xs = read(b); xs.push({}); $('#dslots', b).innerHTML = rowsHtml(xs); }; },
-        actions: [{ label: 'حفظ', run: async (b) => { const duty = read(b).filter(s => s.who || s.from);
+        onOpen: (b) => { const draw = () => { $('#dslots', b).innerHTML = rowsHtml(xs); wire(); };
+          const wire = () => $$('[data-dsdel]', b).forEach(x => x.onclick = () => { xs = read(b); xs.splice(+x.dataset.dsdel, 1); draw(); });
+          $('[data-dsadd]', b).onclick = () => { xs = read(b); xs.push({}); draw(); }; wire(); },
+        actions: [{ label: 'حفظ', run: async (b) => { const duty = read(b).filter(s => s.who || s.from || s.to), end = (s) => s.to === '00:00' ? '24:00' : s.to;
+          for (const s of duty) { const t = `${s.day}${s.who ? '، ' + s.who : ''}`;
+            if (!s.from || !s.to) throw new Error(`${t}: اكتب بداية الفترة ونهايتها.`);
+            if (end(s) <= s.from) throw new Error(`${t}: نهاية الفترة (${s.to}) قبل بدايتها (${s.from}).`);
+            if (s.who && duty.some(x => x !== s && x.who === s.who && x.day === s.day && x.from < end(s) && s.from < end(x))) throw new Error(`${t}: له فترتان متداخلتان في اليوم نفسه.`); }
           const cur = { ...cfg }; delete cur.id; await M.docOf('office_cfg', cid).set(M.clean({ ...cur, duty })); toast('حُفظ الجدول'); M.render(); } }] });
       function read(b) { return xs.map((_, i) => M.clean({ day: $(`[name=sd_${i}]`, b)?.value, from: O.T($(`[name=sf_${i}]`, b)?.value), to: O.T($(`[name=st_${i}]`, b)?.value), who: O.S($(`[name=sw_${i}]`, b)?.value, 120) })); }
     };

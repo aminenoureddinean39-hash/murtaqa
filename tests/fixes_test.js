@@ -207,6 +207,61 @@ async function as(br, access, fn) {
     await go('group', 'g1'); await pg.reload(); await pg.waitForFunction(() => typeof Murtaqa !== 'undefined' && Murtaqa.state.ready); await pg.waitForTimeout(400); ok(await at() === 'group:g1', 'التحديث يبقى في الصفحة نفسها ← ' + await at());
     await back(); ok(await at() === 'members:', 'والرجوع بعده يعمل ← ' + await at());
   });
+  console.log('الحلقات والنزول والاجتماعات والأنشطة والمداومة:');
+  await as(br, { role: 'admin', roles: ['admin'], name: 'المدير', status: 'active' }, async (T, pg) => {
+    const no = async (code, m, re) => { const r = await T(code); ok(!r.ok && (!re || re.test(r.e)), m + ' ← ' + (r.e || 'قُبل!')); }, yes = async (code, m) => { const r = await T(code); ok(r.ok, m + (r.e ? ' ← ' + r.e : '')); return r.v; };
+    const go = async (v, a) => { await pg.evaluate(([v, a]) => { document.querySelector('#modal-root').innerHTML = ''; return Murtaqa.go(v, a); }, [v, a]); await pg.waitForTimeout(250); };
+    await T(`const s = (c, d) => M.docOf(c, d.id).set(Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'id')));
+      await s('circles', { id: 'k1', name: 'حلقة الفجر', club_id: 'c1', riwaya: 'ورش', status: 'نشطة' }); await s('circles', { id: 'k2', name: 'حلقة العصر', club_id: 'c1', riwaya: 'حفص', status: 'نشطة' }); await s('circles', { id: 'k3', name: 'حلقة قديمة', club_id: 'c1', riwaya: 'ورش', status: 'متوقّفة' });
+      await s('students', { id: 't1', full_name: 'سالم بن عمر', circle_id: 'k1', status: 'نشط' }); await s('students', { id: 't2', full_name: 'هاني سعيد', circle_id: 'k1', status: 'نشط' });
+      await s('circle_sessions', { id: 'z1', circle_id: 'k1', date: M.daysAgo(5), rows: { t1: { state: 'حاضر', hifz: [2, 1, 2, 285], grade: 'ممتاز', note: 'سرّ المعلّم' }, t2: { state: 'حاضر', hifz: [114, 1, 112, 4], grade: 'ممتاز' } } }); await s('circle_sessions', { id: 'z2', circle_id: 'k1', date: M.daysAgo(2), rows: {} })`);
+    const st = async (id) => (await T(`return api.get('/zad/student/${id}')`)).v;
+    // محفوظ الطالب ينتقل معه، ولو إلى حلقة برواية أخرى
+    const b0 = await st('t1'); await yes(`const s = await M.oneOf('students', 't1'); await api.put('/students/t1', { ...s, circle_id: 'k2' })`, 'نقل الطالب إلى حلقة أخرى');
+    const b1 = await st('t1'); ok(b1.summary.quarters === b0.summary.quarters && b1.summary.quarters > 15 && b1.surahs[0].got === 286 && b1.surahs[0].n === 286 && b1.history.length === 1 && b1.summary.present === 1, 'انتقل محفوظه وحضوره: ' + b0.summary.text + ' ← ' + b1.summary.text);
+    ok(/سورة البقرة كاملة/.test(b1.history[0].hifz), 'وسجلّه كما كُتب: ' + b1.history[0].hifz);
+    const past = (await T(`return (await M.oneOf('students', 't1')).past`)).v; ok(past.length === 1 && past[0].rw === 'ورش' && !JSON.stringify(past).includes('سرّ'), 'ونسخته في بطاقته، بلا ملاحظة معلّمه السابق');
+    ok((await T(`await M.docOf('circle_sessions', 'zx').set((({ id, ...x }) => x)(await M.oneOf('circle_sessions', 'z1'))); await M.docOf('circle_sessions', 'z1').delete(); await M.docOf('circle_sessions', 'zx').delete(); return (await api.get('/zad/student/t1')).summary.quarters`)).v === b0.summary.quarters, 'ومن لا يرى جلسات حلقته الأولى يرى محفوظه');
+    await no(`return api.del('/students/t1')`, 'ولا يُحذف وله سجلّ سابق'); await yes(`const s = await M.oneOf('students', 't1'); await api.put('/students/t1', { ...s, circle_id: 'k1' })`, 'والعودة إلى الأولى'); ok((await st('t1')).summary.text === b0.summary.text, 'بلا نقص ولا تكرار');
+    await T(`await M.docOf('circle_sessions', 'z1').set({ circle_id: 'k1', date: M.daysAgo(5), rows: { t1: { state: 'حاضر', hifz: [2, 1, 2, 285], grade: 'ممتاز' }, t2: { state: 'حاضر', hifz: [114, 1, 112, 4], grade: 'ممتاز' } } }); const s = await M.oneOf('students', 't1'); await api.put('/students/t1', { ...s, circle_id: 'k2' })`);
+    await go('zad_session', 'z1'); ok(/سالم بن عمر\s*نُقل إلى حلقة أخرى/.test(await pg.innerText('#view')), 'ويبقى اسمه في جلسته القديمة');
+    // من الناس إلى الإخلاص: ثلاث سور كاملة
+    ok((await st('t2')).surahs.filter(x => x.got === x.n).map(x => x.s).join() === '112,113,114', 'حفظ من الناس إلى الإخلاص: ثلاث سور كاملة ← ' + JSON.stringify((await st('t2')).surahs));
+    const put = (r) => `return api.put('/zad/session/z2', { rows: [{ student_id: 't2', name: 'هاني', ${r} }] })`;
+    await no(put(`state: 'غائب', rev: [2, 1, 2, 20]`), 'مراجعة لغائب', /غائب/); await no(put(`state: 'حاضر', hifz: [2, 20, 2, 1]`), 'نطاق مقلوب', /مقلوب/); await yes(put(`state: 'حاضر', hifz: [114, 1, 113, 5], rev: [2, 1, 2, 20]`), 'والصاعد في السور القصار مقبول');
+    // المتوقّفة والمكرّر
+    await no(`return api.post('/circle_sessions', { circle_id: 'k3', date: M.today() })`, 'جلسة لحلقة متوقّفة', /متوقّفة/); await no(`return api.post('/students', { circle_id: 'k3', full_name: 'زيد عمر' })`, 'طالب في حلقة متوقّفة', /متوقّفة/); await no(`const s = await M.oneOf('students', 't2'); return api.put('/students/t2', { ...s, circle_id: 'k3' })`, 'ونقل إليها', /متوقّفة/);
+    await no(`return api.post('/circles', { name: 'الفجر', club_id: 'c1' })`, 'حلقة مكرّرة'); await no(`return api.post('/students', { circle_id: 'k1', full_name: 'هاني سعيد' })`, 'طالب مكرّر'); await no(`return api.post('/students', { circle_id: 'k2', full_name: 'هاني سعيد' })`, 'وطالب في حلقة أخرى', /غيّر حلقته/); await yes(`return api.post('/students', { circle_id: 'k2', full_name: 'هاني سعيد', same_ok: 1 })`, 'ويُقبل إن كان غيره');
+    await yes(`const s = await M.oneOf('students', 't2'); await api.put('/students/t2', { ...s, notes: 'س' })`, 'وتعديل الطالب نفسه لا يُمنع');
+    await yes(`await api.post('/trainees', { full_name: 'زيد عمر', club_id: 'c1', cohort: 'فوج السبت' })`, 'متكوّن'); await no(`return api.post('/trainees', { full_name: 'زيد عمر', club_id: 'c1', cohort: 'فوج السبت' })`, 'متكوّن مكرّر');
+    ok((await T(`const a = await api.post('/lessons', { title: 'لقاء', date: M.today() }), b = await api.post('/lessons', { title: 'لقاء', date: M.today() }); return a.id === b.id && b.existed`)).v, 'ولقاء المدرسة يُفتح ولا يُكرَّر');
+    await yes(`return api.post('/staff', { name: 'خالد سعيد', group_id: 'g1' })`, 'مربٍّ'); await no(`return api.post('/staff', { name: 'خالد سعيد', group_id: 'g1' })`, 'مربٍّ مكرّر');
+    await go('zad'); await pg.click('[data-mt=students]'); await pg.waitForTimeout(250); await pg.click('[data-add]'); await pg.fill('.modal [name=full_name]', 'هاني سعيد'); await pg.selectOption('.modal [name=circle_id]', 'k1'); await pg.click('.modal .foot button >> nth=0'); await pg.waitForSelector('[data-n]'); await pg.click('[data-n]'); await pg.waitForTimeout(150);
+    ok(await pg.inputValue('.modal [name=full_name]') === 'هاني سعيد', 'التراجع عن الاسم المكرّر يبقي النافذة');
+    // المتابعات والمهامّ والنزول
+    for (const d of ['2099-01-01', 'abc', '2025-02-30']) await no(`return api.post('/members/m1/followups', { content: 'س', date: '${d}' })`, 'متابعة بتاريخ ' + d);
+    await no(`return api.post('/members/zz/followups', { content: 'س' })`, 'متابعة لمن لا وجود له'); await yes(`return api.post('/members/m1/followups', { content: 'س' })`, 'ومتابعة اليوم');
+    await T(`await M.docOf('tasks', 'tk').set({ member_id: 'm1', group_id: 'g1', status: M.TASK_OPEN, assignee_name: 'س', created: M.daysAgo(3) })`); await no(`return api.post('/tasks/tk/close', { content: 'س', date: '2099-01-01' })`, 'إغلاق مهمّة بيوم لم يأتِ'); await yes(`return api.post('/tasks/tk/close', { content: 'س', date: M.today() })`, 'وإغلاقها اليوم');
+    const V = (x) => `return api.post('/visits', { group_id: 'g1', date: M.today(), scores: Object.fromEntries(M.VISIT_SECTIONS.flatMap(s => s.items.map(i => [s.k + '.' + i.k, 3]))), ${x} })`;
+    await no(V(`date: '2099-01-01'`), 'نزول لم يأتِ'); await no(V(`start: '18:00', end: '09:00'`), 'نهاية قبل البداية'); await no(V(`present: 50, enrolled: 5`), 'حاضرون أكثر من المسجّلين'); await no(V(`present: -4`), 'حضور سالب'); await yes(V(`start: '16:00', end: '17:30', present: 5, enrolled: 9`), 'ونزول صحيح');
+    // الاجتماع
+    const S = (c, id, d) => T(`await M.docOf('${c}', '${id}').set({ ...${JSON.stringify(d)}${d.date === 0 ? ', date: M.daysAgo(-9)' : ''} })`);
+    const mt = { club_id: 'c1', kind: 'اجتماع دوري', status: 'مبرمج', agenda: [{ id: 'a', t: 'بند' }], invitees: [{ key: 'n:س', name: 'س' }], att: { 'n:س': 'حاضر' }, decisions: [] };
+    await S('meetings', 'mt', { ...mt, date: 0 }); await go('meeting', 'mt'); await pg.click('[data-mheld]'); await pg.waitForTimeout(300); ok((await T(`return (await M.oneOf('meetings', 'mt')).status`)).v === 'مبرمج' && /لم يحن/.test(await pg.innerText('body')), 'اجتماع لم يأتِ لا يُسجَّل انعقاده');
+    await pg.fill('[name=ag_m]', '-5'); await pg.click('[data-msave]'); await pg.waitForTimeout(250); ok(/مدّة «بند»/.test(await pg.innerText('body')), 'مدّة سالبة'); await pg.fill('[name=ag_m]', '15'); await pg.fill('[name=next_date]', '2020-01-01'); await pg.click('[data-msave]'); await pg.waitForTimeout(250); ok(/الاجتماع القادم قبل/.test(await pg.innerText('body')), 'والقادم قبل الحاليّ');
+    await pg.fill('[name=next_date]', ''); await pg.click('[data-msave]'); await pg.waitForTimeout(400); ok((await T(`return (await M.oneOf('meetings', 'mt')).agenda[0].mins`)).v === 15, 'والصحيح يُحفظ');
+    // النشاط
+    await S('activities', 'av', { club_id: 'c1', project: 'awtad', kind: 'رحلة', title: 'رحلة', start: '2026-12-01', end: '2026-12-01', status: 'معتمد', participants: [{ k: 'x', name: 'أنس', state: 'مؤكَّد', gphone: 'قديم' }], staff: [{ name: 'عمر', role: 'مرافق' }], program: [{ day: 1, t: 'سير' }], goals: [] });
+    await go('activity', 'av'); const bad = async (sel, v, re, good) => { await pg.fill(sel, v); await pg.click('[data-asave]'); await pg.waitForTimeout(200); ok(re.test(await pg.innerText('body')), `بطاقة النشاط ترفض «${v}»`); await pg.fill(sel, good); };
+    await bad('[name=expected]', '-7', /العدد المتوقّع: اكتب/, '20'); await bad('[name=sf_p]', 'abc', /هاتف «عمر»/, '0550123456'); await bad('[name=pg_h]', '99:99', /برنامج «سير»/, '8'); await bad('[name=gather_time]', '25:70', /وقت الانطلاق/, '7:30');
+    await pg.click('[data-asave]'); await pg.waitForTimeout(400); const av = (await T(`return M.oneOf('activities', 'av')`)).v; ok(av.expected === 20 && av.staff[0].phone === '0550123456' && av.program[0].time === '08:00' && av.gather_time === '07:30' && av.participants[0].gphone === 'قديم', 'والصحيح يُحفظ مرتّبًا، والقديم لا يمنع ← ' + JSON.stringify([av.expected, av.staff[0].phone, av.program[0].time, av.gather_time]));
+    // المداومة
+    await go('duty'); await pg.click('[data-dsched]'); await pg.waitForTimeout(150); const sv = async () => { await pg.click('.modal .foot button >> nth=0'); await pg.waitForTimeout(250); return pg.innerText('body'); };
+    await pg.fill('[name=sf_0]', '17:00'); ok(/ونهايتها/.test(await sv()), 'فترة بلا نهاية'); await pg.fill('[name=st_0]', '09:00'); ok(/قبل بدايتها/.test(await sv()), 'فترة مقلوبة'); await pg.fill('[name=st_0]', '19:00');
+    await pg.click('[data-dsadd]'); await pg.fill('[name=sf_1]', '20:00'); await pg.fill('[name=st_1]', '00:00'); await pg.click('[data-dsdel="0"]'); ok(await pg.inputValue('[name=sf_0]') === '20:00' && !(await pg.$('[name=sf_1]')), 'وحذف فترة بزرّ'); await sv();
+    ok((await T(`return (await M.oneOf('office_cfg', 'c1')).duty.length`)).v === 1, 'وحُفظ الجدول');
+    await pg.setViewportSize({ width: 320, height: 700 }); for (const r of ['zad', 'reports', 'dashboard', 'members']) { await go(r); ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'لا تجاوز في الشاشة الضيّقة: ' + r); }
+  });
   await br.close(); srv.close();
   console.log(fails ? `FAIL ${fails}` : 'ERRORS: none'); process.exit(fails ? 1 : 0);
 })();
