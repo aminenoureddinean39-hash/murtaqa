@@ -1583,6 +1583,25 @@
     if (M.allowedViews().includes('tg')) M.go('tg');
   };
 
+  // من «هذه سبيلي»: مادّة تُرسَل إلى صفحة الإعلام فكرةً، ولا يُتابَع هناك حالها
+  const sabClubs = () => O.clubsMine().filter(c => O.canTg(c.id) || (M.MEDIA && O.live() && O.mine(c.id) && M.has('sabili_lead')));
+  M.hooks.sabiliCan = () => sabClubs().length > 0;
+  M.hooks.tgFromSabili = () => {
+    const cs = sabClubs(), cur = O.curClub();
+    modal({ title: 'إلى الإعلام', body: `<p class="muted" style="margin-top:0">تصل المادّة إلى صفحة «الإعلام»، وهناك تُصاغ وتُنشر.</p>
+      ${field('العنوان', 'title', { required: true })}
+      ${cs.length > 1 ? select('النادي', 'club_id', cs.map(c => ({ v: c.id, t: c.name })), cs.some(c => c.id === cur) ? cur : cs[0].id) : ''}
+      <div class="field"><label for="f_text">النصّ، أو ما تريد نشره</label><textarea id="f_text" name="text" style="min-height:8rem"></textarea></div>
+      <label class="chip"><input type="checkbox" name="photos" style="width:auto;margin-inline-end:.3rem">فيه صور أو مقاطع لأشخاص</label>`,
+      actions: [{ label: 'إرسال', run: async (b) => {
+        const v = vals(b), cid = cs.length > 1 ? v.club_id : cs[0].id, title = O.S(v.title, 200); if (!title) throw new Error('اكتب عنوان المادّة');
+        if ((await M.rowsOf('tg_posts')).some(p => p.club_id === cid && p.src === 'sabili' && p.status !== 'منشور' && M.nmKey(p.title) === M.nmKey(title))) throw new Error('أُرسلت مادّة بهذا العنوان من قبل، وهي في صفحة الإعلام');
+        await M.docOf('tg_posts', M.uid()).set(M.clean({ club_id: cid, title, kind: 'أخرى', date: today(), status: 'فكرة', src: 'sabili', text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: 0,
+          by: O.me(), by_id: O.myId(), updated: today() }));
+        toast('وصلت المادّة إلى صفحة الإعلام');
+      } }] });
+  };
+
   M.route('tg', async (view) => {
     const cid = O.curClub();
     if (!cid) { view.innerHTML = O.head('الإعلام', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
@@ -1594,7 +1613,7 @@
     const done = mine.filter(p => p.status === 'منشور').sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const clubActs = acts.filter(a => a.club_id === cid && a.status !== 'ملغى').sort((a, b) => String(b.start).localeCompare(String(a.start))).slice(0, 40);
     const actOf = (p) => p.activity_id ? acts.find(a => a.id === p.activity_id) : null;
-    const row = (p) => `<tr><td><b>${esc(p.title)}</b><div class="muted" style="font-size:.74rem">${esc(p.kind || '')}${p.activity_id ? ' · ' + esc(actOf(p)?.title || 'نشاط') : ''}${p.photos ? ` · <span class="tag ${p.consent ? 'ok' : 'warn'}">${p.consent ? 'صور بموافقة' : 'صور: تنتظر الموافقة'}</span>` : ''}${p.status !== 'منشور' && ['مقترح', 'ملغى'].includes(actOf(p)?.status) ? ` · <span class="tag warn">${actOf(p).status === 'ملغى' ? 'النشاط ملغى' : 'النشاط لم يُعتمد بعد'}</span>` : ''}</div></td>
+    const row = (p) => `<tr><td><b>${esc(p.title)}</b><div class="muted" style="font-size:.74rem">${p.src === 'sabili' && p.kind === 'أخرى' ? '' : esc(p.kind || '')}${p.activity_id ? ' · ' + esc(actOf(p)?.title || 'نشاط') : ''}${p.src === 'sabili' ? `${p.kind === 'أخرى' ? '' : ' · '}من «هذه سبيلي»${p.by ? ': ' + esc(p.by) : ''}` : ''}${p.photos ? ` · <span class="tag ${p.consent ? 'ok' : 'warn'}">${p.consent ? 'صور بموافقة' : 'صور: تنتظر الموافقة'}</span>` : ''}${p.status !== 'منشور' && ['مقترح', 'ملغى'].includes(actOf(p)?.status) ? ` · <span class="tag warn">${actOf(p).status === 'ملغى' ? 'النشاط ملغى' : 'النشاط لم يُعتمد بعد'}</span>` : ''}</div></td>
       <td class="nl">${esc(O.dLong(p.date))}</td><td class="nl"><span class="tag ${stCls[p.status] || 'mut'}">${esc(p.status)}</span></td>
       <td style="white-space:nowrap"><button class="btn-link" data-tcopy="${esc(p.id)}">${icon('copy')} نسخ</button>
         ${p.status !== 'منشور' && cfg.tg ? blockOf(p, actOf(p)) ? `<button class="btn-link off" data-tno="${esc(p.id)}">${icon('send')} تلغرام</button>` : `<a class="btn-link" href="${esc(shareUrl(p, cfg))}" target="_blank" rel="noopener">${icon('send')} تلغرام</a>` : ''}
@@ -1610,7 +1629,7 @@
         ${O.stat('قيد الإعداد', plan.filter(p => p.status === 'قيد الإعداد').length)}
         ${O.stat('أفكار', plan.filter(p => p.status === 'فكرة').length)}
       </div>
-      ${O.card('الخطّة الإعلامية', plan.length ? table(plan) : '<p class="muted">لا منشورات مبرمجة. صُغ إعلانًا من بطاقة أيّ نشاط بزرّ «إلى الإعلام»، أو أضف منشورًا.</p>', { ic: 'calendar' })}
+      ${O.card('الخطّة الإعلامية', plan.length ? table(plan) : '<p class="muted">لا منشورات مبرمجة. صُغ إعلانًا من بطاقة أيّ نشاط أو من «هذه سبيلي» بزرّ «إلى الإعلام»، أو أضف منشورًا.</p>', { ic: 'calendar' })}
       ${O.card('الأرشيف الإعلامي', done.length ? table(done) : '<p class="muted">لم يُسجَّل منشور بعد.</p>', { ic: 'book', actions: done.length ? '<button class="btn-2 btn-s" data-tsum>نسخ الحصيلة</button>' : '' })}`;
     O.bindClubPicker(view);
     const find = (id) => mine.find(p => p.id === id);

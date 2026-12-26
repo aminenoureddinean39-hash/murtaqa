@@ -45,7 +45,15 @@ const RX = /مسؤول الإعلام|الإعلامي|إلى الإعلام|س�
     await q.at('inbox'); ok(!/التقرير الإعلامي|القناة|قبل النشر/.test(await text(q)), 'on: no media chasing in the tasks page'); }
   { const q = await open(br, by('club_manager'), { on: 1 }); await q.at('activity', act); ok(!!await q.$('[data-atg]'), 'on: button in the activity card');
     await q.at('creports'); ok(!/الإعلامي/.test(await text(q)), 'on: no monthly media report'); await q.at('creport', `${o}|${m}|general`); ok(!/التقرير الإعلامي/.test(await text(q)), 'on: nor in the general one'); await q.at('inbox'); ok(!/التقرير الإعلامي|القناة/.test(await text(q)), 'on: head is not chased either'); }
-  { const q = await open(br, by('sabili_lead'), { on: 1 }); await q.at('sabili'); ok(/الثغور/.test(await text(q)) && !/الإعلامية/.test(await text(q)), 'on: this project has no media tab'); }
+  { const q = await open(br, by('sabili_lead'), { on: 1 }); await q.at('sabili'); ok(/الثغور/.test(await text(q)) && !/الإعلامية/.test(await text(q)), 'on: this project has no media tab');
+    const go = async (t) => { await q.click('[data-stg]'); await q.fill('.modal [name=title]', t); await q.fill('.modal [name=text]', 'نصّ المادّة'); await q.check('.modal [name=photos]'); if (t) await q.screenshot({ path: path.join(ROOT, 'tests/out/media_send.png') }); await q.click('.modal .foot button:text-is("إرسال")'); await q.waitForTimeout(400); };
+    const sent = () => q.evaluate(() => Object.keys(window.__s).filter(k => k.startsWith('tg_posts/') && window.__s[k].src === 'sabili').map(k => window.__s[k]));
+    await go('مكارم: الصدق'); const x = await sent(), club2 = await q.evaluate(() => Murtaqa.state.user.club_id); ok(x.length === 1 && x[0].status === 'فكرة' && x[0].club_id === club2 && x[0].photos === 1 && !x[0].consent && !await q.$('.modal'), 'on: one button sends the item to the media page');
+    ok(await q.evaluate(() => Murtaqa.state.view) === 'sabili', 'on: and the sender stays where they were');
+    await go('مكارم: الصدق'); ok((await sent()).length === 1 && !!await q.$('.modal'), 'on: not sent twice'); st['tg_posts/sab'] = x[0]; }
+  { const q = await open(br, by('media'), { on: 1 }); await q.at('tg'); ok(/مكارم: الصدق/.test(await text(q)) && /من «هذه سبيلي»/.test(await text(q)), 'on: it arrives, with where it came from'); await q.screenshot({ path: path.join(ROOT, 'tests/out/media_got.png'), fullPage: true });
+    await q.click('[data-tedit="sab"]'); await q.selectOption('.modal [name=status]', 'منشور'); await q.click('.modal .foot button:text-is("حفظ")'); await q.waitForTimeout(300); ok((await q.evaluate(() => window.__s['tg_posts/sab'].status)) === 'فكرة', 'on: people in pictures: not published before consent'); }
+  { const q = await open(br, by('mentor'), { on: 1 }); if (await q.evaluate(() => Murtaqa.allowedViews().includes('sabili'))) await q.at('sabili'); ok(!await q.$('[data-stg]'), 'on: a mentor has no such button'); }
   { const q = await open(br, by('admin'), { on: 1 }); await q.at('guide'); ok(/مسؤول الإعلام/.test(await text(q)), 'on: the guide is whole again'); }
   ok(!errs.length, 'no page errors ' + errs.slice(0, 3)); await br.close(); srv.close(); console.log(bad || errs.length ? 'ERRORS: ' + bad : 'ERRORS: none'); process.exit(bad ? 1 : 0);
 })();
