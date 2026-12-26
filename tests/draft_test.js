@@ -24,7 +24,7 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   const was = await stOf(m, 0), to = was === 'غائب' ? 'حاضر' : 'غائب';
   await m.evaluate(([x, v]) => document.querySelector(`input[name="st_${x}"][value="${v}"]`).click(), [mem[0], to]);
   await m.evaluate(x => { const i = document.querySelector(`tr[data-m="${x}"] [data-note]`); i.value = 'اتّصل بوليّه'; i.dispatchEvent(new Event('input', { bubbles: true })); }, mem[1]);
-  await m.click(`[data-wopen="${mem[2]}"]`); ok(await m.evaluate(() => { const b = document.querySelector('.modal .body').getBoundingClientRect(); return [...document.querySelectorAll('.modal .wday')].every(x => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right; }); }), 'ward: all seven days are in view on a phone'); await m.click('[data-wclear]'); await m.click('.modal .foot button:not([data-x])');
+  await m.click(`[data-wopen="${mem[2]}"]`); ok(await m.evaluate(() => { const b = document.querySelector('.modal .body').getBoundingClientRect(); return [...document.querySelectorAll('.modal .wday')].every(x => { const r = x.getBoundingClientRect(); return r.width >= 30 && r.height >= 30 && r.left >= b.left && r.right <= b.right; }); }), 'ward: all seven days are in view on a phone, wide enough to tap'); await m.click('[data-wclear]'); await m.click('.modal .foot button:not([data-x])');
   await kill(m);
   m = await open(mu, cx); await go(m, 'session', sid);
   ok(await stOf(m, 0) === to && await m.inputValue(`tr[data-m="${mem[1]}"] [data-note]`) === 'اتّصل بوليّه', 'session: attendance and note come back after the phone closed the page');
