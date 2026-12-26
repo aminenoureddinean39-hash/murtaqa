@@ -23,10 +23,11 @@ const canWrite = (uid, o, p) => { const col = p.split('/')[0];
   if (col === 'access_requests') return (p === 'access_requests/' + uid && o === 'main') || isAdmin(uid, o);
   return isOwner(uid, o) || isMember(uid, o); };
 // البيانات الشخصيّة: القواعد نفسها التي في private.sql (وتُختبر هناك على Postgres فعليّ في tests/private_test.sh)
-const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
+const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'], trainees: ['phone'], campers: ['phone'], center_staff: ['phone'], activities: ['contacts'] };
 const canPriv = (uid, o, p, d) => { const c = p.split('/')[0], a = isMember(uid, o) ? D('access/' + uid, o) : null;
   if (isAdmin(uid, o) || ((c === 'access' || c === 'access_requests') && p === c + '/' + uid)) return true;
   if (!a || !d) return false; const rs = a.roles || [a.role];
+  if (['trainees', 'activities'].includes(c)) return (c === 'activities' && d.by_id === uid) || (a.club_id === d.club_id && rs.some(r => r === 'club_manager' || r === { trainees: 'training', activities: 'activities' }[c]));
   if (c === 'staff' && d.account_id === uid) return true;
   if (c === 'members' && rs.some(r => r === 'mentor' || r === 'assistant') && (a.group_ids || []).includes(d.group_id)) return true;
   return rs.includes('club_manager') && !!a.club_id && a.club_id === (c === 'access' ? d.club_id : D('groups/' + d.group_id, o)?.club_id); };
@@ -185,7 +186,8 @@ const srv = http.createServer((q, r) => {
         }
         if (q.method === 'PATCH') {
           const o = eq('org'), p = eq('path'); if (!docs.has(K(o, p)) || !canWrite(uid, o, p) || eq('updated_at') !== ver(o, p)) return send(r, 200, []);
-          const { _pii, ...nd } = B.data; docs.set(K(o, p), nd); return send(r, 200, [{ path: p }]);
+          const old = D(p, o), { _pii, ...nd } = B.data, ks = PK[p.split('/')[0]] || []; if (ks.length && !_pii) badWrites.push(p);
+          docs.set(K(o, p), { ...nd, ...(_pii && canPriv(uid, o, p, nd) && canPriv(uid, o, p, old) ? _pii : Object.fromEntries(ks.filter(x => old[x] != null).map(x => [x, old[x]]))) }); return send(r, 200, [{ path: p }]);
         }
         if (q.method === 'POST') {
           const many = Array.isArray(B) ? B : [B];
@@ -389,7 +391,19 @@ const srv = http.createServer((q, r) => {
     check(D('members/pv1').phone === '0559000000' && !D('members/pv1').guardian_phone && !('_pii' in D('members/pv1')), 'mentor edits and erases private data');
     await M(async () => { const x = await Murtaqa.oneOf('members', 'pv2'); const { id, ...d } = x; await Murtaqa.docOf('members', id).set({ ...d, notes: 'ن' }); });
     check(D('members/pv2').phone === '0772000000' && D('members/pv2').notes === 'ن', 'saving without the right keeps the hidden phone');
-    docs.delete(K('main', 'members/pv1')); docs.delete(K('main', 'members/pv2')); }
+    docs.delete(K('main', 'members/pv1')); docs.delete(K('main', 'members/pv2'));
+    // هواتف بطاقة النشاط والمدرسة: من لا يراها يعدّل السجلّ ولا يمحوها
+    const club = D('groups/' + seatsIds.gb).club_id;
+    docs.set(K('main', 'activities/pa'), { title: 'خرجة', project: 'awtad', club_id: club, by_id: 'other', status: 'معتمد', start: '2099-01-01', staff: [{ name: 'سعد' }], participants: [], contacts: '{"p":{},"s":{"سعد":"0660000001"}}' });
+    docs.set(K('main', 'trainees/pt'), { full_name: 'متكوّن أ', club_id: club, phone: '0660000002', status: 'نشط' }); await pg.waitForTimeout(4200);
+    const a = await M(async () => [Murtaqa.actIn(await Murtaqa.oneOf('activities', 'pa')), await Murtaqa.oneOf('trainees', 'pt')]);
+    check(!a[0].staff[0].phone && !a[0].contacts && !a[1].phone, 'activity and school phones: hidden from the mentor');
+    await M(() => Murtaqa.mutate('activities', 'pa', (c) => Murtaqa.actOut({ ...Murtaqa.actIn(c), needs: 'ماء' })));
+    check(D('activities/pa').needs === 'ماء' && /0660000001/.test(D('activities/pa').contacts), '... and his edit keeps them');
+    docs.get(K('main', 'activities/pa')).by_id = await M(() => Murtaqa.state.myId);
+    await M(() => Murtaqa.mutate('activities', 'pa', (c) => { const x = Murtaqa.actIn(c); return Murtaqa.actOut({ ...x, staff: [...x.staff, { name: 'علي', phone: '0660000003' }] }); }));
+    check(D('activities/pa').contacts === '{"p":{},"s":{"سعد":"0660000001","علي":"0660000003"}}' && !/phone/.test(JSON.stringify(D('activities/pa').staff)), 'who made the card: adds a phone, the others stay');
+    docs.delete(K('main', 'activities/pa')); docs.delete(K('main', 'trainees/pt')); }
   // تأكيد البريد مفعّل: رسالة، ثمّ إعادة إرسال، ثمّ دخول من الرابط مع بقاء الدعوة
   await out(); confirmMail.on = true; await pg.goto('http://localhost:8780/?join=KEEPME'); await pg.waitForSelector('.mq-form');
   await signup('مسجّل جديد', 'conf@x.org', 'pass-6666'); await pg.waitForSelector('[data-code=signup]');

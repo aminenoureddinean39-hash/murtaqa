@@ -115,3 +115,48 @@ select t_as(1);
 select t_yes($q$ select 1 from murtaqa_invite('main','t@x.org','["circle_teacher"]',null,'["zad"]','q2') $q$, 'owner invites a teacher to his circle');
 reset role;
 select t_ok((select data from org_invites where email = 't@x.org') = '{"role":"circle_teacher","roles":["circle_teacher"],"modules":["zad"],"circle_ids":["q2"]}'::jsonb, 'invite carries the circle');
+
+-- ---------- هواتف المدرسة والمراكز والأنشطة ----------
+insert into auth.users (id, email, email_confirmed_at) select ('00000000-0000-0000-0000-0000000000' || i)::uuid, 'u' || i || '@x.org', now() from generate_series(10, 13) i;
+create or replace function t_as2(n int) returns void language sql as $$ select set_config('request.uid', '00000000-0000-0000-0000-0000000000' || n, false) $$;
+insert into public.docs (path, data) select 'access/00000000-0000-0000-0000-0000000000' || x.i, x.d::jsonb from (values
+ (10, '{"roles":["training"],"club_id":"n1"}'), (11, '{"roles":["module_lead"],"modules":["rawahil","nour"]}'), (12, '{"roles":["awtad_lead"],"modules":["awtad"]}'), (13, '{"roles":["media"],"club_id":"n1"}')) x(i, d);
+insert into public.docs (path, data) values ('trainees/r1', '{"full_name":"ر","club_id":"n1","phone":"0501"}'), ('trainees/r2', '{"full_name":"ز","club_id":"n2","phone":"0502"}'),
+ ('centers/k1', '{"season":"ص","club_id":"n1"}'), ('centers/k0', '{"season":"ع"}'), ('campers/w1', '{"full_name":"و","center_id":"k1","phone":"0503"}'), ('campers/w0', '{"full_name":"ي","center_id":"k0","phone":"0504"}'),
+ ('center_staff/v1', '{"name":"ط","center_id":"k1","phone":"0505"}'),
+ ('activities/aw1', '{"title":"رحلة","club_id":"n1","project":"awtad","by_id":"00000000-0000-0000-0000-000000000002","participants":[{"k":"m1","pid":"m1","name":"أ"},{"k":"x1","name":"ضيف","gphone":"0601"}],"staff":[{"name":"س","phone":"0602"},{"name":"ع"}]}');
+select t_ok(not exists (select 1 from docs where col in ('trainees','campers','center_staff') and data ? 'phone') and not exists (select 1 from docs where path = 'activities/aw1' and (data::text like '%0601%' or data::text like '%0602%')), 'contacts: nothing left in docs');
+select t_ok((select data->'participants' from docs where path = 'activities/aw1') = '[{"k":"m1","pid":"m1","name":"أ"},{"k":"x1","name":"ضيف"}]' and (select data->'staff' from docs where path = 'activities/aw1') = '[{"name":"س"},{"name":"ع"}]', 'contacts: lists keep their order and the rest');
+select t_ok((select (data->>'contacts')::jsonb from docs_private where path = 'activities/aw1') = '{"p":{"x1":"0601"},"s":{"س":"0602"}}', 'contacts: gathered in one key');
+set role authenticated;
+select t_as(4); select t_ok(murtaqa_private('main','trainees') = '{"trainees/r1":{"phone":"0501"}}' and murtaqa_private('main','campers') = '{"campers/w1":{"phone":"0503"}}' and murtaqa_private('main','center_staff') ? 'center_staff/v1' and murtaqa_private('main','activities') ? 'activities/aw1', 'head: contacts of his club only');
+select t_as(9); select t_ok(murtaqa_private('main','trainees') = '{"trainees/r2":{"phone":"0502"}}' and murtaqa_private('main','campers') = '{}' and murtaqa_private('main','activities') = '{}', 'other head: his own only');
+select t_as2(10); select t_ok(murtaqa_private('main','trainees') = '{"trainees/r1":{"phone":"0501"}}' and murtaqa_private('main','campers') = '{}', 'training officer: trainees of his club');
+select t_as2(11); select t_ok((select count(*) from jsonb_object_keys(murtaqa_private('main','trainees'))) = 2 and (select count(*) from jsonb_object_keys(murtaqa_private('main','campers'))) = 2 and murtaqa_private('main','activities') = '{}', 'project lead: his projects');
+select t_as2(12); select t_ok(murtaqa_private('main','activities') ? 'activities/aw1' and murtaqa_private('main','trainees') = '{}', 'awtad lead: field activities');
+select t_as(6); select t_ok(murtaqa_private('main','activities') ? 'activities/aw1' and murtaqa_private('main','trainees') = '{}', 'activities officer: cards of his club');
+select t_as(2); select t_ok(murtaqa_private('main','activities') ? 'activities/aw1', 'who made the card sees its contacts');
+select t_as2(13); select t_ok(murtaqa_private('main','activities') = '{}' and murtaqa_private('main','trainees') = '{}' and murtaqa_private('main','campers') = '{}', 'media officer: no contacts');
+select t_no($q$ update docs set data = data || '{"by_id":"00000000-0000-0000-0000-000000000013"}' where path = 'activities/aw1' $q$, 'cannot sign a card to see its contacts');
+select t_no($q$ update docs set data = data || '{"club_id":"n1"}' where path = 'centers/k0' $q$, 'cannot claim a center to see its contacts');
+select t_yes($q$ update docs set data = data || '{"notes":"ن","_pii":{}}' where path = 'activities/aw1' $q$, 'media officer edits the card');
+select t_as(4); select t_ok(murtaqa_private('main','activities')->'activities/aw1' ? 'contacts', '... and the contacts stay');
+select t_yes($q$ update docs set data = data || '{"_pii":{"contacts":"{\"p\":{},\"s\":{}}"}}' where path = 'activities/aw1' $q$, 'head rewrites contacts');
+-- ---------- القراءة: كلٌّ في نطاقه ----------
+reset role;
+insert into public.docs (path, data) values ('sessions/y1', '{"group_id":"f1","date":"2026-12-01"}'), ('sessions/y2', '{"group_id":"f2","date":"2026-12-01"}'), ('tasks/y1', '{"group_id":"f2","assignee_id":"00000000-0000-0000-0000-000000000003"}'), ('tasks/y2', '{"kind":"office","club_id":"n2"}'),
+ ('visits/y1', '{"group_id":"f2","club_id":"n2","by_id":"00000000-0000-0000-0000-000000000006"}'), ('cell_reports/y1', '{"club_id":"n2"}'), ('meetings/y1', '{"club_id":"n2","invitees":[{"key":"00000000-0000-0000-0000-000000000002"}]}'), ('meetings/y2', '{"club_id":"n2"}'), ('monthly_notes/y1', '{"group_id":"f2"}');
+create or replace function t_sees(p text) returns boolean language sql as $$ select exists (select 1 from public.docs where org = 'main' and path = p) $$;
+grant execute on function t_sees(text), t_as2(int) to authenticated;
+set role authenticated;
+select t_as(2); select t_ok(t_sees('sessions/y1') and not t_sees('sessions/y2') and t_sees('members/zu1') and not t_sees('members/m2') and t_sees('meetings/y1') and not t_sees('meetings/y2') and not t_sees('monthly_notes/y1') and not t_sees('cell_reports/y1'), 'read: mentor within his scope, and the meeting he is invited to');
+select t_as(3); select t_ok(t_sees('tasks/y1') and not t_sees('tasks/y2') and not t_sees('sessions/y2'), 'read: a task given to me, though out of my group');
+select t_as(6); select t_ok(t_sees('visits/y1') and not t_sees('sessions/y1') and t_sees('members/zu1') and not t_sees('members/m2'), 'read: office member: names of his club, no sessions');
+select t_as2(13); select t_ok(not t_sees('members/zu1') and not t_sees('sessions/y1') and t_sees('trainees/r2') and t_sees('activities/aw1'), 'read: media officer: shared work only');
+select t_as(9); select t_ok(t_sees('sessions/y2') and not t_sees('sessions/y1') and t_sees('visits/y1') and t_sees('tasks/y2'), 'read: head of the other club');
+select t_as(8); select t_ok(not t_sees('sessions/y1') and not t_sees('members/zu1') and not t_sees('tasks/y1'), 'read: suspended sees nothing');
+select t_as(5); select t_ok(t_sees('sessions/y1') and t_sees('sessions/y2') and t_sees('members/m2') and t_sees('meetings/y2'), 'read: central followup sees all');
+select t_as(1); select t_ok(t_sees('sessions/y1') and t_sees('sessions/y2') and t_sees('cell_reports/y1'), 'read: owner sees all');
+select set_config('request.uid', '', false) \gset x_
+select t_ok((select count(*) from docs) = 0, 'read: signed out sees nothing');
+reset role;

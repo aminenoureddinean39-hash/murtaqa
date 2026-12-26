@@ -448,6 +448,9 @@ img{width:34mm;height:34mm}
     $$('[data-go]', box).forEach(b => b.onclick = () => M.go(b.dataset.go, b.dataset.arg || null));
   }
 
+  // خانة الهاتف: تختفي كلّها عمّن لا يراها في أيّ نادٍ، وتختفي من تعديل سجلّ لا يرى هاتفه
+  const phoneOpt = (kind, clubs, cidOf) => ({ hide: (f) => f.k === 'phone' && !clubs.some(c => M.canSeeContact(kind, c.id)) && !M.canSeeContact(kind, null), noPriv: (r) => !M.canSeeContact(kind, cidOf(r)) });
+
   // صفحة وحدة بألسنة
   function modulePage(view, { title, sub, tabs, key }) {
     const saved = sessionStorage.getItem('tab_' + key) || tabs[0].k;
@@ -855,7 +858,7 @@ img{width:34mm;height:34mm}
       tabs: [{ k: 'trainees', t: 'المتكوّنون' }, { k: 'lessons', t: 'اللقاءات' }, { k: 'prog', t: 'سجلّ المتكوّنين' }, { k: 'tracks', t: 'المسارات' }] });
 
     if (tab.k === 'trainees') return entityPane(pane, 'trainees',
-      { emptyHint: 'المتكوّنون يأتون من النوادي المختلفة.' });
+      { ...phoneOpt('trainees', M.state.clubs, (r) => r.club_id), emptyHint: 'المتكوّنون يأتون من النوادي المختلفة.' });
 
     if (tab.k === 'prog') {
       const rows = await api.get('/rawahil/progress');
@@ -936,9 +939,10 @@ img{width:34mm;height:34mm}
       tabs: [{ k: 'centers', t: 'المراكز' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'campers', t: 'الطلبة' }] });
     if (tab.k === 'centers') return entityPane(pane, 'centers',
       { emptyHint: 'مركزٌ في كلّ نادٍ، ولو كان فيه فوج واحد.' });
+    const cens = await api.get('/centers'), pOpt = (k) => phoneOpt(k, cens.map(c => ({ id: c.club_id })), (r) => cens.find(c => c.id === r.center_id)?.club_id);
     if (tab.k === 'center_staff') return entityPane(pane, 'center_staff',
-      { emptyHint: 'الإدارة الكاملة فرصةُ تعوّدٍ على العطاء: مدير ونائبه ومسؤولو الخدمات والنشاطات والمواد.' });
-    return entityPane(pane, 'campers', { emptyHint: 'الفئة من ثلاث عشرة إلى تسع عشرة سنة.' });
+      { ...pOpt('center_staff'), emptyHint: 'الإدارة الكاملة فرصةُ تعوّدٍ على العطاء: مدير ونائبه ومسؤولو الخدمات والنشاطات والمواد.' });
+    return entityPane(pane, 'campers', { ...pOpt('campers'), emptyHint: 'الفئة من ثلاث عشرة إلى تسع عشرة سنة.' });
   });
 
   /* ===================== أوتاد ===================== */

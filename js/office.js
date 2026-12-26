@@ -880,10 +880,10 @@
 
   /* ---------- بطاقة النشاط ---------- */
   M.route('activity', async (view, id) => {
-    const a = await M.oneOf('activities', String(id || ''));
+    const a = M.actIn(await M.oneOf('activities', String(id || '')));
     if (!a || !visible(a)) { view.innerHTML = '<div class="msg err">النشاط غير موجود أو خارج نطاقك</div>'; return; }
     const aw = isAw(a), night = overnight(a);
-    const ed = canEdit(a) && a.status !== 'ملغى';
+    const ed = canEdit(a) && a.status !== 'ملغى', seePh = M.canSeeContact('activities', a.club_id, a.project) || a.by_id === O.myId();   // هواتف المؤطّرين ومن هو من خارج الأفواج
     const headCan = O.live() && !!a.club_id && O.isHead(a.club_id) && !a.club_ok;
     const centralCan = O.live() && aw && awCentral() && (night ? (!!a.club_ok || !a.club_id) : !a.club_id);
     const topCan = O.live() && O.isTop();
@@ -934,7 +934,7 @@
             <td>${ed ? `<select name="pt_s">${PSTATE.map(s => `<option ${p.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : `<span class="tag ${p.state === 'مؤكَّد' ? 'ok' : p.state === 'معتذر' ? 'mut' : ''}">${esc(p.state)}</span>`}</td>
             <td><input type="checkbox" name="pt_c" ${p.consent ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td>
             ${ed ? `<td>${p.pid ? (phOf(p) === null ? '<span class="muted" style="font-size:.76rem">عند مربّيه</span>' : phOf(p) ? `<span dir="ltr">${esc(phOf(p))}</span>` : '<span class="muted" style="font-size:.76rem">غير مسجَّل</span>')
-              : `<input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem">`}</td>` : ''}
+              : !seePh ? '<span class="muted" style="font-size:.76rem">عند رئيس النادي</span>' : `<input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem">`}</td>` : ''}
             <td>${ed ? `<input name="pt_t" value="${esc(p.team || '')}" style="max-width:7rem">` : esc(nz(p.team, '—'))}</td>
             ${ed ? `<td><button type="button" class="btn-link bad" data-ptdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لم يُسجَّل مشاركون بعد.</p>'}
@@ -942,10 +942,10 @@
           <button type="button" class="btn-link" data-ptadd>${icon('plus')} مشارك من خارج الأفواج</button></div>
           <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف وليّ المتربّي يظهر لمربّي فوجه ورئيس ناديه والإدارة وحدهم، ويُعدَّل من ملفّ المتربّي. فإن احتاجه المؤطّر طبع «قائمة المؤطّر» أحدُهم. ولا تكتب هاتف مشارك من خارج الأفواج إلا لحاجة. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`)}
       ${sec('المؤطّرون والمجموعات', `
-        ${staff.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>المؤطّر</th><th>دوره</th>${ed ? '<th>الهاتف</th><th></th>' : ''}</tr></thead><tbody>
+        ${staff.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>المؤطّر</th><th>دوره</th>${ed ? (seePh ? '<th>الهاتف</th>' : '') + '<th></th>' : ''}</tr></thead><tbody>
           ${staff.map((s, i) => `<tr data-sf><td>${ed ? `<input name="sf_n" value="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
             <td>${ed ? `<select name="sf_r">${STAFF_ROLES.map(r => `<option ${s.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select>` : esc(nz(s.role))}</td>
-            ${ed ? `<td><input name="sf_p" value="${esc(s.phone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem"></td><td><button type="button" class="btn-link bad" data-sfdel="${i}">×</button></td>` : ''}</tr>`).join('')}
+            ${ed ? `${seePh ? `<td><input name="sf_p" value="${esc(s.phone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem"></td>` : ''}<td><button type="button" class="btn-link bad" data-sfdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لا مؤطّرين بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-sfpick>${icon('users')} من حسابات النادي</button><button type="button" class="btn-link" data-sfadd>${icon('plus')} مؤطّر</button></div>` : ''}
         <p class="muted" style="font-size:.76rem;margin:.4rem 0 0">النسبة المقترحة: مؤطّر لكلّ ${ratioMax(a)} مشاركين${night ? ' في كلّ نشاط فيه مبيت' : ''}. ووزّع المشاركين على مجموعات من عمود «المجموعة».</p>`)}
@@ -1067,7 +1067,7 @@
       return n;
     };
     let base = read(); if (base.eval && !a.eval?.actual) base.eval.actual = null;   // عدد الحاضرين المقترح من التعداد يُحفظ مع أوّل حفظ
-    const latest = (fn) => M.mutate('activities', a.id, (cur) => { if (!cur) throw new Error('حُذف هذا النشاط من جهاز آخر'); const n = fn(cur); delete n.id; return M.clean({ ...n, updated: today(), updated_by: O.me() }); });
+    const latest = (fn) => M.mutate('activities', a.id, (cur) => { if (!cur) throw new Error('حُذف هذا النشاط من جهاز آخر'); const n = fn(M.actIn(cur)); delete n.id; return M.clean({ ...M.actOut(n), updated: today(), updated_by: O.me() }); }).then(M.actIn);
     // patch: ما يُزاد على البطاقة، أو دالّة تُرجعه من أحدث نسخة. ومع تغيير الحال يُشترط ألّا يكون غيرك قد غيّرها قبلك
     // ما كُتب جديدًا يُراجع: الأعداد والهواتف والأوقات. وما كان في البطاقة من قبل لا يمنع الحفظ
     const review = (n) => {
@@ -1823,11 +1823,12 @@
     const signed = people.filter(p => pledges.some(x => x.id === p.id)).length;
     const dl = duty.filter(x => x.club_id === cid && inR(x.date));
     const tr = trainees.filter(t => t.club_id === cid && t.status !== 'منقطع');
+    const full = M.seesAll() || M.okClubLead(cid);   // أرقام الحصص والنزول لمن يراها؛ وغيرهم لا تُعرض لهم أصفارًا كاذبة
     return {
-      edu: [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length + (weeks && groups.length ? ` من ${weeks * groups.length} متوقّعة` : '')],
+      edu: !full ? [['الأفواج العاملة', groups.length], ['الحصص والحضور والمتربّون', 'أرقامها عند رئيس النادي']] : [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length + (weeks && groups.length ? ` من ${weeks * groups.length} متوقّعة` : '')],
         ['انتظام الحصص', pcTxt(pc(ss.length, weeks * groups.length))], ['نسبة الحضور', pcTxt(pc(pres, marks))],
         ['المتربّون النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length]],
-      mentors: [['المربّون ومساعدوهم', mentorsAcc.length], ['النزول الميداني', vs.length], ['متوسّط تقييم النزول', pcTxt(vAvg)], ['متكوّنو النادي في الرواحل', tr.length]],
+      mentors: [['المربّون ومساعدوهم', mentorsAcc.length], ...(full ? [['النزول الميداني', vs.length], ['متوسّط تقييم النزول', pcTxt(vAvg)]] : []), ['متكوّنو النادي في الرواحل', tr.length]],
       org: [['الاجتماعات المنعقدة', held.length], ['المحاضر المعتمدة', held.filter(m => m.status === 'معتمد').length],
         ['القرارات المستحقّة', ts.length], ['أُنجز منها', `${tDone.length} (${pcTxt(pc(tDone.length, ts.length))})`], ['متأخّرة', tLate.length], ['أسابيع التخطيط المسجّلة', wk.length]],
       act: [['الأنشطة المبرمجة', as.length], ['نُفّذ', done.length], ['قُيّم', evald.length], ['منها في أوتاد', as.filter(a => a.project === 'awtad').length],

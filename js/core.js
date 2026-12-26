@@ -428,7 +428,7 @@ const Murtaqa = (() => {
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'cohort', t: 'الفوج', type: 'select', opts: ['فوج الخميس', 'فوج السبت'], col: 1, must: 1 },
-      { k: 'phone', t: 'الهاتف', type: 'tel', col: 1 },
+      { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     // ----- هذه سبيلي -----
@@ -462,12 +462,12 @@ const Murtaqa = (() => {
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers' },
       { k: 'role', t: 'المهمّة', type: 'select', col: 1, opts: ['مدير', 'نائب المدير', 'مسؤول الخدمات', 'مسؤول النشاطات',
         'مشرف مادّة', 'مسؤول الترفيه', 'معلّم القرآن'] },
-      { k: 'phone', t: 'الهاتف', type: 'tel', col: 1 } ] },
+      { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 } ] },
     campers: { module: 'nour', label: 'الطالب', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers' },
       { k: 'age', t: 'السنّ', type: 'number', min: 3, max: 99, col: 1 },
-      { k: 'phone', t: 'الهاتف', type: 'tel', col: 1 },
+      { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] }
   };
   // وثائق تحمل صفوفًا لكلّ شخص (تسميع الزاد، حضور مدرسة الرواحل)
@@ -476,6 +476,12 @@ const Murtaqa = (() => {
     lessons: { module: 'rawahil', people: 'trainees', by: null, parent: null }
   };
 
+  // الهاتف لا يُكتب ممّن لا يراه: الخادم يهمله، فيُقال ذلك بدل أن يضيع بصمت
+  const phoneGate = async (name, doc, cur) => {
+    if (!['trainees', 'campers', 'center_staff'].includes(name) || !doc.phone || doc.phone === cur?.phone) return;
+    const c = name === 'trainees' ? doc.club_id : doc.center_id && (await oneOf('centers', doc.center_id))?.club_id;
+    if (!canSeeContact(name, c)) throw new Error(name === 'trainees' ? 'هاتف المتكوّن يكتبه رئيس ناديه أو مسؤول التكوين أو الإدارة.' : 'الهاتف يكتبه رئيس نادي المركز أو الإدارة. اختر المركز أوّلًا، وتأكّد أنّ له ناديًا.');
+  };
   const entFields = (name) => ENT[name]?.fields || [];
   function entSanitize(name, body, cur = {}) {
     const o = { ...cur };
@@ -598,6 +604,19 @@ const Murtaqa = (() => {
   const canCircle = (cid) => !state.suspended && state.writable && (seesAll() || (okModule('zad') && okClubLead(cid)));
   const canAddCircle = () => canCircle(state.user?.club_id);
   const canSeeStudent = (c) => state.admin || (!!c && (sc().circles.includes(c.id) || (has('club_manager') && !!state.user.club_id && c.club_id === state.user.club_id)));
+  /* هواتف مدرسة الرواحل ومركز النور وبطاقات الأنشطة: للإدارة، ورئيس النادي ومن يُعدّ السجلّ في ناديه، ومسؤول المشروع. وهي في الخادم كذلك (web-src/private.sql) */
+  const CONTACT = { trainees: ['rawahil', 'training'], campers: ['nour'], center_staff: ['nour'], activities: [null, 'activities'] };
+  const canSeeContact = (kind, cid, project) => { const [m, ...posts] = CONTACT[kind], mod = m || project;
+    return state.admin || (!!cid && cid === state.user?.club_id && ['club_manager', ...posts].some(has))
+      || (has('module_lead') && okModule(mod) && (!state.user.club_id || state.user.club_id === cid)) || (kind === 'activities' && mod === 'awtad' && has('awtad_lead')); };
+  // هواتف البطاقة في مفتاح واحد (contacts) يعزله الخادم: تُوضع في أماكنها عند العرض، وتُجمع عند الحفظ
+  const actIn = (a) => { if (!a?.contacts) return a; let c; try { c = JSON.parse(a.contacts); } catch { return a; } const { contacts: _c, ...x } = a;
+    if (x.participants) x.participants = x.participants.map(p => !p.pid && !p.gphone && c.p?.[p.k] ? { ...p, gphone: c.p[p.k] } : p);
+    if (x.staff) x.staff = x.staff.map(s => !s.phone && c.s?.[s.name] ? { ...s, phone: c.s[s.name] } : s); return x; };
+  const actOut = (a) => { const p = {}, s = {}, { contacts: _c, ...x } = a;
+    if (x.participants) x.participants = x.participants.map(({ gphone, ...r }) => { if (gphone && !r.pid) p[r.k] = gphone; return r; });
+    if (x.staff) x.staff = x.staff.map(({ phone, ...r }) => { if (phone) s[r.name] = phone; return r; });
+    if (Object.keys(p).length || Object.keys(s).length) x.contacts = JSON.stringify({ p, s }); return x; };
   const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف متربّين ولا يحذف حصصًا
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
@@ -1425,14 +1444,14 @@ const Murtaqa = (() => {
         const first = entFields(name)[0];
         if (first?.req && !S(body[first.k])) throw new Error(first.t + ' مطلوب');
         if (name === 'missions' && body.status !== MISSION_DONE) fixDue(body.due);   // وما أُنجز يُسجَّل بتاريخه
-        const doc = entCheck(name, entSanitize(name, body)); await entLogic(name, doc, null, body);
+        const doc = entCheck(name, entSanitize(name, body)); await entLogic(name, doc, null, body); await phoneGate(name, doc, null);
         await docOf(name, uid()).set(clean(doc));
         return { ok: true };
       }
       if (p.length === 2 && method === 'PUT') {
         const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
         if (mod === 'zad') await zadGate(name, cur, body); else needWriteIn(!clubScoped || (okClub(cur.club_id) && (body.club_id === undefined || okClub(S(body.club_id, 60)))));
-        const doc = entCheck(name, entSanitize(name, body, cur)); await entLogic(name, doc, cur, body);
+        const doc = entCheck(name, entSanitize(name, body, cur)); await entLogic(name, doc, cur, body); await phoneGate(name, doc, cur);
         await docOf(name, p[1]).set(clean(doc));
         return { ok: true };
       }
@@ -3574,7 +3593,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    zadWrite, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    zadWrite, canSeeContact, actIn, actOut, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
