@@ -572,9 +572,9 @@ const Murtaqa = (() => {
     // معلّم الحلقة القرآنيّة: حلقاته المسنَدة وحدها في الزاد
     circle_teacher: 'معلّم حلقة'
   };
-  /* الإعلام موقوف الآن: صفته وصفحته وتقريره وزرّه في بطاقة النشاط ومادّته في «هذه سبيلي». بياناته محفوظة،
-     وشيفرته باقية تُختبر، ويعود كلّه بجعل هذه القيمة true (انظر notes/media.md) */
-  const MEDIA = window.MQ_MEDIA === true;
+  /* الإعلام (notes/media.md): قسم عمليّ خفيف: صفة وصفحة ومنشورات وزرّ في بطاقة النشاط.
+     وMEDIA_TRACK متابعته الدقيقة، وهي موقوفة حتّى يُتّفق على صورتها: المادّة الإعلامية في «هذه سبيلي»، والتقرير الشهريّ، والتذكير في «مهامّي» */
+  const MEDIA = window.MQ_MEDIA !== false, MEDIA_TRACK = MEDIA && window.MQ_MEDIA_TRACK === true;
   const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
     'awtad_lead', 'module_lead', 'mentor', 'assistant', 'circle_teacher', 'raheel'].filter(r => MEDIA || r !== 'media');
   // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين
@@ -2265,7 +2265,7 @@ const Murtaqa = (() => {
       if (okModule('zad')) { const cs = await zadCircles(), vis = new Set(cs.map(c => c.id));
         out.zad = [[cs.filter(c => c.status !== 'متوقّفة').length, 'حلقة'], [await cnt('students', r => r.status !== 'منقطع' && (seesAll() || vis.has(r.circle_id))), 'طالب']]; }
       if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
-      if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], ...(MEDIA ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
+      if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], ...(MEDIA_TRACK ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
       if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'طالب']];
       if (okModule('awtad')) {
         const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && (okClub(a.club_id) || Murtaqa.office?.awCentral?.()));
@@ -3743,7 +3743,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(errAr(e.reason), 'err');
   });
 
-  return { MEDIA, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
+  return { MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,

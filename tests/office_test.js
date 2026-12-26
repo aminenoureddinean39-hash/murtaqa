@@ -41,7 +41,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   const errors = [];
   await ctx.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ body: fs.readFileSync(QR), contentType: 'text/javascript' }));
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
-  await ctx.addInitScript('window.MQ_MEDIA = true;' + MOCK);
+  await ctx.addInitScript('window.MQ_MEDIA_TRACK = true;' + MOCK);
   const pg = await ctx.newPage();
   pg.on('pageerror', e => errors.push('PAGEERR ' + e.message));
   pg.on('console', m => m.type() === 'error' && errors.push('CONSOLE ' + m.text()));
