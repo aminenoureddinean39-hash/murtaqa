@@ -48,6 +48,7 @@ const Murtaqa = (() => {
   // التوقيت: ساعة صحيحة (16:00 أو 16 أو 09:00 – 12:00) أو وصف بالصلاة (بعد العصر). softTime يردّ null إن لم يُفهم
   const softTime = (v) => {
     const s = digits(v).replace(/\s+/g, ' ').replace(/^عبد (?=ال?(فجر|صبح|ظهر|عصر|مغرب|عشاء))/, 'بعد '); if (!s) return '';
+    if (/[^\s\d:.,،\/()–\-hH\u0600-\u06FF]/.test(s)) return null;   // رموز أو حروف لاتينيّة: ليست توقيتًا
     let n = 0, bad = /^-|\d:\d*:/.test(s); const words = /[\u0621-\u064A]{3}/.test(s);   // «بعد المغرب بـ15 دقيقة»: عدد في وصف، لا ساعة
     const out = s.replace(/-?\d+(?:\s*(?:[:.h]|س(?![\u0621-\u064A]))\s*\d*)?/g, (x) => {
       const m = /^(\d{1,2})(\s*[:.hس]\s*(\d{0,2}))?$/.exec(x.replace(/^-/, '')); n++;
@@ -84,10 +85,24 @@ const Murtaqa = (() => {
   const fixBirth = (v, cur) => { const s = S(v, 10); if (!s) return null; if (cur && s === String(cur)) return cur;
     if (!isDate(s) || s > yearsAgo(3) || s < yearsAgo(99)) throw new Error('تاريخ الميلاد غير صحيح: العمر بين 3 سنوات و99 سنة.'); return s; };
   const fixDue = (v, cur) => { const s = S(v, 10); if (!s) return null; if (cur && s === String(cur)) return cur;
-    if (!isDate(s)) throw new Error('الموعد غير صحيح.'); if (s < today()) throw new Error('الموعد مضى. اختر اليوم أو ما بعده.'); return s; };
+    if (!isDate(s)) throw new Error('الموعد غير صحيح.'); if (s < today()) throw new Error('الموعد مضى. اختر اليوم أو ما بعده.'); return fixPlan(s, null, 'الموعد'); };
+  // تاريخ يُخطَّط له أو يُؤرَّخ به (نشاط، اجتماع، مادّة): من سنة 2000 إلى سنتين بعد اليوم، فتُكشف السنة المكتوبة خطأً
+  const fixPlan = (v, cur, what = 'التاريخ') => { const s = S(v, 10); if (!s) return null; if (cur && s === String(cur)) return cur;
+    if (!isDate(s)) throw new Error(`${what} غير صحيح.`);
+    if (s < '2000' || s > yearsAgo(-2)) throw new Error(`${what} بعيد (${s.slice(0, 4)}). راجع السنة.`); return s; };
+  const fixJoin = (v, cur, birth) => { const s = S(v, 10); if (!s) return null; if (cur && s === String(cur)) return cur;
+    fixDone(s, 'الانتساب'); if (birth && s < birth) throw new Error('تاريخ الانتساب قبل تاريخ الميلاد.'); return s; };
+  // رابط يُفتح: عنوان صفحة صحيح لا غير
+  const fixUrl = (v, cur, what = 'الرابط') => { let s = S(v, 300); if (!s || (cur && s === cur)) return s;
+    if (/^(t\.me|www\.)/i.test(s)) s = 'https://' + s;
+    try { const u = new URL(s); if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.') || /\s/.test(s)) throw 0; } catch { throw new Error(`${what} غير صحيح. انسخه كاملًا، ويبدأ بـ https://`); }
+    return s; };
   // اسم شخص: حرفان على الأقلّ، ولا أرقام فيه
   const fixName = (v, cur, what = 'الاسم') => { const s = S(v, 120); if (!s || (cur && s === cur)) return s;
     if ((s.match(/\p{L}/gu) || []).length < 2 || /\p{N}/u.test(s)) throw new Error(`${what} غير صحيح: اكتبه حروفًا، دون أرقام.`); return s; };
+  // اسم شيء (نادٍ، فوج، محور، عنوان): قد يحمل رقمًا، ولا يكون رموزًا وحدها
+  const fixTitle = (v, cur, what = 'الاسم') => { const s = S(v, 200); if (!s || (cur && s === cur)) return s;
+    if ((s.match(/\p{L}/gu) || []).length < 2) throw new Error(`${what} غير واضح: اكتبه بالحروف.`); return s; };
   const nmKey = (v) => normAr(v).replace(/(^| )ابن(?= )/g, '$1بن').replace(/(^| )عبد (?=ال)/g, '$1عبد');
   const groupKey = (v) => nmKey(v).replace(/^(ال)?فوج /, ''), clubKey = (v) => nmKey(v).replace(/^(ال)?نادي /, '');
   const askDay = (v, cur) => {
@@ -469,15 +484,18 @@ const Murtaqa = (() => {
       if (!Object.prototype.hasOwnProperty.call(body, f.k) && cur[f.k] !== undefined) continue;
       const v = body[f.k];
       if (f.type === 'days' && S(v) && v !== cur[f.k] && !daysIn(v).length) throw new Error('لم تُعرف أيّام الحلقة. اكتبها بأسمائها، مثل: الأحد والأربعاء.');
-      if (f.k === 'full_name') { o[f.k] = fixName(v, cur[f.k], f.t); continue; }
+      if (f.k === 'full_name' || (name === 'center_staff' && f.k === 'name')) { o[f.k] = fixName(v, cur[f.k], f.t); continue; }
       if (f.k === 'birth_date') { o[f.k] = fixBirth(v, cur[f.k]); continue; }
-      if (f.type === 'date' && S(v) && S(v, 10) !== cur[f.k] && !isDate(S(v, 10))) throw new Error(f.t + ': التاريخ غير صحيح.');
+      if (f.req && ['title', 'season', 'name'].includes(f.k)) { o[f.k] = fixTitle(v, cur[f.k], f.t); continue; }
+      if (f.type === 'date') { o[f.k] = fixPlan(v, cur[f.k], f.t); continue; }
       o[f.k] = f.type === 'number' ? fixNum(v, cur[f.k], f.min ?? 0, f.max ?? 100000, f.t) : f.type === 'tel' ? fixPhone(v, cur[f.k]) : f.type === 'clock' ? fixTime(v, cur[f.k]) : S(v, f.type === 'area' ? 3000 : 200);
     }
     return clean(o);
   }
 
   const entCheck = (name, o) => {
+    for (const f of entFields(name)) if (f.req && !S(o[f.k])) throw new Error(f.t + ' مطلوب');   // لا يُمحى الاسم عند التعديل
+    if (name === 'centers' && o.start && o.end && o.end < o.start) throw new Error('نهاية المركز قبل بدايته.');
     for (const f of entFields(name)) if (f.must && !o[f.k]) throw new Error(f.t + ' مطلوب' + (f.k === 'status' ? 'ة' : ''));
     if (name === 'missions') { if (o.status === MISSION_DONE) o.done_at = o.done_at || today(); else delete o.done_at; }   // يوم الإنجاز، ليُحسب الثغر في شهره
     return o;
@@ -503,7 +521,7 @@ const Murtaqa = (() => {
     code: await newCode(await rowsOf('members')), full_name: fixName(body.full_name, was.full_name, 'اسم المتربّي'), guardian_name: S(body.guardian_name, 120),
     ...memberPrivate(body, was, canSeePrivate(String(body.group_id))), school_level: S(body.school_level, 80), group_id: String(body.group_id),
     world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage) ? body.world_stage : 'الاستقامة الراشدة',
-    assignment: S(body.assignment, 160), join_date: S(body.join_date, 10) || today(), status: 'نشط', notes: S(body.notes, 2000) });
+    assignment: S(body.assignment, 160), join_date: fixJoin(body.join_date, was.join_date, body.birth_date) || today(), status: 'نشط', notes: S(body.notes, 2000) });
   const oneName = async (col, name, key, id, msg, where = () => true) => { if ((await rowsOf(col)).some(x => x.id !== id && where(x) && key(x.name) === key(name))) throw new Error(msg); };
   async function newCode(members) {
     const used = new Set(members.map(m => m.code));
@@ -1228,6 +1246,14 @@ const Murtaqa = (() => {
         await oneName('circles', doc.name, key, cur?.id, 'في هذا النادي حلقة بهذا الاسم.', c => (c.club_id || '') === (doc.club_id || ''));
       return;
     }
+    if (name === 'media' || name === 'missions' || name === 'centers') {
+      const k = name === 'centers' ? 'season' : 'title', in1 = (x) => (x.club_id || '') === (doc.club_id || '');
+      const open = (x) => name === 'missions' ? x.status !== MISSION_DONE && x.due === doc.due : (x.date || x.start || null) === (doc.date || doc.start || null);   // عنوان يتكرّر كلّ أسبوع ليس تكرارًا
+      if (!cur || nmKey(cur[k]) !== nmKey(doc[k]) || cur.club_id !== doc.club_id)
+        if ((await rowsOf(name)).some(x => x.id !== cur?.id && in1(x) && open(x) && nmKey(x[k]) === nmKey(doc[k])))
+          throw new Error({ media: 'في هذا النادي مادّة بهذا العنوان في التاريخ نفسه.', missions: 'هذا الثغر مسجَّل من قبل بالموعد نفسه.', centers: 'هذا المركز مسجَّل من قبل لهذا النادي.' }[name]);
+      return;
+    }
     if (name !== 'students' && name !== 'trainees') return;
     const twin = (msg, off) => { throw Object.assign(new Error(msg), { code: 'same_name', off }); };
     const same = async () => !cur || nmKey(cur.full_name) !== nmKey(doc.full_name) ? (await rowsOf(name)).filter(x => x.id !== cur?.id && nmKey(x.full_name) === nmKey(doc.full_name)) : [];
@@ -1325,6 +1351,8 @@ const Murtaqa = (() => {
       if (p[1] === state.myId && rolesOf(curDoc).includes('admin')
         && (body.status === 'suspended' || !rolesOf({ roles: Array.isArray(body.roles) ? body.roles : [], role: body.role }).includes('admin')))
         throw new Error('لا يغيّر المدير صفته بنفسه ولا يوقف حسابه؛ يفعل ذلك مدير آخر');
+      const name0 = fixName(body.name, curDoc?.name, 'الاسم');   // قبل أيّ حفظ، فلا يُربط مقعد بحساب لم يُحفظ
+      if (S(body.club_id, 60) && !state.clubs.some(x => x.id === S(body.club_id, 60))) throw new Error('النادي غير موجود');
       // ربط الحساب بمقعده في الفوج (مربٍّ أو مساعد): الاسم الرسميّ ما سجّلته الإدارة، والفوج والصفة منه
       let seat = null;
       if (body.staff_id !== undefined) {
@@ -1342,9 +1370,10 @@ const Murtaqa = (() => {
         if (!roles.includes(r)) roles = rolesOf({ roles: [...roles.filter(x => !(x === 'mentor' && r === 'assistant')), r] });
         if (!group_ids.includes(seat.group_id)) group_ids.push(seat.group_id);
       }
+      const name = name0 || seat?.name;
       const seatClub = seat ? groupOf(seat.group_id)?.club_id : null;
       await docOf('access', p[1]).set(clean({
-        name: S(body.name, 120) || seat?.name, email: S(reqDoc?.email || curDoc?.email, 160) || undefined,
+        name, email: S(reqDoc?.email || curDoc?.email, 160) || undefined,
         account_name: S(reqDoc?.name || curDoc?.account_name, 120) || undefined,
         role: roles[0], roles,
         club_id: S(body.club_id, 60) || seatClub || undefined, group_ids,
@@ -1434,6 +1463,7 @@ const Murtaqa = (() => {
       if (p.length === 1 && method === 'POST') {
         needWrite();
         if (!isDate(body.date)) throw new Error('التاريخ مطلوب');
+        if (name === 'lessons') fixPlan(body.date, null, 'تاريخ اللقاء');
         if (name === 'circle_sessions') {
           fixDone(body.date, 'الجلسة');
           const c = await oneOf('circles', S(body.circle_id, 60)); if (!c) throw new Error('اختر الحلقة');
@@ -1484,8 +1514,9 @@ const Murtaqa = (() => {
         if (!school || myLesson(cur)) for (const k of ['title', 'track', 'presenter', 'reading', 'listening', 'notes', ...(school ? ['cohort'] : [])])
           if (Object.prototype.hasOwnProperty.call(body, k)) next[k] = S(body[k], 500);
         if (school && myLesson(cur) && body.date !== undefined) {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) throw new Error('التاريخ مطلوب');
-          next.date = body.date;
+          if (!S(body.date)) throw new Error('التاريخ مطلوب');
+          next.date = fixPlan(body.date, cur.date, 'تاريخ اللقاء');
+          if (next.date !== cur.date && next.date > today() && Object.values(rows).some(r => r.state)) throw new Error('سُجّل حضور هذا اللقاء، فلا يُنقل إلى يوم لم يأتِ.');
         }
         await docOf(name, p[1]).set(clean(next));
         return { ok: true };
@@ -1523,6 +1554,11 @@ const Murtaqa = (() => {
         : (x.items || WARD_DEFAULT);
       const scale = Array.isArray(body.scale) ? body.scale.map(v => S(v, 30)).filter(Boolean) : (x.scale || SCALE_DEFAULT);
       if (scale.length < 2) throw new Error('درجتان على الأقلّ في التقدير');
+      if (Array.isArray(body.scale) && new Set(scale.map(v => nmKey(v) || v)).size < scale.length) throw new Error('في درجات التقدير درجة مكرّرة.');
+      if (!items.length) throw new Error('بند واحد على الأقلّ في وِرد المحاسبة');
+      if (Array.isArray(body.items)) for (const it of items) fixTitle(it.label, (x.items || WARD_DEFAULT).find(o => o.key === it.key)?.label, 'اسم البند');
+      const twice = items.find((a, i) => items.some((b, j) => j < i && nmKey(b.label) === nmKey(a.label)));
+      if (Array.isArray(body.items) && twice) throw new Error(`البند «${twice.label}» مكرّر.`);
       await db.doc('config/ward').set(clean({ items, scale, hijri: hjAdj(body.hijri ?? x.hijri) || undefined }));
       return { ok: true };
     }
@@ -1543,14 +1579,14 @@ const Murtaqa = (() => {
       needWriteIn(canEditClubs());
       if (!S(body.name)) throw new Error('اسم النادي مطلوب');
       await oneName('clubs', body.name, clubKey, null, 'يوجد نادٍ بهذا الاسم.');
-      await docOf('clubs', uid()).set(clean({ name: S(body.name, 120), commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
+      await docOf('clubs', uid()).set(clean({ name: fixTitle(body.name, null, 'اسم النادي'), commune: S(body.commune, 120), notes: S(body.notes, 2000) }));
       return { ok: true };
     }
     if (p[0] === 'clubs' && p[1] && p.length === 2 && method === 'PUT') {
       needWriteIn(canEditClubs());
       const cur = await oneOf('clubs', p[1]); if (!cur) throw new Error('النادي غير موجود');
       if (S(body.name) && clubKey(body.name) !== clubKey(cur.name)) await oneName('clubs', body.name, clubKey, p[1], 'يوجد نادٍ بهذا الاسم.');
-      await docOf('clubs', p[1]).set(clean({ name: S(body.name, 120) || cur.name, commune: S(body.commune, 120), notes: S(body.notes, 2000),
+      await docOf('clubs', p[1]).set(clean({ name: fixTitle(body.name, cur.name, 'اسم النادي') || cur.name, commune: S(body.commune, 120), notes: S(body.notes, 2000),
         status: cur.status, stopped: cur.stopped }));
       return { ok: true };
     }
@@ -1591,7 +1627,7 @@ const Murtaqa = (() => {
       if (!['بنيان', 'رواسي', 'رسوخ'].includes(body.level)) throw new Error('المستوى مطلوب');
       await oneName('groups', body.name, groupKey, null, 'في هذا النادي فوج بهذا الاسم.', g => g.club_id === String(body.club_id));
       await docOf('groups', uid()).set(clean({
-        name: S(body.name, 120), club_id: String(body.club_id), level: body.level,
+        name: fixTitle(body.name, null, 'اسم الفوج'), club_id: String(body.club_id), level: body.level,
         gender: body.gender === 'إناث' ? 'إناث' : 'ذكور', meeting_day: askDay(body.meeting_day),
         meeting_time: fixTime(body.meeting_time), place: S(body.place, 160), status: 'نشط', notes: S(body.notes, 2000)
       }));
@@ -1625,8 +1661,10 @@ const Murtaqa = (() => {
           meeting_day: askDay(body.meeting_day, cur.meeting_day), meeting_time: fixTime(body.meeting_time, cur.meeting_time), place: S(body.place, 160) }));
         return { ok: true, limited: true };
       }
+      if ((S(body.name) && groupKey(body.name) !== groupKey(cur.name)) || moveTo !== cur.club_id)
+        await oneName('groups', S(body.name) || cur.name, groupKey, p[1], 'في هذا النادي فوج بهذا الاسم.', g => g.club_id === moveTo);
       await docOf('groups', p[1]).set(clean({
-        name: S(body.name, 120) || cur.name, club_id: moveTo,
+        name: fixTitle(body.name, cur.name, 'اسم الفوج') || cur.name, club_id: moveTo,
         level: ['بنيان', 'رواسي', 'رسوخ'].includes(body.level) ? body.level : cur.level,
         gender: body.gender === 'إناث' ? 'إناث' : 'ذكور', meeting_day: askDay(body.meeting_day, cur.meeting_day),
         meeting_time: fixTime(body.meeting_time, cur.meeting_time), place: S(body.place, 160),
@@ -1660,6 +1698,7 @@ const Murtaqa = (() => {
     if (p[0] === 'staff' && p[1] && method === 'PUT') {
       const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
+      if (nmKey(body.name) !== nmKey(st.name)) await oneName('staff', body.name, nmKey, st.id, 'هذا المربّي مسجّل في الفوج من قبل.', s => s.group_id === st.group_id);
       const see = canSeeStaffPrivate(st.group_id);
       const { id, ...d } = st, email = see ? await seatMail(body.email, id) : st.email;
       const role = st.account_id ? st.role : body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ';
@@ -1729,13 +1768,17 @@ const Murtaqa = (() => {
       // نقل المتربّي إلى فوجٍ آخر: لمن يدير الفوجين معًا
       if (body.group_id && String(body.group_id) !== cur.group_id) needWriteIn(canManageGroup(cur.group_id) && canManageGroup(String(body.group_id)));
       if (body.group_id && String(body.group_id) !== cur.group_id) needLive(String(body.group_id));
+      if (!body.same_ok) { const to = body.group_id ? String(body.group_id) : cur.group_id, nm = S(body.full_name) || cur.full_name;
+        if (to !== cur.group_id || nmKey(nm) !== nmKey(cur.full_name)) {
+          const x = (await rowsOf('members')).find(m => m.id !== p[1] && m.group_id === to && nmKey(m.full_name) === nmKey(nm));
+          if (x) throw Object.assign(new Error('في هذا الفوج متربٍّ بهذا الاسم.'), { code: 'same_name', off: '' }); } }
       await docOf('members', p[1]).set(clean({
         ...cur, id: undefined, full_name: fixName(body.full_name, cur.full_name, 'اسم المتربّي') || cur.full_name,
         ...memberPrivate(body, cur, canSeePrivate(cur.group_id)), guardian_name: S(body.guardian_name, 120), school_level: S(body.school_level, 80),
         group_id: body.group_id ? String(body.group_id) : cur.group_id,
         world_stage: ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].includes(body.world_stage)
           ? body.world_stage : cur.world_stage,
-        assignment: S(body.assignment, 160), join_date: S(body.join_date, 10),
+        assignment: S(body.assignment, 160), join_date: fixJoin(body.join_date, cur.join_date, body.birth_date || cur.birth_date),
         status: ['نشط', 'منقطع', 'منتقل'].includes(body.status) ? body.status : cur.status,
         notes: S(body.notes, 2000)
       }));
@@ -1793,7 +1836,7 @@ const Murtaqa = (() => {
       const ax = await rowsOf('axes');
       if (!ax.length) for (const a of axesOr([])) { await docOf('axes', a.id).set({ name: a.name, sort_order: a.sort_order, active: 1 }); ax.push(a); }   // أوّل تعديل على القائمة الأصليّة يحفظها كلّها
       if (ax.some(a => a.active !== 0 && nmKey(a.name) === nmKey(body.name))) throw new Error('هذا المحور موجود في القائمة.');
-      await docOf('axes', uid()).set({ name: S(body.name, 120), sort_order: ax.length + 1, active: 1 });
+      await docOf('axes', uid()).set({ name: fixTitle(body.name, null, 'اسم المحور'), sort_order: ax.length + 1, active: 1 });
       return { ok: true };
     }
     if (p[0] === 'axes' && p[1] && method === 'DELETE') { needWrite();
@@ -2368,7 +2411,7 @@ const Murtaqa = (() => {
     }
     if (path === '/backup' && method === 'POST') {
       if (!state.admin) throw new Error('هذه للإدارة العامة');
-      if (body?.app !== 'murtaqa' || typeof body.data !== 'object') throw new Error('هذا الملفّ ليس نسخة من مُرتقى');
+      if (body?.app !== 'murtaqa' || !body.data || typeof body.data !== 'object') throw new Error('هذا الملفّ ليس نسخة من مُرتقى');
       let n = 0;
       for (const c of BACKUP_COLS) {
         const rows = Array.isArray(body.data[c]) ? body.data[c] : [];
@@ -2851,6 +2894,8 @@ const Murtaqa = (() => {
     root.querySelector('[data-s]').onclick = async (e) => { e.target.disabled = true; const ok = await h.save(); close(); if (ok && !h.n) { held = null; then(); } };
     root.querySelector('[data-s]').focus();
   }
+  // ما يعيد رسم الصفحة (تغيير النادي أو الشهر) يسأل عمّا لم يُحفظ، كالخروج منها
+  const leave = (then) => { if (unsaved()) askLeave(then); else then(); };
   addEventListener('beforeunload', (e) => { if (unsaved() || winDirty()) { e.preventDefault(); e.returnValue = ''; } });
   /* زرّ الرجوع: كلّ صفحة خطوة في سجلّ التصفّح، تحمل اسمها وعمقها وصاحبها. فالرجوع يعود صفحةً واحدة، وتحديث المتصفّح يبقى في الصفحة نفسها.
      وخطوة mqHold فوق الصفحة تحرس ما لم يُحفظ. */
@@ -3115,7 +3160,13 @@ const Murtaqa = (() => {
     if (my !== renderSeq) { if (doneSeq === renderSeq) return render(); return; }
     doneSeq = my; paintTabs();
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
+    $$('button', view).forEach(b => { once(b); if (/^[×✕]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'حذف'); });
     polish(view, key);
+  }
+  // ضغطتان متتاليتان على زرّ يحفظ أو يرفع: تُنفَّذ الأولى وتُهمل الثانية حتّى تنتهي
+  function once(b) {
+    const f = b.onclick; if (!f) return; let busy = false;
+    b.onclick = function (e) { if (busy) return; const r = f.call(b, e); if (r && r.then) { busy = true; const end = () => { busy = false; }; r.then(end, (x) => { end(); toast(errAr(x), 'err'); }); } return r; };
   }
 
   /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة */
@@ -3516,7 +3567,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(errAr(e.reason), 'err');
   });
 
-  return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart,
+  return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,

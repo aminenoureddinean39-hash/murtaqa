@@ -537,7 +537,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.click('[data-mheld]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(500); const gx = await mrow();
   check('recorded: only the owned decision becomes a task', gx.status === 'منعقد' && !!gx.decisions[0].task_id && !gx.decisions[1].task_id && !(await ask()));
   // جهازان على المحضر نفسه، ولمستان على زرّ الحفظ، والعودة في يوم آخر
-  await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const two = await M(() => Murtaqa.state.arg);
+  await go('meetings'); await pg.click('[data-mnew]'); await pg.fill('.modal [name=time]', '21:15'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const two = await M(() => Murtaqa.state.arg);
   const keys = await pg.$$eval('[name=att]', e => e.map(x => x.dataset.k));
   await M(async ([id, k]) => { const c = await Murtaqa.oneOf('meetings', id); delete c.id; await Murtaqa.docOf('meetings', id).set({ ...c, att: { [k]: 'غائب' }, scribe: 'كاتب آخر', decisions: [{ id: 'dx', t: 'قرار من جهاز آخر' }] }); }, [two, keys[1]]);
   await pg.locator('[name=att]').nth(0).selectOption('حاضر'); await pg.fill('[name=summary]', 'خلاصتي'); await pg.click('[data-msave]'); await pg.waitForTimeout(400);
@@ -557,7 +557,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
     document.activeElement?.blur?.(); Date.now = () => real() + 20 * 60e3; window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); Date.now = real; });
   await pg.waitForTimeout(500); check('back after a while: page refreshed', !(await pg.$('#stale-mark')));
   await M(() => { delete document.visibilityState; });
-  await go('meetings'); await pg.click('[data-mnew]'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const dm = await M(() => Murtaqa.state.arg);
+  await go('meetings'); await pg.click('[data-mnew]'); await pg.fill('.modal [name=time]', '22:30'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#mform'); const dm = await M(() => Murtaqa.state.arg);
   await pg.fill('[name=summary]', 'سيُحذف'); await pg.click('[data-mdel]'); await pg.click('.modal [data-y]'); await pg.waitForTimeout(400);
   check('deleting an edited meeting does not ask nor bring it back', !(await ask()) && !(await M(async (id) => await Murtaqa.oneOf('meetings', id), dm)));
   await go('creport', `${ids.club}|2027-01|secretary`); await pg.fill('#crform textarea >> nth=0', 'وثائق الشهر');

@@ -145,7 +145,7 @@ async function as(br, access, fn) {
     const m = await T(`const r = await api.post('/members', { full_name: 'بلا حصص', group_id: 'g2', phone: '٠٥٥٠ ١٢ ٣٤ ٥٦', guardian_phone: '0550123456/+213661223344' }); return (await api.get('/members/' + r.id)).member`);
     ok(m.v?.phone === '0550123456' && m.v.guardian_phone === '0550123456 / +213661223344', 'هاتف مقبول برسوم مختلفة ' + (m.v?.guardian_phone || JSON.stringify(m)));
     ok(!(await T(`return api.put('/sessions/s1', { duration_min: '-5' })`)).ok && !(await T(`return api.put('/sessions/s1', { duration_min: 9000 })`)).ok && (await T(`return api.put('/sessions/s1', { duration_min: 90 })`)).ok, 'مدّة الحصّة: من دقيقة إلى 600');
-    ok(!(await T(`return api.post('/circles', { name: 'ح', club_id: 'c1', day: 'الفلافاء' })`)).ok && !(await T(`return api.post('/circles', { name: 'ح', club_id: 'c1', time: '15:66' })`)).ok && (await T(`return api.post('/circles', { name: 'ح', club_id: 'c1', day: 'الأحد والأربعاء', time: '18:30' })`)).ok, 'الحلقة: أيّامها وتوقيتها');
+    ok(!(await T(`return api.post('/circles', { name: 'حلقة النور', club_id: 'c1', day: 'الفلافاء' })`)).ok && !(await T(`return api.post('/circles', { name: 'حلقة النور', club_id: 'c1', time: '15:66' })`)).ok && (await T(`return api.post('/circles', { name: 'حلقة النور', club_id: 'c1', day: 'الأحد والأربعاء', time: '18:30' })`)).ok, 'الحلقة: أيّامها وتوقيتها');
     // متربٍّ بلا حصص، والفوج المتوقّف
     await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(400); await pg.click(`[data-view="${m.v.id}"]`); await pg.waitForTimeout(400);
     const card = await pg.innerText('.modal'); ok(/لم تُسجَّل له حصّة بعد/.test(card) && !/0٪/.test(card) && !!(await pg.$('#mp-del')), 'ملفّ بلا حصص: لا صفر، وزرّ الحذف ظاهر');
@@ -261,6 +261,61 @@ async function as(br, access, fn) {
     await pg.click('[data-dsadd]'); await pg.fill('[name=sf_1]', '20:00'); await pg.fill('[name=st_1]', '00:00'); await pg.click('[data-dsdel="0"]'); ok(await pg.inputValue('[name=sf_0]') === '20:00' && !(await pg.$('[name=sf_1]')), 'وحذف فترة بزرّ'); await sv();
     ok((await T(`return (await M.oneOf('office_cfg', 'c1')).duty.length`)).v === 1, 'وحُفظ الجدول');
     await pg.setViewportSize({ width: 320, height: 700 }); for (const r of ['zad', 'reports', 'dashboard', 'members']) { await go(r); ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'لا تجاوز في الشاشة الضيّقة: ' + r); }
+  });
+  console.log('السنة والتكرار والروابط وما لم يُحفظ:');
+  await as(br, { name: 'مدير', role: 'admin', roles: ['admin'], status: 'active', club_id: 'c1', modules: ['manhal', 'awtad', 'rawahil', 'sabili', 'nour', 'zad'] }, async (T, pg) => {
+    const no = async (code, m) => { const r = await T(code); ok(!r.ok && !/undefined|null|not /.test(r.e), 'يُمنع: ' + m + (r.ok ? ' (قُبل)' : ' ← ' + r.e)); };
+    const yes = async (code, m) => { const r = await T(code); ok(r.ok, 'يُقبل: ' + m + (r.ok ? '' : ' ← ' + r.e)); return r.v; };
+    const FU = iso(-30), body = () => pg.innerText('body');
+    await no(`return api.post('/media', { title: 'مادّة', club_id: 'c1', date: '2099-01-01' })`, 'مادّة سنة 2099');
+    await yes(`return api.post('/media', { title: 'مادّة', club_id: 'c1', date: '${FU}' })`, 'مادّة بعد شهر');
+    await no(`return api.post('/media', { title: 'مادّه', club_id: 'c1', date: '${FU}' })`, 'مادّة مكرّرة');
+    await yes(`return api.post('/media', { title: 'مادّة', club_id: 'c1', date: '${iso(-23)}' })`, 'والعنوان نفسه في أسبوع آخر');
+    await no(`return api.post('/lessons', { title: 'لقاء', date: '2099-01-01' })`, 'لقاء سنة 2099');
+    await no(`return api.post('/centers', { season: 'صيف', club_id: 'c1', start: '${iso(-9)}', end: '${iso(-3)}' })`, 'مركز ينتهي قبل بدايته');
+    await yes(`return api.post('/centers', { season: 'صيف', club_id: 'c1', start: '${iso(-3)}', end: '${iso(-9)}' })`, 'مركز صحيح');
+    await yes(`await api.post('/center_staff', { name: 'سعيد بن عمر' })`, 'عضو مركز');
+    await no(`const x = (await M.rowsOf('center_staff'))[0]; return api.put('/center_staff/' + x.id, { name: '', role: 'مدير' })`, 'محو اسم العضو عند التعديل');
+    await no(`return api.post('/tasks', { member_id: 'm1', assignee_name: 'سعيد', due: '2099-01-01' })`, 'مهمّة سنة 2099');
+    await no(`return api.post('/groups', { name: 'فوج جديد', club_id: 'c1', level: 'بنيان', meeting_time: '##12 ' })`, 'توقيت برموز');
+    await no(`const [a, b] = (await M.rowsOf('groups')).filter(g => g.club_id === 'c1'); return api.put('/groups/' + b.id, { name: a.name, level: 'بنيان' })`, 'فوج يأخذ اسم فوج آخر');
+    await no(`const [a, b] = (await M.rowsOf('members')).filter(m => m.group_id === 'g1'); return api.put('/members/' + b.id, { full_name: a.full_name })`, 'متربٍّ يأخذ اسم زميله');
+    await yes(`const [a, b] = (await M.rowsOf('members')).filter(m => m.group_id === 'g1'); return api.put('/members/' + b.id, { full_name: a.full_name, same_ok: 1 })`, 'والتشابه بعد التأكيد');
+    await no(`return api.put('/members/m1', { join_date: '2099-01-01' })`, 'انتساب لم يأتِ');
+    await no(`return api.put('/config/ward', { scale: ['جيّد', 'جيد', 'ضعيف'] })`, 'درجة مكرّرة');
+    await no(`return api.post('/clubs', { name: '##12' })`, 'نادٍ باسم رموز'); await yes(`return api.post('/clubs', { name: 'نادي 5 جويلية' })`, 'ونادٍ في اسمه رقم');
+    await no(`return api.put('/config/ward', { items: [] })`, 'ورد بلا بنود');
+    await no(`return api.post('/backup', { app: 'murtaqa', data: null })`, 'نسخة فارغة');
+    await no(`return api.put('/access/x9', { name: '##12', roles: ['mentor'], group_ids: ['g1'] })`, 'حساب باسم رموز');
+    for (const [u, t] of [['javascript:alert(1)', 'رابط برمجيّ'], ['##12', 'رموز'], ['https://a b.c', 'رابط بفراغ']]) await no(`return M.fixUrl('${u}')`, t);
+    ok((await T(`return M.fixUrl('t.me/nadi/5')`)).v === 'https://t.me/nadi/5', 'ورابط تلغرام المختصر يُكمَّل');
+    // رابط قديم فاسد لا يُفتح
+    await T(`await M.docOf('tg_posts', 'p1').set({ club_id: 'c1', title: 'منشور', kind: 'إعلان', status: 'منشور', date: '${iso(2)}', link: 'javascript:alert(1)' }); sessionStorage.setItem('mq-oclub', 'c1'); await M.go('tg')`);
+    ok(!(await pg.$('#view a[href^="javascript"]')) && /منشور/.test(await body()), 'رابط فاسد محفوظ لا يصير زرًّا');
+    const press = async () => { await pg.click('.modal .foot button >> nth=0'); await pg.waitForTimeout(200); };
+    await T(`await M.go('meetings')`); await pg.click('[data-mnew]'); await pg.fill('.modal [name=date]', '2099-01-01'); await press();
+    ok(/بعيد \(2099\)/.test(await body()), 'اجتماع سنة 2099 يُمنع');
+    await pg.fill('.modal [name=date]', FU); await press();
+    await T(`await M.go('meetings')`); await pg.click('[data-mnew]'); await pg.fill('.modal [name=date]', FU); await press();
+    ok(/مسجَّل من قبل/.test(await body()) && (await T(`return (await M.rowsOf('meetings')).length`)).v === 1, 'واجتماع مكرّر يُمنع');
+    await T(`document.querySelector('#modal-root').innerHTML = ''; await M.go('hub')`); await pg.waitForTimeout(200);
+    // التحضير: ضغطتان وما لم يُحفظ والآية الخطأ
+    await T(`await M.go('prep', 'new')`); await pg.fill('#pp-title', 'الصدق'); await pg.click('#pp-evadd');
+    await pg.selectOption('[name=es]', '1'); await pg.fill('[name=ea]', '99'); await pg.click('#pp-save'); await pg.waitForTimeout(200);
+    ok(/سورة الفاتحة 7/.test(await body()) && !(await T(`return (await M.rowsOf('preps')).length`)).v, 'آية خارج السورة تُنبَّه');
+    await pg.click('#view [data-go=library]'); await pg.waitForTimeout(150); ok(await pg.$('#leave-ask'), 'الخروج من تحضير لم يُحفظ يُسأل عنه');
+    await pg.click('#leave-ask [data-b]'); await pg.fill('[name=ea]', '5');
+    await pg.evaluate(() => { const b = document.querySelector('#pp-save'); b.click(); b.click(); }); await pg.waitForTimeout(500);
+    ok((await T(`return (await M.rowsOf('preps')).length`)).v === 1, 'وضغطتان تحفظان بطاقة واحدة');
+    // التقرير الشهريّ: تغيير الشهر لا يُضيع التقييم
+    await T(`await M.go('monthly', 'g1')`);
+    const f = await pg.$('#mnote textarea'), nm = f && await f.getAttribute('name');
+    if (f) { await f.fill('نصّ لم يُحفظ'); await pg.evaluate(() => document.querySelector('#period').dispatchEvent(new Event('change'))); await pg.waitForTimeout(150); }
+    ok(await pg.$('#leave-ask'), 'وتغيير الشهر يُسأل عمّا كُتب');
+    await pg.click('#leave-ask [data-s]'); await pg.waitForTimeout(400);
+    ok((await T(`return (await M.rowsOf('monthly_notes'))[0]?.['${nm}']`)).v === 'نصّ لم يُحفظ', 'ويُحفظ حين يختار الحفظ');
+    await T(`await M.go('ceval')`); await pg.fill('[name=strengths]', 'قوّة'); await pg.click('[data-cq] >> nth=1'); await pg.waitForTimeout(150);
+    ok(await pg.$('#leave-ask'), 'وتقييم النادي كذلك'); await pg.click('#leave-ask [data-l]');
   });
   await br.close(); srv.close();
   console.log(fails ? `FAIL ${fails}` : 'ERRORS: none'); process.exit(fails ? 1 : 0);
