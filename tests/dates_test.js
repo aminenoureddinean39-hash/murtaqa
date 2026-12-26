@@ -73,7 +73,7 @@ const ISO = /(?<!\d)(19|20)\d{2}-\d{2}-\d{2}(?!\d)/;
   const press = DEEP ? roles : ['owner'];
   const run = async (role) => {
     const ctx = await br.newContext({ viewport: { width: 1200, height: 900 }, timezoneId: 'Africa/Algiers' });
-    await ctx.route(/cdnjs|googleapis/, r => r.fulfill({ body: '' })); await ctx.addInitScript(MOCK);
+    await ctx.route(/cdnjs|googleapis/, r => r.fulfill({ body: '' })); await ctx.addInitScript('window.MQ_MEDIA = true;' + MOCK);
     const pg = await ctx.newPage(); await pg.clock.setFixedTime(NOW);
     pg.on('pageerror', e => errs.add(role + ': ' + e.message)); pg.on('dialog', x => x.accept().catch(() => {}));
     await pg.goto(`http://localhost:${+process.env.PORT || 8796}/`);
