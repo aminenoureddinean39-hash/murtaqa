@@ -52,6 +52,7 @@
     training: { t: 'مسؤول التكوين', ic: 'lamp', links: [['rawahil', 'مدرسة الرواحل'], ['creports', 'تقرير التكوين']] },
     duty: { t: 'المداوم', ic: 'key', links: [['duty', 'المداومة']] }
   };
+  if (!M.MEDIA) delete POSTS.media;
   const POST_KEYS = Object.keys(POSTS);
   const myPosts = () => POST_KEYS.filter(has);
   const isTop = () => st().admin || has('followup');
@@ -78,7 +79,7 @@
     return (cid) => isHead(cid) && (!centralOnly(cid) || !headed.has(cid));
   }
   const canMeet = (cid) => live() && mine(cid) && (isTop() || ['club_manager', 'club_followup', 'secretary'].some(has));
-  const canTg = (cid) => live() && mine(cid) && (isTop() || ['club_manager', 'media'].some(has));
+  const canTg = (cid) => M.MEDIA && live() && mine(cid) && (isTop() || ['club_manager', 'media'].some(has));
   const canDutyWrite = (cid) => live() && mine(cid) && (isTop() || ['club_manager', 'secretary', 'duty'].some(has));
   const canDutyRead = (cid) => mine(cid) && (isTop() || ['club_manager', 'secretary', 'duty'].some(has));
   const canEditGuide = () => live() && isTop();
@@ -134,6 +135,8 @@
     { id: M.uid(), title: 'الاجتماعات والتقارير', intro: '', parts: [] },
     { id: M.uid(), title: 'ميثاق عضو إدارة النادي', intro: 'يلتزم كلّ عضو بما يأتي:', parts: [{ id: M.uid(), title: 'بنود الميثاق', kind: 'charter', items: [] }] }
   ] });
+  // ما في الدليل عن الإعلام يُخفى ما دام موقوفًا، ويبقى في الوثيقة
+  const partsOf = (s) => (s.parts || []).filter(p => M.MEDIA || p.post !== 'media').map(p => M.MEDIA ? p : { ...p, items: (p.items || []).filter(x => !/^\s*التقرير الإعلامي/.test(x)) });
   const numList = (items) => `<ol class="og-list">${items.map((x, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(x)}</span></li>`).join('')}</ol>`;
   const paras = (t) => lines(t, 30).map(x => `<p>${esc(x)}</p>`).join('');
 
@@ -172,14 +175,14 @@
           ${edit ? `<button class="btn-link" data-gup="${i}" ${i ? '' : 'disabled'} aria-label="أعلى">▲</button><button class="btn-link" data-gdown="${i}" ${i < sections.length - 1 ? '' : 'disabled'} aria-label="أسفل">▼</button>
             <button class="btn-2 btn-s" data-gedit="${i}">تعديل</button>` : live() && M.inOffice() ? `<button class="btn-link" data-gsug="${esc(s.id)}">اقترح تعديلًا</button>` : ''}</div></header>
         ${s.intro ? `<div class="og-p">${paras(s.intro)}</div>` : ''}
-        ${(s.parts || []).map(p => `<div class="og-part">${p.title ? `<h3>${esc(p.title)}${p.post ? ` <span class="tag">${esc(POSTS[p.post]?.t || '')}</span>` : ''}${p.kind === 'charter' ? ' <span class="tag gold">الميثاق</span>' : ''}</h3>` : ''}
+        ${partsOf(s).map(p => `<div class="og-part">${p.title ? `<h3>${esc(p.title)}${p.post ? ` <span class="tag">${esc(POSTS[p.post]?.t || '')}</span>` : ''}${p.kind === 'charter' ? ' <span class="tag gold">الميثاق</span>' : ''}</h3>` : ''}
           ${p.items?.length ? numList(p.items) : '<p class="muted">لا بنود بعد.</p>'}${p.note ? `<p class="og-note">${esc(p.note)}</p>` : ''}</div>`).join('')}
       </section>`).join('')}
       ${g.history?.length ? `<details class="card og-hist"><summary>سجلّ التعديلات (${g.history.length})</summary>
         <ul>${g.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> — ${esc(h.by)}: ${esc(h.note)}</li>`).join('')}</ul></details>` : ''}`;
 
     $('[data-gprint]', view).onclick = () => openPrint(g.title || 'دليل النادي', sections.map(s => `<h2 style="font-size:16px;color:#0F4C3A;margin:18px 0 6px">${esc(s.title)}</h2>
-      ${s.intro ? paras(s.intro) : ''}${(s.parts || []).map(p => `${p.title ? `<h3 style="font-size:14px;margin:10px 0 4px">${esc(p.title)}</h3>` : ''}<ol style="margin:0;font-size:13px">${(p.items || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${p.note ? `<p>${esc(p.note)}</p>` : ''}`).join('')}`).join(''));
+      ${s.intro ? paras(s.intro) : ''}${partsOf(s).map(p => `${p.title ? `<h3 style="font-size:14px;margin:10px 0 4px">${esc(p.title)}</h3>` : ''}<ol style="margin:0;font-size:13px">${(p.items || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${p.note ? `<p>${esc(p.note)}</p>` : ''}`).join('')}`).join(''));
     const move = async (i, d) => { const ss = [...sections]; [ss[i], ss[i + d]] = [ss[i + d], ss[i]]; await saveGuide({ ...g, sections: ss }, `نقل «${sections[i].title}»`); M.render(); };
     $$('[data-gup]', view).forEach(b => b.onclick = () => move(+b.dataset.gup, -1));
     $$('[data-gdown]', view).forEach(b => b.onclick = () => move(+b.dataset.gdown, 1));
@@ -204,7 +207,7 @@
     const s = idx >= 0 ? g.sections[idx] : { id: M.uid(), title: '', intro: '', parts: [] };
     const postOpts = [{ v: '', t: '— لا صفة —' }, ...POST_KEYS.map(k => ({ v: k, t: POSTS[k].t }))];
     const partHtml = (p, i) => `<fieldset class="og-ed" data-part="${i}"><legend>قسم ${i + 1}</legend>
-      <div class="row">${field('عنوان القسم', 'pt_' + i, { value: p.title || '' })}${select('مهامّ صفة (تظهر في «مكتبي»)', 'pp_' + i, postOpts, p.post || '')}</div>
+      <div class="row">${field('عنوان القسم', 'pt_' + i, { value: p.title || '' })}${select('مهامّ صفة (تظهر في «مكتبي»)', 'pp_' + i, p.post === 'media' && !M.MEDIA ? [...postOpts, { v: 'media', t: 'الإعلام (موقوف الآن)' }] : postOpts, p.post || '')}</div>
       <div class="field"><label for="f_pi_${i}">البنود (كلّ سطر بند)</label><textarea id="f_pi_${i}" name="pi_${i}" style="min-height:8rem">${esc((p.items || []).join('\n'))}</textarea></div>
       ${field('ملاحظة بعد البنود', 'pn_' + i, { value: p.note || '' })}
       <label class="chip ${p.kind === 'charter' ? 'on' : ''}"><input type="checkbox" name="pk_${i}" ${p.kind === 'charter' ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">هذه بنود ميثاق العضو</label>
@@ -931,7 +934,7 @@
         return { mine: ed, next: `يُستكمل التحضير${miss.length ? ` (${esc(miss.join('، '))})` : ''}، ثمّ يُنفَّذ النشاط ويُضغط «حفظ: نُفّذ النشاط».` };
       }
       if (a.status === 'معتمد' || a.status === 'منفّذ') return { mine: ed, next: 'يُكتب التقييم: الحضور الفعلي، وتحقّق الأهداف، وما نجح وما يُحسَّن، ثمّ «حفظ واعتماد التقييم».' };
-      return { done: true, next: 'اكتمل مسار النشاط. يمكن صياغة تغطيته «إلى الإعلام»، وتدخل حصيلته في تقرير الأنشطة الشهري.' };
+      return { done: true, next: 'اكتمل مسار النشاط. ' + (M.MEDIA ? 'يمكن صياغة تغطيته «إلى الإعلام»، وتدخل' : 'تدخل') + ' حصيلته في تقرير الأنشطة الشهري.' };
     };
     const approvalMsg = () => {
       if (a.status !== 'مقترح') return '';
@@ -993,7 +996,7 @@
     view.innerHTML = O.head(a.title, `${PROJ[a.project] || ''} · ${a.kind || ''} · ${O.dFull(a.start)}${a.end && a.end !== a.start ? ' ← ' + O.dt(a.end) : ''}${aw && multiDay(a) && !OVERNIGHT.includes(a.kind) ? (a.sleep === 'لا' ? ' · يعود المشاركون كلّ يوم' : a.sleep ? ' · يبيت المشاركون خارج بيوتهم' : ' · لم يُجب عن سؤال المبيت') : ''}${a.place ? ' · ' + a.place : ''}${a.club_id ? ' · ' + M.clubName(a.club_id) : ''}`,
       `<span class="tag ${stCls[a.status]}">${esc(a.status)}</span><button class="btn-2" data-aprint>${icon('print')} البطاقة</button>
        ${aw && ed ? `<button class="btn-2" data-aplist>${icon('print')} قائمة المؤطّر</button>` : ''}
-       ${ed ? '<button class="btn-2" data-ainfo>التعريف</button>' : ''}${O.live() && (O.canTg(a.club_id) || canEdit(a)) ? '<button class="btn-2" data-atg>' + icon('send') + ' إلى الإعلام</button>' : ''}`) + `
+       ${ed ? '<button class="btn-2" data-ainfo>التعريف</button>' : ''}${M.MEDIA && O.live() && (O.canTg(a.club_id) || canEdit(a)) ? '<button class="btn-2" data-atg>' + icon('send') + ' إلى الإعلام</button>' : ''}`) + `
       ${aw ? `<p class="muted" style="font-size:.8rem;margin:-.4rem 0 .6rem"><span class="tag">أوتاد</span> نشاط ميدانيّ — يظهر أيضًا في رزنامة النادي لرئيسه.</p>` : ''}
       ${O.flow(STATUS.filter(s => s !== 'ملغى'), a.status === 'ملغى' ? -1 : STATUS.indexOf(a.status), { ...actNext(), extra: a.status === 'ملغى' ? '<span class="a-ready" style="background:var(--bad-soft);color:var(--bad)">ملغى</span>' : `<span class="a-ready">الجاهزية ${ready(a)}٪</span>` })}
       ${approvalMsg()}
@@ -1016,7 +1019,7 @@
       ${sec('السلامة والانضباط', `${aw ? `<p class="muted" style="font-size:.8rem;margin:0 0 .4rem">أذونات الأولياء المسجّلة: ${consents} من ${g.length}${ratio ? ` · مؤطّر لكلّ ${ratio}` : ''}</p>` : ''}
         <div class="a-safe">${SAFETY.map(([k, t]) => `<label class="chip ${a.safety?.[k] ? 'on' : ''}"><input type="checkbox" name="sf_${k}" ${a.safety?.[k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
         ${txt('safety_note', a.safety_note, 'ملاحظات السلامة والانضباط')}`, '', SAFETY.some(([k]) => a.safety?.[k]) ? `أُشّر ${SAFETY.filter(([k]) => a.safety?.[k]).length} من ${SAFETY.length}` : a.safety_note || '')}
-      ${sec('التوثيق الإعلامي', `${txt('media_brief', a.media_brief, 'ما الذي يُوثَّق، ومن يصوّر، وما الذي لا يُنشر (الوجوه، الأسماء…)')}
+      ${!M.MEDIA ? '' : sec('التوثيق الإعلامي', `${txt('media_brief', a.media_brief, 'ما الذي يُوثَّق، ومن يصوّر، وما الذي لا يُنشر (الوجوه، الأسماء…)')}
         <p class="muted" style="font-size:.8rem;margin:.3rem 0 0">زرّ «إلى الإعلام» يصوغ إعلانًا أو تغطية في سجلّ الإعلام، مرتبطًا بهذا النشاط.</p>`, '', a.media_brief || '')}
       ${evalOn ? sec('التقييم والتقرير', `<div class="row">${ed ? field('عدد الحاضرين فعلًا', 'ev_actual', { type: 'number', value: ev.actual || (aw && roll.out.length ? roll.out.length : '') }) + select('التقدير العامّ', 'ev_rating', ['', ...RATING], rateOf(ev.rating))
           : `<p><b>الحضور الفعلي:</b> ${esc(nz(ev.actual))}${a.expected ? ' من ' + esc(a.expected) + ' متوقّعين' : ''}</p><p><b>التقدير:</b> ${esc(nz(rateOf(ev.rating)))}</p>`}</div>
@@ -1342,7 +1345,8 @@
       auto: async (cid, mo) => { const xs = (await M.rowsOf('duty_log')).filter(x => x.club_id === cid && inMonth(x.date, mo));
         return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, `مداومات سُجّل فيها عطل: ${xs.filter(x => x.faults).length}، أُبلغ بها المسؤول: ${xs.filter(x => x.faults && x.reported).length}`, ...(xs.some(x => x.unclosed) ? [`مداومات لم يُغلقها أصحابها: ${xs.filter(x => x.unclosed).length}`] : [])], list: [] }; } }
   };
-  const ORDER = ['club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
+  if (!M.MEDIA) delete FORMS.media;
+  const ORDER = ['club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(k => M.MEDIA || k !== 'media');
   const RS = { DRAFT: 'مسوّدة', UP: 'مرفوع', RET: 'مُعاد', CENTRAL: 'عند المتابع المركزي', OK: 'معتمد' };
   const tag = (s) => `<span class="tag ${s === RS.OK ? 'ok' : s === RS.UP || s === RS.CENTRAL ? 'gold' : s === RS.RET ? 'bad' : 'mut'}">${esc(s || 'لم يُكتب')}</span>`;
   const rid = (cid, mo, post) => `${cid}_${mo}_${post}`.replace(/[^A-Za-z0-9_-]/g, c => c.charCodeAt(0).toString(36));
@@ -1461,7 +1465,7 @@
     return (await M.rowsOf('activities').catch(() => [])).some(x => x.club_id === cid && x.start && x.start <= day);
   };
   async function repPending(lead = O.isHead) {
-    const out = [], reps = await M.rowsOf('office_reports');
+    const out = [], reps = (await M.rowsOf('office_reports')).filter(r => M.MEDIA || r.post !== 'media');
     const d = new Date(); const pm = `${new Date(d.getFullYear(), d.getMonth() - 1, 1).getFullYear()}-${String(new Date(d.getFullYear(), d.getMonth() - 1, 1).getMonth() + 1).padStart(2, '0')}`;
     const late = d.getDate() > 7 ? 'bad' : 'warn';
     const cid = st().user?.club_id;
@@ -2150,14 +2154,14 @@
       month: ['يكتب تقرير الأنشطة ويرفعه'], from: 'مقترحات المكتب والمربّين', to: 'رئيس النادي، ثمّ مسؤول أوتاد المركزي فيما فيه مبيت' },
     { k: 'media', sees: 'سجلّ الإعلام وقناة النادي.', week: ['يصوغ المنشورات وينشرها في موعدها', 'لا ينشر صور الأشخاص قبل موافقة الأولياء'],
       month: ['يكتب الحصيلة الإعلامية ويرفعها'], from: 'بطاقات الأنشطة وموادّ هذه سبيلي', to: 'رئيس النادي' },
-    { k: 'sabili_lead', sees: 'مشروع هذه سبيلي: الثغور والموادّ.', week: ['يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
+    { k: 'sabili_lead', sees: M.MEDIA ? 'مشروع هذه سبيلي: الثغور والموادّ.' : 'مشروع هذه سبيلي: الثغور.', week: ['يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
     { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
     { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار؛ وموعده يظهر في «مهامّي» يومه', 'يبلّغ عن الأعطال فتصير مهامّ'], month: ['يكتب تقرير المداومة ويرفعه'], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
     { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد ما فيه مبيت في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
       month: [], from: 'رؤساء الأندية ومسؤولي الأنشطة', to: 'الإدارة العامة' },
     { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «مهامّي»'],
       month: ['يعتمد التقارير العامّة وتقارير المتابعة اعتمادًا نهائيًّا أو يعيدها'], quarter: ['يعتمد تقييم الأندية ويقارن بينها'], from: 'رؤساء الأندية', to: 'الإدارة العامة' },
-    { k: 'raheel', sees: 'المشاريع، واستمارة النزول وحدها.', week: ['يملأ استمارة النزول حين يُكلَّف'], month: [], from: '—', to: 'من كلّفه بالنزول' }];
+    { k: 'raheel', sees: 'المشاريع، واستمارة النزول وحدها.', week: ['يملأ استمارة النزول حين يُكلَّف'], month: [], from: '—', to: 'من كلّفه بالنزول' }].filter(r => M.MEDIA || r.k !== 'media');
   const FLOWS = [
     ['الحصص وتقرير المتابعة', ['المربّي يسجّل الحصص', 'متابع النادي يكتب التقرير', 'رئيس النادي يعتمده', 'المتابع المركزي يعتمده نهائيًّا']],
     ['تقارير المكتب', ['صاحب الصفة يكتب تقريره', 'رئيس النادي يستلمه', 'رئيس النادي يحرّر التقرير العامّ', 'المتابع المركزي يعتمده نهائيًّا']],

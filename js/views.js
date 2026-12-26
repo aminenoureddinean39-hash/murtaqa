@@ -235,7 +235,7 @@ img{width:34mm;height:34mm}
       { t: 'معلّم حلقة قرآنيّة', roles: ['circle_teacher'], mods: ['zad'], need: 'اختر حلقته من «الحلقات المسنَدة». والنادي اختياريّ.' },
       { t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'اختر النادي.' },
       { t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'اختر النادي.' },
-      ...['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].map(r => ({ t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'اختر النادي.' })),
+      ...M.OFFICE_ROLES.map(r => ({ t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'اختر النادي.' })),
       { t: 'مسؤول أوتاد المركزي', roles: ['awtad_lead'], mods: ['awtad'], club: false, need: 'لا نادي له: يرى الأندية كلّها في أوتاد.' },
       { t: 'المتابع المركزي', roles: ['followup'], mods: Object.keys(M.MODULE_KEYS), club: false, need: 'يرى النوادي كلّها؛ لا يُختار له نادٍ.' },
       { t: 'متربٍّ (استمارة النزول وحدها)', roles: ['raheel'], mods: [], club: false, need: '' }];
@@ -261,7 +261,7 @@ img{width:34mm;height:34mm}
           <select id="f_preset"><option value="">— اختر قالبًا أو اضبط يدويًّا —</option>${PRESETS.map((x, i) => `<option value="${i}">${esc(x.t)}</option>`).join('')}</select>
           <div class="muted" id="preset-hint" style="font-size:.78rem;margin-top:.25rem"></div></div>
         <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
-          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، الإعلام، هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا. و<b>مسؤول أوتاد المركزي</b> يرى نشاطات الأندية الميدانية كلّها ويعتمد المبيت والمخيّم، بلا نادٍ.</div>
+          <div class="muted" style="font-size:.76rem;margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، ${M.MEDIA ? 'الإعلام، ' : ''}هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا. و<b>مسؤول أوتاد المركزي</b> يرى نشاطات الأندية الميدانية كلّها ويعتمد المبيت والمخيّم، بلا نادٍ.</div>
           <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
             <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
               <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''} ${k === 'admin' && selfAdm(p) ? 'disabled' : ''}
@@ -940,8 +940,8 @@ img{width:34mm;height:34mm}
   /* ===================== هذه سبيلي ===================== */
   M.route('sabili', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'sabili', title: 'هذه سبيلي',
-      sub: 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين',
-      tabs: [{ k: 'missions', t: 'الثغور' }, { k: 'media', t: 'المادّة الإعلامية' }] });
+      sub: M.MEDIA ? 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين' : 'العمل العام — ثغورٌ تُسنَد بموعد وحالة',
+      tabs: [{ k: 'missions', t: 'الثغور' }, ...(M.MEDIA ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
     const rank = (m) => M.missionLate(m) ? 0 : m.status === 'أُنجز' ? 2 : 1;
     if (tab.k === 'missions') return entityPane(pane, 'missions',
       { late: M.missionLate, sort: (a, b) => rank(a) - rank(b) || (rank(a) === 2 ? String(b.due || '').localeCompare(String(a.due || '')) : String(a.due || '9').localeCompare(String(b.due || '9'))),

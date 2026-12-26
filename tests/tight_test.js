@@ -9,7 +9,7 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
 (async () => {
   const br = await chromium.launch(), who = (r) => Object.keys(st).find(k => k.startsWith('access/') && st[k].role === r).slice(7);
   const open = async (uid, w = 390) => { const c = await br.newContext({ viewport: { width: w, height: 844 } }); await c.route(/^https:/, r => r.abort());
-    await c.addInitScript(`(()=>{sessionStorage.setItem('mq-intro','1');const store=window.__store=${JSON.stringify(st)};const snap=p=>{const d=store[p];return{exists:!!d,id:p.split('/')[1],data:()=>JSON.parse(JSON.stringify(d||{}))}};
+    await c.addInitScript(`(()=>{window.MQ_MEDIA=true;sessionStorage.setItem('mq-intro','1');const store=window.__store=${JSON.stringify(st)};const snap=p=>{const d=store[p];return{exists:!!d,id:p.split('/')[1],data:()=>JSON.parse(JSON.stringify(d||{}))}};
       const db={doc:p=>({get:async()=>snap(p),set:async v=>{store[p]=JSON.parse(JSON.stringify(v))},update:async v=>{store[p]={...store[p],...v}},delete:async()=>{delete store[p]}}),collection:c=>({get:async()=>({docs:Object.keys(store).filter(k=>k.startsWith(c+'/')).map(snap)})})};
       window.claude={use:async n=>n==='db'?db:n==='user'?{me:async()=>({name:'مستخدم'}),isOwner:async()=>false,id:async()=>'${uid}'}:null}})()`);
     const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:' + srv.address().port); await p.waitForSelector('#app:not(.hidden)'); return p; };

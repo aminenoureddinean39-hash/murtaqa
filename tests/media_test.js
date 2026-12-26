@@ -1,0 +1,40 @@
+// الإعلام موقوف (notes/media.md): لا أثر له في صفحة ولا صفة، وبياناته باقية
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..'), st = {}; for (const x of JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/demo/seed.json')))) st[x.p] = x.d;
+const MT = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
+const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; try { const b = fs.readFileSync(path.join(ROOT, u === '/' ? 'index.html' : u)); r.writeHead(200, { 'content-type': MT[path.extname(u) || '.html'] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
+const by = (r) => Object.keys(st).find(k => k.startsWith('access/') && st[k].role === r).slice(7), first = (c, f = () => 1) => Object.keys(st).find(k => k.startsWith(c + '/') && f(st[k])).split('/')[1];
+let bad = 0; const errs = [], ok = (c, t) => { console.log((c ? 'ok   ' : 'FAIL ') + t); if (!c) bad++; };
+async function open(br, id, { w = 390, empty } = {}) {
+  const c = await br.newContext({ viewport: { width: w, height: 844 }, hasTouch: true }); await c.route(/^https:/, r => r.abort());
+  const s = JSON.parse(JSON.stringify(st)); if (empty) for (const k of Object.keys(s)) if (!['access', 'config', 'office_cfg', 'clubs', 'groups', 'circles', 'centers', 'staff'].includes(k.split('/')[0])) delete s[k];
+  await c.addInitScript(`(()=>{sessionStorage.setItem('mq-intro','1');const S=window.__s=${JSON.stringify(s)};const J=x=>JSON.parse(JSON.stringify(x)),snap=p=>({exists:!!S[p],id:p.split('/')[1],data:()=>J(S[p]||{})});
+    const db={doc:p=>({get:async()=>snap(p),set:async v=>{S[p]=J(v)},update:async v=>{S[p]={...S[p],...J(v)}},delete:async()=>{Reflect.deleteProperty(S,p)}}),collection:c=>({get:async()=>({docs:Object.keys(S).filter(k=>k.startsWith(c+'/')).map(snap)})})};
+    window.claude={use:async n=>n==='db'?db:n==='user'?{me:async()=>({name:'مستخدم'}),isOwner:async()=>false,id:async()=>'${id}'}:null}})()`);
+  const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:' + srv.address().port); await p.waitForSelector('#app:not(.hidden)');
+  p.at = async (v, a) => { await p.evaluate(([v, a]) => Murtaqa.go(v, a), [v, a || null]); await p.waitForTimeout(300); }; return p; }
+// الكلمة بوصفها عملًا في المنظومة؛ أمّا «إعلام الأولياء» (إخبارهم) فليس منها، وما كتبه الناس في محاضرهم يبقى
+const RX = /مسؤول الإعلام|الإعلامي|إلى الإعلام|سجلّ الإعلام|تلغرام|(^|[\s،(«])الإعلام([\s،)».]|$)/m;
+(async () => {
+  const br = await chromium.launch(), roles = ['admin', 'followup', 'club_manager', 'club_followup', 'activities', 'sabili_lead', 'secretary', 'mentor'].filter(r => Object.keys(st).some(k => k.startsWith('access/') && st[k].role === r));
+  const club = st['access/' + by('club_manager')].club_id, act = first('activities', x => x.club_id === club), T = Object.keys(st).filter(k => /^(tg_posts|media)\//.test(k)).length;
+  st['guide/club'] = { title: 'الدليل', sections: [{ id: 's1', title: 'المهامّ', parts: [{ id: 'a', title: 'مسؤول الإعلام', post: 'media', items: ['خطّة'] }, { id: 'b', title: 'التقارير', items: ['التقرير الإعلامي: المنشورات.', 'التقرير الإداري: المراسلات.'] }] }] };
+  const o = club, m = first('office_reports', x => x.post === 'media' && x.club_id === club).split('_')[1];
+  st['office_reports/' + first('office_reports', x => x.post === 'media')].status = 'مرفوع';
+  await Promise.all(roles.map(async (r) => {
+    const p = await open(br, by(r)), hits = []; const views = await p.evaluate(() => Murtaqa.allowedViews().filter(v => !['session', 'group', 'member', 'monthly', 'parents', 'club_monthly', 'ready', 'cell_report', 'visit', 'meeting', 'lesson', 'prep', 'rowdoc', 'zad_session', 'zad_student', 'creport', 'activity'].includes(v)));
+    ok(!views.includes('tg'), r + ': no media page');
+    for (const [v, a] of [...views.map(v => [v]), ...(views.includes('activities') ? [['activity', act]] : []), ...(views.includes('creports') ? [['creport', `${o}|${m}|general`], ['creport', `${o}|${m}|media`]] : [])]) {
+      if (v === 'meetings') continue;
+      await p.at(v, a); const t = await p.evaluate(() => document.querySelector('#view, main')?.textContent + '\n' + (document.querySelector('nav')?.textContent || '')), x = t.match(RX); if (x) hits.push(v + ': ' + t.slice(Math.max(0, x.index - 40), x.index + 40).replace(/\s+/g, ' ')); }
+    ok(!hits.length, r + ': no trace in ' + views.length + ' pages ' + hits.slice(0, 4).join(' | '));
+    if (r === 'admin') {
+      await p.at('guide'); ok(/التقرير الإداري/.test(await p.innerText('#view')), 'the rest of the guide is there');
+      await p.click('[data-gedit="0"]'); ok(await p.inputValue('.modal [name=pp_0]') === 'media', 'editing the guide keeps the hidden part'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+      const id = by('media'); await p.at('access'); ok(!await p.$('#rpick [value=media]') , 'the role is not offered');
+      await p.evaluate(([id, c]) => Murtaqa.api.put('/access/' + id, { name: 'اسم', roles: ['mentor'], club_id: c, group_ids: [] }), [id, club]);
+      const d = await p.evaluate(id => window.__s['access/' + id], id); ok(d.role === 'mentor' && d.roles.includes('media') && d.roles.includes('mentor'), 'held in the record for later, with the new role first');
+      ok(await p.evaluate(() => Object.keys(window.__s).filter(k => /^(tg_posts|media)\//.test(k)).length) === T, 'the data is untouched'); } await p.context().close(); }));
+  const p = await open(br, by('media')); ok(await p.evaluate(() => !Murtaqa.has('mentor') && !Murtaqa.allowedViews().includes('members') && !Murtaqa.allowedViews().includes('office')), 'who had only this role does not become a mentor');
+  ok(!errs.length, 'no page errors ' + errs.slice(0, 3)); await br.close(); srv.close(); console.log(bad || errs.length ? 'ERRORS: ' + bad : 'ERRORS: none'); process.exit(bad ? 1 : 0);
+})();

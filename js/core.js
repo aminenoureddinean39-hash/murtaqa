@@ -572,10 +572,15 @@ const Murtaqa = (() => {
     // معلّم الحلقة القرآنيّة: حلقاته المسنَدة وحدها في الزاد
     circle_teacher: 'معلّم حلقة'
   };
+  /* الإعلام موقوف الآن: صفته وصفحته وتقريره وزرّه في بطاقة النشاط ومادّته في «هذه سبيلي». بياناته محفوظة،
+     وشيفرته باقية تُختبر، ويعود كلّه بجعل هذه القيمة true (انظر notes/media.md) */
+  const MEDIA = window.MQ_MEDIA === true;
   const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
-    'awtad_lead', 'module_lead', 'mentor', 'assistant', 'circle_teacher', 'raheel'];
+    'awtad_lead', 'module_lead', 'mentor', 'assistant', 'circle_teacher', 'raheel'].filter(r => MEDIA || r !== 'media');
   // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين
-  const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'];
+  const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(r => MEDIA || r !== 'media');
+  // من كانت صفته في الإعلام: تبقى في سجلّه لتعود معه، ولا يُعمل بها
+  const heldMedia = (a) => !MEDIA && [...(Array.isArray(a?.roles) ? a.roles : []), a?.role].includes('media');
   const CLUB_HEADS = ['club_manager', 'club_followup'];
   // صاحب صفة «متربٍّ» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
@@ -591,6 +596,8 @@ const Murtaqa = (() => {
   const inOffice = () => !!state.user && (state.admin || has('followup') || [...CLUB_HEADS, ...OFFICE_ROLES].some(has));
   const rolesOf = (a) => {
     const r = (Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor']).filter(x => ROLES[x]);
+    // من لا صفة له إلا الإعلام لا يصير مربّيًا بإيقافه
+    if (heldMedia(a)) return ROLE_ORDER.filter(x => r.includes(x));
     return r.length ? ROLE_ORDER.filter(x => r.includes(x)) : ['mentor'];
   };
   const has = (r) => !!state.user && (state.admin && r === 'admin' || (state.user.roles || [state.user.role]).includes(r));
@@ -1410,6 +1417,7 @@ const Murtaqa = (() => {
         if (!roles.includes(r)) roles = rolesOf({ roles: [...roles.filter(x => !(x === 'mentor' && r === 'assistant')), r] });
         if (!group_ids.includes(seat.group_id)) group_ids.push(seat.group_id);
       }
+      if (heldMedia(curDoc)) roles = [...roles, 'media'];
       const name = name0 || seat?.name;
       const seatClub = seat ? groupOf(seat.group_id)?.club_id : null;
       await docOf('access', p[1]).set(clean({
@@ -2257,7 +2265,7 @@ const Murtaqa = (() => {
       if (okModule('zad')) { const cs = await zadCircles(), vis = new Set(cs.map(c => c.id));
         out.zad = [[cs.filter(c => c.status !== 'متوقّفة').length, 'حلقة'], [await cnt('students', r => r.status !== 'منقطع' && (seesAll() || vis.has(r.circle_id))), 'طالب']]; }
       if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
-      if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], [await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']];
+      if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], ...(MEDIA ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
       if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers'), 'طالب']];
       if (okModule('awtad')) {
         const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && (okClub(a.club_id) || Murtaqa.office?.awCentral?.()));
@@ -3096,7 +3104,7 @@ const Murtaqa = (() => {
   function allowedViews() {
     if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about', 'ops'];
     const OFF = ['office', 'meetings', 'meeting', 'activities', 'activity', 'creports', 'creport', 'ceval', 'guide'];
-    const tg = state.admin || ['followup', 'club_manager', 'media'].some(has);
+    const tg = MEDIA && (state.admin || ['followup', 'club_manager', 'media'].some(has));
     const duty = state.admin || ['followup', 'club_manager', 'secretary', 'duty'].some(has);
     if (officeOnly()) {
       const v = ['hub', 'inbox', 'tasks', ...OFF, 'roles', 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
@@ -3735,7 +3743,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(errAr(e.reason), 'err');
   });
 
-  return { removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
+  return { MEDIA, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,

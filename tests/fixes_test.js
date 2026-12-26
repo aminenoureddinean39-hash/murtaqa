@@ -24,7 +24,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  FAIL ') + m); if (!c) fail
 async function as(br, access, fn) {
   const pg = await br.newPage();
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
-  await pg.addInitScript(([seed, acc]) => {
+  await pg.addInitScript(([seed, acc]) => { window.MQ_MEDIA = true;
     sessionStorage.setItem('mq-intro', '1');
     const s = JSON.parse(JSON.stringify(seed)); s['access/u1'] = acc;
     const snap = p => ({ exists: !!s[p], id: p.split('/').slice(1).join('/'), data: () => JSON.parse(JSON.stringify(s[p] || {})) });
