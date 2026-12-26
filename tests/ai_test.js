@@ -153,9 +153,9 @@ const MOCK = `
   await M(async (g) => { for (const n of ['أحمد', 'بلال']) await Murtaqa.api.post('/members', { full_name: n, group_id: g, status: 'نشط' }); }, g1);
   const s5 = await M(async (g) => {
     const mk = async (date, no, body) => { const r = await Murtaqa.api.post('/sessions', { group_id: g, date, month_label: 'الشهر الأول', session_no: no }); if (body) await Murtaqa.api.put('/sessions/' + r.id, body); return r.id; };
-    await mk('2027-01-05', 1, { material_1: 'الإخلاص', axis_1: 'الإيمان', material_2: 'برّ الوالدين', guiding_word: 'الكلمة الطيبة صدقة' });
-    await mk('2027-01-12', 2, { material_1: 'الصبر', sermon: 'موعظة في الصبر على الطاعة' });
-    return mk('2027-01-26', 5);
+    await mk('2025-01-05', 1, { material_1: 'الإخلاص', axis_1: 'الإيمان', material_2: 'برّ الوالدين', guiding_word: 'الكلمة الطيبة صدقة' });
+    await mk('2025-01-12', 2, { material_1: 'الصبر', sermon: 'موعظة في الصبر على الطاعة' });
+    return mk('2025-01-26', 5);
   }, g1);
   await go('session', s5); await pg.waitForSelector('#imp-ai');
   await pg.click('#imp-ai'); await pg.waitForSelector('#imp-q .lib-ans');

@@ -177,7 +177,9 @@
         if (gid && !from.some(g => g.id === gid)) gid = null;
         x.gid = gid;
         if (!name) x.bad = 'بلا اسم';
-        else if (!/[A-Za-z\u0621-\u064A]/.test(name)) x.bad = 'ليس اسمًا';
+        else if ((name.match(/\p{L}/gu) || []).length < 2) x.bad = 'ليس اسمًا';
+        else if (/\p{N}/u.test(name)) x.bad = 'في الاسم أرقام';
+        else if (gid && !Q && M.groupOff(M.state.groups.find(g => g.id === gid))) x.bad = 'فوجه متوقّف';
         else if (x.skip) x.bad = 'تركتَ ' + W;
         else if (!gid) x.bad = gt ? `اختر ${W} أعلاه` : Q ? 'لم تُحدَّد حلقته' : 'لم يُحدَّد فوجه';
         else {
@@ -187,8 +189,9 @@
           else { seen.add(id); if (exist.names.has(normName(name))) x.warn.push(Q ? 'الاسم نفسه في حلقة أخرى' : 'الاسم نفسه في فوج آخر'); }
           if (!name.includes(' ')) x.warn.push('اسم بلا لقب');
         }
-        const bd = tidy(at(r, 'birth_date')), iso = bd ? date(bd) : null;
-        if (bd && !iso) x.warn.push('تاريخ الميلاد غير مقروء، يُترك فارغًا');
+        const bd = tidy(at(r, 'birth_date')); let iso = bd ? date(bd) : null;
+        if (iso && (iso > M.yearsAgo(3) || iso < M.yearsAgo(99))) { iso = null; x.warn.push('تاريخ الميلاد غير معقول، يُترك فارغًا'); }
+        else if (bd && !iso) x.warn.push('تاريخ الميلاد غير مقروء، يُترك فارغًا');
         const ph = (k) => { const v = tidy(at(r, k)); if (!v) return null; const p = phone(v); if (!p || p.length < 8) x.warn.push('هاتف ناقص'); return p; };
         const priv = { birth_date: iso, guardian_phone: ph('guardian_phone'), phone: ph('phone'), address: cap(at(r, 'address'), 200) };
         if (gid && !seePriv(D.kind, gid)) { if (Object.values(priv).some(Boolean)) x.hidden = 1; for (const k in priv) priv[k] = null; }

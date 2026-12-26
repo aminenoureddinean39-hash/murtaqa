@@ -142,7 +142,7 @@ const MOCK = `
   const same = await M(async (id) => (await Murtaqa.api.post('/circle_sessions', { circle_id: id, date: '2026-12-26' })).existed, ik.id);
   check('same day opens the same session', same === true && (await all('circle_sessions')).length === 1);
   // الجلسة التالية: الاقتراح الذي لم يُمَسّ لا يمنع الحفظ
-  await M(async (id) => { const r = await Murtaqa.api.post('/circle_sessions', { circle_id: id, date: '2026-12-29' }); Murtaqa.go('zad_session', r.id); }, ik.id); await pg.waitForSelector('.zsc');
+  await pg.clock.setFixedTime('2026-12-29T10:00:00Z'); await M(async (id) => { const r = await Murtaqa.api.post('/circle_sessions', { circle_id: id, date: '2026-12-29' }); Murtaqa.go('zad_session', r.id); }, ik.id); await pg.waitForSelector('.zsc'); await pg.clock.setFixedTime('2026-12-26T10:00:00Z');
   check('suggested start is filled', await pg.inputValue(z(A, 's1')) !== '');
   await pg.click('#allp'); await pg.click('#save'); await pg.waitForTimeout(500);
   rec = (await all('circle_sessions')).find(s => s.date === '2026-12-29').rows;
