@@ -887,7 +887,8 @@
     }
     const editable = !st().suspended && (!p || mine(p) || st().admin);
     if (!p) {
-      p = { module: lesson?.module || MODS()[0] || 'manhal', lesson_id: lesson?.id, title: lesson?.title || '', date: today(), evidence: [] };
+      const own = st().groups.filter(g => M.okGroup(g.id));   // فوج واحد: هو المقصود
+      p = { group_id: own.length === 1 ? own[0].id : undefined, module: lesson?.module || MODS()[0] || 'manhal', lesson_id: lesson?.id, title: lesson?.title || '', date: today(), evidence: [] };
       if (lesson) { const g = String(lesson.goals || '').split('\n').map(x => x.trim()).filter(Boolean);
         Object.assign(p, { goals_k: g[0] || '', goals_w: g[1] || '', goals_b: g.slice(2).join('\n'), points: lesson.outline || '', assess: lesson.assess || '', refs: lesson.refs || '', apply: lesson.activities || '' }); }
     }
