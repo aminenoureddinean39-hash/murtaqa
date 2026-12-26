@@ -583,6 +583,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await kind('مخيّم'); await as('ctr'); await go('activity', 'xa'); await appr(); await pg.waitForTimeout(400); check('central approves the camp', (await aRow('xa')).status === 'معتمد' && !!(await aRow('xa')).central_ok);
   await as('act'); await go('activity', 'xb'); for (const n of [1, 2]) { await pg.check(`.a-roll tbody tr:nth-child(${n}) [name=ro]`); await pg.waitForTimeout(200); }
   await pg.check('.a-roll tbody tr:nth-child(1) [name=rb]'); await pg.waitForTimeout(200); check('roll ticks leave nothing unsaved', !/لم يُحفظ/.test(await pg.textContent('#m-state')));
+  if (await pg.isVisible('.a-sec.shut:has([data-pt]) .fh-b')) await pg.click('.a-sec.shut:has([data-pt]) .fh-b');
   await pg.click('[data-pt]:nth-child(2) [data-ptdel]'); await pg.waitForTimeout(200); check('someone still out cannot be removed', (await aRow('xb')).participants.length === 2);
   await pg.selectOption('[data-pt]:nth-child(2) [name=pt_s]', 'معتذر'); await pg.click('[data-asave]'); await pg.waitForTimeout(400); check('nor hidden by «معتذر»', (await pg.innerText('.a-roll')).includes('حمزة') && !!(await aRow('xb')).roll.out.p2);
   await pg.click('[data-acancel]'); await pg.waitForTimeout(200); check('nor by cancelling', !(await pg.$('.modal [data-y]')) && (await aRow('xb')).status === 'معتمد');
@@ -598,6 +599,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await pg.selectOption('.modal [name=kind]', 'مخيّم'); check('camp: no need to ask', !(await qs())); await pg.selectOption('.modal [name=kind]', 'رحلة');
   await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(300); check('not created without an answer', await M(() => Murtaqa.state.view) === 'awtad' && /هل يبيت/.test(await pg.innerText('.modal')));
   await pg.selectOption('.modal [name=sleep]', 'نعم'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#aform'); const sl = await M(() => Murtaqa.state.arg);
+  await pg.setViewportSize({ width: 1200, height: 900 });   // المحتوى هنا، والطيّ على الهاتف في fold_test
   check('card says they sleep out, ratio 8', /يبيت المشاركون خارج بيوتهم/.test(await pg.innerText('#view')) && /مؤطّر لكلّ 8/.test(await pg.innerText('#view')));
   await as('head'); await go('activity', sl); await appr(); await pg.waitForTimeout(400); check('two-day trip with sleep waits for the central', (await aRow(sl)).status === 'مقترح' && !!(await aRow(sl)).club_ok);
   const edit = async (o) => { await pg.click('[data-ainfo]'); for (const k in o) await (k === 'end' ? pg.fill(`.modal [name=${k}]`, o[k]) : pg.selectOption(`.modal [name=${k}]`, o[k])); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };

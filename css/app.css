@@ -1684,3 +1684,52 @@ button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
 }
 .phead .sp>.tag{align-self:center;border-radius:999px}
 .vrow small{display:block}
+
+/* الطيّ على الهاتف: عنوان وخلاصة، والبقيّة عند اللمس */
+.fh-b,.fh-s,.zsc-n{display:none}
+.d-days{list-style:none;margin:0;padding:0}
+.d-days li{display:grid;grid-template-columns:5rem 7.5rem 1fr;gap:.6rem;padding:.5rem 0;border-bottom:1px solid var(--line-2)}
+.d-days li:last-child{border-bottom:0}
+.d-days li span:nth-child(2){font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  .d-days li{grid-template-columns:4.2rem 6.6rem 1fr;gap:.4rem;font-size:.9rem}
+  [data-fold]{scroll-margin-top:5rem}
+  .shut>:not(.fh){display:none!important}
+  .fh{cursor:pointer}
+  .fh-b{display:inline-grid;place-items:center;background:none;border:0;box-shadow:none;color:var(--ink-2);padding:0;min-width:2.75rem;min-height:2.75rem;flex:none}
+  .fh-b::after{content:"";width:.55rem;height:.55rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(225deg);margin-top:.3rem}
+  .shut .fh-b::after{transform:rotate(45deg);margin-top:-.2rem}
+  .shut .fh-s{display:block}
+  .a-sec>.fh{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:.5rem}
+  .a-sec>.fh h2{flex:1;min-width:0;display:flex;align-items:center;gap:.5rem}
+  .a-sec>.fh h2>span:last-child{min-width:0;flex:1}
+  .a-sec .a-n{flex:none}
+  .a-sec .fh-s{font-size:.8rem;font-weight:400;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.1rem}
+  .a-sec.shut{padding-block:.35rem;margin-bottom:.5rem}
+  .a-sec.shut>.fh{margin:0;border:0;padding:0}
+  .m-agenda td.fh{display:flex!important;width:auto;align-items:center;gap:.4rem}
+  .m-agenda .fh-b{display:flex;flex:1;min-width:0;justify-content:space-between;gap:.5rem;text-align:start;font:inherit;color:var(--ink)}
+  .m-agenda .fh-b::after{flex:none}
+  .m-agenda .fh-s{display:block;min-width:0;flex:1}
+  .m-agenda .fh-s b{font-weight:600}
+  .m-agenda .fh-s small{display:block;color:var(--ink-2)}
+  .m-agenda tr:not(.shut) .fh-s{visibility:hidden;height:1px;overflow:hidden}
+  .m-agenda tr.shut{padding-block:.15rem}
+  .zsc>header>div:first-child{position:relative;width:100%;padding-inline-end:2.75rem}
+  .zsc .fh-b{position:absolute;inset-inline-end:0;top:-.5rem}
+  .zsc-n{display:block;width:100%}
+  .stack.m-att tr{grid-template-columns:1fr 7.6rem 2.75rem;column-gap:.4rem;align-items:center;padding:.45rem .7rem}
+  .stack.m-att td{padding:0!important;margin:0!important;grid-column:1}
+  .stack.m-att td::before,.stack.d-log td::before{display:none!important}
+  .stack.m-att td:nth-child(2){font-size:.8rem}
+  .stack.m-att td:nth-child(3){grid-column:2;grid-row:1/3}
+  .stack.m-att td:nth-child(3) select{width:100%}
+  .stack.m-att td:nth-child(4){grid-column:3;grid-row:1/3}
+  .stack.m-att td:nth-child(4) .btn-link{margin:0;width:2.75rem}
+  .stack.d-log tr{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .7rem;padding:.35rem .7rem}
+  .stack.d-log td{padding:0!important;margin:0!important;font-size:.88rem}
+  .stack.d-log td:first-child{font-weight:600}
+  .stack.d-log td:nth-child(4)::before{display:inline!important;float:none;margin:0;content:"الزوّار: "}
+  .stack.d-log td:nth-child(5),.stack.d-log td:nth-child(6){flex-basis:100%;font-size:.8rem;order:2}
+  .stack.d-log td:nth-child(7){margin-inline-start:auto!important}
+}
