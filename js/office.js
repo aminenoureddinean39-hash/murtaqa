@@ -497,7 +497,7 @@
         ${O.stat('قرارات متأخّرة', tasks.filter(t => t.status === M.TASK_OPEN && t.due && t.due < t0).length, '', 'gold')}
       </div>
       <div class="card">${list.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>الاجتماع</th><th>الموعد</th><th>الحضور</th><th>القرارات</th><th>الحال</th></tr></thead><tbody>
-        ${list.map(m => { const r = rate(m); return `<tr><td><button class="btn-link" data-mopen="${esc(m.id)}"><b>${esc(m.title || m.kind)}</b></button><div class="muted" style="font-size:.74rem">${esc(m.kind)}${m.place ? ' · ' + esc(m.place) : ''}</div></td>
+        ${list.map(m => { const r = rate(m); return `<tr><td><button class="btn-link" data-mopen="${esc(m.id)}"><b>${esc(m.title || m.kind)}</b></button><div class="muted" style="font-size:.74rem">${esc([(m.title || m.kind) !== m.kind && m.kind, m.place].filter(Boolean).join(' · '))}</div></td>
           <td>${esc(O.dLong(m.date))}${m.time ? ' · ' + esc(m.time) : ''}</td>
           <td>${m.status === STATUS.PLAN ? `<span class="muted">${(m.invitees || []).length} مدعوّ</span>` : r == null ? '—' : `<span class="tag ${r >= 75 ? 'ok' : r >= 50 ? 'warn' : 'bad'}">${r}٪</span>`}</td>
           <td>${(m.decisions || []).length || '—'}</td><td>${stTag(m.status)}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -543,7 +543,7 @@
     const inp = (name, value, ph = '', type = 'text') => edit ? `<input name="${name}" type="${type}" value="${esc(value ?? '')}" placeholder="${esc(ph)}">` : esc(nz(value, '—'));
     const mins = (m.agenda || []).reduce((a, x) => a + (+x.mins || 0), 0);
 
-    view.innerHTML = O.head(m.title || m.kind, `${m.kind} · ${O.dFull(m.date)}${m.time ? ' · ' + m.time : ''}${m.place ? ' · ' + m.place : ''} · ${M.clubName(cid)}`,
+    view.innerHTML = O.head(m.title || m.kind, `${(m.title || m.kind) !== m.kind ? m.kind + ' · ' : ''}${O.dFull(m.date)}${m.time ? ' · ' + m.time : ''}${m.place ? ' · ' + m.place : ''} · ${M.clubName(cid)}`,
       `${stTag(m.status)}<button class="btn-2" data-mprint>${icon('print')} المحضر</button><button class="btn-2" data-mcopy>${icon('copy')} نسخ الخلاصة</button>
        ${edit ? `<button class="btn-2" data-minfo>بيانات الاجتماع</button>` : ''}${can && m.status === STATUS.PLAN ? `<button class="btn-link bad" data-mdel>حذف</button>` : ''}`) + `
       ${O.flow([STATUS.PLAN, STATUS.HELD, STATUS.OK], [STATUS.PLAN, STATUS.HELD, STATUS.OK].indexOf(m.status),

@@ -317,6 +317,19 @@ async function as(br, access, fn) {
     await T(`await M.go('ceval')`); await pg.fill('[name=strengths]', 'قوّة'); await pg.click('[data-cq] >> nth=1'); await pg.waitForTimeout(150);
     ok(await pg.$('#leave-ask'), 'وتقييم النادي كذلك'); await pg.click('#leave-ask [data-l]');
   });
+  console.log('نسبة المحفوظ والشاشة الصغيرة:');
+  await as(br, { name: 'مدير', role: 'admin', roles: ['admin'], status: 'active', modules: ['manhal', 'zad'] }, async (T, pg) => {
+    const r = await T(`await M.docOf('circles', 'kz').set({ name: 'حلقة النور', club_id: 'c1', riwaya: 'ورش', status: 'نشطة' }); await M.docOf('students', 'sz').set({ full_name: 'سالم النوري', circle_id: 'kz', status: 'نشط' });
+      await M.docOf('circle_sessions', 'zz').set({ circle_id: 'kz', date: '${iso(3)}', rows: { sz: { state: 'حاضر', hifz: [112, 2, 112, 2], grade: 'ممتاز' } } }); return (await api.get('/zad/student/sz')).summary`);
+    ok(r.ok && r.v.pct > 0 && r.v.pct < 1 && r.v.strip[59] === 1, 'من حفظ آية لا يُكتب له 0٪ ' + JSON.stringify(r.v?.pct ?? r.e)); ok(/: الآية 2$/.test(r.v?.last_hifz || ''), 'والآية الواحدة: «الآية 2» ' + r.v?.last_hifz);
+    await pg.setViewportSize({ width: 390, height: 844 }); await T(`await M.go('session', 's1')`); await pg.waitForTimeout(200);
+    ok(await pg.$('#tabbar [data-k=sessions].active'), 'صفحة الحصّة تُعلّم «الحصص» في الشريط');
+    const n = await T(`let k = 0; M.route('hub', async (v) => { v.innerHTML = '<button id="dbl">حفظ</button>'; document.querySelector('#dbl').onclick = async () => { k++; await new Promise(r => setTimeout(r, 120)); }; }); await M.go('hub'); const b = document.querySelector('#dbl'); b.click(); b.click(); b.click(); return k`);
+    ok(n.v === 1, 'ثلاث ضغطات تُنفَّذ مرّة ' + JSON.stringify(n));
+  });
+  for (const [r, k] of [['activities', 'activities'], ['media', 'tg'], ['duty', 'duty'], ['secretary', 'creports'], ['training', 'rawahil'], ['sabili_lead', 'sabili']])
+    await as(br, { name: 'عضو', role: r, roles: [r], status: 'active', club_id: 'c1', modules: ['rawahil', 'sabili', 'awtad'] }, async (T, pg) => { await pg.setViewportSize({ width: 360, height: 780 });
+      const tabs = await pg.$$eval('#tabbar button', b => b.map(x => x.dataset.k || 'more')); ok(tabs.includes(k) && tabs.length <= 6, 'عمل «' + r + '» في الشريط السفليّ: ' + tabs.join('،')); });
   await br.close(); srv.close();
   console.log(fails ? `FAIL ${fails}` : 'ERRORS: none'); process.exit(fails ? 1 : 0);
 })();

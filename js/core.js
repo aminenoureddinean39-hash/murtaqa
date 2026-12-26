@@ -175,7 +175,7 @@ const Murtaqa = (() => {
     const area = `${d} L${x(n - 1).toFixed(1)},${padY + innerH} L${x(0).toFixed(1)},${padY + innerH} Z`;
     const grid = [0, 50, 100].map(v =>
       `<line class="axis" x1="${padX}" x2="${w - padX}" y1="${y(v)}" y2="${y(v)}"/>
-       <text x="${w - padX + 5}" y="${y(v) + 4}" font-size="17">${v}٪</text>`).join('');
+       <text x="${w - padX + 5}" y="${y(v) + 4}" font-size="17" text-anchor="end">${v}٪</text>`).join('');
     const dots = points.map((p, i) =>
       `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.4"><title>${esc(p.label)}: ${p.value}٪</title></circle>`).join('');
     const labels = points.map((p, i) => (n <= 6 || i % 2 === (n - 1) % 2)
@@ -1173,7 +1173,7 @@ const Murtaqa = (() => {
     return [s1, a1, s2, a2];
   }
   const rangeText = (r, rw = 'ورش') => !r ? '' : r[0] === r[2]
-    ? (r[1] === 1 && r[3] === surahLen(rw, r[0]) ? `سورة ${surahName(r[0])} كاملة` : `${surahName(r[0])}: ${r[1]} إلى ${r[3]}`)
+    ? (r[1] === 1 && r[3] === surahLen(rw, r[0]) ? `سورة ${surahName(r[0])} كاملة` : r[1] === r[3] ? `${surahName(r[0])}: الآية ${r[1]}` : `${surahName(r[0])}: ${r[1]} إلى ${r[3]}`)
     : `${surahName(r[0])} ${r[1]} إلى ${surahName(r[2])} ${r[3]}`;
   const ahzabText = (q) => {
     const h = Math.floor(q / 4), r = q % 4, part = ['', 'ربع', 'نصف', 'ثلاثة أرباع'][r];
@@ -1290,9 +1290,10 @@ const Murtaqa = (() => {
     const before = zadCoverage(rw, rows.filter(r => accepted(r) && r.date < m0).map(r => r.hifz), st.prior || []);
     const att = rows.filter(r => PRESENT(r.state)).length;
     const lastH = [...rows].reverse().find(r => Array.isArray(r.hifz));
-    const strip = Array.from({ length: 60 }, (_, h) => cov.q.slice(h * 4, h * 4 + 4).filter(x => x === 1).length);
+    const strip = Array.from({ length: 60 }, (_, h) => { const q = cov.q.slice(h * 4, h * 4 + 4); return q.filter(x => x === 1).length || (q.some(x => x > 0) ? 1 : 0); });
+    const share = cov.q.reduce((a, x) => a + x, 0) / 2.4;   // أرباع الأحزاب وأجزاؤها: فلا يُقال «0٪» لمن حفظ قصار السور
     return { id: st.id, full_name: st.full_name, status: st.status || 'نشط', circle_id: st.circle_id, circle: circle?.name || '—', riwaya: rw,
-      member_id: st.member_id || null, quarters: cov.done, text: gainText(cov.done, cov.ayahs), pct: Math.round(cov.done / 2.4),
+      member_id: st.member_id || null, quarters: cov.done, text: gainText(cov.done, cov.ayahs), pct: share >= 10 ? Math.floor(share) : cov.ayahs ? Math.max(.1, Math.round(share * 10) / 10) : 0,
       month: Math.max(0, cov.done - before.done), month_ayahs: Math.max(0, cov.ayahs - before.ayahs),
       month_text: gainText(Math.max(0, cov.done - before.done), Math.max(0, cov.ayahs - before.ayahs)), ayahs: cov.ayahs, strip,
       prior: (st.prior || []).length, total: rows.length, present: att, rate: rows.length ? pct(att, rows.length) : null,
@@ -2866,6 +2867,14 @@ const Murtaqa = (() => {
   ];
   // والباقي كلّه في «المزيد». والمربّي أحوج إلى أسماء متربّيه منه إلى لوحة الأرقام
   const TABS = ['hub', 'inbox', 'dashboard', 'sessions', 'zad'], FIELD_TABS = ['hub', 'sessions', 'zad', 'members', 'inbox'];
+  // عضو المكتب: صفحة عمله أمام إبهامه، لا داخل «المزيد»
+  const POST_TAB = { activities: 'activities', media: 'tg', duty: 'duty', sabili_lead: 'sabili', training: 'rawahil', awtad_lead: 'awtad', secretary: 'creports', circle_teacher: 'zad' };
+  const TAB_T = { activities: 'الأنشطة', creports: 'التقارير' };
+  // المشاريع ليست في القائمة الجانبيّة، فلها هنا اسمها ورمزها
+  const TAB_X = { rawahil: { t: 'المدرسة', i: 'book' }, sabili: { t: 'هذه سبيلي', i: 'path' }, awtad: { t: 'أوتاد', i: 'flag' } };
+  const tabKeys = () => { if (fieldOnly()) return FIELD_TABS;
+    const own = [...new Set(Object.keys(POST_TAB).filter(has).map(r => POST_TAB[r]))];
+    return !state.admin && own.length && !['followup', 'club_manager', 'club_followup', 'mentor', 'assistant'].some(has) ? ['hub', ...own.slice(0, 2), 'meetings', 'inbox'].filter((k, i, a) => a.length < 5 || k !== 'meetings') : TABS; };
 
   /* عمل لم يُحفظ في الصفحة المفتوحة: hold({ save }) تُرجع أداة تعلّم التعديل والحفظ، ويُسأل صاحبها قبل الخروج.
      وزرّ الرجوع في الهاتف يُعترض بخطوة في سجلّ التصفّح، وإغلاق النافذة بتنبيه المتصفّح. */
@@ -3017,9 +3026,9 @@ const Murtaqa = (() => {
       $$(`#nav button[data-in="${k}"]`).forEach(b => b.classList.toggle('nav-hid', open));
       try { const m = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); m[k] = open; localStorage.setItem('mq-navfold', JSON.stringify(m)); } catch { /* لا تخزين */ }
     });
-    $('#tabbar').innerHTML = (fieldOnly() ? FIELD_TABS : TABS).filter(k => allow.includes(k) && (NAV.find(x => x.k === k).only?.() ?? true)).slice(0, fieldOnly() ? 4 : 5).map(k => {
-      const n = NAV.find(x => x.k === k);
-      return `<button data-k="${k}">${icon(n.i)}<span>${n.t}</span></button>`;
+    $('#tabbar').innerHTML = tabKeys().filter(k => allow.includes(k) && (NAV.find(x => x.k === k) || TAB_X[k]) && (NAV.find(x => x.k === k)?.only?.() ?? true)).slice(0, fieldOnly() ? 4 : 5).map(k => {
+      const n = NAV.find(x => x.k === k) || TAB_X[k];
+      return `<button data-k="${k}">${icon(n.i)}<span>${tabKeys() === TABS || fieldOnly() ? n.t : TAB_T[k] || n.t}</span></button>`;
     }).join('') + `<button data-more aria-haspopup="dialog">${icon('menu')}<span>المزيد</span></button>`;
     $$('#tabbar button[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
     $('#tabbar [data-more]').onclick = openMore;
@@ -3140,7 +3149,7 @@ const Murtaqa = (() => {
   let renderSeq = 0, doneSeq = 0;
   // علامة الصفحة الحاليّة في القائمتين، ويقرؤها قارئ الشاشة أيضًا
   function paintTabs() {
-    const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub', tk = key.startsWith('zad_') ? 'zad' : key;
+    const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub', tk = key !== 'rowdoc' && PARENT[key] || key;
     const mark = (b, on) => { b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); return on; };
     $$('#nav button').forEach(b => mark(b, b.dataset.k === key));
     const onTab = $$('#tabbar button[data-k]').filter(b => mark(b, b.dataset.k === tk)).length;
@@ -3160,13 +3169,8 @@ const Murtaqa = (() => {
     if (my !== renderSeq) { if (doneSeq === renderSeq) return render(); return; }
     doneSeq = my; paintTabs();
     $$('[data-go]', view).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.arg || null));
-    $$('button', view).forEach(b => { once(b); if (/^[×✕]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'حذف'); });
+    $$('button', view).forEach(b => { if (/^[×✕]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'حذف'); });
     polish(view, key);
-  }
-  // ضغطتان متتاليتان على زرّ يحفظ أو يرفع: تُنفَّذ الأولى وتُهمل الثانية حتّى تنتهي
-  function once(b) {
-    const f = b.onclick; if (!f) return; let busy = false;
-    b.onclick = function (e) { if (busy) return; const r = f.call(b, e); if (r && r.then) { busy = true; const end = () => { busy = false; }; r.then(end, (x) => { end(); toast(errAr(x), 'err'); }); } return r; };
   }
 
   /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة */
@@ -3199,6 +3203,7 @@ const Murtaqa = (() => {
       let on = false;
       b.onclick = async function (e) { if (on) return; on = true; b.setAttribute('aria-busy', 'true');
         try { return await f.call(b, e); } catch (x) { toast(errAr(x), 'err'); } finally { on = false; b.removeAttribute('aria-busy'); } }; });
+    $$('.stack td', view).forEach(td => { if (td.textContent.trim() === '—') td.classList.add('nil'); });
     const h = $('.phead > div:first-child', view);
     if (h && !$('.kicker', h)) h.insertAdjacentHTML('afterbegin', `<div class="kicker" aria-hidden="true"><i></i>${esc(sectionOf(key))}</div>`);
     // «ما هذه الصفحة؟»: سطران مطويّان، ورابط إلى الأدوار والمسارات
