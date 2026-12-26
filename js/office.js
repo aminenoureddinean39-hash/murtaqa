@@ -33,7 +33,7 @@
   const chip = (attr, v, cur, t) => `<button class="chip ${String(cur) === String(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${t}</button>`;
   const copyText = async (txt) => {
     try { await navigator.clipboard.writeText(txt); toast('نُسخ النصّ'); }
-    catch { modal({ title: 'انسخ النصّ', body: `<textarea style="min-height:12rem" readonly>${esc(txt)}</textarea>` }); }
+    catch { modal({ title: 'انسخ النصّ', body: `<textarea style="min-height:12rem" readonly aria-label="النصّ">${esc(txt)}</textarea>` }); }
   };
   const openPrint = (title, body) => {
     const w = window.open('', '_blank');
@@ -65,7 +65,7 @@
     const cur = curClub();
     return `<div class="chips" style="margin-bottom:.8rem">${list.map(c => chip('oclub', c.id, cur, esc(c.name))).join('')}</div>`;
   };
-  const bindClubPicker = (root) => $$('[data-oclub]', root).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-oclub', b.dataset.oclub); M.render(); });
+  const bindClubPicker = (root) => $$('[data-oclub]', root).forEach(b => b.onclick = () => M.leave(() => { sessionStorage.setItem('mq-oclub', b.dataset.oclub); M.render(); }));
   const mine = (cid) => M.myClub(cid);
   const isHead = (cid) => live() && mine(cid) && (isTop() || has('club_manager'));
   /* من عليه عمل رئيس النادي فعلًا: رئيسه، والإدارة. أمّا المتابع المركزي فله القدرة عليه في كلّ نادٍ،
@@ -512,8 +512,9 @@
         ${field('المكان', 'place', { placeholder: 'مقرّ النادي' })}
         <p class="muted" style="font-size:.8rem;margin:0">يُعدّ جدول الأعمال من نموذج النوع، ويُدعى أعضاء المكتب (ومربّو النادي في «لقاء المربّين»)، ويمكنك تعديل ذلك كلّه.</p>`,
       actions: [{ label: 'إنشاء', run: async (b) => {
-        const v = vals(b); if (!O.D(v.date)) throw new Error('التاريخ مطلوب');
+        const v = vals(b); if (!O.D(v.date)) throw new Error('التاريخ مطلوب'); M.fixPlan(v.date, null, 'تاريخ الاجتماع');
         const id = M.uid(), K = KINDS[v.kind] ? v.kind : 'اجتماع دوري';
+        if ((await M.rowsOf('meetings')).some(x => x.club_id === cid && x.kind === K && x.date === v.date && (x.time || '') === (O.T(v.time) || ''))) throw new Error('هذا الاجتماع مسجَّل من قبل في اليوم نفسه. إن كان اجتماعًا آخر فاكتب توقيته.');
         await M.docOf('meetings', id).set(M.clean({ club_id: cid, kind: K, title: O.S(v.title, 160), date: v.date, time: O.T(v.time), place: O.S(v.place, 160),
           status: STATUS.PLAN, agenda: KINDS[K].agenda.map(t => ({ id: M.uid(), t })), invitees: await defaultInvitees(cid, K), att: {}, decisions: [],
           created: today(), created_by: O.me(), by_id: O.myId() }));
@@ -604,6 +605,8 @@
       for (const x of next.agenda) x.mins = M.fixNum(x.mins, null, 1, 600, `مدّة «${x.t}» بالدقائق`);
       if (next.status !== STATUS.PLAN && next.date > today()) throw new Error(`موعد الاجتماع ${O.dLong(next.date)} لم يحن. إن قُدّم فغيّر تاريخه من «بيانات الاجتماع»`);
       if (next.next_date && next.next_date !== base.next_date && next.next_date <= next.date) throw new Error('موعد الاجتماع القادم قبل هذا الاجتماع أو في يومه. راجع التاريخ.');
+      M.fixPlan(next.next_date, base.next_date, 'موعد الاجتماع القادم');
+      for (const d of next.decisions) M.fixPlan(d.due, base.decisions?.find(x => x.id === d.id)?.due, `أجل «${d.t}»`);
       const now = await M.oneOf('meetings', m.id);   // قبل إنشاء أيّ مهمّة
       if (!now) throw new Error('حُذف هذا الاجتماع من جهاز آخر'); if (now.status !== base.status) throw new Error(M.MOVED);
       // اسمٌ وضعه التطبيق ولم يلمسه أحد لا يغلب ما كتبه غيره
@@ -644,7 +647,7 @@
       if (ok) ok.onclick = async () => { await save({ status: STATUS.OK, approved_by: O.me(), approved_at: today() }); toast('اعتُمد المحضر'); M.render(); };
       $('[data-minfo]', view).onclick = () => modal({ title: 'بيانات الاجتماع', body: `${select('النوع', 'kind', Object.keys(KINDS), m.kind)}${field('العنوان', 'title', { value: m.title || '' })}
         <div class="row">${field('التاريخ', 'date', { type: 'date', value: m.date })}${field('الساعة', 'time', { type: 'time', value: m.time || '' })}</div>${field('المكان', 'place', { value: m.place || '' })}`,
-        actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.D(v.date)) throw new Error('التاريخ مطلوب');
+        actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.D(v.date)) throw new Error('التاريخ مطلوب'); M.fixPlan(v.date, m.date, 'تاريخ الاجتماع');
           await save({ kind: KINDS[v.kind] ? v.kind : m.kind, title: O.S(v.title, 160), date: v.date, time: O.T(v.time), place: O.S(v.place, 160) }); M.render(); } }] });
     }
     const del = $('[data-mdel]', view);
@@ -766,6 +769,8 @@
     <span class="a-b"><b>${esc(a.title)}</b><span class="muted">${esc(PROJ[a.project] || '')} · ${esc(a.kind || '')}${a.place ? ' · ' + esc(a.place) : ''}${extra}</span></span>
     <span class="tag ${stCls[a.status] || 'mut'}">${esc(a.status)}</span></button>`;
 
+  const spanOk = (v, cur) => { M.fixPlan(v.start, cur.start, 'تاريخ النشاط'); M.fixPlan(v.end, cur.end, 'تاريخ النهاية');
+    if (O.D(v.end) && (v.end !== cur.end || v.start !== cur.start) && new Date(v.end) - new Date(v.start) > 60 * 864e5) throw new Error('المدّة أطول من شهرين. راجع تاريخ النهاية، والمحضن الموسميّ يُسجَّل في مركز النور.'); };
   // إنشاء نشاط: النوع الميداني يذهب إلى أوتاد تلقائيًّا
   function newActivity({ only = null, cid = null } = {}) {
     const projs = Object.keys(PROJ).filter(projOk);
@@ -777,7 +782,9 @@
       onOpen: sleepWire, actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
         const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب اسم النشاط'); if (!O.D(v.start)) throw new Error('حدّد تاريخ النشاط');
         if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
+        spanOk(v, {});
         const kind = KINDS.includes(v.kind) ? v.kind : 'أخرى';
+        if ((await M.rowsOf('activities')).some(x => x.start === v.start && x.status !== 'ملغى' && (x.club_id || '') === (v.club_id || '') && M.nmKey(x.title) === M.nmKey(v.title))) throw new Error('هذا النشاط مسجَّل من قبل في اليوم نفسه.');
         let project = only === 'awtad' ? 'awtad' : (PROJ[v.project] ? v.project : 'club');
         if (AW_KINDS.includes(kind)) project = 'awtad';
         else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر خرجة أو رحلة أو مبيتًا أو مخيّمًا أو نشاطًا رياضيًّا أو ترفيهيًّا أو ملتقى');
@@ -1172,6 +1179,7 @@
         <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${M.timeField('التوقيت', 'time', a.time || '', '09:00 – 12:00')}</div>${sleepField(a.sleep)}
         ${field('المكان', 'place', { value: a.place || '' })}${field('المسؤول عن النشاط', 'owner', { value: a.owner || '' })}`,
         onOpen: sleepWire, actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.S(v.title) || !O.D(v.start)) throw new Error('الاسم والتاريخ مطلوبان'); if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
+          spanOk(v, a);
           const kind = KINDS.includes(v.kind) ? v.kind : a.kind;
           let project = aw ? 'awtad' : (PROJ[v.project] ? v.project : a.project);
           if (AW_KINDS.includes(kind)) project = 'awtad'; else if (project === 'awtad') throw new Error('أوتاد للنشاطات الميدانية: اختر نوعًا ميدانيًّا');
@@ -1477,7 +1485,7 @@
   const KINDS = ['إعلان', 'تغطية', 'تصميم', 'مقطع', 'اقتباس', 'تهنئة', 'حصيلة', 'أخرى'];
   const STATUS = ['فكرة', 'قيد الإعداد', 'جاهز', 'منشور'];
   const stCls = { 'فكرة': 'mut', 'قيد الإعداد': 'warn', 'جاهز': 'gold', 'منشور': 'ok' };
-  const chanUrl = (c) => { const x = String(c || '').trim(); if (!x) return ''; if (/^https?:\/\//.test(x)) return x; return 'https://t.me/' + x.replace(/^@/, '').replace(/^t\.me\//, ''); };
+  const chanUrl = (c) => { const x = String(c || '').trim(); if (!x) return ''; if (/^https?:\/\//i.test(x)) return x; return 'https://t.me/' + x.replace(/^@/, '').replace(/^t\.me\//, ''); };
   const withTags = (p, cfg) => [p.text || p.title, cfg?.tags ? '\n' + cfg.tags : ''].join('').trim();
   const shareUrl = (p, cfg) => `https://t.me/share/url?url=${encodeURIComponent(chanUrl(cfg?.tg) || ' ')}&text=${encodeURIComponent(withTags(p, cfg))}`;
 
@@ -1517,7 +1525,9 @@
             const why = p.status !== 'منشور' && blockOf({}, acts.find(a => a.id === v.activity_id)); if (why) throw new Error(why);
             if (O.D(v.date) > today()) throw new Error('تاريخ النشر لم يأتِ بعد. اكتب اليوم الذي نُشر فيه، أو اجعل الحال «جاهز»');
           }
+          M.fixPlan(v.date, p.date, 'تاريخ النشر'); v.link = M.fixUrl(v.link, p.link, 'رابط المنشور');
           const id = p.id || M.uid(), cur = { ...p }; delete cur.id;
+          if (isNew && (await M.rowsOf('tg_posts')).some(x => x.club_id === cid && x.kind === v.kind && x.date === (O.D(v.date) || today()) && M.nmKey(x.title) === M.nmKey(v.title))) throw new Error('هذا المنشور مسجَّل من قبل في اليوم نفسه.');
           await M.docOf('tg_posts', id).set(M.clean({ ...cur, club_id: cid, title: O.S(v.title, 200), kind: v.kind, date: O.D(v.date) || today(), status: STATUS.includes(v.status) ? v.status : 'فكرة',
             activity_id: v.activity_id || null, media_id: v.media_id || null, text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: v.consent ? 1 : 0, link: O.S(v.link, 300),
             by: cur.by || O.me(), by_id: cur.by_id || O.myId(), updated: today(), published_at: v.status === 'منشور' ? (cur.published_at || today()) : null }));
@@ -1563,7 +1573,7 @@
       <td>${esc(O.dLong(p.date))}</td><td><span class="tag ${stCls[p.status] || 'mut'}">${esc(p.status)}</span></td>
       <td style="white-space:nowrap"><button class="btn-link" data-tcopy="${esc(p.id)}">${icon('copy')} نسخ</button>
         ${p.status !== 'منشور' && cfg.tg ? blockOf(p, actOf(p)) ? `<button class="btn-link off" data-tno="${esc(p.id)}">${icon('send')} تلغرام</button>` : `<a class="btn-link" href="${esc(shareUrl(p, cfg))}" target="_blank" rel="noopener">${icon('send')} تلغرام</a>` : ''}
-        ${p.link ? `<a class="btn-link" href="${esc(p.link)}" target="_blank" rel="noopener">الرابط</a>` : ''}
+        ${/^https?:\/\//i.test(p.link || '') ? `<a class="btn-link" href="${esc(p.link)}" target="_blank" rel="noopener">الرابط</a>` : ''}
         ${can ? `<button class="btn-link" data-tedit="${esc(p.id)}">تعديل</button>` : ''}</td></tr>`;
     const table = (xs) => `<div class="tw"><table class="stack st1"><thead><tr><th>المنشور</th><th>التاريخ</th><th>الحال</th><th></th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`;
     view.innerHTML = O.head('الإعلام', 'الخطّة الإعلامية، وسجلّ المنشورات في قناة تلغرام الخاصّة، والحصيلة',
@@ -1589,7 +1599,10 @@
     if (cf) cf.onclick = () => modal({ title: 'قناة تلغرام', body: `${field('رابط القناة أو اسمها', 'tg', { value: cfg.tg || '', placeholder: 'https://t.me/… أو @اسم_القناة' })}
       ${field('وسوم تُضاف إلى كلّ منشور', 'tags', { value: cfg.tags || '', placeholder: '#نادي_… #مرتقى' })}
       <p class="muted" style="font-size:.78rem;margin:0">القناة خاصّة؛ يكفي رابط الدعوة أو الاسم. لا يحفظ مُرتقى أيّ مفتاح لحساب تلغرام، والنشر يتمّ من تطبيق تلغرام نفسه.</p>`,
-      actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); await M.docOf('office_cfg', cid).set(M.clean({ ...cfg, id: undefined, tg: O.S(v.tg, 200), tags: O.S(v.tags, 200) })); toast('حُفظ'); M.render(); } }] });
+      actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), tg = O.S(v.tg, 200);
+        if (tg && tg !== cfg.tg) { if (/[\/.]/.test(tg)) v.tg = M.fixUrl(tg, null, 'رابط القناة'); else if (!/^@?[A-Za-z]\w{3,}$/.test(tg)) throw new Error('اسم القناة غير صحيح. اكتبه بالحروف اللاتينيّة مثل @murtaqa_club، أو انسخ رابط الدعوة.'); }
+        const now = { ...(await M.oneOf('office_cfg', cid) || {}) };   // أحدث نسخة، فلا يضيع جدول مداومة ضُبط من جهاز آخر
+        await M.docOf('office_cfg', cid).set(M.clean({ ...now, id: undefined, tg: O.S(v.tg, 200), tags: O.S(v.tags, 200) })); toast('حُفظ'); M.render(); } }] });
   });
 })();
 
@@ -1663,7 +1676,7 @@
             if (!s.from || !s.to) throw new Error(`${t}: اكتب بداية الفترة ونهايتها.`);
             if (end(s) <= s.from) throw new Error(`${t}: نهاية الفترة (${s.to}) قبل بدايتها (${s.from}).`);
             if (s.who && duty.some(x => x !== s && x.who === s.who && x.day === s.day && x.from < end(s) && s.from < end(x))) throw new Error(`${t}: له فترتان متداخلتان في اليوم نفسه.`); }
-          const cur = { ...cfg }; delete cur.id; await M.docOf('office_cfg', cid).set(M.clean({ ...cur, duty })); toast('حُفظ الجدول'); M.render(); } }] });
+          const cur = { ...(await M.oneOf('office_cfg', cid) || {}) }; delete cur.id; await M.docOf('office_cfg', cid).set(M.clean({ ...cur, duty })); toast('حُفظ الجدول'); M.render(); } }] });
       function read(b) { return xs.map((_, i) => M.clean({ day: $(`[name=sd_${i}]`, b)?.value, from: O.T($(`[name=sf_${i}]`, b)?.value), to: O.T($(`[name=st_${i}]`, b)?.value), who: O.S($(`[name=sw_${i}]`, b)?.value, 120) })); }
     };
     if (open) keep = bindDuty(view, open, cid, off);
@@ -1887,14 +1900,14 @@
         ${e.plan_tasks ? `<p class="muted" style="font-size:.8rem">حُوّلت الخطّة إلى ${e.plan_tasks} مهامّ في «متابعة المتربّين».</p>` : ''}</section>
       </form>
       <div class="m-actions">
-        ${ed ? `<button data-cesave>${icon('check')} حفظ</button><button class="btn-2" data-ceup>رفع إلى المتابع المركزي</button>` : ''}
+        ${ed ? `<span id="m-state" role="status"></span><button data-cesave>${icon('check')} حفظ</button><button class="btn-2" data-ceup>رفع إلى المتابع المركزي</button>` : ''}
         ${central ? '<button data-ceok>اعتماد التقييم</button><button class="btn-link bad" data-ceret>إعادة للتعديل</button>' : ''}
       </div>
       ${(e.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقييم</summary><ul>${e.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> — ${esc(h.by)}: ${esc(h.action)}${h.note ? ' — ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
 
     O.bindClubPicker(view);
-    $$('[data-cq]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-cq', b.dataset.cq); M.go('ceval', b.dataset.cq); });
-    $$('[data-ceclub]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-oclub', b.dataset.ceclub); M.render(); });
+    $$('[data-cq]', view).forEach(b => b.onclick = () => M.leave(() => { sessionStorage.setItem('mq-cq', b.dataset.cq); M.go('ceval', b.dataset.cq); }));
+    $$('[data-ceclub]', view).forEach(b => b.onclick = () => M.leave(() => { sessionStorage.setItem('mq-oclub', b.dataset.ceclub); M.render(); }));
     const stamp = (action, note) => ({ at: today(), by: O.me(), action, note: note || null });
     const read = () => {
       const v = vals($('#ceform', view));
@@ -1904,7 +1917,10 @@
     };
     const persist = async (patch) => { const n = { ...e, club_id: cid, period: q, ...patch, updated: today() }; delete n.id; await M.saveOver('club_evals', id, e, n); };
     const sb = $('[data-cesave]', view);
-    if (sb) sb.onclick = async () => { await persist({ ...read(), author: e.author || O.me() }); toast('حُفظ التقييم'); M.render(); };
+    const draft = () => persist({ ...read(), author: e.author || O.me() });
+    const keep = ed ? M.hold({ back: 'office', paint: O.paintState, save: async () => { const seen = keep.count(); try { await draft(); toast('حُفظ التقييم'); keep.clean(seen); return true; } catch (x) { toast(x.message, 'err'); return false; } } }) : null;
+    if (keep) ['input', 'change'].forEach(ev => $('#ceform', view).addEventListener(ev, keep.touch));
+    if (sb) sb.onclick = async () => { await draft(); toast('حُفظ التقييم'); M.render(); };
     const ub = $('[data-ceup]', view);
     if (ub) ub.onclick = async () => {
       const r = read(); if (DOMAINS.some(([k]) => !r.self[k])) return toast('قدّر المجالات الخمسة قبل الرفع', 'err');

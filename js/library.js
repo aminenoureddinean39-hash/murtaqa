@@ -573,7 +573,7 @@
         const v = M.vals(bd);
         if (!S(v.title) || !S(v.track)) throw new Error(`اكتب ${sh.track} وعنوان ${sh.item}`);
         const id = l.id || M.uid();
-        const doc = M.clean({ module: l.module, track: S(v.track, 120), unit: S(v.unit, 120), order: v.order ? Math.max(1, Math.round(+v.order)) : undefined,
+        const doc = M.clean({ module: l.module, track: S(v.track, 120), unit: S(v.unit, 120), order: M.fixNum(v.order, l.order, 1, 9999, 'الترتيب') ?? undefined,
           title: S(v.title, 200), goals: S(v.goals), outline: S(v.outline, 20000), texts: S(v.texts, 60000), activities: S(v.activities, 20000), assess: S(v.assess), refs: S(v.refs),
           edit_note: l.edit_note || undefined,
           status: curator ? (v.status === 'draft' ? 'draft' : 'approved') : (l.status || 'approved'),
@@ -837,7 +837,7 @@
       else links.innerHTML = '';
     };
     [k, s, a].forEach(x => x.onchange = paint); a.oninput = paint; t.onchange = paint;
-    $('[data-evx]', ev).onclick = () => ev.remove();
+    $('[data-evx]', ev).onclick = () => { const f = ev.closest('form'); ev.remove(); f?.dispatchEvent(new Event('input')); };
     paint();
   }
   const SEC = [
@@ -929,6 +929,8 @@
       m.textContent = `اكتمل ${filled} من 6 أركان · ${ok}/${evs.length} دليل موثَّق`;
     };
     form.oninput = meter; form.onchange = meter; meter();
+    const keep = editable ? M.hold({ back: 'library', paint: (d) => $('#pp-save', view)?.classList.toggle('need', d), save: () => savePrep() }) : null;
+    if (keep) ['input', 'change'].forEach(ev => form.addEventListener(ev, keep.touch));
     $('#pp-evadd', view)?.addEventListener('click', () => {
       $('#pp-ev', view).insertAdjacentHTML('beforeend', evRow({ k: 'q' })); wireEv($('#pp-ev', view).lastElementChild); meter();
     });
@@ -958,23 +960,35 @@
       } catch (err) { toast(err.message, 'err'); }
       finally { btn.disabled = false; btn.textContent = old; }
     });
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      if (!editable) return;
+    // نقص الدليل يُنبَّه عليه، فلا يسقط عند الحفظ بصمت
+    const evCheck = () => { $$('[data-ev]', view).forEach((e, i) => { const g = (n) => $(`[name=${n}]`, e).value.trim(), s = +g('es'), a = g('ea'), n = i + 1;
+      if (g('ek') !== 'q') { if (!g('et') && g('er')) throw new Error(`الدليل ${n}: كتبت المصدر، فاكتب نصّه.`); return; }
+      if (s && !a && !g('et')) throw new Error(`الدليل ${n}: اكتب رقم الآية من سورة ${surahName(s)}.`);
+      if (!s && a) throw new Error(`الدليل ${n}: اختر السورة.`);
+      if (s && a && !(Number.isInteger(+a) && +a >= 1 && +a <= surahLen(s))) throw new Error(`الدليل ${n}: آيات سورة ${surahName(s)} ${surahLen(s)}، فراجع رقم الآية.`);
+      if (!s && !a && !g('et') && g('er')) throw new Error(`الدليل ${n}: اختر السورة والآية.`); }); };
+    const pid = p.id || M.uid(); let busy = false;   // رقم واحد للبطاقة، فلا تصير اثنتين بضغطتين
+    const savePrep = async () => {
       const v = M.vals(form);
-      if (!S(v.title)) return toast('اكتب الموضوع', 'err');
-      const id = p.id || M.uid();
+      if (busy) return false;
+      try {
+      if (!S(v.title)) throw new Error('اكتب الموضوع');
+      M.fixPlan(v.date, p.date, 'تاريخ اللقاء'); evCheck();
+      busy = true; const seen = keep.count(), id = pid;
       const doc = M.clean({ module: MODS().includes(v.module) ? v.module : p.module, lesson_id: p.lesson_id || undefined, group_id: v.group_id || undefined,
         title: S(v.title, 200), date: S(v.date, 10) || undefined, audience: S(v.audience, 120) || undefined, duration: S(v.duration, 60) || undefined,
         shared: !!v.shared || undefined, evidence: readEv(), by_id: p.by_id || st().myId || undefined, by_name: p.by_name || st().user.full_name,
         at: p.at || today(), edited: p.id ? today() : undefined });
       for (const [, , fs] of SEC) for (const [n] of fs || []) { const x = S(v[n]); if (x) doc[n] = x; }
       await M.docOf('preps', id).set(doc);
-      toast('حُفظ التحضير'); M.go('prep', id);
+      keep.clean(seen); toast('حُفظ التحضير'); return true;
+      } catch (err) { toast(err.message, 'err'); return false; } finally { busy = false; }
     };
+    form.noValidate = true;   // الرسالة بالعربيّة من التطبيق، لا من المتصفّح
+    form.onsubmit = async (e) => { e.preventDefault(); if (editable && await savePrep() && !keep.count()) M.go('prep', pid); };
     $('#pp-del', view)?.addEventListener('click', async () => {
       if (!await confirmBox('حذف بطاقة التحضير؟')) return;
-      await M.docOf('preps', p.id).delete(); toast('حُذف'); M.go('library', 'preps');
+      await M.docOf('preps', p.id).delete(); keep?.clean(); toast('حُذف'); M.go('library', 'preps');
     });
     $('#pp-print', view)?.addEventListener('click', () => M.saveFile(`تحضير - ${p.title}.html`.replace(/[\\/:*?"<>|]/g, '-'), prepDoc(p, lesson)));
   });

@@ -353,7 +353,7 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:8px}
   .mods{gap:.6rem;grid-template-columns:repeat(3,1fr)}
   .mod .sq{width:62px;height:62px;border-radius:18px}
   .mod .sq svg{width:30px;height:30px}
-  .mod .nm{font-size:.88rem} .mod .ds{font-size:.68rem}
+  .mod .nm{font-size:.88rem} .mod .ds{font-size:.73rem}
   .hub .live{gap:1.4rem}
 }
 
@@ -681,11 +681,11 @@ p.zr-t{cursor:auto}.zr-t:focus-visible{outline:2px solid var(--z2);outline-offse
 .zp-figs b.sm{font-size:.92rem}.zp-figs small{color:var(--ink-3);font-size:.74rem}
 .zmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.45rem}
 .zj{display:grid;grid-template-columns:1fr 1fr;gap:3px;position:relative;padding-top:1rem}
-.zj-n{position:absolute;top:0;inset-inline-start:.1rem;font-size:.68rem;color:var(--ink-3);font-weight:600}
+.zj-n{position:absolute;top:0;inset-inline-start:.1rem;font-size:.72rem;color:var(--ink-3);font-weight:600}
 .zt{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:.3rem .35rem .35rem;border-radius:8px;background:var(--surface-2);
   border:1px solid var(--line);color:var(--ink);font-weight:400;text-align:start;min-height:58px;cursor:default}
 .zt:hover{background:var(--surface-2);color:var(--ink)}
-.zt-n{font-weight:700;font-size:.84rem;line-height:1}.zt-s{font-size:.66rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zt-n{font-weight:700;font-size:.84rem;line-height:1}.zt-s{font-size:.72rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zt-q{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin-top:auto;direction:rtl}
 .zt-q i{height:5px;border-radius:2px;background:var(--line)}
 .zt-q i.half{background:color-mix(in srgb,var(--z3) 45%,var(--line))}
@@ -1454,7 +1454,7 @@ td,th{line-height:1.6}
 .of-row .muted,.a-row .muted{font-size:.78rem;font-weight:500}
 .m-agenda input,.m-agenda textarea{min-width:6rem}
 .m-agenda [name=ag_t]{min-width:15rem}.m-agenda [name=ag_m]{width:4.5rem;min-width:0}.m-agenda textarea{min-height:2.7rem}
-.m-agenda td:first-child{width:2rem;color:var(--gold);font-weight:700}
+.m-agenda td:first-child{width:2rem;color:color-mix(in srgb,var(--gold) 70%,var(--ink));font-weight:700}
 .m-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.2rem 0 1.2rem}
 .a-roll [data-nc]{font-size:.7rem}
 .a-roll [data-nc][hidden]{display:none}
@@ -1643,3 +1643,28 @@ td .hj{white-space:nowrap;min-height:0}
 .d-slot .field{margin-bottom:.5rem}
 .d-slot .d-del{justify-self:start;margin-bottom:.5rem}
 @media(max-width:600px){.modal .d-slot{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem}.d-slot .field:first-child,.d-slot .field:nth-child(4){grid-column:1/-1}.d-slot input{min-width:0}}
+
+/* وضوح الألوان: الذهبيّ والأصفر والفيروزيّ حين تُكتب بها كلمة على أرضيّة فاتحة أو داكنة (4.5 إلى 1 على الأقلّ) */
+.a-status .a-ready,.flow-next.me b,.cs-step:not(.done) em,.og-list li b,.cr-st.cur i,.cr-st.cur b,.m-n{color:color-mix(in srgb,var(--gold) 70%,var(--ink))}
+.tag.warn{color:color-mix(in srgb,var(--warn) 82%,var(--ink))}
+.zad .tag:not(.ok,.warn,.bad,.mut,.gold){color:color-mix(in srgb,var(--z2) 60%,var(--ink))}
+.zr .btn-link,.zad .btn-2{color:color-mix(in srgb,var(--z2) 60%,var(--ink))}
+:root[data-theme=dark] .zad .tabs2 button.on,:root[data-theme=dark] .zc-f b,:root[data-theme=dark] .zrow em,:root[data-theme=dark] .zs-p,:root[data-theme=dark] .zo-sum>b,:root[data-theme=dark] .zp-ring b,:root[data-theme=dark] .zgrow b,:root[data-theme=dark] fieldset.zad-in legend{color:var(--z3)}
+:root[data-theme=dark] .cr-st.done i{background:var(--btn-bg);border-color:var(--btn-bg)}
+:root[data-theme=dark] .a-n{background:var(--btn-bg)}
+:root[data-theme=dark] .ab-ladder .rung{color:var(--ink)}
+@media (prefers-color-scheme:dark){
+:root:not([data-theme=light]) .zad .tabs2 button.on,:root:not([data-theme=light]) .zc-f b,:root:not([data-theme=light]) .zrow em,:root:not([data-theme=light]) .zs-p,:root:not([data-theme=light]) .zo-sum>b,:root:not([data-theme=light]) .zp-ring b,:root:not([data-theme=light]) .zgrow b,:root:not([data-theme=light]) .zc-h b,:root:not([data-theme=light]) .zr-h b,:root:not([data-theme=light]) .zr-t:not(.has),:root:not([data-theme=light]) .zp-figs b,:root:not([data-theme=light]) fieldset.zad-in legend{color:var(--z3)}
+:root:not([data-theme=light]) .cr-st.done i{background:var(--btn-bg);border-color:var(--btn-bg)}
+:root:not([data-theme=light]) .a-n{background:var(--btn-bg)}
+:root:not([data-theme=light]) .ab-ladder .rung{color:var(--ink)}
+}
+/* زرّ حفظٍ ينتظر: في الصفحة ما لم يُحفظ */
+[data-proj] .btn-2:not(.zad *){color:color-mix(in srgb,var(--brand-2) 78%,var(--ink))}
+[data-proj=sabili] .tabs2 button.on,[data-proj=sabili] #tabbar .on{color:color-mix(in srgb,var(--brand-2) 78%,var(--ink))}
+button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
+@media(max-width:600px){
+  .btn-link{min-width:36px;text-align:center}
+  .wtoggle{min-height:38px}
+  .zg{min-height:36px;padding-inline:.75rem;font-size:.8rem}.zr-g{gap:6px}
+}

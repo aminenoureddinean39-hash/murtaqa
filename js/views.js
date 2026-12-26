@@ -653,11 +653,11 @@ img{width:34mm;height:34mm}
       return `<div class="zr" data-r="${key}"${sug && !r ? ` data-sug="${sug[0]},${sug[1]}"` : ''}>
         <div class="zr-h"><b>${label}</b>${!ro ? `<button type="button" class="btn-link" data-clear="${key}">مسح</button>` : ''}</div>
         <div class="zr-row"><span class="zr-l">من</span>
-          <select data-s1 ${dis}><option value="">— السورة —</option>${surahOpts(v?.[0])}</select>
-          <input data-a1 type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[1] ?? ''}" ${dis}></div>${findBox(1)}
+          <select data-s1 aria-label="${label}: من سورة" ${dis}><option value="">— السورة —</option>${surahOpts(v?.[0])}</select>
+          <input data-a1 aria-label="${label}: من آية" type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[1] ?? ''}" ${dis}></div>${findBox(1)}
         <div class="zr-row"><span class="zr-l">إلى</span>
-          <select data-s2 ${dis}><option value="">— السورة —</option>${surahOpts(v?.[2])}</select>
-          <input data-a2 type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[3] ?? ''}" ${dis}></div>${findBox(2)}
+          <select data-s2 aria-label="${label}: إلى سورة" ${dis}><option value="">— السورة —</option>${surahOpts(v?.[2])}</select>
+          <input data-a2 aria-label="${label}: إلى آية" type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[3] ?? ''}" ${dis}></div>${findBox(2)}
         <div class="zr-g">${d.grades.map(g => `<button type="button" class="zg ${grade === g ? 'on' : ''} ${g === 'يُعاد' ? 'bad' : ''}" data-g="${gkey}" data-v="${esc(g)}" ${dis}>${esc(g)}</button>`).join('')}</div>
       </div>`;
     };
@@ -1208,6 +1208,17 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     return per.labels.length ? per.labels[per.labels.length - 1].key : all[0]?.key || null;
   };
 
+  // تقييم مكتوب في أسفل التقرير: يُسأل صاحبه قبل الخروج إن لم يحفظه، ولا يُحفظ مرّتين بضغطتين
+  function noteForm(f, back, put) {
+    if (!f) return;
+    const btn = f.querySelector('button[type=submit]'), save = async () => {
+      if (btn.disabled) return false; btn.disabled = true; const seen = keep.count();
+      try { await put(vals(f)); keep.clean(seen); toast('حُفظ التقييم'); return true; } catch (err) { toast(err.message, 'err'); return false; } finally { btn.disabled = false; } };
+    const keep = M.hold({ save, back, paint: (d) => btn.classList.toggle('need', d) });
+    f.addEventListener('input', keep.touch);
+    f.onsubmit = async (e) => { e.preventDefault(); if (await save() && !keep.count()) M.render(); };
+  }
+
   M.route('monthly', async (view, gid) => {
     if (!gid) return M.go('groups');
     const per = await api.get('/reports/periods?group_id=' + encodeURIComponent(gid));
@@ -1240,13 +1251,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <button type="submit">${icon('check')} حفظ التقييم</button>
           ${nt.author ? `<span class="muted" style="margin-inline-start:.6rem;font-size:.8rem">آخر حفظ: ${esc(nt.author)} — ${esc(M.dt(nt.updated) || '')}</span>` : ''}
         </form></div>`}`;
-    $('#period').onchange = (e) => { sessionStorage.setItem('mr_' + gid, e.target.value); M.render(); };
+    $('#period').onchange = (e) => { const to = e.target.value; e.target.value = key; M.leave(() => { sessionStorage.setItem('mr_' + gid, to); M.render(); }); };
+    noteForm($('#mnote'), 'reports', (o) => api.put('/monthly_notes/' + gid, { ...o, period: key }));
     $('#dl').onclick = () => saveMonthly([r], `تقرير ${r.group.name} — ${r.period.name}`);
-    if ($('#mnote')) $('#mnote').onsubmit = async (e) => {
-      e.preventDefault();
-      try { await api.put('/monthly_notes/' + gid, { ...vals(e.target), period: key }); toast('حُفظ التقييم'); M.render(); }
-      catch (err) { toast(err.message, 'err'); }
-    };
   });
 
   /* ===================== بطاقة الوليّ الشهرية ===================== */
@@ -1336,7 +1343,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); toast('نُسخت الرسالة؛ ألصقها في واتساب أو الرسائل'); }
     catch {
-      modal({ title: 'انسخ الرسالة', body: `<textarea id="cp" style="min-height:16rem">${esc(text)}</textarea>`,
+      modal({ title: 'انسخ الرسالة', body: `<textarea id="cp" aria-label="نصّ الرسالة" style="min-height:16rem">${esc(text)}</textarea>`,
         onOpen: (b) => { const t = b.querySelector('#cp'); t.focus(); t.select(); } });
     }
   }
@@ -1529,15 +1536,11 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${nt.author ? `<span class="muted" style="margin-inline-start:.6rem;font-size:.8rem">آخر حفظ: ${esc(nt.author)} — ${esc(M.dt(nt.updated) || '')}</span>` : ''}
         </form></div>` : ''}`;
     if ($('#club')) $('#club').onchange = (e) => M.go('club_monthly', e.target.value);
-    $('#period').onchange = (e) => { sessionStorage.setItem('cr_' + cid, e.target.value); M.render(); };
+    $('#period').onchange = (e) => { const to = e.target.value; e.target.value = key; M.leave(() => { sessionStorage.setItem('cr_' + cid, to); M.render(); }); };
     $('#dl').onclick = () => saveClub(c, false);
     $('#dl-all').onclick = () => saveClub(c, true);
     $$('#view [data-go]').forEach(b => b.onclick = () => M.go(b.dataset.go, b.dataset.arg || null));
-    if ($('#cnote')) $('#cnote').onsubmit = async (e) => {
-      e.preventDefault();
-      try { await api.put('/club_notes/' + cid, { ...vals(e.target), period: key }); toast('حُفظ التقييم'); M.render(); }
-      catch (err) { toast(err.message, 'err'); }
-    };
+    noteForm($('#cnote'), 'reports', (o) => api.put('/club_notes/' + cid, { ...o, period: key }));
   });
 
   /* ===================== الخليّة ===================== */
@@ -2695,7 +2698,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
        ${m ? select('الحالة', 'status', ['نشط', 'منقطع', 'منتقل'], m.status) : ''}</div>` +
       area('ملاحظات', 'notes', m?.notes || ''),
     actions: [{ label: 'حفظ', run: async (b) => {
-      if (m) await api.put('/members/' + m.id, vals(b));
+      if (m) { if (await sameAsk(() => api.put('/members/' + m.id, vals(b)), () => api.put('/members/' + m.id, { ...vals(b), same_ok: 1 }))) return true; }
       else try { await api.post('/members', vals(b)); } catch (e) {
         if (e.code !== 'same_name') throw e;
         // قد يتشابه اسمان: يُنبَّه ولا يُمنع
@@ -3409,7 +3412,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${M.readOnly() ? '' : `<div class="sp"><button class="btn-2 btn-s" id="add-axis">${icon('plus')} محور</button></div>`}</header>
         <p class="muted" style="margin-top:0">تظهر في قوائم المادّتين عند تسجيل الحصة.</p>
         <div class="chips">${M.state.axes.map(a => `<span class="tag" style="padding:.25rem .6rem">${esc(a.name)}
-          ${M.readOnly() ? '' : `<button class="btn-link bad btn-s" data-ax="${a.id}" style="padding:0 .2rem">×</button>`}</span>`).join('')}</div>
+          ${M.readOnly() ? '' : `<button class="btn-link bad btn-s" data-ax="${a.id}" aria-label="إخفاء محور ${esc(a.name)}" style="padding:0 .2rem">×</button>`}</span>`).join('')}</div>
       </div>
 
       <div class="card"><header><h3>بنود وِرد المحاسبة</h3>
@@ -3480,7 +3483,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${['بنيان', 'رواسي', 'رسوخ'].map(l => `<label class="chip" style="cursor:pointer">
           <input type="checkbox" name="lv_${l}" ${(w.levels || ['بنيان', 'رواسي', 'رسوخ']).includes(l) ? 'checked' : ''}
             style="width:auto;margin-inline-end:.25rem"> ${l}</label>`).join('')}</div></div>`;
-    const levelsFrom = (v) => ['بنيان', 'رواسي', 'رسوخ'].filter(l => v['lv_' + l]);
+    const levelsFrom = (v) => { const xs = ['بنيان', 'رواسي', 'رسوخ'].filter(l => v['lv_' + l]); if (!xs.length) throw new Error('اختر فئة واحدة على الأقلّ، وإلّا لم يظهر البند لأحد.'); return xs; };
 
     if ($('#add-axis')) $('#add-axis').onclick = () => modal({ title: 'إضافة محور', body: field('اسم المحور', 'name'),
       actions: [{ label: 'حفظ', run: async (b) => { await api.post('/axes', vals(b)); await M.loadRefs(); M.render(); } }] });
@@ -3532,13 +3535,16 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       if (!f) return;
       let body;
       try { body = JSON.parse(await f.text()); } catch { return toast('الملفّ غير مقروء', 'err'); }
+      if (body?.app !== 'murtaqa' || !body.data || typeof body.data !== 'object') return toast('هذا الملفّ ليس نسخة من مُرتقى', 'err');
       const n = BACKUP_SIZE(body);
+      if (!n) return toast('لا سجلّات في هذه النسخة', 'err');
       if (!(await M.confirmBox(`استرجاع ${n} سجلّ من نسخة ${body?.exported || ''}؟ يُحدَّث المتطابق ولا يُحذف شيء.`))) return;
       try { const r = await api.post('/backup', body); await M.loadRefs(); M.render(); toast(`استُرجع ${r.count} سجلّ`); }
       catch (err) { toast(err.message, 'err'); }
     };
     if ($('#reset-ward')) $('#reset-ward').onclick = async () => {
-      if (!(await M.confirmBox('استرجاع البنود الافتراضية؟'))) return;
+      const lost = ward.filter(w => !M.WARD_DEFAULT.some(d => d.key === w.key)).map(w => `«${w.label}»`);
+      if (!(await M.confirmBox(`استرجاع البنود الافتراضيّة؟ يزول ما غيّرته في أسمائها وطرقها${lost.length ? `، وتُحذف البنود التي أضفتها: ${lost.join('، ')}` : ''}. وتبقى التسجيلات السابقة.`))) return;
       await saveWard(M.WARD_DEFAULT);
     };
   });
