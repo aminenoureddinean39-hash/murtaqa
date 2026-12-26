@@ -119,7 +119,7 @@ async function as(br, access, fn) {
     const mx = (await T(`return (await api.get('/members')).find(m => m.full_name === 'أُضيف خطأً').id`)).v;
     await go('members'); await pg.click(`[data-view="${mx}"]`); await pg.waitForTimeout(300); await pg.click('#mp-edit'); await foot('حذف');
     ok((await title()).startsWith('حذف المتربّي'), 'يُفتح التعديل والحذف من الملفّ');
-    await foot('حذف نهائيًّا');
+    await foot('حذف');
     ok(!(await T(`return api.get('/members/${mx}')`)).ok, 'المضاف خطأً يُحذف');
     await go('group', 'g2'); await pg.click('#edit-group'); await foot('حذف الفوج');
     await pg.fill('.modal [name=sure]', 'غيره'); await foot('حذف نهائيًّا');

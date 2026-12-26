@@ -609,7 +609,7 @@
     $('#ls-edit', view)?.addEventListener('click', () => lessonForm(l));
     $('#ls-del', view)?.addEventListener('click', async () => {
       if (!await confirmBox('حذف هذا الدرس من المقرّر؟ تبقى التحضيرات المبنيّة عليه.')) return;
-      await M.docOf('lessons', id).delete(); toast('حُذف'); M.go('library', 'cur');
+      const at = M.state.view; await M.removeDoc('lessons', id, () => M.docOf('lessons', id).delete(), 'حُذف الدرس', [at, id]); M.go('library', 'cur');
     });
     $$('[data-prep]', view).forEach(b => b.onclick = () => M.go('prep', b.dataset.prep));
   });
@@ -990,7 +990,7 @@
     form.onsubmit = async (e) => { e.preventDefault(); if (editable && await savePrep() && !keep.count()) M.go('prep', pid); };
     $('#pp-del', view)?.addEventListener('click', async () => {
       if (!await confirmBox('حذف بطاقة التحضير؟')) return;
-      await M.docOf('preps', p.id).delete(); keep?.clean(); toast('حُذف'); M.go('library', 'preps');
+      await M.removeDoc('preps', p.id, () => M.docOf('preps', p.id).delete(), 'حُذف التحضير', ['prep', p.id]); keep?.clean(); M.go('library', 'preps');
     });
     $('#pp-print', view)?.addEventListener('click', () => M.saveFile(`تحضير - ${p.title}.html`.replace(/[\\/:*?"<>|]/g, '-'), prepDoc(p, lesson)));
   });
