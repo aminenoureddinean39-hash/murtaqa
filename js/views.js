@@ -943,8 +943,10 @@ img{width:34mm;height:34mm}
       sub: M.MEDIA_TRACK ? 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين' : 'العمل العام — ثغورٌ تُسنَد بموعد وحالة',
       tabs: [{ k: 'missions', t: 'الثغور' }, ...(M.MEDIA_TRACK ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
     const rank = (m) => M.missionLate(m) ? 0 : m.status === 'أُنجز' ? 2 : 1;
+    const send = M.hooks.sabiliCan?.();
     if (tab.k === 'missions') return entityPane(pane, 'missions',
-      { late: M.missionLate, sort: (a, b) => rank(a) - rank(b) || (rank(a) === 2 ? String(b.due || '').localeCompare(String(a.due || '')) : String(a.due || '9').localeCompare(String(b.due || '9'))),
+      { extra: send ? `<button class="btn-2 btn-s" data-stg>${icon('send')} إلى الإعلام</button>` : '', wire: (b) => { const t = $('[data-stg]', b); if (t) t.onclick = () => M.hooks.tgFromSabili(); },
+        late: M.missionLate, sort: (a, b) => rank(a) - rank(b) || (rank(a) === 2 ? String(b.due || '').localeCompare(String(a.due || '')) : String(a.due || '9').localeCompare(String(b.due || '9'))),
         emptyHint: 'الثغر تكليفٌ مستمرّ يُسنَد إلى متربٍّ بموعدٍ وحالة، فالتدريب على العطاء عملٌ لا كلام. أمّا الفعاليات (محاضرة، مبادرة، خرجة) فتُسجَّل بطاقةَ نشاط في رزنامة الأنشطة أو في أوتاد.' });
     return entityPane(pane, 'media',
       { emptyHint: 'السلاسل الثلاث: فتية عظماء (القدوات)، أنوار الفتح (ميادين العزّ)، مكارم (الآداب). وتُنشر المادّة في قناة النادي من صفحة «الإعلام»، فتصير هنا «نُشرت» تلقائيًّا. وموادّ النوادي الأخرى تظهر لك للاطّلاع.' });
