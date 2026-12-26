@@ -24,8 +24,10 @@ self.addEventListener('fetch', (e) => {
   // ملفّات التطبيق المحفوظة مع هذه النسخة: من الجهاز فورًا، فيُفتح التطبيق دون انتظار الشبكة.
   // والتحديث يصل بعامل خدمةٍ جديد (رقم نسخته من بصمة الملفّات) فيعرض التطبيق «تحديث الآن».
   const rel = u.pathname.slice(new URL(self.registration.scope).pathname.length) || './';
-  if (req.mode === 'navigate' || SHELL.includes(rel)) {
-    e.respondWith(caches.open(CACHE).then(async c => (await c.match(req.mode === 'navigate' ? './index.html' : req, { ignoreSearch: true })) ||
+  // وصفحات «حول» و«الخصوصيّة» و«حذف الحساب» صفحات قائمة بنفسها: لا يُفتح التطبيق مكانها
+  const app = req.mode === 'navigate' && (rel === './' || rel === 'index.html');
+  if (app || (req.mode !== 'navigate' && SHELL.includes(rel))) {
+    e.respondWith(caches.open(CACHE).then(async c => (await c.match(app ? './index.html' : req, { ignoreSearch: true })) ||
       fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; })));
     return;
   }

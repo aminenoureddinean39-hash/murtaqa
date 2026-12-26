@@ -35,6 +35,7 @@
     email_address_invalid: 'عنوان البريد غير صالح.',
     validation_failed: 'تحقّق من البريد وكلمة المرور.',
     signup_disabled: 'التسجيل الجديد مغلق. راجع الإدارة.',
+    bad_code_verifier: 'لم يكتمل الدخول بحساب Google. أعد المحاولة من المتصفّح نفسه.', flow_state_not_found: 'انتهت مهلة الدخول بحساب Google. أعد المحاولة.', flow_state_expired: 'انتهت مهلة الدخول بحساب Google. أعد المحاولة.',
     same_password: 'كلمة المرور الجديدة هي القديمة نفسها.',
   };
   /* طلب بمهلة: الشبكة الضعيفة قد تُعلّق الطلب بلا جواب فيبقى زرّ الحفظ معطّلًا. وصفحة دخول شبكة (Wi-Fi) تردّ 200 بصفحة HTML، وليست جوابًا */
@@ -406,11 +407,37 @@
       <div class="muted" style="margin-bottom:1rem">منظومة العمل التربوي</div>${inner}</div>`;
     return b;
   }
+  /* الدخول بحساب Google (PKCE): يظهر زرّه حين تفعّله الإدارة في Supabase، ويختفي إن أُوقف؛ فلا يحتاج إلى تحديث التطبيق.
+     والمفتاح المؤقّت يبقى في هذا الجهاز، فلا ينفع الرمزُ العائدُ في الرابط غيرَه */
+  const PKCE_KEY = 'mq_pkce';
+  let provs = null;
+  const providers = () => provs ||= net(URL0 + '/auth/v1/settings', { headers: { apikey: KEY } }, 8000).then(r => (r.ok && r.body?.external) || {}).catch(() => { provs = null; return {}; });
+  const toB64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function googleGo() {
+    const v = toB64u(crypto.getRandomValues(new Uint8Array(48))), ch = toB64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
+    localStorage.setItem(PKCE_KEY, JSON.stringify({ v, at: Date.now() }));
+    // يعود إلى الرابط نفسه، فلا تضيع دعوة المنظومة أو المقعد
+    location.assign(`${URL0}/auth/v1/authorize?provider=google&redirect_to=${enc(location.href.split('#')[0])}&code_challenge=${ch}&code_challenge_method=s256`);
+  }
+  // العودة من Google بالرمز: يُبدَل بجلسة. يردّ نصّ الخطأ، أو '' إن تمّ، أو null إن لم تكن عودةً منه
+  async function googleBack() {
+    const q = new URLSearchParams(location.search), code = q.get('code'), er = q.get('error');
+    let w = null; try { w = JSON.parse(localStorage.getItem(PKCE_KEY) || 'null'); } catch { /* لا شيء */ }
+    if (!w || (!code && !er)) return null;
+    localStorage.removeItem(PKCE_KEY);
+    for (const k of ['code', 'error', 'error_code', 'error_description', 'state']) q.delete(k);
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+    if (!code) return er === 'access_denied' ? 'أُلغي الدخول بحساب Google.' : 'لم يكتمل الدخول بحساب Google. أعد المحاولة.';
+    try { saveAuth(fromSession(await authCall('token?grant_type=pkce', { auth_code: code, code_verifier: w.v }))); return ''; }
+    catch (e) { return e.message; }
+  }
+  const G_ICON = '<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.96a9 9 0 0 0 0 8.1l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>';
   function loginScreen(mode = 'in', note = '') {
     const up = mode === 'up';
     const b = screen(`<form class="card mq-form" novalidate>
         <div class="tabs2" role="tablist"><button type="button" class="${up ? '' : 'on'}" data-m="in">الدخول</button><button type="button" class="${up ? 'on' : ''}" data-m="up">حساب جديد</button></div>
         ${note ? `<div class="msg info">${note}</div>` : ''}
+        <div data-gbox></div>
         ${up ? '<label>الاسم الكامل<input name="fullname" autocomplete="name" required maxlength="80" placeholder="كما يعرفه الإخوة"></label>' : ''}
         <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required inputmode="email"></label>
         <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
@@ -422,6 +449,9 @@
       <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>
       <a href="about.html" class="linkish" style="display:block;text-align:center;margin-top:.7rem">ما مُرتقى؟ شاهد العرض التعريفي</a>`);
     b.querySelectorAll('[data-m]').forEach(x => x.onclick = () => loginScreen(x.dataset.m));
+    providers().then(p => { const g = $('[data-gbox]', b); if (!p.google || !g || !globalThis.crypto?.subtle) return;
+      g.innerHTML = `<button type="button" class="mq-google">${G_ICON}<span>المتابعة بحساب Google</span></button><div class="mq-or"><span>أو بالبريد وكلمة المرور</span></div>`;
+      const go = $('.mq-google', g); go.onclick = async () => { go.disabled = true; try { await googleGo(); } catch { go.disabled = false; } }; });
     $('[data-mq-install]', b).onclick = installHelp;
     const f = $('form', b), err = $('[data-err]', b), go = $('.mq-go', b);
     const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); go.disabled = false; };
@@ -876,7 +906,7 @@
   }
   window.MurtaqaCloud = { seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
-  addEventListener('DOMContentLoaded', () => {
+  addEventListener('DOMContentLoaded', async () => {
     if (!configured) {
       screen(`<div class="card" style="text-align:start;max-width:30rem"><h3 style="margin-top:0">لم تُربط قاعدة البيانات بعد</h3>
         <p>افتح الملفّ <code>js/config.js</code> وضع فيه رابط مشروع Supabase ومفتاحه العامّ (Publishable key)، كما في دليل الإعداد.</p></div>`);
@@ -899,6 +929,8 @@
       if (!auth) return loginScreen('in', h.get('error_code') === 'otp_expired'
         ? 'هذا الرابط استُعمل من قبل أو انتهت مدّته. جرّب الدخول؛ وإن تعذّر فاطلب رسالة جديدة.' : 'تعذّر فتح الرابط. جرّب الدخول، أو اطلب رسالة جديدة.');
     }
+    const gb = await googleBack();
+    if (gb) return auth ? start() : loginScreen('in', esc(gb));
     start();
   });
 

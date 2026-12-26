@@ -133,6 +133,32 @@ async function as(br, access, fn) {
     await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(350); await pg.click('[data-ed=m2]');
     ok(!(await pg.$('.modal .foot .btn-danger')), 'ولا يظهر له زرّ الحذف');
   });
+  console.log('فحص ما يُكتب:');
+  await as(br, { role: 'admin', roles: ['admin'], name: 'المدير', status: 'active' }, async (T, pg) => {
+    const g = { name: 'فوج البراء', club_id: 'c1', level: 'بنيان', gender: 'ذكور', status: 'نشط' };
+    for (const t of ['99:99', '15:66', '24:00', 'abc', '-5:00', '7:5:3']) ok(!(await T(`return api.put('/groups/g2', ${JSON.stringify({ ...g, meeting_time: t })})`)).ok, 'توقيت مرفوض: ' + t);
+    for (const [t, w] of [['16:00', '16:00'], ['٩:٣٠', '09:30'], ['17', '17:00'], ['بعد المغرب', 'بعد المغرب'], ['عبد المغرب', 'بعد المغرب'], ['بعد المغرب بـ15 دقيقة', 'بعد المغرب بـ15 دقيقة'], ['09:00-12:00', '09:00 – 12:00'], ['16:30 بعد العصر', '16:30 بعد العصر']]) {
+      const r = await T(`await api.put('/groups/g2', ${JSON.stringify({ ...g, meeting_time: t })}); return (await api.get('/groups/g2')).group.meeting_time`); ok(r.v === w, `توقيت مقبول: ${t} ← ${r.v}`); }
+    ok(!(await T(`return api.put('/groups/g2', ${JSON.stringify({ ...g, meeting_day: 'الفلافاء' })})`)).ok, 'يوم مرفوض: الفلافاء');
+    ok((await T(`await api.put('/groups/g2', ${JSON.stringify({ ...g, meeting_day: 'الاربعاء' })}); return (await api.get('/groups/g2')).group.meeting_day`)).v === 'الأربعاء', 'اليوم يُكتب برسمه الصحيح');
+    for (const p of ['abc', '055', '055000000a']) ok(!(await T(`return api.post('/members', { full_name: 'س', group_id: 'g1', phone: '${p}' })`)).ok, 'هاتف مرفوض: ' + p);
+    const m = await T(`const r = await api.post('/members', { full_name: 'بلا حصص', group_id: 'g2', phone: '٠٥٥٠ ١٢ ٣٤ ٥٦', guardian_phone: '0550123456/+213661223344' }); return (await api.get('/members/' + r.id)).member`);
+    ok(m.v?.phone === '0550123456' && m.v.guardian_phone === '0550123456 / +213661223344', 'هاتف مقبول برسوم مختلفة ' + (m.v?.guardian_phone || JSON.stringify(m)));
+    ok(!(await T(`return api.put('/sessions/s1', { duration_min: '-5' })`)).ok && !(await T(`return api.put('/sessions/s1', { duration_min: 9000 })`)).ok && (await T(`return api.put('/sessions/s1', { duration_min: 90 })`)).ok, 'مدّة الحصّة: من دقيقة إلى 600');
+    ok(!(await T(`return api.post('/circles', { name: 'ح', club_id: 'c1', day: 'الفلافاء' })`)).ok && !(await T(`return api.post('/circles', { name: 'ح', club_id: 'c1', time: '15:66' })`)).ok && (await T(`return api.post('/circles', { name: 'ح', club_id: 'c1', day: 'الأحد والأربعاء', time: '18:30' })`)).ok, 'الحلقة: أيّامها وتوقيتها');
+    // متربٍّ بلا حصص، والفوج المتوقّف
+    await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(400); await pg.click(`[data-view="${m.v.id}"]`); await pg.waitForTimeout(400);
+    const card = await pg.innerText('.modal'); ok(/لم تُسجَّل له حصّة بعد/.test(card) && !/0٪/.test(card) && !!(await pg.$('#mp-del')), 'ملفّ بلا حصص: لا صفر، وزرّ الحذف ظاهر');
+    const ov0 = (await T(`return api.get('/reports/overview')`)).v;
+    await T(`await api.put('/groups/g2', ${JSON.stringify({ ...g, status: 'متوقف' })}); await Murtaqa.loadRefs()`); const ov = (await T(`return api.get('/reports/overview')`)).v;
+    ok(ov.totals.groups === ov0.totals.groups - 1 && ov.totals.off === 1 && ov.totals.members === ov0.totals.members - 1 && ov.totals.marks === ov0.totals.marks, 'الفوج المتوقّف خارج العدد، وحضوره القديم محفوظ');
+    await pg.evaluate(() => { document.querySelector('#modal-root').innerHTML = ''; Murtaqa.go('dashboard'); }); await pg.waitForTimeout(500); ok(/وفوج متوقّف/.test(await pg.innerText('#view')), 'ويُذكر بجانب العدد');
+    await pg.evaluate(() => Murtaqa.go('group', 'g2')); await pg.waitForTimeout(500); ok(!!(await pg.$('#drop-group')), 'زرّ حذف الفوج ظاهر في صفحته');
+    await pg.evaluate(() => Murtaqa.go('reports')); await pg.waitForTimeout(500); await pg.fill('#from', '2026-12-20'); await pg.fill('#to', '2026-12-01'); await pg.click('#apply'); await pg.waitForTimeout(200);
+    ok(/بعد تاريخ/.test(await pg.innerText('body')), 'مدّة مقلوبة تُنبَّه');
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.click('#tabbar [data-k=inbox]'); await pg.waitForTimeout(400);
+    ok(await pg.evaluate(() => [...document.querySelectorAll('#tabbar [aria-current=page]')].map(b => b.dataset.k).join() === 'inbox' && document.querySelectorAll('#tabbar .active').length === 1), 'التحديد السفليّ على «مهامّي»');
+  });
   await br.close(); srv.close();
   console.log(fails ? `FAIL ${fails}` : 'ERRORS: none'); process.exit(fails ? 1 : 0);
 })();
