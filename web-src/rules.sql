@@ -92,12 +92,74 @@ end $$;
 drop trigger if exists docs_a_rules on public.docs;
 create trigger docs_a_rules before insert or update or delete on public.docs for each row execute function public.murtaqa_rules();
 
--- القراءة: سجلّ المتابعة الفرديّة وملاحظات المتربّي لمن في نطاقه المتربّي وحده
+-- ---------------------------------------------------------------------
+-- القراءة: كلٌّ يقرأ ما في نطاقه، كما تعرضه الشاشات. والمشترك بين النوادي (اللقاءات، الموادّ، الثغور، رزنامة الأنشطة، أسماء الحسابات) يبقى لأعضاء المنظومة.
+-- نطاق القارئ يُحسب مرّة واحدة في الطلب لا مرّة لكلّ وثيقة (لذلك تُستدعى داخل select في السياسة)؛ والمفاتيح «المنظومة/المعرّف».
+--   all: منظومات يقرأ فيها كلّ شيء · lead: النوادي بصفة قياديّة · clubs: ناديه ونوادي أفواجه
+--   groups: أفواج نطاقه · people: أفواج يرى أسماء متربّيها (لاختيار المشاركين، ومطابقة طلبة الحلقة، ومن نُقل من فوج إلى فوج) · circles: حلقاته
+create or replace function public.murtaqa_reach(k text) returns text[]
+language plpgsql stable security definer set search_path = public as $$
+declare me text := auth.uid()::text; r text[] := '{}'; x record; a jsonb; rl jsonb; club text; cl text[]; gl text[];
+begin
+  if me is null then return r; end if;
+  if k = 'all' then
+    select coalesce(array_agg(id), '{}') into r from public.orgs where owner = me::uuid;
+    if exists (select 1 from public.app_owner where uid = me::uuid) then r := r || 'main'::text; end if;
+  end if;
+  for x in select org from public.docs where path = 'access/' || me and coalesce(data->>'status', 'active') <> 'suspended' loop
+    a := public.murtaqa_my_access(x.org); rl := a->'roles';
+    if k = 'all' then
+      if rl ?| array['admin', 'followup'] or public.murtaqa_is_admin(x.org) then r := r || x.org; end if;
+      continue;
+    end if;
+    club := nullif(a->>'club_id', '');
+    if k = 'lead' then
+      if club is not null and rl ?| array['club_manager', 'club_followup', 'module_lead'] then r := r || (x.org || '/' || club); end if;
+      continue;
+    end if;
+    select coalesce(array_agg(g), '{}') into gl from jsonb_array_elements_text(a->'group_ids') g;
+    select coalesce(array_agg(distinct c), '{}') into cl from (select club c union select data->>'club_id' from public.docs where org = x.org and path = any (select 'groups/' || g from unnest(gl) g)) z where c <> '';
+    if k = 'clubs' then select r || coalesce(array_agg(x.org || '/' || c), '{}') into r from unnest(cl) c;
+    elsif k in ('groups', 'people') then
+      select r || coalesce(array_agg(x.org || '/' || substr(path, 8)), '{}') into r from public.docs where org = x.org and col = 'groups'
+        and (substr(path, 8) = any (gl)
+          or (rl ?| array['club_manager', 'club_followup', 'module_lead'] and data->>'club_id' = club)
+          or (k = 'people' and ((rl ?| array['mentor', 'assistant', 'activities', 'circle_teacher'] and data->>'club_id' = any (cl))
+            or rl ? 'awtad_lead' or (rl ? 'module_lead' and club is null and a->'modules' ? 'awtad'))));
+    elsif k = 'circles' then
+      select r || coalesce(array_agg(x.org || '/' || substr(path, 9)), '{}') into r from public.docs where org = x.org and col = 'circles'
+        and (coalesce(a->'circle_ids' ? substr(path, 9), false)
+          or (rl ?| array['club_manager', 'club_followup', 'module_lead'] and data->>'club_id' = club)
+          or (a->'modules' ? 'zad' and not rl ? 'circle_teacher' and (coalesce(data->>'club_id', '') = '' or data->>'club_id' = club)));
+    end if;
+  end loop;
+  return r;
+end $$;
+revoke all on function public.murtaqa_reach(text) from public, anon;
+grant execute on function public.murtaqa_reach(text) to authenticated;
+
+-- سجلّ المتابعة الفرديّة وملاحظات المتربّي لمن في نطاقه المتربّي وحده
 create or replace function public.murtaqa_sees_note(o text, p text, d jsonb) returns boolean
 language sql stable security definer set search_path = public as $$ select public.murtaqa_may(o, p, d); $$;
 drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated using (
   case when col in ('followups', 'member_notes') then public.murtaqa_sees_note(org, path, data)
+  when col in ('members', 'sessions', 'students', 'circle_sessions', 'visits', 'tasks', 'monthly_notes', 'cell_reports', 'club_evals',
+      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts') then
+    org = any ((select public.murtaqa_reach('all'))::text[])
+    or case
+      when col = 'members' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('people'))::text[])
+      when col = 'sessions' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+      when col in ('students', 'circle_sessions') then org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
+      when col = 'visits' then data->>'by_id' = (select auth.uid())::text or org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('lead'))::text[])
+        or org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+      when col = 'tasks' then ((select auth.uid())::text in (data->>'assignee_id', data->>'by_id') and public.murtaqa_is_member(org)) or org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+        or org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('lead'))::text[])
+        or (data->>'kind' = 'office' and org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('clubs'))::text[]))
+      when col = 'monthly_notes' and data ? 'group_id' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+      when col = 'meetings' and data->'invitees' @> jsonb_build_array(jsonb_build_object('key', (select auth.uid())::text)) then public.murtaqa_is_member(org)
+      else org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('clubs'))::text[]) or (data->>'by_id' = (select auth.uid())::text and public.murtaqa_is_member(org))
+        or (coalesce(data->>'club_id', '') = '' and public.murtaqa_is_member(org)) end
   else public.murtaqa_is_owner(org) or public.murtaqa_is_member(org)
     or path = 'access/' || auth.uid()::text
     or path = 'access_requests/' || auth.uid()::text

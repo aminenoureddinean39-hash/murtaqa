@@ -124,8 +124,8 @@
       clear: () => tx('readwrite', s => s.clear()).catch(() => {}),
     };
   })();
-  // نسخ الجهاز التي حُفظت قبل عزل البيانات الشخصيّة تُمسح مرّة واحدة
-  if (localStorage.getItem('mq_cache_v') !== '2') idb.clear().then(() => { try { localStorage.setItem('mq_cache_v', '2'); } catch { /* لا تخزين */ } });
+  // نسخ الجهاز التي حُفظت قبل عزل البيانات الشخصيّة وقيود القراءة تُمسح مرّة واحدة
+  if (localStorage.getItem('mq_cache_v') !== '3') idb.clear().then(() => { try { localStorage.setItem('mq_cache_v', '3'); } catch { /* لا تخزين */ } });
   /* ---------- المنظومة الحاليّة ----------
      كلّ حساب له مساحة تجريبيّة خاصّة، وقد يكون عضوًا في منظومة أو أكثر؛ والوثائق كلّها تُقرأ وتُكتب في المنظومة الحاليّة. */
   const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join', SEAT_KEY = 'mq_seat';
@@ -191,7 +191,8 @@
 
   /* البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد) في جدول مستقلّ في الخادم (web-src/private.sql):
      تصل مدموجةً في وثائقها لمن يحقّ له وحده، وتُرسل عند الحفظ في مفتاح _pii فيعزلها الخادم. */
-  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'] };
+  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'],
+    trainees: ['phone'], campers: ['phone'], center_staff: ['phone'], activities: ['contacts'] };
   const loadPriv = async (col, path = null) => (PRIV[col] ? await rest('POST', 'rpc/murtaqa_private', { body: { o: org, c: col, p: path } }) : null) || {};
   const splitPriv = (col, data) => {
     if (!PRIV[col]) return data;
@@ -241,8 +242,8 @@
         mutate: async (fn) => {
           const at = `docs?org=eq.${enc(org)}&path=eq.${enc(path)}`;
           for (let i = 0; i < 6; i++) {
-            const [row] = await rest('GET', at + '&select=data,updated_at');
-            const n = JSON.parse(JSON.stringify(await fn(row ? row.data : null)));
+            const [[row], priv] = await Promise.all([rest('GET', at + '&select=data,updated_at'), loadPriv(col, path)]);
+            const n = JSON.parse(JSON.stringify(await fn(row ? { ...row.data, ...(priv[path] || {}) } : null)));
             if (!row) { await set(n); return n; }   // أوّل كتابة للوثيقة
             const done = await rest('PATCH', `${at}&updated_at=eq.${enc(row.updated_at)}&select=path`, { body: { data: splitPriv(col, n) }, headers: { prefer: 'return=representation' } });
             invalidate(col); memo.delete('d:' + path);
