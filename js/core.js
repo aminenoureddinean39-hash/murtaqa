@@ -780,7 +780,7 @@ const Murtaqa = (() => {
       const t = tally(ss);
       return { ...g, club_name: clubName(g.club_id), members_count: ms.length, sessions_count: ss.length,
         last_session: ss.map(s => s.date).sort().pop() || null, marks: t.marks, presents: t.presents };
-    }).sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
+    }).sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar', { numeric: true }));
     return { members, sessions, groups };
   }
 
@@ -862,7 +862,7 @@ const Murtaqa = (() => {
         club_name: g ? clubName(g.club_id) : '—', reasons: reasons.map(r => r.t),
         weight: reasons.reduce((a, r) => a + r.w, 0), last_followup: fu, last_seen: recs.find(r => PRESENT(r.st))?.date || null });
     }
-    return out.sort((a, b) => b.weight - a.weight || a.full_name.localeCompare(b.full_name, 'ar'));
+    return out.sort((a, b) => b.weight - a.weight || a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
   }
 
   /* ---------- التقرير الشهري ---------- */
@@ -960,7 +960,7 @@ const Murtaqa = (() => {
     const from = dates[0] || null, to = dates[dates.length - 1] || null;
     const ids = new Set(ss.flatMap(s => Object.keys(s.rows || {})));
     const people = members.filter(m => m.group_id === gid && (m.status === 'نشط' || ids.has(m.id)))
-      .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
+      .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
     const fuIn = (f) => from && f.date >= from && f.date <= (key.startsWith('m:') ? key.slice(2) + '-31' : to);
     const rows = people.map(m => {
       const recs = ss.map(s => s.rows?.[m.id]).filter(r => r && r.state);
@@ -1356,7 +1356,7 @@ const Murtaqa = (() => {
     /* --- إدارة الصلاحيات (للإدارة العامة وحدها) --- */
     if (path === '/access' && method === 'GET') {
       if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
-      return (await rowsOf('access')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+      return (await rowsOf('access')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { numeric: true }));
     }
     // المهامّ المفتوحة لشخص، ومن يصلح أن يتولّى كلًّا منها بعده
     if (p[0] === 'access' && p[1] && p[2] === 'tasks' && method === 'GET') {
@@ -1439,7 +1439,7 @@ const Murtaqa = (() => {
         else if (clubScoped && !ENT[name].shared && !seesAll()) rows = rows.filter(r => okClub(r.club_id));
         for (const k in q) if (q[k]) rows = rows.filter(r => String(r[k] || '') === q[k]);
         const key = entFields(name)[0]?.k || 'id';
-        return rows.sort((a, b) => String(a[key] || '').localeCompare(String(b[key] || ''), 'ar'));
+        return rows.sort((a, b) => String(a[key] || '').localeCompare(String(b[key] || ''), 'ar', { numeric: true }));
       }
       if (p.length === 1 && method === 'POST') {
         if (mod === 'zad') await zadGate(name, null, body); else needWriteIn(!clubScoped || okClub(S(body.club_id, 60)));
@@ -1514,7 +1514,7 @@ const Murtaqa = (() => {
         const has = (x) => !!d.rows?.[x.id]?.state;   // من سُجّل له شيء يبقى في الكشف ولو انقطع بعدها أو تغيّر فوجه
         if (name === 'lessons') people = people.filter(x => okClub(x.club_id) && (!d.cohort || !x.cohort || x.cohort === d.cohort || has(x)));
         people = people.filter(x => x.status !== 'منقطع' || (name === 'lessons' && has(x)))
-          .sort((a, b) => String(a.full_name || a.name).localeCompare(String(b.full_name || b.name), 'ar'));
+          .sort((a, b) => String(a.full_name || a.name).localeCompare(String(b.full_name || b.name), 'ar', { numeric: true }));
         return { doc: d, may_edit: name !== 'lessons' || myLesson(d), rows: people.map(x => ({ person_id: x.id, name: x.full_name || x.name, club_id: x.club_id || null, ...(d.rows?.[x.id] || {}) })) };
       }
       if (p.length === 2 && method === 'PUT') {
@@ -1659,7 +1659,7 @@ const Murtaqa = (() => {
       const g = await oneOf('groups', p[1]); if (!g) throw new Error('الفوج غير موجود');
       if (!okGroup(p[1])) throw new Error('هذا الفوج خارج نطاقك');
       const members = (await rowsOf('members')).filter(m => m.group_id === p[1])
-        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
+        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
       const sessions = (await rowsOf('sessions')).filter(s => s.group_id === p[1])
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
       // بريد المربّي لمن يدير الفوج وحده؛ ومن له حساب ولم يُكتب بريده يُؤخذ من حسابه
@@ -1771,7 +1771,7 @@ const Murtaqa = (() => {
         return { ...m, group_name: g?.name || null, level: g?.level || null,
           club_id: g?.club_id || null, club_name: g ? clubName(g.club_id) : null };
       }).sort((a, b) => String(a.club_name + a.group_name + a.full_name)
-        .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar'));
+        .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar', { numeric: true }));
     }
     if (path === '/members' && method === 'POST') {
       // إضافة المتربّين لصفات النادي فما فوقها؛ المربّي يعدّل بيانات متربّي فوجه ولا يضيف
@@ -1897,7 +1897,7 @@ const Murtaqa = (() => {
       const g = groupOf(s.group_id);
       // من سُجّل في الحصّة يبقى في كشفها، وإن انقطع بعدها أو انتقل
       const members = (await rowsOf('members')).filter(m => (m.group_id === s.group_id && m.status === 'نشط') || s.rows?.[m.id]?.state || s.impact?.[m.id])
-        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
+        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
       return { session: { ...s, group_name: g?.name || '—', club_name: g ? clubName(g.club_id) : '—', level: g?.level || null },
         ...(sessionKind(s.session_no) === 'athar' ? await (async () => {
           const all = await rowsOf('sessions');
@@ -2256,7 +2256,7 @@ const Murtaqa = (() => {
       const vis = circles.filter(zadOk);
       const out = students.filter(st => vis.some(c => c.id === st.circle_id) && (!q.circle_id || st.circle_id === q.circle_id))
         .map(st => { const c = vis.find(x => x.id === st.circle_id); return zadSummary(st, c, zadRowsOf(st, c, recs, circles)); })
-        .sort((a, b) => (a.status === 'منقطع') - (b.status === 'منقطع') || b.quarters - a.quarters || b.ayahs - a.ayahs || a.full_name.localeCompare(b.full_name, 'ar'));
+        .sort((a, b) => (a.status === 'منقطع') - (b.status === 'منقطع') || b.quarters - a.quarters || b.ayahs - a.ayahs || a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
       const m0 = today().slice(0, 7);
       const cs = vis.filter(c => !q.circle_id || c.id === q.circle_id).map(c => {
         const mine = out.filter(x => x.circle_id === c.id && x.status !== 'منقطع');
@@ -2289,7 +2289,7 @@ const Murtaqa = (() => {
       const out = live.filter(s => !act.has(s.member_id)).map(s => { const c = vis.find(x => x.id === s.circle_id), rows = zadRowsOf(s, c, recs, circles), same = byName.get(nameKey(s.full_name));
         return { ...zadSummary(s, c, rows), ...zadSigns(s, rows), club_id: c.club_id || null, may: zadWrite(c), was: !!s.member_id,
           same: !same ? null : okModule('manhal') && okGroup(same.group_id) ? { id: same.id, group: groupOf(same.group_id)?.name || '—' } : { hidden: 1 } }; })
-        .sort((a, b) => !!b.nom - !!a.nom || order.indexOf(a.stage) - order.indexOf(b.stage) || b.traits.length - a.traits.length || b.month_ayahs - a.month_ayahs || a.full_name.localeCompare(b.full_name, 'ar'));
+        .sort((a, b) => !!b.nom - !!a.nom || order.indexOf(a.stage) - order.indexOf(b.stage) || b.traits.length - a.traits.length || b.month_ayahs - a.month_ayahs || a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
       return { students: out, total: live.length, inside: live.length - out.length, joined: live.filter(s => s.joined && act.has(s.member_id)).length,
         circles: vis.filter(c => c.status !== 'متوقّفة').map(c => { const l = live.filter(s => s.circle_id === c.id), o = out.filter(s => s.circle_id === c.id).length; return { id: c.id, name: c.name, total: l.length, out: o }; }).filter(c => c.total) };
     }
@@ -2322,7 +2322,7 @@ const Murtaqa = (() => {
         const [students, recs, circles] = await Promise.all([rowsOf('students'), rowsOf('circle_sessions'), rowsOf('circles')]);
         // من سُجّل له في الجلسة شيء يبقى فيها ولو نُقل بعدها إلى حلقة أخرى
         const people = students.filter(x => sess.rows?.[x.id]?.state || (x.circle_id === sess.circle_id && x.status !== 'منقطع'))
-          .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
+          .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
         const before = recs.filter(r => r.date < sess.date);
         return { may: zadWrite(circle), session: { id: sess.id, date: sess.date, notes: sess.notes || '', recorder: sess.recorder || '' },
           circle: { id: circle.id, name: circle.name, riwaya: rw, teacher: circle.teacher || null }, grades: ZAD_GRADES,
@@ -2420,7 +2420,7 @@ const Murtaqa = (() => {
           total: rows.length, present: pres.length,
           book: pres.filter(r => r.book).length, audio: pres.filter(r => r.audio).length,
           exam: rows.find(r => r.exam)?.exam || null };
-      }).sort((a, b) => String(a.cohort || '').localeCompare(String(b.cohort || ''), 'ar') || a.full_name.localeCompare(b.full_name, 'ar'));
+      }).sort((a, b) => String(a.cohort || '').localeCompare(String(b.cohort || ''), 'ar', { numeric: true }) || a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
     }
 
     /* --- النسخة الاحتياطية (للإدارة العامة) --- */
@@ -2484,7 +2484,7 @@ const Murtaqa = (() => {
       const items = wardFor(g.level);
       const ids = new Set(ss.flatMap(s => Object.keys(s.rows || {})));
       const people = members.filter(m => m.group_id === gid && (m.status === 'نشط' || ids.has(m.id)))
-        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
+        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar', { numeric: true }));
       const topics = [];
       for (const s of ss) for (const [m, a] of [[s.material_1, s.axis_1], [s.material_2, s.axis_2]])
         if (m && !topics.some(t => t.title === m)) topics.push({ title: m, axis: a || null });
@@ -2684,16 +2684,18 @@ const Murtaqa = (() => {
     if (yes && w.body.isConnected) w.close();
   }
   function modal({ title, body, actions = [], onOpen, wide, draft }) {
+    const from = document.activeElement;
     const root = $('#modal-root');
-    root.innerHTML = `<div class="modal-bg"><div class="modal" ${wide ? 'style="max-width:860px"' : ''}>
+    root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" ${wide ? 'style="max-width:860px"' : ''}>
       <header><h3>${esc(title)}</h3><button type="button" data-x aria-label="إغلاق">&times;</button></header>
       <div class="body">${body}</div>
       <div class="foot">${actions.map((a, i) =>
         `<button type="button" class="${a.cls || ''}" data-i="${i}">${esc(a.label)}</button>`).join('')}
         <button type="button" class="btn-2" data-x>إغلاق</button></div></div></div>`;
-    const close = () => { w.d?.drop(); root.innerHTML = ''; };
+    const close = () => { w.d?.drop(); root.innerHTML = ''; if (from?.isConnected && from !== document.body) from.focus({ preventScroll: true }); };
     const box = $('.modal .body', root), w = win = { body: box, close, touched: new Set(), first: new Map(), trap: false, asking: false };
     const leave = () => { if (win === w && winDirty()) askClose(); else close(); };
+    w.leave = leave;
     // النافذة التي لا زرّ حفظ فيها للعرض أو البحث، فلا يُسأل عنها
     if (actions.length) {
       const seen = (e) => { if (e.target.tagName === 'SELECT' && !w.first.has(e.target)) w.first.set(e.target, e.target.value); };
@@ -2725,6 +2727,10 @@ const Murtaqa = (() => {
     nameFields(box); w.trap = guard();   // زرّ الرجوع يغلق النافذة، ولا يغادر الصفحة
     return close;
   }
+
+  // مفتاح Esc في الحاسوب يغلق النافذة كزرّ الإغلاق، ويسأل إن كان فيها ما لم يُحفظ
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented || !win?.leave || !win.body.isConnected) return;
+    if ([...document.querySelectorAll('.modal-bg')].pop() !== win.body.closest('.modal-bg')) return; e.preventDefault(); win.leave(); });
 
   function confirmBox(text, { title = 'تأكيد', yes = 'نعم، تابع', no = 'تراجع' } = {}) {
     return new Promise((resolve) => {
@@ -2839,9 +2845,9 @@ const Murtaqa = (() => {
       rowsOf('clubs'), rowsOf('groups'), rowsOf('axes'), api.get('/config/ward')
     ]);
     const off = (c) => c.status === 'متوقف' ? 1 : 0;
-    state.clubs = clubs.sort((a, b) => off(a) - off(b) || a.name.localeCompare(b.name, 'ar'));
+    state.clubs = clubs.sort((a, b) => off(a) - off(b) || a.name.localeCompare(b.name, 'ar', { numeric: true }));
     state.groups = groups.map(g => ({ ...g, meeting_day: fixDay(g.meeting_day), meeting_time: softTime(g.meeting_time) || g.meeting_time, club_name: clubs.find(c => c.id === g.club_id)?.name || '—' }))
-      .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
+      .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar', { numeric: true }));
     state.axes = axesOr(axes).filter(a => a.active !== 0).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     state.ward = (Array.isArray(ward?.items) && ward.items.length ? ward.items : WARD_DEFAULT).map(it => ({ ...it, mode: modeOf(it) }));
     state.scale = Array.isArray(ward?.scale) && ward.scale.length >= 2 ? ward.scale : SCALE_DEFAULT;
@@ -3285,7 +3291,7 @@ const Murtaqa = (() => {
     $('#tabbar [data-more]')?.classList.toggle('active', !onTab);
   }
   async function render() {
-    const my = ++renderSeq; held?.d?.drop(); held = null;   // من أعاد رسم الصفحة فقد حفظ ما فيها أو تركه $('#fresh')?.remove();
+    const my = ++renderSeq; held?.d?.drop(); held = null; $('#fresh')?.remove();   // من أعاد رسم الصفحة فقد حفظ ما فيها أو تركه
     const view = $('#view');
     const key = (routes[state.view] && allowedViews().includes(state.view)) ? state.view : 'hub';
     paintTabs();
@@ -3360,7 +3366,7 @@ const Murtaqa = (() => {
     try {
       const [clubs, gs] = await Promise.all([rowsOf('clubs'), rowsOf('groups')]);
       groups = gs.map(g => ({ ...g, club_name: clubs.find(c => c.id === g.club_id)?.name || '—' }))
-        .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar'));
+        .sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar', { numeric: true }));
     } catch { /* لا شيء */ }
     if (!groups.length) return toast('لم تُسجَّل أفواج بعد، أو تعذّر جلبها', 'err');
     const box = document.createElement('div');
@@ -3708,7 +3714,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     toast(errAr(e.reason), 'err');
   });
 
-  return { saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
+  return { unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,

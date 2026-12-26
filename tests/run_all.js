@@ -3,7 +3,7 @@
 const { spawnSync } = require('child_process'), fs = require('fs'), path = require('path');
 fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
 const only = process.argv.slice(2);
-const tests = ['core_test', 'roles_test', 'tiers_test', 'lib_test', 'zad_test', 'fold_test', 'tight_test', 'cell_test', 'admin_test', 'bulk_test', 'circle_test', 'fixes_test', 'ai_test', 'ai_nokey_test', 'soon_test', 'extras_test', 'office_test', 'dates_test', 'web_test', 'smooth_test', 'draft_test']
+const tests = ['core_test', 'load_test', 'roles_test', 'tiers_test', 'lib_test', 'zad_test', 'fold_test', 'tight_test', 'cell_test', 'admin_test', 'bulk_test', 'circle_test', 'fixes_test', 'ai_test', 'ai_nokey_test', 'soon_test', 'extras_test', 'office_test', 'dates_test', 'web_test', 'smooth_test', 'draft_test']
   .filter(t => !only.length || only.includes(t));
 const results = [];
 for (const t of tests) {

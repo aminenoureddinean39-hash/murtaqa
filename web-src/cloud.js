@@ -147,10 +147,11 @@
     if (!on && b) b.remove();
     offlineShown = on;
   }
-  addEventListener('online', () => setOffline(false));
+  addEventListener('online', () => { setOffline(false);
+    if (typeof Murtaqa !== 'undefined' && Murtaqa.unsaved?.()) Murtaqa.toast('عاد الاتّصال، وما كتبته باقٍ في الصفحة. احفظه الآن.'); });
 
   /* ---------- REST ---------- */
-  const OFFLINE = 'لا اتّصال بالإنترنت؛ لم يُحفظ التغيير. أعد المحاولة حين يعود الاتّصال.';
+  const OFFLINE = 'لا اتّصال بالإنترنت، فلم يُحفظ التغيير. ما كتبته باقٍ أمامك؛ احفظه حين يعود الاتّصال.';
   async function rest(method, query, { body, headers = {}, retry = true } = {}) {
     const t = await token();
     let res;
@@ -235,10 +236,32 @@
     const [rows, priv] = await Promise.all([loadRows(col), loadPriv(col)]);
     return PRIV[col] ? rows.map(r => priv[r.path] ? { ...r, data: { ...r.data, ...priv[r.path] } } : r) : rows;
   }
+  /* القوائم الكبيرة (حصص السنة) لا تُنزَّل كلّها كلّ مرّة: تُطلب من الخادم بصمة كلّ وثيقة (وقت آخر تعديل)، ثمّ ما تغيّر منها وحده.
+     ما حُذف أو خرج من نطاق المستخدم يغيب من البصمات فيسقط. وذات البيانات الشخصيّة تُنزَّل كاملة دائمًا. */
+  const base = new Map(); const BIG = 150, MOST = 200;
   async function loadRows(col) {
+    const key = ckey('b:' + col); let old = PRIV[col] ? null : base.get(key) || await idb.get(key);
+    if (old?.length >= BIG && old.every(r => r.u)) {
+      const idx = await allRows(col, 'path,updated_at'), have = new Map(old.map(r => [r.path, r]));
+      const need = idx.filter(r => have.get(r.path)?.u !== r.updated_at).map(r => r.path);
+      if (need.length <= MOST) {
+        const got = [];
+        for (let i = 0; i < need.length; i += 50) got.push(...await rest('GET', `docs?select=path,data,updated_at&org=eq.${enc(org)}&path=in.(${need.slice(i, i + 50).map(p => enc('"' + p + '"')).join(',')})`));
+        for (const r of got) have.set(r.path, { path: r.path, data: r.data, u: r.updated_at });
+        const miss = new Set(need.filter(p => !got.some(r => r.path === p)));
+        const out = idx.filter(r => !miss.has(r.path)).map(r => have.get(r.path));
+        base.set(key, out); if (need.length || out.length !== old.length) idb.set(key, out);
+        return out;
+      }
+    }
+    const out = (await allRows(col, PRIV[col] ? 'path,data' : 'path,data,updated_at')).map(r => r.updated_at ? { path: r.path, data: r.data, u: r.updated_at } : r);
+    if (!PRIV[col] && out.length >= BIG) { base.set(key, out); idb.set(key, out); }
+    return out;
+  }
+  async function allRows(col, sel) {
     const out = []; const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
-      const rows = await rest('GET', `docs?select=path,data&org=eq.${enc(org)}&col=eq.${enc(col)}&order=path.asc&limit=${PAGE}&offset=${from}`);
+      const rows = await rest('GET', `docs?select=${sel}&org=eq.${enc(org)}&col=eq.${enc(col)}&order=path.asc&limit=${PAGE}&offset=${from}`);
       out.push(...rows); if (rows.length < PAGE) break;
     }
     return out;
@@ -965,14 +988,27 @@
     start();
   });
 
-  /* ---------- عامل الخدمة: يحفظ ملفّات التطبيق للفتح السريع ودون اتّصال ---------- */
+  /* ---------- عامل الخدمة: يحفظ ملفّات التطبيق للفتح السريع ودون اتّصال ----------
+     النسخة الجديدة تُؤخذ من غير سؤال حيث لا يضيع شيء: عند الفتح قبل أن يلمس المستخدم الصفحة، أو حين يترك التطبيق إلى غيره.
+     وما عدا ذلك شريط فيه زرّ. ومن في صفحة الدخول (قد خرج ليأتي بالرمز من بريده) لا تُعاد صفحته. */
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
-      reg.onupdatefound = () => { const w = reg.installing; if (!w) return;
-        w.onstatechange = () => { if (w.state === 'installed' && navigator.serviceWorker.controller) {
-          const d = document.createElement('div'); d.className = 'msg info mq-update';
-          d.innerHTML = 'نسخة أحدث من مُرتقى جاهزة. <button class="btn-s">تحديث الآن</button>';
-          $('button', d).onclick = () => location.reload(); document.body.appendChild(d); } }; };
-    }).catch(() => {}));
+    let acted = false, ready = false; for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { acted = true; }, { capture: true, once: true });
+    const inApp = () => $('#app') && !$('#app').classList.contains('hidden');
+    const free = () => inApp() && typeof Murtaqa !== 'undefined' && !Murtaqa.unsaved() && !$('#modal-root')?.innerHTML && !$('.modal-bg,#leave-ask')
+      && ![...document.querySelectorAll('#view textarea,#view input:not([type=checkbox]):not([type=radio])')].some(x => x.value !== x.defaultValue);
+    const swap = () => { try { if (Date.now() - (+sessionStorage.getItem('mq_swap') || 0) < 6e4) return false; sessionStorage.setItem('mq_swap', Date.now()); } catch { return false; } location.reload(); return true; };
+    const offer = () => { ready = true; if ((!acted && performance.now() < 2e4 && (free() || !inApp() && !$('input'))) && swap()) return; if ($('.mq-update')) return;
+      const d = document.createElement('div'); d.className = 'msg info mq-update';
+      d.innerHTML = 'نسخة أحدث من مُرتقى جاهزة. <button class="btn-s">تحديث الآن</button>';
+      $('button', d).onclick = () => location.reload(); document.body.appendChild(d); };
+    addEventListener('load', () => { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(reg => {
+      const watch = (w) => { if (!w || !had) return; const go = () => { if (w.state === 'activated') offer(); }; w.addEventListener('statechange', go); go(); };
+      watch(reg.installing); reg.addEventListener('updatefound', () => watch(reg.installing));
+      // والتطبيق المفتوح أيّامًا يسأل عن الجديد حين يُعاد إليه
+      let asked = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') { if (ready && free()) swap(); return; }
+        if (Date.now() - asked > 36e5) { asked = Date.now(); reg.update().catch(() => {}); } });
+    }).catch(() => {}); });
   }
 })();
