@@ -940,8 +940,8 @@ img{width:34mm;height:34mm}
   /* ===================== هذه سبيلي ===================== */
   M.route('sabili', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'sabili', title: 'هذه سبيلي',
-      sub: M.MEDIA ? 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين' : 'العمل العام — ثغورٌ تُسنَد بموعد وحالة',
-      tabs: [{ k: 'missions', t: 'الثغور' }, ...(M.MEDIA ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
+      sub: M.MEDIA_TRACK ? 'العمل العام — ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين' : 'العمل العام — ثغورٌ تُسنَد بموعد وحالة',
+      tabs: [{ k: 'missions', t: 'الثغور' }, ...(M.MEDIA_TRACK ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
     const rank = (m) => M.missionLate(m) ? 0 : m.status === 'أُنجز' ? 2 : 1;
     if (tab.k === 'missions') return entityPane(pane, 'missions',
       { late: M.missionLate, sort: (a, b) => rank(a) - rank(b) || (rank(a) === 2 ? String(b.due || '').localeCompare(String(a.due || '')) : String(a.due || '9').localeCompare(String(b.due || '9'))),
@@ -2169,7 +2169,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       : has('followup') ? [['clubs', 'النوادي', 'building'], ['groups', 'الأفواج', 'layers'], ['cell', 'الخليّة', 'path'], ['reports', 'التقارير', 'chart']]
       : has('club_manager') ? [['groups', 'الأفواج', 'layers'], ['meetings', 'الاجتماعات', 'users'], ['activities', 'الأنشطة', 'flag'], ['club_monthly', 'تقرير النادي', 'chart']]
       : has('club_followup') ? [['groups', 'الأفواج', 'layers'], ['tasks', 'متابعة المتربّين', 'check'], ['visits', 'النزول الميداني', 'clip'], ['cell', 'الخليّة', 'path']]
-      : M.officeOnly() ? [['office', 'مكتبي', 'brief'], ['meetings', 'الاجتماعات', 'users'], ['activities', 'الأنشطة', 'flag'], ['creports', 'تقريري', 'clip']] : [];
+      : M.officeOnly() ? [['office', 'مكتبي', 'brief'], ['meetings', 'الاجتماعات', 'users'], ['activities', 'الأنشطة', 'flag'], M.OFFICE_ROLES.some(r => M.has(r) && (r !== 'media' || M.MEDIA_TRACK)) ? ['creports', 'تقريري', 'clip'] : ['tg', 'الإعلام', 'send']] : [];
     return l.filter(([v]) => A.includes(v));
   };
 

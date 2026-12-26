@@ -53,6 +53,7 @@
     duty: { t: 'المداوم', ic: 'key', links: [['duty', 'المداومة']] }
   };
   if (!M.MEDIA) delete POSTS.media;
+  else if (!M.MEDIA_TRACK) POSTS.media.links = [['tg', 'الإعلام وقناة تلغرام']];
   const POST_KEYS = Object.keys(POSTS);
   const myPosts = () => POST_KEYS.filter(has);
   const isTop = () => st().admin || has('followup');
@@ -1345,8 +1346,8 @@
       auto: async (cid, mo) => { const xs = (await M.rowsOf('duty_log')).filter(x => x.club_id === cid && inMonth(x.date, mo));
         return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, `مداومات سُجّل فيها عطل: ${xs.filter(x => x.faults).length}، أُبلغ بها المسؤول: ${xs.filter(x => x.faults && x.reported).length}`, ...(xs.some(x => x.unclosed) ? [`مداومات لم يُغلقها أصحابها: ${xs.filter(x => x.unclosed).length}`] : [])], list: [] }; } }
   };
-  if (!M.MEDIA) delete FORMS.media;
-  const ORDER = ['club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(k => M.MEDIA || k !== 'media');
+  if (!M.MEDIA_TRACK) delete FORMS.media;
+  const ORDER = ['club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(k => M.MEDIA_TRACK || k !== 'media');
   const RS = { DRAFT: 'مسوّدة', UP: 'مرفوع', RET: 'مُعاد', CENTRAL: 'عند المتابع المركزي', OK: 'معتمد' };
   const tag = (s) => `<span class="tag ${s === RS.OK ? 'ok' : s === RS.UP || s === RS.CENTRAL ? 'gold' : s === RS.RET ? 'bad' : 'mut'}">${esc(s || 'لم يُكتب')}</span>`;
   const rid = (cid, mo, post) => `${cid}_${mo}_${post}`.replace(/[^A-Za-z0-9_-]/g, c => c.charCodeAt(0).toString(36));
@@ -1465,7 +1466,7 @@
     return (await M.rowsOf('activities').catch(() => [])).some(x => x.club_id === cid && x.start && x.start <= day);
   };
   async function repPending(lead = O.isHead) {
-    const out = [], reps = (await M.rowsOf('office_reports')).filter(r => M.MEDIA || r.post !== 'media');
+    const out = [], reps = (await M.rowsOf('office_reports')).filter(r => M.MEDIA_TRACK || r.post !== 'media');
     const d = new Date(); const pm = `${new Date(d.getFullYear(), d.getMonth() - 1, 1).getFullYear()}-${String(new Date(d.getFullYear(), d.getMonth() - 1, 1).getMonth() + 1).padStart(2, '0')}`;
     const late = d.getDate() > 7 ? 'bad' : 'warn';
     const cid = st().user?.club_id;
@@ -1553,7 +1554,7 @@
           const id = p.id || M.uid(), cur = { ...p }; delete cur.id;
           if (isNew && (await M.rowsOf('tg_posts')).some(x => x.club_id === cid && x.kind === v.kind && x.date === (O.D(v.date) || today()) && M.nmKey(x.title) === M.nmKey(v.title))) throw new Error('هذا المنشور مسجَّل من قبل في اليوم نفسه.');
           await M.docOf('tg_posts', id).set(M.clean({ ...cur, club_id: cid, title: O.S(v.title, 200), kind: v.kind, date: O.D(v.date) || today(), status: STATUS.includes(v.status) ? v.status : 'فكرة',
-            activity_id: v.activity_id || null, media_id: v.media_id || null, text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: v.consent ? 1 : 0, link: O.S(v.link, 300),
+            activity_id: v.activity_id || null, media_id: ('media_id' in v ? v.media_id : cur.media_id) || null, text: O.S(v.text, 4000), photos: v.photos ? 1 : 0, consent: v.consent ? 1 : 0, link: O.S(v.link, 300),
             by: cur.by || O.me(), by_id: cur.by_id || O.myId(), updated: today(), published_at: v.status === 'منشور' ? (cur.published_at || today()) : null }));
           // المادّة المنتَجة في «هذه سبيلي» تصير «نُشرت» حين يُنشر منشورها في القناة
           let note = 'حُفظ';
@@ -1585,7 +1586,7 @@
   M.route('tg', async (view) => {
     const cid = O.curClub();
     if (!cid) { view.innerHTML = O.head('الإعلام', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
-    const [posts, cfg0, acts, mediaAll] = await Promise.all([M.rowsOf('tg_posts'), M.oneOf('office_cfg', cid), M.rowsOf('activities'), M.rowsOf('media')]);
+    const [posts, cfg0, acts, mediaAll] = await Promise.all([M.rowsOf('tg_posts'), M.oneOf('office_cfg', cid), M.rowsOf('activities'), M.MEDIA_TRACK ? M.rowsOf('media') : []]);
     const media = mediaAll.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const cfg = cfg0 || {}, can = O.canTg(cid), mo = O.ym();
     const mine = posts.filter(p => p.club_id === cid);
@@ -2015,7 +2016,7 @@
       safe(() => M.api.get('/tasks')), safe(() => M.rowsOf('meetings')), safe(() => M.rowsOf('activities')),
       M.inOffice() ? O.pledgeState().catch(() => ({ none: true })) : { none: true },
       M.inOffice() ? safe(() => O.repPending(lead)) : [], allow.includes('ceval') ? safe(() => O.evalPending(lead)) : [],
-      allow.includes('cell') ? safe(() => M.rowsOf('cell_reports')) : [], allow.includes('tg') ? safe(() => M.rowsOf('tg_posts')) : [],
+      allow.includes('cell') ? safe(() => M.rowsOf('cell_reports')) : [], M.MEDIA_TRACK && allow.includes('tg') ? safe(() => M.rowsOf('tg_posts')) : [],
       allow.includes('sessions') && ((st().scope?.groups || []).length || cfClub) ? safe(() => M.rowsOf('sessions')) : [],
       allow.includes('sabili') || M.has('club_manager') ? safe(() => M.rowsOf('missions')) : [], M.has('club_manager') && !st().admin ? safe(() => M.rowsOf('access')) : []]);
     // ثغور حلّ موعدها أو فات: لمسؤول هذه سبيلي في ناديه، ولرئيس النادي إن لم يكن فيه مسؤول
@@ -2153,8 +2154,8 @@
       week: ['يُعدّ بطاقة كلّ نشاط: الأهداف والمشاركين والأذونات والمؤطّرين', 'يسجّل التعداد في الذهاب والرجوع', 'يقيّم النشاط بعد تنفيذه'],
       month: ['يكتب تقرير الأنشطة ويرفعه'], from: 'مقترحات المكتب والمربّين', to: 'رئيس النادي، ثمّ مسؤول أوتاد المركزي فيما فيه مبيت' },
     { k: 'media', sees: 'سجلّ الإعلام وقناة النادي.', week: ['يصوغ المنشورات وينشرها في موعدها', 'لا ينشر صور الأشخاص قبل موافقة الأولياء'],
-      month: ['يكتب الحصيلة الإعلامية ويرفعها'], from: 'بطاقات الأنشطة وموادّ هذه سبيلي', to: 'رئيس النادي' },
-    { k: 'sabili_lead', sees: M.MEDIA ? 'مشروع هذه سبيلي: الثغور والموادّ.' : 'مشروع هذه سبيلي: الثغور.', week: ['يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
+      month: M.MEDIA_TRACK ? ['يكتب الحصيلة الإعلامية ويرفعها'] : [], from: M.MEDIA_TRACK ? 'بطاقات الأنشطة وموادّ هذه سبيلي' : 'بطاقات الأنشطة', to: 'رئيس النادي' },
+    { k: 'sabili_lead', sees: M.MEDIA_TRACK ? 'مشروع هذه سبيلي: الثغور والموادّ.' : 'مشروع هذه سبيلي: الثغور.', week: ['يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
     { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
     { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار؛ وموعده يظهر في «مهامّي» يومه', 'يبلّغ عن الأعطال فتصير مهامّ'], month: ['يكتب تقرير المداومة ويرفعه'], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
     { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد ما فيه مبيت في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
