@@ -2064,7 +2064,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${list.map(s => `<div class="ops-dated"><span class="muted">الخميس ${esc(opsDay(s.d))}${s.d < today ? ' · مضى' : ''}</span>${opsCard(P, s)}</div>`).join('')}`;
     } else if (tab === 'people') {
       const cnt = new Map(); for (const s of P.sessions) for (const b of s.by) cnt.set(b, (cnt.get(b) || 0) + 1);
-      const people = [...cnt].sort((a, b) => a[0].localeCompare(b[0], 'ar'));
+      const people = [...cnt].sort((a, b) => a[0].localeCompare(b[0], 'ar', { numeric: true }));
       const pick = sessionStorage.getItem('mq-ops-p') || '';
       const own = people.filter(([n]) => !(P.guests || []).includes(n)), guests = people.filter(([n]) => (P.guests || []).includes(n));
       const chip = ([n, c]) => `<button class="${n === pick ? '' : 'btn-2 '}btn-s" data-ops-p="${esc(n)}">${esc(n)} <span class="muted">${c}</span></button>`;
@@ -2485,6 +2485,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const shown = groups.filter(g => (!lv || g.level === lv) && (!cl || (g.club_id || '') === cl));
     const sections = clubsHere.filter(c => !cl || c.id === cl)
       .map(c => ({ c, gs: shown.filter(g => (clubsHere.some(x => x.id === g.club_id) ? g.club_id : '') === c.id) })).filter(x => x.gs.length);
+    // أفواج كثيرة في نوادٍ كثيرة: أسماء النوادي وحدها، ويُفتح منها ما يُراد
+    const many = sections.length > 3 && shown.length > 20, tag = many ? 'details' : 'section';
+    let opened = []; try { opened = JSON.parse(sessionStorage.getItem('g_open') || '[]'); } catch { /* لا شيء */ }
     view.innerHTML = head('الأفواج التربوية', groups.length ? `${N.group(groups.filter(g => g.status !== 'متوقف').length)}${groups.some(g => g.status === 'متوقف') ? ` (${offNote(groups.filter(g => g.status === 'متوقف').length)})` : ''} في ${clubsHere.length === 2 ? 'ناديين' : N.club(clubsHere.length)}` : '',
       (M.canAddGroup() ? `<button id="add">${icon('plus')} إضافة فوج</button>` : '') + (M.bulk?.on() && M.canAddGroup() ? `<button class="btn-2" id="bulk">${icon('clip')} إدخال جماعيّ</button>` : '')) + `
       ${clubsHere.length > 1 ? `<div class="chips" style="margin-bottom:.5rem" aria-label="النادي">
@@ -2495,8 +2498,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         <button class="chip ${lv ? '' : 'on'}" data-lv="">كلّ المستويات</button>
         ${lvs.map(x => `<button class="chip ${lv === x ? 'on' : ''}" data-lv="${x}">${x}</button>`).join('')}
       </div>` : ''}
-      ${sections.length ? sections.map(({ c, gs }) => `<section class="club-sec">
-        <h3 class="club-h">${esc(c.name)} <span class="muted">· ${N.group(gs.length)}</span></h3>
+      ${sections.length ? sections.map(({ c, gs }) => `<${tag} class="club-sec" ${many ? `data-cs="${esc(c.id)}" ${opened.includes(c.id) ? 'open' : ''}` : ''}>
+        <${many ? 'summary' : 'h3'} class="club-h">${esc(c.name)} <span class="muted">· ${N.group(gs.length)}</span></${many ? 'summary' : 'h3'}>
         <div class="grid g3">${gs.map(g => `
         <button class="tile" data-go="group" data-arg="${g.id}">
           <h3>${esc(g.name)} ${g.status === 'متوقف' ? '<span class="tag bad">متوقف</span>' : ''}</h3>
@@ -2511,9 +2514,10 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
             <span><b>${g.marks ? pct(g.presents, g.marks) + '٪' : '—'}</b> حضور</span>
           </div>
           ${g.staff.length ? `<div class="muted" style="font-size:.76rem;margin-top:.45rem">${esc(g.staff.map(s => s.name).join(' • '))}</div>` : ''}
-        </button>`).join('')}</div></section>`).join('')
+        </button>`).join('')}</div></${tag}>`).join('')
         : empty('لا أفواج في هذا التصنيف', 'الفوج التربوي حجر الزاوية؛ أضف أوّل فوج بعد إنشاء ناديه.')}`;
 
+    $$('[data-cs]', view).forEach(d => d.addEventListener('toggle', () => sessionStorage.setItem('g_open', JSON.stringify($$('[data-cs]', view).filter(x => x.open).map(x => x.dataset.cs)))));
     $$('[data-lv]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_lv', b.dataset.lv); M.render(); });
     $$('[data-cl]').forEach(b => b.onclick = () => { sessionStorage.setItem('g_club', b.dataset.cl); M.render(); });
     if ($('#bulk')) $('#bulk').onclick = () => M.bulk.open('groups');
@@ -2962,32 +2966,46 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   };
 
   M.route('sessions', async (view) => {
-    const rows = await api.get('/sessions'), SHOW = 25;   // الأحدث أوّلًا، والبقيّة بزرّ
-    view.innerHTML = head('الحصص التربوية', rows.length ? N.sess(rows.length) : '',
-      M.readOnly() ? '' : `<button id="new">${icon('plus')} تسجيل حصة</button>`) +
-      (rows.length ? `<div class="card"><div class="tw"><table class="lite"><thead><tr>
-        <th>التاريخ</th><th>اليوم</th><th>الفوج</th><th>النادي</th><th class="num">رقم الحصة</th>
-        <th>المادّتان</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
-        ${rows.map((s, i) => `<tr${i < SHOW ? '' : ' hidden'}>
+    const all = await api.get('/sessions');   // الأحدث أوّلًا، والبقيّة بزرّ
+    // من يرى أفواجًا كثيرة يختار فوجًا واحدًا
+    const gs = [...new Map(all.map(s => [s.group_id, { v: s.group_id, t: `${s.group_name} — ${s.club_name}` }])).values()].sort((a, b) => a.t.localeCompare(b.t, 'ar', { numeric: true }));
+    let gf = sessionStorage.getItem('s_group') || ''; if (gs.length < 2 || !gs.some(g => g.v === gf)) gf = '';
+    const rows = gf ? all.filter(s => s.group_id === gf) : all, one = new Set(rows.map(s => s.group_id)).size < 2; let shown = 25;
+    const line = (s) => `<tr>
           <td class="l1"><b><span class="dy">${esc(M.dayOf(s.date))} </span>${esc(M.dt(s.date))}</b><small class="hj">${esc(M.hijri(s.date))}</small></td>
           <td class="muted lx">${esc(M.dayOf(s.date))}</td>
-          <td class="${rows.every(x => x.group_id === s.group_id) ? 'lx' : 'l2'}">${esc(s.group_name)}</td>
+          <td class="${one ? 'lx' : 'l2'}">${esc(s.group_name)}</td>
           <td class="muted lx">${esc(s.club_name)}</td>
           <td class="num lx">${nz(s.session_no, '—')}</td>
           <td class="muted l2 cut">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
           <td class="num le">${s.marked ? `${s.present}/${s.marked} <span class="muted">(${pct(s.present, s.marked)}٪)</span>` : '<span class="tag warn">بلا حضور</span>'}</td>
-          <td class="la"><button class="btn-link" data-go="session" data-arg="${s.id}">فتح</button></td></tr>`).join('')}
-        </tbody></table></div>${rows.length > SHOW ? `<div class="more-row"><button class="btn-2" id="more-ses">عرض المزيد (${rows.length - SHOW} أخرى)</button></div>` : ''}</div>`
+          <td class="la"><button class="btn-link" data-go="session" data-arg="${s.id}">فتح</button></td></tr>`;
+    view.innerHTML = head('الحصص التربوية', rows.length ? N.sess(rows.length) : '',
+      M.readOnly() ? '' : `<button id="new">${icon('plus')} تسجيل حصة</button>`) +
+      (gs.length > 1 ? `<div class="toolbar">${select('الفوج', 's_group', [{ v: '', t: 'كلّ الأفواج' }, ...gs], gf)}</div>` : '') +
+      (rows.length ? `<div class="card"><div class="tw"><table class="lite"><thead><tr>
+        <th>التاريخ</th><th>اليوم</th><th>الفوج</th><th>النادي</th><th class="num">رقم الحصة</th>
+        <th>المادّتان</th><th class="num">الحضور</th><th></th></tr></thead><tbody>
+        ${rows.slice(0, shown).map(line).join('')}
+        </tbody></table></div>${rows.length > shown ? `<div class="more-row"><button class="btn-2" id="more-ses">عرض المزيد (${rows.length - shown} أخرى)</button></div>` : ''}</div>`
         : empty('لا حصص بعد', 'الحصة هي نبض الفوج؛ سجّل أوّل واحدة.'));
     if (!M.readOnly() && !M.state.admin && !myGroupOptions().length) view.insertAdjacentHTML('afterbegin',
       `<div class="msg info" style="margin-bottom:1rem">لم يُربط حسابك بفوجٍ بعد، فلا تستطيع تسجيل الحصص وموادّها. اطلب من رئيس النادي أو الإدارة إسناد فوجك إليك من «الصلاحيات».</div>`);
     if ($('#more-ses')) $('#more-ses').onclick = (e) => {
-      $$('tbody tr[hidden]', view).slice(0, 50).forEach(x => { x.hidden = false; });
-      const n = $$('tbody tr[hidden]', view).length;
-      if (n) e.target.textContent = `عرض المزيد (${n} أخرى)`; else e.target.parentNode.hidden = true;
+      const tb = $('tbody', view), at = tb.children.length; tb.insertAdjacentHTML('beforeend', rows.slice(shown, shown += 50).map(line).join(''));
+      $$('[data-go]', tb).slice(at).forEach(b => b.onclick = () => M.go(b.dataset.go, b.dataset.arg));
+      const n = rows.length - shown;
+      if (n > 0) e.target.textContent = `عرض المزيد (${n} أخرى)`; else e.target.parentNode.hidden = true;
     };
-    if ($('#new')) $('#new').onclick = () => newSession();
+    if ($('#f_s_group')) $('#f_s_group').onchange = (e) => { sessionStorage.setItem('s_group', e.target.value); M.render(); };
+    if ($('#new')) $('#new').onclick = () => newSession(gf || undefined);
   });
+
+  // جدول طويل: أوّله ظاهر، وبقيّته بزرّ واحد
+  const capRows = (view, n = 15) => $$('table', view).forEach(t => { const rs = [...(t.tBodies[0]?.rows || [])]; if (rs.length < n + 6) return;
+    rs.slice(n).forEach(r => { r.hidden = true; }); const d = document.createElement('div'); d.className = 'more-row';
+    d.innerHTML = `<button type="button" class="btn-2">عرض الكلّ (${rs.length})</button>`; d.firstChild.onclick = () => { rs.forEach(r => { r.hidden = false; }); d.remove(); };
+    (t.closest('.tw') || t).after(d); });
 
   /* ===================== تحرير حصة ===================== */
   M.route('session', async (view, id) => {
@@ -3401,6 +3419,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       sessionStorage.setItem('r_to', $('#to').value); M.render();
     };
     $('#clear').onclick = () => { sessionStorage.removeItem('r_from'); sessionStorage.removeItem('r_to'); M.render(); };
+    capRows(view);
     $('#csv').onclick = () => M.saveCsv('تقرير-الأفواج.csv', r.groups.map(g => ({
       'النادي': g.club_name, 'الفوج': g.name, 'المستوى': g.level, 'الجنس': g.gender,
       'المتربّون': g.members_count, 'الحصص': g.sessions_count,

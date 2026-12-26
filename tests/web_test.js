@@ -177,12 +177,13 @@ const srv = http.createServer((q, r) => {
           const o = eq('org');
           let rows = [...docs.entries()].map(([k, d]) => [k.split('::'), d]).filter(([[oo, p]]) => (!o || oo === o) && canRead(uid, oo, p)).map(([[, p], d]) => [p, d]);
           if (eq('path')) rows = rows.filter(([p]) => p === eq('path'));
+          const inn = (u.searchParams.get('path') || '').match(/^in\.\((.*)\)$/); if (inn) { const l = JSON.parse('[' + inn[1] + ']'); rows = rows.filter(([p]) => l.includes(p)); }
           if (eq('col')) rows = rows.filter(([p]) => p.split('/')[0] === eq('col'));
           rows.sort((x, y) => x[0] < y[0] ? -1 : 1);
           const off = +(u.searchParams.get('offset') || 0), lim = Math.min(+(u.searchParams.get('limit') || 1000), 1000);
           rows = rows.slice(off, off + lim);
           const sel = u.searchParams.get('select');
-          return send(r, 200, rows.map(([p, d]) => /updated_at/.test(sel) ? { data: stripPriv(p, d), updated_at: ver(eq('org'), p) } : sel === 'data' ? { data: stripPriv(p, d) } : { path: p, data: stripPriv(p, d) }));
+          return send(r, 200, rows.map(([p, d]) => Object.fromEntries(sel.split(',').map(c => [c, c === 'path' ? p : c === 'data' ? stripPriv(p, d) : ver(eq('org'), p)]))));
         }
         if (q.method === 'PATCH') {
           const o = eq('org'), p = eq('path'); if (!docs.has(K(o, p)) || !canWrite(uid, o, p) || eq('updated_at') !== ver(o, p)) return send(r, 200, []);

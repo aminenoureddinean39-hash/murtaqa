@@ -529,7 +529,7 @@
     const rows = all.filter(l => l.module === curMod);
     const sh = SHAPE[curMod];
     const byTrack = new Map();
-    for (const l of rows.sort((a, b) => String(a.track || '').localeCompare(String(b.track || ''), 'ar') || String(a.unit || '').localeCompare(String(b.unit || ''), 'ar') || (a.order || 0) - (b.order || 0))) {
+    for (const l of rows.sort((a, b) => String(a.track || '').localeCompare(String(b.track || ''), 'ar', { numeric: true }) || String(a.unit || '').localeCompare(String(b.unit || ''), 'ar', { numeric: true }) || (a.order || 0) - (b.order || 0))) {
       const t = l.track || 'عامّ'; if (!byTrack.has(t)) byTrack.set(t, new Map());
       const u = l.unit || '—'; const m = byTrack.get(t); if (!m.has(u)) m.set(u, []); m.get(u).push(l);
     }

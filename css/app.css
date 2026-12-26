@@ -1795,3 +1795,9 @@ button[aria-busy=true]::after{content:"";flex:none;display:inline-block;width:.9
   .modal .wlbl{font-size:.82rem}
   .modal .wday{width:100%;max-width:40px;height:38px}
 }
+
+/* أفواج كثيرة: اسم النادي سطر يُفتح */
+details.club-sec{margin:0 0 .5rem;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface)}
+details.club-sec>summary.club-h{margin:0;padding:.75rem .9rem;border:0;cursor:pointer;min-height:44px}
+details.club-sec[open]>summary.club-h{border-bottom:1px solid var(--line)}
+details.club-sec>.grid{padding:.7rem}
