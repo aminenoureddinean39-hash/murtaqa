@@ -207,14 +207,14 @@
   async function readCol(col) {
     const k = 'c:' + col, m = memo.get(k);
     if (m?.re) return lazyN ? m.v : m.re;
-    if (m && Date.now() - m.t < TTL) return m.v;
+    if (m && (!m.ok || Date.now() - m.t < TTL)) return m.v;   // والطلب الجاري لا يُكرَّر وإن طال
     if (lazyN) {
       const old = m?.ok ? await m.v : await idb.get(ckey(k));
       if (memo.get(k) !== m) return readCol(col);
       if (old !== undefined) { renew(col, k, old); return old; }
     }
     const e = { t: Date.now() }; e.v = readThrough(k, () => loadCollection(col)); memo.set(k, e);
-    e.v.then(() => { e.ok = 1; }, () => { if (memo.get(k) === e) memo.delete(k); });
+    e.v.then(() => { e.ok = 1; e.t = Date.now(); }, () => { if (memo.get(k) === e) memo.delete(k); });
     return e.v;
   }
   const enc = encodeURIComponent;
@@ -296,6 +296,8 @@
       return { get: async () => ({ docs: (await readCol(col)).map(r => snap(r.path, r.data)) }) };
     },
     lazy: (d) => { lazyN += d; },
+    // قوائم ستحتاجها الصفحة: تُطلب معًا من البداية، لا واحدة بعد أخرى
+    want: (cols) => { for (const c of cols) readCol(c).catch(() => {}); },
   };
 
   const user = {

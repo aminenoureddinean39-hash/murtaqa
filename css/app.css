@@ -1767,3 +1767,8 @@ button.need{box-shadow:0 0 0 3px var(--gold-soft),0 0 0 4px var(--gold)}
 @media(prefers-reduced-motion:reduce){#view.busy::before{animation:none;opacity:1;background:var(--gold)}}
 #fresh{position:fixed;inset-inline:0;margin:auto;width:max-content;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);z-index:60;border-radius:999px;padding:.55rem 1.1rem;font-size:.85rem;box-shadow:0 6px 20px rgba(0,0,0,.22)}
 @media print{#fresh{display:none}}
+
+/* زرٌّ يعمل الآن: دائرة صغيرة تدور فيه، فيعلم من ضغطه أنّ ضغطته وصلت. ولا تظهر إن تمّ سريعًا */
+button[aria-busy=true]{cursor:progress}
+button[aria-busy=true]::after{content:"";flex:none;display:inline-block;width:.9em;height:.9em;margin-inline-start:.45em;vertical-align:-.12em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;opacity:0;animation:sp .7s linear infinite,busyin 0s .12s forwards}
+@keyframes busyin{to{opacity:1}}

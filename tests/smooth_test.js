@@ -62,6 +62,17 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   // فتح التطبيق من جديد: الرئيسيّة لا تنتظر سلسلة الطلبات
   await p.evaluate(() => Murtaqa.go('hub')); await p.waitForTimeout(1500); const t0 = Date.now(); await p.reload(); await p.waitForSelector('#view .today-h, #view .phead', { timeout: 20000 }); const open = Date.now() - t0; console.log('     reopen', open);
   ok(open < 4500, 'reopening the app: home in ' + open + ' ms'); await p.waitForTimeout(3000);
+  // الزرّ يُظهر أنّ الحفظ جارٍ، ثمّ تأتي رسالته
+  await nav('meeting', first('meetings', m => m.club_id === club && m.status === 'منعقد')); await p.waitForTimeout(1500);
+  await p.evaluate(() => { const t = document.querySelector('[name=summary]') || document.querySelector('#view textarea'); t.value += ' س'; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-msave]').click(); });
+  await p.waitForTimeout(250);
+  const b = await p.evaluate(() => { const x = document.querySelector('[data-msave]'), c = getComputedStyle(x, '::after'); return x.getAttribute('aria-busy') + ' ' + c.opacity + ' ' + c.animationName; });
+  await p.waitForFunction(() => /حُفظ/.test([...document.querySelectorAll('body > .msg')].map(x => x.innerText).join()), null, { timeout: 5000 });
+  ok(/^true 1 sp/.test(b), 'the pressed button shows it is working, then says it saved: ' + b);
+  // صفحة طالب الحلقة: رحلة واحدة لا ثلاث
+  const cs = Object.keys(st).filter(k => k.startsWith('circles/') && st[k].club_id === club).map(k => k.slice(8));
+  await p.waitForTimeout(4300); const z = await nav('zad_student', first('students', x => cs.includes(x.circle_id))); ok(z.ms < 900, 'a circle student opens in ' + z.ms + ' ms');
+  await nav('hub'); await p.waitForTimeout(1500);
   // الشبكة عند الضغط: علامة انتظار لا صفحة بيضاء
   const s = await p.evaluate((id) => new Promise(d => { Murtaqa.go('meeting', id); setTimeout(() => d([!!document.querySelector('#view').innerText.trim(), document.querySelector('#view').classList.contains('busy')]), 60); }), mid);
   ok(s[0] && s[1], 'while a page is fetched the old one stays, marked as waiting');

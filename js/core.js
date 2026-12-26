@@ -2353,7 +2353,7 @@ const Murtaqa = (() => {
     if (p[0] === 'zad' && p[1] === 'student' && p[2]) {
       if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
       const st = await oneOf('students', p[2]); if (!st) throw new Error('الطالب غير موجود');
-      const circle = await oneOf('circles', st.circle_id);
+      const circle = method === 'GET' ? (await rowsOf('circles')).find(c => c.id === st.circle_id) : await oneOf('circles', st.circle_id);
       if (!zadOk(circle)) throw new Error('هذه الحلقة خارج نطاقك');
       const rw = rwOf(circle);
       if (method === 'PUT') {
@@ -2383,7 +2383,7 @@ const Murtaqa = (() => {
         const dq = Math.max(0, c.done - prev.done), da = Math.max(0, c.ayahs - prev.ayahs);
         const g = { month: m, name: monthName(m), quarters: dq, ayahs: da, text: gainText(dq, da) }; prev = c; return g; });
       const R = QR(rw);
-      const member = st.member_id ? await oneOf('members', st.member_id) : null;
+      const member = st.member_id ? (await rowsOf('members').catch(() => [])).find(m => m.id === st.member_id) : null;
       return { may: zadWrite(circle), student: { id: st.id, full_name: st.full_name, status: st.status || 'نشط', memorized: st.memorized || null,
           guardian_phone: st.guardian_phone || null, birth_date: st.birth_date || null, prior: st.prior || [] },
         circle: { id: circle.id, name: circle.name, teacher: circle.teacher || null, riwaya: rw }, summary: sm,
@@ -2709,9 +2709,10 @@ const Murtaqa = (() => {
     actions.forEach((a, i) => {
       const btn = $(`[data-i="${i}"]`, root);
       btn.onclick = async () => {
-        btn.disabled = true;
+        btn.disabled = true; btn.setAttribute('aria-busy', 'true');
         try { const keep = await a.run($('.modal .body', root), close); if (!keep) close(); else btn.disabled = false; }
         catch (e) { toast(e.message, 'err'); btn.disabled = false; }
+        finally { btn.removeAttribute('aria-busy'); }
       };
     });
     if (onOpen) onOpen($('.modal .body', root), close);
@@ -3195,6 +3196,15 @@ const Murtaqa = (() => {
   }
 
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
+  // ما تقرؤه الصفحة من قوائم، ليُطلب معًا من البداية
+  const NEED = {
+    hub: () => [...(allowedViews().includes('dashboard') ? ['members', 'sessions'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
+      ...(okModule('sabili') ? ['missions', 'media'] : []), ...(okModule('nour') ? ['centers', 'campers'] : []), ...(okModule('awtad') ? ['activities'] : []),
+      ...(Murtaqa.inOffice?.() ? ['meetings', 'office_reports', 'activities'] : [])],
+    zad_student: () => ['circles', 'circle_sessions', 'members'],
+    group: () => ['members', 'sessions', 'followups', 'staff'],
+    parents: () => ['members', 'sessions', 'staff', 'member_notes'],
+  };
   let renderSeq = 0, doneSeq = 0, painted = null, touched = false;
   /* وصلت من الخادم نسخة أحدث ممّا عُرض: يُعاد الرسم في مكانه. ومن لمس شيئًا في الصفحة لا تُعاد من تحته، بل يُعرض عليه زرّ التحديث */
   async function fresh(cols) {
@@ -3227,6 +3237,7 @@ const Murtaqa = (() => {
     let mo = new MutationObserver(swap);
     if (painted === null || !view.firstElementChild) { swap(); view.innerHTML = '<div class="boot"><div><div class="spin"></div><div class="muted">جارٍ التحميل…</div></div></div>'; }
     else { view.classList.add('busy'); if (same) view.style.minHeight = view.offsetHeight + 'px'; mo.observe(view, { childList: true }); }
+    if (NEED[key] && db.want) { db.lazy(1); try { db.want(NEED[key]()); } finally { db.lazy(-1); } }
     const badge = refreshBadge(); if (key === 'dashboard') await badge;
     db.lazy?.(1);
     try { await routes[key](view, state.arg); }
