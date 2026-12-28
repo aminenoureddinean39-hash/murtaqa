@@ -2139,7 +2139,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
 
         <div class="card"><header><h3>سلّم الصفات</h3></header>
           <p class="muted" style="margin-top:0">كلّ درجةٍ ترى ما تحتها في نطاقها، ولا ترى ما فوقها.</p>
-          <ol class="ab-ladder">${LADDER.map((x, i) => `<li style="--w:${40 + i * 12}%"><span class="rung"><b>${esc(x.r)}</b></span><small>${esc(x.d)}</small></li>`).join('')}</ol>
+          <ol class="ab-ladder">${(window.MurtaqaCloud ? [{ r: 'المتربّي', d: 'لرواسي ورسوخ: صفحته وحدها. يملأ وِرده ويرسله إلى مربّيه، ويرى حضوره وموعد لقائه.' }] : []).concat(LADDER).map((x, i) => `<li style="--w:${40 + i * 10}%"><span class="rung"><b>${esc(x.r)}</b></span><small>${esc(x.d)}</small></li>`).join('')}</ol>
         </div>
 
         <div class="card"><header><h3>كيف تبدأ</h3></header>
