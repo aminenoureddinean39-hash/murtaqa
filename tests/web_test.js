@@ -240,9 +240,16 @@ const srv = http.createServer((q, r) => {
   // الدخول بحساب Google: لا يظهر زرّه حتّى يُفعَّل، ثمّ يدخل برمز لا ينفع غير هذا الجهاز، ولا يبقى الرمز في الرابط
   check(!(await pg.$('.mq-google')), 'google button hidden until enabled');
   goo.on = true; await pg.goto('http://localhost:8780/?join=NOPE'); await pg.waitForSelector('.mq-google'); await pg.screenshot({ path: `${__dirname}/out/w_google.png` });
+  check(/البريد نفسه/.test(await pg.textContent('.mq-ghint')) && !(await pg.$('.mq-wv')), 'google button: «same email» hint, no in-app-browser warning in a real browser');
+  { const c2 = await br.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-A145F; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36' }); const p2 = await c2.newPage();
+    await p2.goto('http://localhost:8780/'); await p2.waitForSelector('.mq-google'); check(/Chrome/.test(await p2.textContent('.mq-wv')) && !!(await p2.$('[data-cplink]')), 'inside another app: told to open in Chrome'); await p2.screenshot({ path: `${__dirname}/out/w_wv.png` }); await c2.close(); }
   goo.deny = true; await pg.click('.mq-google'); await pg.waitForSelector('.mq-form .msg.info'); check(/أُلغي الدخول بحساب Google/.test(await pg.textContent('.mq-form')) && !/error/.test(pg.url()), 'google cancelled: said plainly');
   goo.deny = false; await pg.waitForSelector('.mq-google'); await pg.click('.mq-google'); await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(400);
   check(/يوسف من Google/.test(await pg.textContent('#who')) && !/code=/.test(pg.url()) && goo.q.code_challenge_method === 's256' && /join=NOPE/.test(goo.q.redirect_to), 'google sign-in: enters with the name, invite kept, code gone from the link');
+  check(goo.q.prompt === 'select_account' && /google@x\.org/.test(await pg.textContent('#mq-orgbar.lone')) && !!(await pg.$('#mq-orgbar [data-other]')), 'no organisation: says which email, offers another; google always asks which account');
+  await pg.setViewportSize({ width: 390, height: 844 }); await pg.screenshot({ path: `${__dirname}/out/w_lone.png` });
+  await pg.evaluate(() => { Murtaqa.go('clubs'); }); await pg.waitForTimeout(700); check(await pg.isVisible('#mq-orgbar.lone') && !(await pg.isVisible('.mq-lone-m')), 'short reminder stays on the other pages'); await pg.screenshot({ path: `${__dirname}/out/w_lone2.png` });
+  await pg.setViewportSize({ width: 1200, height: 860 });
   goo.on = false; await out(); await pg.goto('http://localhost:8780/'); await pg.waitForSelector('.mq-form');
   { const g = Object.values(users).find(x => x.email === 'google@x.org'); for (const k of Object.keys(orgs)) if (orgs[k].owner === g.id) delete orgs[k]; delete users[g.id]; }
   // كلمة مرور قصيرة ثمّ خاطئة

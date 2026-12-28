@@ -462,13 +462,16 @@
      والمفتاح المؤقّت يبقى في هذا الجهاز، فلا ينفع الرمزُ العائدُ في الرابط غيرَه */
   const PKCE_KEY = 'mq_pkce';
   let provs = null;
+  // المتصفّح المدمج في تطبيق آخر (تلغرام، فيسبوك…): يرفض Google الدخول منه
+  const inWebview = () => { const u = navigator.userAgent; return /; ?wv\)|FBAN|FBAV|Instagram|Line\//.test(u) || !!(window.TelegramWebview || window.TelegramWebviewProxy)
+    || (isIOS && !standalone() && !/Safari\//.test(u)); };
   const providers = () => provs ||= net(URL0 + '/auth/v1/settings', { headers: { apikey: KEY } }, 8000).then(r => (r.ok && r.body?.external) || {}).catch(() => { provs = null; return {}; });
   const toB64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   async function googleGo() {
     const v = toB64u(crypto.getRandomValues(new Uint8Array(48))), ch = toB64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
     localStorage.setItem(PKCE_KEY, JSON.stringify({ v, at: Date.now() }));
     // يعود إلى الرابط نفسه، فلا تضيع دعوة المنظومة أو المقعد
-    location.assign(`${URL0}/auth/v1/authorize?provider=google&redirect_to=${enc(location.href.split('#')[0])}&code_challenge=${ch}&code_challenge_method=s256`);
+    location.assign(`${URL0}/auth/v1/authorize?provider=google&redirect_to=${enc(location.href.split('#')[0])}&code_challenge=${ch}&code_challenge_method=s256&prompt=select_account`);
   }
   // العودة من Google بالرمز: يُبدَل بجلسة. يردّ نصّ الخطأ، أو '' إن تمّ، أو null إن لم تكن عودةً منه
   async function googleBack() {
@@ -501,7 +504,11 @@
       <a href="about.html" class="linkish" style="display:block;text-align:center;margin-top:.7rem">ما مُرتقى؟ شاهد العرض التعريفي</a>`);
     b.querySelectorAll('[data-m]').forEach(x => x.onclick = () => loginScreen(x.dataset.m));
     providers().then(p => { const g = $('[data-gbox]', b); if (!p.google || !g || !globalThis.crypto?.subtle) return;
-      g.innerHTML = `<button type="button" class="mq-google">${G_ICON}<span>المتابعة بحساب Google</span></button><div class="mq-or"><span>أو بالبريد وكلمة المرور</span></div>`;
+      g.innerHTML = `<button type="button" class="mq-google">${G_ICON}<span>المتابعة بحساب Google</span></button>
+        <p class="mq-ghint">${up ? 'اختر البريد الذي أعطيته إدارة منظومتك.' : 'اختر <b>البريد نفسه</b> الذي سجّلت به من قبل.'}</p>
+        ${inWebview() ? `<div class="msg info mq-wv">أنت في نافذة داخل تطبيق آخر، وقد يرفض Google الدخول منها. افتح الرابط في <b>${isIOS ? 'Safari' : 'Chrome'}</b>، أو ادخل بالبريد وكلمة المرور.
+          <button type="button" class="btn-2 btn-s" data-cplink>نسخ الرابط</button></div>` : ''}<div class="mq-or"><span>أو بالبريد وكلمة المرور</span></div>`;
+      const cp = $('[data-cplink]', g); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(location.href); cp.textContent = 'نُسخ، ألصقه في المتصفّح'; } catch { prompt('انسخ الرابط:', location.href); } };
       const go = $('.mq-google', g); go.onclick = async () => { go.disabled = true; try { await googleGo(); } catch { go.disabled = false; } }; });
     $('[data-mq-install]', b).onclick = installHelp;
     const f = $('form', b), err = $('[data-err]', b), go = $('.mq-go', b);
@@ -694,9 +701,16 @@
     if (!o || o.kind !== 'trial') return;
     try { if (localStorage.getItem(BAR_X()) && o.req !== 'pending') return; } catch { /* لا تخزين */ }
     const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
-    b.innerHTML = `<span><b>مساحتك التجريبيّة</b> — كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
+    // لا منظومة له غيرها: ربّما دخل ببريد غير المسجّل، فيُقال له ذلك صراحةً وفي كلّ صفحة، قبل أن يسجّل حصّة في غير مكانها
+    const lone = orgs.every(x => x.kind === 'trial'), mail = auth?.user?.email;
+    if (lone) b.classList.add('lone');
+    b.innerHTML = lone ? `<span><b>مساحتك التجريبيّة</b> — لا يصل ما تسجّله هنا إلى أيّ منظومة.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}
+        <span class="mq-lone-m">${mail ? `دخلت بالبريد <b dir="ltr">${esc(mail)}</b>، وليس مضافًا إلى منظومة. ` : ''}إن كنت مسجّلًا من قبل فبياناتك سليمة: ادخل ببريدك الأوّل.</span></span>
+       <span class="mq-orgbar-a"><button type="button" class="btn-s" data-other>الدخول ببريد آخر</button><button type="button" class="btn-2 btn-s" data-o>لديّ دعوة</button><button type="button" class="mq-x" data-ox aria-label="إخفاء هذا التنبيه" title="إخفاء">×</button></span>`
+      : `<span><b>مساحتك التجريبيّة</b> — كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
        <span class="mq-orgbar-a"><button type="button" class="btn-2 btn-s" data-o>الانضمام إلى منظومة · التحويل</button><button type="button" class="mq-x" data-ox aria-label="إخفاء هذا التنبيه" title="إخفاء">×</button></span>`;
     $('[data-o]', b).onclick = accountSheet;
+    const ot = $('[data-other]', b); if (ot) ot.onclick = async () => { ot.disabled = true; await signOut(); };
     $('[data-ox]', b).onclick = () => { try { localStorage.setItem(BAR_X(), '1'); } catch { /* لا تخزين */ } b.remove(); };
     const app = $('#app'), v = $('#view'); if (app && v) app.insertBefore(b, v);
   }
