@@ -2113,6 +2113,8 @@
       if (nm.length) out.push({ g: 'appr', t: nm.length === 1 ? 'طالب رُشّح للفوج' : nm.length === 2 ? 'طالبان رُشّحا للفوج' : `${nm.length} ${nm.length < 11 ? 'طلبة رُشّحوا' : 'طالبًا رُشّحوا'} للفوج`, s: nm.slice(0, 4).map(x => `${x.full_name} (${x.circle})`).join('، ') + (nm.length > 4 ? '…' : ''), urg: 'warn',
         run: () => { sessionStorage.setItem('tab_zad', 'out'); sessionStorage.setItem('zad_stage', 'nom'); sessionStorage.removeItem('zad_circle'); M.go('zad'); } });
     }
+    // أوراد أرسلها المتربّون وتنتظر المراجعة
+    if (window.MurtaqaMember) for (const x of await safe(() => window.MurtaqaMember.waiting())) out.push({ g: 'ses', t: window.MurtaqaMember.waitT(+x.wait), s: x.name, urg: 'warn', view: 'group', arg: x.id });
     // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
     const mineG = new Set(st().scope?.groups || []);
     if (sessions.length || mineG.size) {
@@ -2155,7 +2157,7 @@
   const { esc, $, $$, icon } = M;
   const R = [
     { k: 'mentor', sees: 'فوجه ومتربّيه وحصصه، والمكتبة والتحضير.',
-      week: ['يسجّل الحصّة: الحضور والموادّ والمحاور', 'يتابع الغائبين والمتعثّرين من «متابعة المتربّين»'],
+      week: ['يسجّل الحصّة: الحضور والموادّ والمحاور', 'يتابع الغائبين والمتعثّرين من «متابعة المتربّين»', ...(window.MurtaqaCloud ? ['في رواسي ورسوخ: يعطي المتربّي رابط حسابه، ويراجع وِرده الذي أرسله قبل اللقاء'] : [])],
       month: ['يكتب ملاحظات الشهر في تقرير الفوج'], from: 'توجيهات متابع النادي', to: 'متابع النادي (بما يسجّله من حصص)' },
     { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
     { k: 'circle_teacher', sees: 'حلقاته في «الزاد» وطلبتها، وحدها.', week: ['يفتح جلسة التسميع في يومها، ويؤشّر الحضور', 'يسجّل لكلّ طالب حفظه الجديد ومراجعته وتقديره'],

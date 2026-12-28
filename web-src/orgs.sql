@@ -190,6 +190,7 @@ language sql volatile set search_path = public, extensions as $$
 $$;
 revoke execute on function public.murtaqa_rand(int, text) from public, anon, authenticated;
 
+-- (تحلّ محلّها التي في member.sql، فيُنفَّذ بعد هذا الملفّ)
 -- منظوماتي: ما أملكه، وما أنا عضوٌ فيه، وما طلبتُ الانضمام إليه
 create or replace function public.murtaqa_my_orgs() returns jsonb
 language sql stable security definer set search_path = public as $$

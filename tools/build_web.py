@@ -19,6 +19,7 @@ copy(SRC / 'cloud.css', OUT / 'css/cloud.css')
 for f in ('core.js', 'views.js', 'library.js', 'office.js', 'bulk.js', 'quran.js', 'ayat-warsh.js', 'ayat-hafs.js'):
     copy(ROOT / 'js' / f, OUT / 'js' / f)
 copy(SRC / 'cloud.js', OUT / 'js/cloud.js')
+copy(SRC / 'member.js', OUT / 'js/member.js')          # حساب المتربّي
 copy(ROOT / 'tools/demo/seed.json', OUT / 'demo/seed.json')   # بيانات خياليّة لمنظومة العرض، لا تُنزَّل إلا عند ملئها
 copy(SRC / 'config.js', OUT / 'js/config.js')          # رابط المشروع ومفتاحه العامّ
 copy(SRC / 'vendor/qrcode.min.js', OUT / 'js/vendor/qrcode.min.js')   # qrcodejs 1.0.0 — رخصة MIT
@@ -53,13 +54,13 @@ html = html.replace('<link rel="stylesheet" href="css/app.css">', '\n'.join([
   '<link rel="stylesheet" href="css/cloud.css">']))
 html = html.replace('<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>',
   '<script src="js/config.js"></script>\n  <script src="js/cloud.js"></script>\n  <script src="js/vendor/qrcode.min.js"></script>')
-html = html.replace('<script>Murtaqa.boot();</script>', '')
-assert 'js/cloud.js' in html and 'Murtaqa.boot()' not in html and 'manifest.webmanifest' in html, 'تغيّر index.html: راجع القالب'
+html = html.replace('<script>Murtaqa.boot();</script>', '<script src="js/member.js"></script>')
+assert 'js/cloud.js' in html and 'js/member.js' in html and 'Murtaqa.boot()' not in html and 'manifest.webmanifest' in html, 'تغيّر index.html: راجع القالب'
 (OUT / 'index.html').write_text(html, encoding='utf-8')
 
 # عامل الخدمة: رقم نسخة من بصمة الملفّات، فيتحدّث التطبيق عند كلّ بناء جديد
 shell = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/cloud.css', 'js/config.js', 'js/cloud.js',
-         'js/vendor/qrcode.min.js', 'js/quran.js', 'js/core.js', 'js/views.js', 'js/library.js', 'js/office.js', 'js/bulk.js',
+         'js/vendor/qrcode.min.js', 'js/quran.js', 'js/core.js', 'js/views.js', 'js/library.js', 'js/office.js', 'js/bulk.js', 'js/member.js',
          'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'] + \
         ['fonts/' + n for n in FONTS if n.endswith('.woff2') and not n.startswith('mushaf-')] + ['logos/' + n for n in LOGOS]
 # نصّ الآيات وخطّا المصحف خارج القشرة: يُنزَّل ما تحتاجه الحلقة عند أوّل تسميع، ثمّ يبقى في الجهاز

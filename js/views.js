@@ -1062,7 +1062,7 @@ img{width:34mm;height:34mm}
         ${stat('المفتوحة في نطاقي', open.length)}
         ${stat('المتأخّرة', open.filter(t => t.overdue).length, 'تجاوزت موعدها', open.some(t => t.overdue) ? 'gold' : '')}
         ${stat('أُنجزت هذا الشهر', all.filter(t => t.status === M.TASK_DONE && String(t.closed || '').startsWith(m0)).length)}
-      </div>
+      </div><div id="mb-sum"></div>
       <div class="card">
         <div class="chips" style="margin-bottom:.5rem">
           ${chip('who', 'mine', who, 'المسندة إليّ')}${chip('who', 'all', who, 'كلّ المهامّ في نطاقي')}
@@ -1093,6 +1093,7 @@ img{width:34mm;height:34mm}
           : empty(st === M.TASK_OPEN ? (who === 'mine' ? 'لا مهامّ مفتوحة عندك' : 'لا مهامّ مفتوحة') : 'لا شيء هنا',
               'تُسنَد المهمّة من قائمة «يحتاجون متابعة» في اللوحة أو صفحة الفوج، أو من ملفّ المتربّي.')}
       </div>`;
+    window.MurtaqaMember?.summaryCard($('#mb-sum'));
     $$('[data-who]').forEach(b => b.onclick = () => { sessionStorage.setItem('t_who', b.dataset.who); M.render(); });
     $$('[data-st]').forEach(b => b.onclick = () => { sessionStorage.setItem('t_st', b.dataset.st); M.render(); });
     bindTasks(view, all);
@@ -2661,7 +2662,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       ${galerts.length ? `<div class="card alert-card"><header><h3>يحتاجون متابعة في هذا الفوج</h3>
         <div class="sp"><span class="tag bad">${galerts.length}</span></div></header>
         ${alertsTable(galerts, { showGroup: false })}</div>` : ''}
-
+      <div id="mb-box"></div>
       <div class="card">
         <div class="tabs2">
           ${[['members', 'المتربّون'], ['sessions', 'الحصص'], ['month', 'الشهر التربوي'],
@@ -2675,6 +2676,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     $$('[data-tab]').forEach(b => b.onclick = () => { sessionStorage.setItem('gtab', b.dataset.tab); M.render(); });
     $$('[data-view]').forEach(b => b.onclick = () => memberProfile(b.dataset.view));
     bindProfiles(view);
+    window.MurtaqaMember?.groupCard($('#mb-box'), g, active);
     $('#cards').onclick = () => memberCards(g.name, active.map(m => ({ ...m, group_name: g.name, club_name: g.club_name })));
     if ($('#edit-group')) $('#edit-group').onclick = () => modal({ title: 'تعديل الفوج', body: groupForm(g),
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } },
@@ -2848,7 +2850,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <tr><th>الانتساب</th><td>${esc(M.dt(m.join_date) || '—')}</td></tr>
           <tr><th>الحضور</th><td>${d.stats.total ? `<b style="color:var(--brand)">${pct(d.stats.present, d.stats.total)}٪</b>
             <span class="muted">(${d.stats.present} من ${d.stats.total})</span>` : '<span class="muted">لم تُسجَّل له حصّة بعد</span>'}</td></tr>
-        </tbody></table>${M.readOnly() || M.assistantOnly() ? '' : '<button type="button" class="btn-2 btn-s" id="mp-edit" style="margin-top:.5rem">تعديل البيانات</button>'}${M.canManageGroup(m.group_id) && !M.readOnly() ? ' <button type="button" class="btn-link bad" id="mp-del">حذف المتربّي</button>' : ''}</div>
+        </tbody></table>${M.readOnly() || M.assistantOnly() ? '' : '<button type="button" class="btn-2 btn-s" id="mp-edit" style="margin-top:.5rem">تعديل البيانات</button>'}${m.status === 'نشط' && window.MurtaqaMember?.may(m.group_id) ? ' <button type="button" class="btn-2 btn-s" id="mp-acc" style="margin-top:.5rem">حساب المتربّي</button>' : ''}${M.canManageGroup(m.group_id) && !M.readOnly() ? ' <button type="button" class="btn-link bad" id="mp-del">حذف المتربّي</button>' : ''}</div>
         <details class="qr-d" ${M.isPhone() ? '' : 'open'}><summary>رمز الحضور</summary><div class="qr" id="qr-box"></div></details>
       </div>
       <fieldset><legend>مهمّة المتابعة</legend>
@@ -2890,6 +2892,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
       onOpen: (b, close) => {
         bindTasks(b, mtasks);
         const me = b.querySelector('#mp-edit'); if (me) me.onclick = () => memberForm(m);
+        const ma = b.querySelector('#mp-acc'); if (ma) ma.onclick = () => window.MurtaqaMember.forMember(m);
         const mx = b.querySelector('#mp-del'); if (mx) mx.onclick = () => dropMemberAsk(m).catch(e => toast(e.message, 'err'));
         const zg = b.querySelector('[data-zgo]');
         if (zg) zg.onclick = () => { close(); M.go('zad_student', zg.dataset.zgo); };
@@ -3019,7 +3022,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const week = M.weekDays(s.date);
     const scale = M.state.scale || M.SCALE_DEFAULT;
     // حالة الوِرد لكلّ متربٍّ: أيام لكلّ بند يوميّ، ودرجة لكلّ بند بالتقدير
-    const wardState = {}, touched = {};
+    const wardState = {}, touched = {}, filled = {};   // filled: مُلئ ممّا راجعه المربّي، ولم يلمسه هنا
     for (const r of d.rows) {
       const w = {};
       for (const it of items) {
@@ -3095,7 +3098,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
           <div class="sp"><span class="tag mut" id="count">—</span>
             ${ro || !d.rows.length ? '' : `<button class="btn-2 btn-s" id="all-present">${icon('check')} الجميع حاضرون</button>
             <button class="btn-2 btn-s" id="scan">إدخال بالرمز</button>`}</div></header>
-        ${d.rows.length ? `<div class="tw"><table id="att"><thead><tr>
+        <div id="mb-ses"></div>${d.rows.length ? `<div class="tw"><table id="att"><thead><tr>
           <th>المتربّي</th><th>الحضور</th><th>وِرد المحاسبة</th><th>ملاحظة</th></tr></thead><tbody>
           ${d.rows.map(r => `<tr class="att-row" data-m="${r.member_id}">
             <td><b>${esc(r.full_name)}</b>${r.gone ? ` <span class="tag mut">${esc(r.gone)}</span>` : ''}<div class="muted att-code">${esc(r.code)}</div></td>
@@ -3176,7 +3179,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         $$('[data-wp]', row).forEach(c => { if (c !== document.activeElement) c.value = w[c.dataset.wp]?.p ?? ''; });
         $$('[data-wcnt]', row).forEach(c => { c.textContent = w[c.dataset.wcnt].filter(Boolean).length + '/7'; });
         btn.innerHTML = `${chip(mid)}<span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span>`;
-        touched[mid] = true; keep?.touch();
+        touched[mid] = true; delete filled[mid]; keep?.touch();
       };
       if (ro) return;
       $$('[data-wk]', row).forEach(c => c.onclick = () => { w[c.dataset.wk][+c.dataset.wi] = !w[c.dataset.wk][+c.dataset.wi]; redraw(); });
@@ -3269,7 +3272,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
         // حُفظ المضمون قبل تأشير الحضور: لا نسجّل الفوج كلّه غائبًا
         const blank = $$('#att tbody tr.att-row').filter(tr => !$('input[type=radio]:checked', tr)), rowsN = $$('#att tbody tr.att-row').length;
         const none = rowsN > 0 && blank.length === rowsN;
-        if (none && blank.some(tr => touched[tr.dataset.m] || $('[data-note]', tr).value.trim())) throw new Error('أشّر حضور المتربّين أوّلًا، ثمّ احفظ ما سجّلته لهم من وِرد أو ملاحظة');
+        if (none && blank.some(tr => (touched[tr.dataset.m] && !filled[tr.dataset.m]) || $('[data-note]', tr).value.trim())) throw new Error('أشّر حضور المتربّين أوّلًا، ثمّ احفظ ما سجّلته لهم من وِرد أو ملاحظة');
         if ($('#impf')) Object.assign(v, vals($('#impf')));
         const body = Object.fromEntries(Object.entries(v).filter(([n, x]) => !same(x, base.f[n])));
         const blanks = new Set(blank.map(tr => tr.dataset.m)), wards = {};
@@ -3295,6 +3298,8 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const wards = { get: () => Object.fromEntries(Object.keys(wardState).map(k => [k, wardState[k]])),
       set: (o) => { for (const k in o) if (wardState[k] && JSON.stringify(wardState[k]) !== JSON.stringify(o[k])) { wardState[k] = o[k]; touched[k] = true; } chips(); } };
     const keep = ro ? null : M.hold({ save: saveSession, extra: wards, paint: (d) => { for (const x of $$('[data-save-state]')) { x.textContent = d ? 'لم تُحفظ بعد' : 'حُفظت'; x.className = 'tag ' + (d ? 'warn' : 'ok'); } } });
+    if (!ro) window.MurtaqaMember?.session(s, d.rows.filter(r => !r.gone && !Object.keys(r.ward || {}).length), $('#mb-ses'), (mid, w, user) => {
+      if (touched[mid]) return false; wardState[mid] = w; touched[mid] = filled[mid] = true; chips(); if (user) keep.touch(); return true; });
     saveBtns.forEach(b => b.onclick = saveSession);
     if ($('#to-content')) $('#to-content').onclick = () => $('#content').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (keep) ['input', 'change'].forEach(ev => $$('#sform, #att, #imp', view).forEach(x => x.addEventListener(ev, keep.touch)));

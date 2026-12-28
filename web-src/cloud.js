@@ -128,7 +128,7 @@
   if (localStorage.getItem('mq_cache_v') !== '3') idb.clear().then(() => { try { localStorage.setItem('mq_cache_v', '3'); } catch { /* لا تخزين */ } });
   /* ---------- المنظومة الحاليّة ----------
      كلّ حساب له مساحة تجريبيّة خاصّة، وقد يكون عضوًا في منظومة أو أكثر؛ والوثائق كلّها تُقرأ وتُكتب في المنظومة الحاليّة. */
-  const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join', SEAT_KEY = 'mq_seat';
+  const ORG_KEY = 'mq_org', JOIN_KEY = 'mq_join', SEAT_KEY = 'mq_seat', MB_KEY = 'mq_mb', AS_KEY = 'mq_asme';
   let org = localStorage.getItem(ORG_KEY) || 'main';
   let orgs = [];
   const setOrg = (id) => { org = id; localStorage.setItem(ORG_KEY, id); };
@@ -377,7 +377,7 @@
     // قبل الخروج: لا تصل إشعارات هذا الحساب إلى جهازٍ صار لغيره
     try { if (auth && push.supported()) await Promise.race([push.disable(), new Promise(z => setTimeout(z, 4000))]); } catch { /* نكمل */ }
     try { if (auth) await authCall('logout', null, 'POST', auth.access_token); } catch { /* نكمل */ }
-    saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); for (const k of Object.keys(localStorage)) if (k.startsWith('mq_draft|')) localStorage.removeItem(k); await idb.clear(); memo.clear();
+    saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); localStorage.removeItem(AS_KEY); for (const k of Object.keys(localStorage)) if (k.startsWith('mq_draft|')) localStorage.removeItem(k); await idb.clear(); memo.clear();
     location.reload();
   }
 
@@ -425,12 +425,12 @@
       try {
         const r = await rest('POST', 'rpc/murtaqa_delete_me', { body: {} });
         if (r === 'owner') { err.textContent = 'أنت مالك منظومة فعليّة؛ لا يُحذف حسابك من هنا حتى لا تبقى المنظومة بلا مالك. انقل الملكية أوّلًا.'; err.classList.remove('hidden'); return; }
-        saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); for (const k of Object.keys(localStorage)) if (k.startsWith('mq_draft|')) localStorage.removeItem(k); await idb.clear(); memo.clear(); close();
+        saveAuth(null); localStorage.removeItem(ORG_KEY); localStorage.removeItem(ORG_KEY + '_pick'); localStorage.removeItem(AS_KEY); for (const k of Object.keys(localStorage)) if (k.startsWith('mq_draft|')) localStorage.removeItem(k); await idb.clear(); memo.clear(); close();
         loginScreen('in', 'حُذف حسابك وبياناتك الشخصيّة نهائيًّا. جزاك الله خيرًا على ما قدّمت.');
       } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); btn.disabled = false; }
     };
     document.body.appendChild(d);
-    if (orgs.length) orgCards($('[data-orgs]', d));
+    if (orgs.length && !(orgs.length === 1 && orgs[0].rel === 'mutarabbi')) orgCards($('[data-orgs]', d));
     requestAnimationFrame(() => d.classList.add('on'));
   }
 
@@ -490,14 +490,14 @@
     const up = mode === 'up';
     const b = screen(`<form class="card mq-form" novalidate>
         <div class="tabs2" role="tablist"><button type="button" class="${up ? '' : 'on'}" data-m="in">الدخول</button><button type="button" class="${up ? 'on' : ''}" data-m="up">حساب جديد</button></div>
-        ${note ? `<div class="msg info">${note}</div>` : ''}
+        ${note ? `<div class="msg info">${note}</div>` : ''}${invited() ? `<div class="msg info">أرسل إليك مربّيك رابط حسابك. ${up ? 'سجّل ببريدك أنت' : 'ادخل بحسابك'}، فيُربط ببطاقتك في فوجك.</div>` : ''}
         <div data-gbox></div>
         ${up ? '<label>الاسم الكامل<input name="fullname" autocomplete="name" required maxlength="80" placeholder="كما يعرفه الإخوة"></label>' : ''}
         <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required inputmode="email"></label>
         <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
         <div class="msg err hidden" data-err></div>
         <button type="submit" class="mq-go">${up ? 'إنشاء الحساب' : 'دخول'}</button>
-        ${up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، فارغةً وكلّ شيء فيها مفتوح. وإن دعتك منظومةٌ برابط أو رمز فانضمّ إليها من «حسابي».</p>'
+        ${up && invited() ? '' : up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، فارغةً وكلّ شيء فيها مفتوح. وإن دعتك منظومةٌ برابط أو رمز فانضمّ إليها من «حسابي».</p>'
              : '<button type="button" class="linkish" data-forgot>نسيت كلمة المرور؟</button>'}
       </form>
       <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>
@@ -505,7 +505,7 @@
     b.querySelectorAll('[data-m]').forEach(x => x.onclick = () => loginScreen(x.dataset.m));
     providers().then(p => { const g = $('[data-gbox]', b); if (!p.google || !g || !globalThis.crypto?.subtle) return;
       g.innerHTML = `<button type="button" class="mq-google">${G_ICON}<span>المتابعة بحساب Google</span></button>
-        <p class="mq-ghint">${up ? 'اختر البريد الذي أعطيته إدارة منظومتك.' : 'اختر <b>البريد نفسه</b> الذي سجّلت به من قبل.'}</p>
+        <p class="mq-ghint">${invited() ? 'اختر بريدك أنت.' : up ? 'اختر البريد الذي أعطيته إدارة منظومتك.' : 'اختر <b>البريد نفسه</b> الذي سجّلت به من قبل.'}</p>
         ${inWebview() ? `<div class="msg info mq-wv">أنت في نافذة داخل تطبيق آخر، وقد يرفض Google الدخول منها. افتح الرابط في <b>${isIOS ? 'Safari' : 'Chrome'}</b>، أو ادخل بالبريد وكلمة المرور.
           <button type="button" class="btn-2 btn-s" data-cplink>نسخ الرابط</button></div>` : ''}<div class="mq-or"><span>أو بالبريد وكلمة المرور</span></div>`;
       const cp = $('[data-cplink]', g); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(location.href); cp.textContent = 'نُسخ، ألصقه في المتصفّح'; } catch { prompt('انسخ الرابط:', location.href); } };
@@ -551,7 +551,7 @@
   const CODE_KEY = 'mq_code_wait';
   const codeWait = () => { try { const w = JSON.parse(localStorage.getItem(CODE_KEY)); return w && Date.now() - w.at < 36e5 ? w : null; } catch { return null; } };
   function codeScreen(kind, email, at = Date.now()) {
-    const q = /[?&](join|seat)=/.test(location.search) ? location.search : '';   // الدعوة لا تضيع إن أُعيد فتح التطبيق
+    const q = /[?&](join|seat|mb)=/.test(location.search) ? location.search : '';   // الدعوة لا تضيع إن أُعيد فتح التطبيق
     try { localStorage.setItem(CODE_KEY, JSON.stringify({ kind, email, at, q })); } catch { /* لا شيء */ }
     const done = () => { try { localStorage.removeItem(CODE_KEY); } catch { /* لا شيء */ } };
     const b = screen(`<form class="card mq-form" novalidate data-code="${kind}"><h3 style="margin:0">${kind === 'recovery' ? 'كلمة مرور جديدة' : 'بقي تأكيد بريدك'}</h3>
@@ -594,7 +594,7 @@
 
   /* ---------- الإقلاع ---------- */
   async function start() {
-    if (!auth) { const w = codeWait(); if (!w) return loginScreen();
+    if (!auth) { const w = codeWait(); if (!w) return invited() ? loginScreen('up') : loginScreen();
       if (w.q && !location.search) history.replaceState(history.state, '', location.pathname + w.q);
       return codeScreen(w.kind, w.email, w.at); }
     // تحقّق من الجلسة عند الإقلاع (ومن تحديث بيانات الحساب)، ولا نعطّل العمل دون اتّصال
@@ -605,8 +605,11 @@
     $('#boot').innerHTML = '<div><div class="spin"></div><div class="muted">جارٍ فتح قاعدة البيانات…</div></div>';
     let chk = null;
     if (navigator.onLine !== false) try { chk = check(await token()); } catch (e) { if (!auth || e.status === 401 || e.status === 403) return gone(); }
-    if (/[?&](join|seat)=/.test(location.search) || sessionStorage.getItem(JOIN_KEY) || sessionStorage.getItem(SEAT_KEY)) { await chk; if (out) return gone(); }   // الدعوة لا تُصرف قبل التحقّق
+    if (/[?&](join|seat|mb)=/.test(location.search) || sessionStorage.getItem(MB_KEY) || sessionStorage.getItem(JOIN_KEY) || sessionStorage.getItem(SEAT_KEY)) { await chk; if (out) return gone(); }   // الدعوة لا تُصرف قبل التحقّق
     await Promise.all([pickOrg(), chk]); if (out) return gone();
+    // المتربّي: صفحته وحدها، ولا يُحمَّل له التطبيق. ومن له عمل في المنظومة نفسها ينتقل إليها ويعود
+    const me = curOrg(), asMe = me?.rel !== 'mutarabbi' && me?.mine && localStorage.getItem(AS_KEY) === org;
+    if (me?.rel === 'mutarabbi' || asMe) return window.MurtaqaMember.page({ account: accountSheet, install: installHelp, back: asMe ? () => { localStorage.removeItem(AS_KEY); location.reload(); } : null });
     const app = typeof Murtaqa !== 'undefined' ? Murtaqa : null;   // معرَّف في core.js بـ const، فلا يكون على window
     await app.boot();
     decorate($('#who'));
@@ -617,16 +620,35 @@
 
   /* ---------- المنظومات: المساحة التجريبيّة، والانضمام، والتبديل ---------- */
   const rpc = (fn, body = {}) => rest('POST', 'rpc/' + fn, { body });
-  const REL = { owner: 'مالكها', member: 'عضو', suspended: 'موقوف', pending: 'بانتظار القبول' };
+  const REL = { owner: 'مالكها', member: 'عضو', suspended: 'موقوف', mutarabbi: 'متربٍّ', pending: 'بانتظار القبول' };
   const orgLabel = (o) => o.kind === 'trial' ? 'مساحتي التجريبيّة' : o.name;
+  // رابط حساب المتربّي: ?mb=المنظومة.الرمز
+  const invited = () => /[?&]mb=/.test(location.search);
+  const mbSay = (h, p) => new Promise(ok => { const b = screen(`<div class="card" style="text-align:start"><h3 style="margin-top:0">${h}</h3><p>${p}</p>
+      <button type="button" data-go>متابعة</button> <button type="button" class="btn-2" data-other>الدخول ببريد آخر</button></div>`); $('[data-go]', b).onclick = ok; $('[data-other]', b).onclick = signOut; });
+  async function claimMember(v) {
+    const [o, c] = v.split('.');
+    try {
+      const r = await rpc('murtaqa_claim_member', { o, code: c || '' });
+      if (r?.id) { setOrg(r.id); localStorage.setItem(ORG_KEY + '_pick', '1'); if ((await rpc('murtaqa_my_orgs')).find(x => x.id === r.id)?.rel !== 'mutarabbi') localStorage.setItem(AS_KEY, r.id);
+        setTimeout(() => note(`مرحبًا بك يا ${r.member}: رُبط حسابك ببطاقتك في ${r.group}.`), 900); return; }
+      if (r?.error === 'mentor') return mbSay('هذا رابط متربٍّ', `الرابط يخصّ <b>${esc(r.member)}</b>، وأنت داخلٌ بحسابك الذي تتابع به فوجه، فلم يُستعمل الرابط. أرسله إليه ليفتحه من هاتفه.`);
+      if (r?.error === 'other') return mbSay('حسابك مربوط من قبل', 'هذا الحساب مربوط ببطاقة متربٍّ في المنظومة نفسها. إن كان الرابط لغيرك فأرسله إليه، وإن كان لك فادخل ببريد آخر.');
+      if ((await rpc('murtaqa_my_orgs')).some(x => x.id === o && x.mine)) return;   // أعاد فتح رابطه القديم بعد أن رُبط حسابه
+      return mbSay('الرابط لم يعد صالحًا', 'استُعمل من قبل أو انتهت مدّته. اطلب من مربّيك رابطًا جديدًا.');
+    } catch (e) { sessionStorage.setItem(MB_KEY, v); return mbSay('لم يكتمل ربط حسابك', esc(e.message) + '<br>أعد فتح الصفحة حين يعود الاتّصال، ويُستأنف الربط.'); }
+  }
   async function pickOrg() {
     // رابط دعوة: ?join=الرمز (يُحفظ إلى ما بعد الدخول)
     try {
-      const q = new URLSearchParams(location.search), j = q.get('join'), st = q.get('seat');
+      const q = new URLSearchParams(location.search), j = q.get('join'), st = q.get('seat'), mb = q.get('mb');
       if (j) sessionStorage.setItem(JOIN_KEY, j);
       if (st) sessionStorage.setItem(SEAT_KEY, st);
-      if (j || st) { q.delete('join'); q.delete('seat'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+      if (mb) sessionStorage.setItem(MB_KEY, mb);
+      if (j || st || mb) { q.delete('join'); q.delete('seat'); q.delete('mb'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
     } catch { /* لا شيء */ }
+    const mbv = sessionStorage.getItem(MB_KEY);   // قبل murtaqa_start، فلا تُنشأ للمتربّي مساحة تجريبيّة
+    if (mbv && navigator.onLine !== false) { sessionStorage.removeItem(MB_KEY); await claimMember(mbv); }
     try { orgs = await readThrough('orgs', () => rpc('murtaqa_start')) || []; } catch { orgs = []; }
     // رابط مقعد: ?seat=المنظومة.الرمز — يُربط الحساب بمقعده في الفوج مباشرة
     const seat = sessionStorage.getItem(SEAT_KEY);
@@ -655,7 +677,7 @@
     const c = curOrg();
     if (!c || (c.kind === 'trial' && !localStorage.getItem(ORG_KEY + '_pick'))) {
       const pref = orgs.find(o => o.kind !== 'trial' && (o.rel === 'member' || o.rel === 'owner'))
-        || orgs.find(o => o.kind === 'trial') || orgs[0];
+        || orgs.find(o => o.rel === 'mutarabbi') || orgs.find(o => o.kind === 'trial') || orgs[0];
       setOrg(pref.id);
     } else setOrg(org);
   }
@@ -716,9 +738,9 @@
   }
   // سطر في «المزيد»: أين أنا، وزرّ التبديل
   function moreLine() {
-    const o = curOrg();
-    if (!o || (o.kind !== 'trial' && orgs.length < 2)) return '';
-    return `<div class="mq-more-org"><span>${o.kind === 'trial' ? '<b>مساحتك التجريبيّة</b>' : `أنت في <b>${esc(o.name)}</b>`}</span><button type="button" class="btn-2 btn-s" data-mq-org>${o.kind === 'trial' ? 'الانضمام · التحويل' : 'تبديل المنظومة'}</button></div>`;
+    const o = curOrg(), mine = o?.mine ? '<div class="mq-more-org"><span>أنت متربٍّ في هذه المنظومة أيضًا</span><button type="button" class="btn-2 btn-s" data-mq-mine>وِردي</button></div>' : '';
+    if (!o || (o.kind !== 'trial' && orgs.length < 2)) return mine;
+    return mine + `<div class="mq-more-org"><span>${o.kind === 'trial' ? '<b>مساحتك التجريبيّة</b>' : `أنت في <b>${esc(o.name)}</b>`}</span><button type="button" class="btn-2 btn-s" data-mq-org>${o.kind === 'trial' ? 'الانضمام · التحويل' : 'تبديل المنظومة'}</button></div>`;
   }
 
   // بطاقات المنظومات في «حسابي»
@@ -972,7 +994,8 @@
         <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
       <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
-  window.MurtaqaCloud = { orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
+  document.addEventListener('click', (e) => { if (e.target.closest?.('[data-mq-mine]')) { localStorage.setItem(AS_KEY, org); location.reload(); } });
+  window.MurtaqaCloud = { rpcOrg: (fn, body = {}) => rpc(fn, { o: org, ...body }), mine: () => readThrough('mine', () => rpc('murtaqa_mine', { o: org })), mineKeep: (d) => idb.set(ckey('mine'), d), uid: () => auth?.user?.id || '', orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
   addEventListener('DOMContentLoaded', async () => {
     if (!configured) {

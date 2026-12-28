@@ -61,3 +61,43 @@ html:not([data-page=hub]) #mq-orgbar.lone :is(.mq-lone-m,[data-o],[data-ox]){dis
 .mq-wv button{margin-top:.4rem;display:block}
 .mq-or{display:flex;align-items:center;gap:.7rem;margin:.9rem 0 .2rem;color:var(--ink-3);font-size:.8rem}
 .mq-or::before,.mq-or::after{content:"";flex:1;height:1px;background:var(--line)}
+/* صفحة المتربّي، وبطاقات محاسبة المتربّين عند المربّي (member.js) */
+#mine{max-width:680px;margin:0 auto;padding:calc(env(safe-area-inset-top) + .7rem) .8rem calc(env(safe-area-inset-bottom) + 2rem)}
+#mine .card{margin-bottom:.8rem}
+.mine-top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.9rem}
+.mine-top b{font-size:1.3rem;color:var(--brand)} .mine-top small{display:block;color:var(--ink-2);font-size:.78rem}
+.mine-acts{display:inline-flex;gap:.35rem;flex-wrap:wrap;justify-content:flex-end}
+.mine-hi h1{font-size:1.3rem;margin:0;line-height:1.5} .mine-hi p{margin:.1rem 0 .9rem;color:var(--ink-2);font-size:.9rem}
+.mine-meet{display:flex;flex-wrap:wrap;gap:.2rem .7rem;align-items:baseline} .mine-meet span{color:var(--ink-2);font-size:.88rem}
+.mine-ask{border-color:color-mix(in srgb,var(--gold) 45%,var(--line))} .mine-ask h3{margin:0 0 .3rem;font-size:1rem} .mine-ask p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mine-tip{font-size:.82rem;margin:.6rem 0 0;line-height:1.7} .mine-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.mine-send{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-top:.8rem}
+.mine-send button{min-height:46px;padding-inline:1.4rem} .mine-say{font-size:.82rem;color:var(--ink-2)} .mine-say.ok{color:var(--ok)} .mine-say.bad{color:var(--bad)}
+.mine-past,.mine-att,.mb-list{list-style:none;margin:0;padding:0}
+.mine-past li{display:grid;grid-template-columns:8.5rem 1fr 3rem;gap:.6rem;align-items:center;padding:.35rem 0;font-size:.86rem} .mine-past b{text-align:end;font-variant-numeric:tabular-nums}
+.mine-bar{height:.5rem;border-radius:1rem;background:var(--line);overflow:hidden} .mine-bar i{display:block;height:100%;background:var(--brand-3);border-radius:inherit}
+.mine-att{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.1rem 1.2rem} .mine-att li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.3rem 0;font-size:.86rem}
+.mine-foot{text-align:center;font-size:.8rem}
+table.wg th.now span{color:var(--brand-2);text-decoration:underline;text-underline-offset:3px}
+#mine .wday:disabled:not(.on){opacity:.38}
+.mb-list li{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .6rem;padding:.5rem 0;border-top:1px solid var(--line)} .mb-list li:first-child{border-top:0}
+.mb-list li>button:last-child{margin-inline-start:auto} .mb-list.wide li>button:first-child{margin:0;font-weight:700}
+.mb-thin{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;font-size:.88rem;padding-block:.6rem}
+.mb-ok{display:flex;gap:.6rem;align-items:flex-start;font-weight:500;line-height:1.7} .mb-ok input{width:1.25rem;height:1.25rem;flex:none;margin-top:.25rem}
+.mb-link{display:flex;flex-direction:column;gap:.45rem} .mb-url{overflow-wrap:anywhere;font-size:.8rem} .mb-btns{display:flex;gap:.5rem}
+.mb-ses{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .8rem;margin:0 0 .7rem}
+@media(max-width:720px){
+  #mine table.wg,#mine table.wg thead,#mine table.wg tbody{display:block}
+  #mine .wgrid .tw{border:0;overflow:visible}
+  #mine table.wg tr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;justify-items:center}
+  #mine table.wg tbody tr{padding:.45rem 0 .55rem;border-top:1px solid var(--line)}
+  #mine table.wg thead th:first-child{display:none}
+  #mine table.wg tbody th{grid-column:1/-1;justify-self:start;max-width:none;padding-bottom:.2rem}
+  #mine table.wg td[colspan]{grid-column:1/-1;justify-self:start}
+  #mine table.wg thead th.wd{min-width:0;font-size:.62rem}
+  #mine .wlbl{font-size:.9rem}
+  #mine table.wg tbody td:not([colspan]){width:100%;justify-self:stretch}
+  #mine .wday{width:100%;height:44px} #mine .wsc{min-height:42px}
+  #mine table.wg td[colspan]{width:100%} #mine .wscale,.modal .mb-grid .wscale{flex-wrap:nowrap} #mine .wsc,.modal .mb-grid .wsc{flex:1 1 auto;padding-inline:.35rem;white-space:nowrap}
+  .modal .mb-grid table.wg td[colspan]{width:100%}
+}
