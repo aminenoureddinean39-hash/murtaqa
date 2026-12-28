@@ -141,7 +141,7 @@
     if (on && !b) {
       b = document.createElement('div'); b.id = 'mq-offline';
       b.style.cssText = 'position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom) + 64px);margin:auto;width:max-content;max-width:92vw;z-index:96;background:#5B4A1E;color:#fff;padding:.45rem .9rem;border-radius:999px;font-size:.82rem;box-shadow:0 6px 18px rgba(0,0,0,.2)';
-      b.textContent = (why || 'لا اتّصال بالإنترنت') + ' — تُعرض آخر نسخة محفوظة على هذا الجهاز، والحفظ موقوف حتّى يعود الاتّصال.';
+      b.textContent = (why || 'لا اتّصال بالإنترنت') + '، وتُعرض آخر نسخة محفوظة على هذا الجهاز، والحفظ موقوف حتّى يعود الاتّصال.';
       document.body.appendChild(b);
     }
     if (!on && b) b.remove();
@@ -454,7 +454,7 @@
   const LOGO = `<img src="logos/murtaqa-mark.webp" alt="" width="104" height="104" style="display:block;margin:0 auto .4rem;object-fit:contain" onerror="this.remove()">`;
   function screen(inner) {
     const b = $('#boot'); b.classList.remove('hidden');
-    b.innerHTML = `<div class="mq-login">${LOGO}<div class="display" style="font-size:2.1rem;font-weight:700;color:var(--brand);line-height:1.2">مُرتقى</div>
+    b.innerHTML = `<div class="mq-login">${LOGO}<div class="display" style="font-size:var(--t6);font-weight:700;color:var(--brand);line-height:1.2">مُرتقى</div>
       <div class="muted" style="margin-bottom:1rem">منظومة العمل التربوي</div>${inner}</div>`;
     return b;
   }
@@ -497,7 +497,7 @@
         <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
         <div class="msg err hidden" data-err></div>
         <button type="submit" class="mq-go">${up ? 'إنشاء الحساب' : 'دخول'}</button>
-        ${up && invited() ? '' : up ? '<p class="muted" style="font-size:.8rem;margin:.2rem 0 0">تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، فارغةً وكلّ شيء فيها مفتوح. وإن دعتك منظومةٌ برابط أو رمز فانضمّ إليها من «حسابي».</p>'
+        ${up && invited() ? '' : up ? '<p class="muted" style="font-size:var(--t1);margin:.2rem 0 0">تدخل أوّلًا مساحةً تجريبيّة خاصّة بك، فارغةً وكلّ شيء فيها مفتوح. وإن دعتك منظومةٌ برابط أو رمز فانضمّ إليها من «حسابي».</p>'
              : '<button type="button" class="linkish" data-forgot>نسيت كلمة المرور؟</button>'}
       </form>
       <button type="button" class="btn-2 btn-s" data-mq-install style="margin-top:.8rem">تثبيت التطبيق على هذا الجهاز</button>
@@ -556,7 +556,7 @@
     const done = () => { try { localStorage.removeItem(CODE_KEY); } catch { /* لا شيء */ } };
     const b = screen(`<form class="card mq-form" novalidate data-code="${kind}"><h3 style="margin:0">${kind === 'recovery' ? 'كلمة مرور جديدة' : 'بقي تأكيد بريدك'}</h3>
       <div class="msg info">${kind === 'recovery' ? 'إن كان هذا البريد مسجّلًا فقد أرسلنا إليه رمزًا' : 'أرسلنا رمزًا إلى بريدك'}: <b dir="ltr" data-to></b><br>اكتبه هنا. وإن لم تجد الرسالة فابحث في «الرسائل غير المرغوب فيها».</div>
-      <label>الرمز<input name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required style="text-align:center;font-size:1.4rem;letter-spacing:.25em"></label>
+      <label>الرمز<input name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required style="text-align:center;font-size:var(--t5);letter-spacing:.25em"></label>
       <div class="msg err hidden" data-err></div><button type="submit" class="mq-go">تأكيد</button>
       <button type="button" class="linkish" data-resend>لم يصلني شيء: أرسل رمزًا جديدًا</button>
       <button type="button" class="linkish" data-back>رجوع إلى الدخول</button></form>`);
@@ -692,9 +692,9 @@
     const full = (await loadCollection('clubs').catch(() => [0])).length, at = full ? await db.doc('config/demo').get().then(s => s.exists ? s.data().v : '').catch(() => DEMO_V) : null;
     if ((full && at === DEMO_V) || $('#mq-orgbar')) return;
     const b = document.createElement('div'); b.id = 'mq-orgbar'; b.className = 'mq-orgbar trial';
-    b.innerHTML = full ? `<span><b>بيانات أحدث لمنظومة العرض</b> — شهر عمل كامل سجّلته كلّ الأدوار. تحلّ محلّ البيانات الخياليّة التي هنا.</span>
+    b.innerHTML = full ? `<span><b>بيانات أحدث لمنظومة العرض</b>: شهر عمل كامل سجّلته كلّ الأدوار. تحلّ محلّ البيانات الخياليّة التي هنا.</span>
       <span class="mq-orgbar-a"><button type="button" class="btn-s" data-fill>حدّث بيانات العرض</button></span>`
-      : `<span><b>منظومة تجريبيّة فارغة</b> — املأها بنوادٍ وأفواج ومتربّين وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
+      : `<span><b>منظومة تجريبيّة فارغة</b>: املأها بنوادٍ وأفواج ومتربّين وحصص وتقارير خياليّة لتجرّب عليها بحرّيّة.</span>
       <span class="mq-orgbar-a"><button type="button" class="btn-s" data-fill>املأها بالبيانات التجريبيّة</button></span>`;
     const btn = $('[data-fill]', b), t0 = btn.textContent;
     btn.onclick = async () => {
@@ -726,10 +726,10 @@
     // لا منظومة له غيرها: ربّما دخل ببريد غير المسجّل، فيُقال له ذلك صراحةً وفي كلّ صفحة، قبل أن يسجّل حصّة في غير مكانها
     const lone = orgs.every(x => x.kind === 'trial'), mail = auth?.user?.email;
     if (lone) b.classList.add('lone');
-    b.innerHTML = lone ? `<span><b>مساحتك التجريبيّة</b> — لا يصل ما تسجّله هنا إلى أيّ منظومة.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}
+    b.innerHTML = lone ? `<span><b>مساحتك التجريبيّة</b>: لا يصل ما تسجّله هنا إلى أيّ منظومة.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}
         <span class="mq-lone-m">${mail ? `دخلت بالبريد <b dir="ltr">${esc(mail)}</b>، وليس مضافًا إلى منظومة. ` : ''}إن كنت مسجّلًا من قبل فبياناتك سليمة: ادخل ببريدك الأوّل.</span></span>
        <span class="mq-orgbar-a"><button type="button" class="btn-s" data-other>الدخول ببريد آخر</button><button type="button" class="btn-2 btn-s" data-o>لديّ دعوة</button><button type="button" class="mq-x" data-ox aria-label="إخفاء هذا التنبيه" title="إخفاء">×</button></span>`
-      : `<span><b>مساحتك التجريبيّة</b> — كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
+      : `<span><b>مساحتك التجريبيّة</b>: كلّ شيء مفتوح لك، وما تضيفه هنا خاصّ بك لا يراه غيرك.${o.req === 'pending' ? ' <span class="tag">طلب تحويلها إلى منظومة قيد المراجعة</span>' : ''}</span>
        <span class="mq-orgbar-a"><button type="button" class="btn-2 btn-s" data-o>الانضمام إلى منظومة · التحويل</button><button type="button" class="mq-x" data-ox aria-label="إخفاء هذا التنبيه" title="إخفاء">×</button></span>`;
     $('[data-o]', b).onclick = accountSheet;
     const ot = $('[data-other]', b); if (ot) ot.onclick = async () => { ot.disabled = true; await signOut(); };
@@ -756,7 +756,7 @@
     el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">منظوماتي</h3><ul class="mq-orgs">${list}</ul>
         ${orgs.some(x => x.kind === 'trial') ? '' : '<button type="button" class="btn-2 btn-s" data-trial>افتح مساحة تجريبيّة خاصّة بي</button>'}
         <form data-join class="mq-row" style="margin-top:.6rem"><label style="flex:1">رمز دعوة إلى منظومة<input name="code" dir="ltr" autocomplete="off" maxlength="12" placeholder="مثل: H7BF2W4K"></label><button>انضمام</button></form>
-        <div class="muted" style="font-size:.8rem">أو افتح رابط الدعوة الذي أرسلته إليك إدارة المنظومة. وإن أضافت بريدك مسبقًا دخلتَها بصفتك مباشرة.</div></div>
+        <div class="muted" style="font-size:var(--t1)">أو افتح رابط الدعوة الذي أرسلته إليك إدارة المنظومة. وإن أضافت بريدك مسبقًا دخلتَها بصفتك مباشرة.</div></div>
       <div data-adm></div><div data-plat></div>`;
     el.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => switchOrg(b.dataset.sw));
     $('[data-trial]', el)?.addEventListener('click', async () => { try { switchOrg(await rpc('murtaqa_new_trial')); } catch (e) { note(e.message, 'err'); } });
@@ -792,16 +792,16 @@
     const link = location.origin + location.pathname + '?join=' + i.code;
     el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">إدارة «${esc(i.name)}»</h3>
       ${i.owner ? `<form data-ren class="mq-row"><label style="flex:1">اسم المنظومة<input name="nm" maxlength="120" value="${esc(i.name)}"></label><button class="btn-2">حفظ</button></form>` : ''}
-      <div style="margin:.5rem 0"><div class="muted" style="font-size:.85rem">رمز الدعوة — من أدخله أو فتح الرابط وصلك طلبه في «الصلاحيات» فتقبله وتسند إليه صفته:</div>
-        <div class="mq-row" style="align-items:center"><b dir="ltr" style="font-size:1.2rem;letter-spacing:.12em">${esc(i.code || '')}</b>
+      <div style="margin:.5rem 0"><div class="muted" style="font-size:var(--t2)">رمز الدعوة: من أدخله أو فتح الرابط وصلك طلبه في «الصلاحيات» فتقبله وتسند إليه صفته:</div>
+        <div class="mq-row" style="align-items:center"><b dir="ltr" style="font-size:var(--t4);letter-spacing:.12em">${esc(i.code || '')}</b>
         <button type="button" class="btn-s" data-cp>نسخ رابط الدعوة</button><button type="button" class="btn-2 btn-s" data-new>رمز جديد</button></div></div>
       <h4 style="margin:.8rem 0 .3rem">إضافة بريد مسبقًا</h4>
-      <p class="muted" style="font-size:.82rem;margin:0 0 .4rem">حين يدخل صاحب هذا البريد (بعد تأكيده) يجد نفسه في المنظومة بالصفة التي اخترتها، دون انتظار.</p>
+      <p class="muted" style="font-size:var(--t2);margin:0 0 .4rem">حين يدخل صاحب هذا البريد (بعد تأكيده) يجد نفسه في المنظومة بالصفة التي اخترتها، دون انتظار.</p>
       <form data-inv class="mq-row"><input name="mail" type="email" dir="ltr" required placeholder="name@example.com" style="flex:2">
         <select name="role" aria-label="الصفة" style="flex:1">${['mentor', ...Murtaqa.ROLE_ORDER.filter(r => r !== 'mentor')].map(k => `<option value="${k}">${esc(roleT(k))}</option>`).join('')}</select>
-        <select name="club" aria-label="النادي" style="flex:1"><option value="">— اختر ناديه —</option>${o.id === org ? Murtaqa.liveClubs().map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') : ''}</select>
-        <select name="circle" aria-label="الحلقة" style="flex:1" hidden><option value="">— اختر حلقته —</option>${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.teacher ? ' — ' + esc(c.teacher) : ''}</option>`).join('')}</select><button>إضافة</button></form>
-      <p class="muted" data-hint style="font-size:.8rem;margin:.3rem 0"></p>
+        <select name="club" aria-label="النادي" style="flex:1"><option value="">اختر ناديه</option>${o.id === org ? Murtaqa.liveClubs().map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') : ''}</select>
+        <select name="circle" aria-label="الحلقة" style="flex:1" hidden><option value="">اختر حلقته</option>${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.teacher ? ' · ' + esc(c.teacher) : ''}</option>`).join('')}</select><button>إضافة</button></form>
+      <p class="muted" data-hint style="font-size:var(--t1);margin:.3rem 0"></p>
       <ul class="mq-orgs">${(i.invites || []).map(v => `<li><button type="button" class="btn-2 btn-s" data-rm="${esc(v.email)}">إلغاء</button>
         <span dir="ltr">${esc(v.email)}</span> <span class="muted">· ${v.data?.seat ? 'مقعد مربٍّ في فوجه' : esc(roleT(v.data?.role) + (v.data?.club_id ? ' في ' + Murtaqa.clubName(v.data.club_id) : needClub(v.data?.role) ? ' (بلا نادٍ: ألغِه وأضفه من جديد)' : ''))} · لم يدخل بعد</span></li>`).join('')}</ul></div>`;
     $('[data-cp]', el).onclick = async () => { try { await navigator.clipboard.writeText(link); note('نُسخ الرابط: ' + link); } catch { prompt('انسخ الرابط:', link); } };
@@ -828,9 +828,9 @@
     const rs = await rpc('murtaqa_org_requests');
     if (!rs?.length) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="card"><h3 style="margin:0 0 .4rem">طلبات منظومات جديدة</h3>
-      <p class="muted" style="font-size:.82rem;margin:0 0 .4rem">بموافقتك تصير المساحة التجريبيّة منظومةً مستقلّة يديرها صاحبها؛ ولا تطّلع أنت على بياناتها.</p>
-      ${rs.map(r => `<div class="mq-req"><b>${esc(r.name)}</b><div class="muted" style="font-size:.82rem">${esc(r.by)} <span dir="ltr">${esc(r.email || '')}</span> · ${r.docs} سجلًّا</div>
-        ${r.note ? `<div style="font-size:.85rem;margin:.2rem 0">${esc(r.note)}</div>` : ''}
+      <p class="muted" style="font-size:var(--t2);margin:0 0 .4rem">بموافقتك تصير المساحة التجريبيّة منظومةً مستقلّة يديرها صاحبها؛ ولا تطّلع أنت على بياناتها.</p>
+      ${rs.map(r => `<div class="mq-req"><b>${esc(r.name)}</b><div class="muted" style="font-size:var(--t2)">${esc(r.by)} <span dir="ltr">${esc(r.email || '')}</span> · ${r.docs} سجلًّا</div>
+        ${r.note ? `<div style="font-size:var(--t2);margin:.2rem 0">${esc(r.note)}</div>` : ''}
         <button type="button" class="btn-s" data-ok="${esc(r.id)}">موافقة</button> <button type="button" class="btn-2 btn-s" data-no="${esc(r.id)}">اعتذار</button></div>`).join('')}</div>`;
     el.querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = async () => {
       try { await rpc('murtaqa_decide_org', { o: b.dataset.ok || b.dataset.no, ok: !!b.dataset.ok }); note(b.dataset.ok ? 'وُوفق على المنظومة' : 'سُجّل الاعتذار'); platformCard(el); }
@@ -991,8 +991,8 @@
         ${u.provider === 'claude' && u.month.req ? `<tr><td>المتوقّع إلى آخر الشهر</td><td class="muted">على وتيرة الأيّام الماضية</td><td dir="ltr" style="text-align:end">≈ ${usd(est)}</td></tr>` : ''}</tbody></table></div>
       ${u.provider === 'claude' && u.budget >= 0 ? `<div style="margin:.6rem 0 .2rem">الميزانية الشهرية: <b dir="ltr">${usd(u.budget)}</b> · صُرف منها <b dir="ltr">${usd(u.month.usd)}</b>
         <div style="height:.45rem;border-radius:1rem;background:var(--line,#ddd);overflow:hidden;margin-top:.3rem"><div style="height:100%;width:${Math.min(100, Math.round(u.month.usd / (u.budget || 1) * 100))}%;background:var(--brand-2,#2a7)"></div></div>
-        <div class="muted" style="font-size:.78rem;margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
-      <p class="muted" style="margin:.5rem 0 0;font-size:.8rem">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
+        <div class="muted" style="font-size:var(--t1);margin-top:.25rem">إذا بلغها توقّف الصرف حتى أوّل الشهر، وأجاب المساعد بالخدمة المجّانية إن وُضع مفتاحها.</div></div>` : ''}
+      <p class="muted" style="margin:.5rem 0 0;font-size:var(--t1)">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-mq-mine]')) { localStorage.setItem(AS_KEY, org); location.reload(); } });
   window.MurtaqaCloud = { rpcOrg: (fn, body = {}) => rpc(fn, { o: org, ...body }), mine: () => readThrough('mine', () => rpc('murtaqa_mine', { o: org })), mineKeep: (d) => idb.set(ckey('mine'), d), uid: () => auth?.user?.id || '', orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };

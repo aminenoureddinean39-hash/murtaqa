@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>حول مُرتقى — منظومة العمل التربوي مع الجيل</title>
+<title>حول مُرتقى · منظومة العمل التربوي مع الجيل</title>
 <meta name="description" content="مُرتقى منظومةٌ واحدة لمتابعة الأفواج التربوية وحلقات التحفيظ وتكوين المربّين والعمل العام والمحاضن والمخيّمات: حضورٌ وتقارير وصلاحيات، تعمل على الهاتف والحاسوب.">
 <meta name="theme-color" content="#352B5E">
 <link rel="icon" href="logos/murtaqa-mark.webp">
@@ -19,7 +19,7 @@ a{color:var(--brand)}img{max-width:100%;display:block}
 /* زخرفة: نجمة ثمانية خفيفة */
 .pat{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23B8862B' stroke-opacity='.13' stroke-width='1'%3E%3Cpath d='M44 14l9 21 21 9-21 9-9 21-9-21-21-9 21-9z'/%3E%3Crect x='23' y='23' width='42' height='42' transform='rotate(45 44 44)'/%3E%3C/g%3E%3C/svg%3E")}
 /* الرأس */
-.top{position:sticky;top:0;z-index:20;background:rgba(251,248,241,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:20;background:#FBF8F1;border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;gap:.7rem;height:60px}
 .top img{width:38px;height:38px;border-radius:10px;background:#fff;border:1px solid var(--line);object-fit:contain}
 .top b{font-family:Markazi,serif;font-size:1.45rem;color:var(--brand)}
@@ -42,7 +42,6 @@ a{color:var(--brand)}img{max-width:100%;display:block}
 /* الأقسام */
 section{padding:3.4rem 0}
 .kick{display:inline-flex;align-items:center;gap:.5rem;color:var(--gold);font-size:.9rem;font-weight:700}
-.kick::before{content:"";width:26px;height:1.5px;background:var(--gold)}
 h2{font-size:clamp(1.65rem,4.2vw,2.3rem);color:var(--brand);margin:.2rem 0 .7rem}
 .lead{color:var(--mute);max-width:40rem;font-size:1.04rem}
 .center{text-align:center}.center .lead{margin-inline:auto}
@@ -70,9 +69,9 @@ h2{font-size:clamp(1.65rem,4.2vw,2.3rem);color:var(--brand);margin:.2rem 0 .7rem
 .step h3{margin:.3rem 0 .3rem;color:var(--brand);font-size:1.35rem}
 .step p{margin:0;color:var(--mute);font-size:.95rem}
 /* بطاقات القيم */
-.vals{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:1rem;margin-top:1.6rem}
-.val{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.2rem}
-.val i{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:rgba(184,134,43,.12);color:var(--gold);margin-bottom:.6rem}
+.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:0 3.5rem;margin-top:1.4rem;text-align:start}
+.val{display:grid;grid-template-columns:auto 1fr;column-gap:1rem;padding:1.15rem 0;border-top:1px solid var(--line)}
+.val i{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:rgba(184,134,43,.12);color:var(--gold);grid-row:1/3}
 .val i svg{width:22px;height:22px}
 .val h3{margin:0 0 .2rem;font-size:1.25rem;color:var(--brand)}
 .val p{margin:0;color:var(--mute);font-size:.94rem}
@@ -152,14 +151,12 @@ footer a{margin:0 .5rem}
 </div></div>
 
 <section id="video" class="vid"><div class="wrap center">
-  <span class="kick">الفيديو التعريفي</span>
   <h2>مُرتقى في دقيقةٍ وربع</h2>
   <video id="introVid" src="about/murtaqa-intro.mp4" controls playsinline preload="metadata" poster="about/hub.webp"></video>
   <p class="note">بصوتٍ وصورة: ما مُرتقى، وكيف يعمل المربّي والنادي والإدارة فيه. سُجّل قبل آخر تحديث، فقد تختلف بعض شاشاته وأسمائه عمّا تراه اليوم.</p>
 </div></section>
 
 <section id="what"><div class="wrap center reveal">
-  <span class="kick">ما مُرتقى</span>
   <h2>مكانٌ واحد يجتمع فيه العمل التربويّ كلّه</h2>
   <p class="lead">كثيرًا ما تتفرّق متابعة الناشئة بين دفاتر ورقيّة ومجموعات محادثة وجداول متناثرة، فيضيع الأثر وتتكرّر الجهود. مُرتقى يجمع ذلك في منظومةٍ واحدة: يسجّل المربّي حصّته في دقائق، ويرى المسؤول صورة ناديه في لمحة، وتقرأ الإدارة الأرقام شهرًا بشهر، دون أن يطّلع أحدٌ على ما ليس من شأنه.</p>
   <div class="mods">
@@ -174,7 +171,6 @@ footer a{margin:0 .5rem}
 
 <section class="alt"><div class="wrap feat reveal">
   <div>
-    <span class="kick">الواجهة</span>
     <h2>كلّ مشروعٍ ببابه، وكلّ بابٍ بأرقامه</h2>
     <p class="lead">تفتح التطبيق فتجد المشاريع الستّة أمامك، وتحت كلّ مشروعٍ خلاصته: عدد الأفواج والمتربّين، والحلقات والطلبة، والمتكوّنين واللقاءات.</p>
     <ul><li>ما يقع في صلاحيتك مفتوح، وما سواه يظهر مغلقًا بوضوح.</li><li>بحثٌ سريع في كلّ المنظومة من أعلى الشاشة.</li><li>يعمل على الهاتف والحاسوب، ويُثبَّت كتطبيقٍ مستقلّ.</li></ul>
@@ -194,7 +190,6 @@ footer a{margin:0 .5rem}
 
 <section class="alt"><div class="wrap feat reveal">
   <div>
-    <span class="kick">صفحة الفوج</span>
     <h2>الفوج كلّه في صفحةٍ واحدة</h2>
     <p class="lead">المتربّون ببياناتهم، والحصص بتواريخها، والشهر التربويّ، والمحاور المطروقة، والطاقم المسؤول. وتسجيل الحصّة يأخذ دقيقة: حضورٌ وغياب، ووِرد، ومادّة، وكلمة توجيهيّة.</p>
     <ul><li>تقريرٌ شهريّ جاهز للطباعة والمشاركة.</li><li>بطاقات للمتربّين برموزٍ خاصّة بكلّ واحد.</li><li>تنبيهٌ تلقائيّ إذا غاب متربٍّ حصّتين متتاليتين.</li></ul>
@@ -214,7 +209,6 @@ footer a{margin:0 .5rem}
 
 <section class="alt"><div class="wrap feat reveal">
   <div>
-    <span class="kick">اللوحة</span>
     <h2>صورة العمل في لمحة</h2>
     <p class="lead">الأفواج والمتربّون النشطون، والحصص المسجّلة، ونسبة الحضور العامّة، ومن يحتاجون متابعة، والمواعيد القادمة. أرقامٌ تُبنى من التسجيل اليوميّ نفسه، فلا تُجمع يدويًّا ولا تتأخّر.</p>
     <ul><li>رسومٌ بيانيّة للحضور والأثر عبر الأشهر.</li><li>مهامّ تُسنَد وتُتابَع حتى تُنجَز.</li><li>استمارة نزولٍ ميدانيّ لمتابعة الأفواج وتقييمها.</li></ul>
@@ -234,7 +228,6 @@ footer a{margin:0 .5rem}
 
 <section class="alt"><div class="wrap feat reveal">
   <div>
-    <span class="kick">المكتبة والتحضير</span>
     <h2>المنهج بين يدي المربّي</h2>
     <p class="lead">مقرّرات المشاريع على ترتيب خططها: المرحلة ثمّ الوحدة ثمّ اللقاء، وبطاقات تحضيرٍ تُكتب وتُشارك، وبحثٌ في المكتبة كلّها.</p>
     <ul><li>تحضيرٌ واحد يُعاد استعماله في كلّ الأفواج.</li><li>المادّة تُربط بالحصّة فتظهر في التقرير.</li></ul>
@@ -243,7 +236,6 @@ footer a{margin:0 .5rem}
 </div></section>
 
 <section><div class="wrap center reveal">
-  <span class="kick">كيف تبدأ</span>
   <h2>ثلاث خطواتٍ لا غير</h2>
   <div class="steps">
     <div class="step"><h3>افتح حسابك</h3><p>بحساب Google، أو ببريدك وكلمة مرور. وتدخل أوّلًا مساحةً تجريبيّة خاصّة بك، كلّ شيءٍ فيها مفتوحٌ وفارغ، تجرّب فيها ما شئت دون أن تمسّ عمل أحد.</p></div>
@@ -253,7 +245,6 @@ footer a{margin:0 .5rem}
 </div></section>
 
 <section class="alt"><div class="wrap center reveal">
-  <span class="kick">ما يميّزه</span>
   <h2>صُمّم للعمل الحقيقيّ في الميدان</h2>
   <div class="vals">
     <div class="val"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></i><h3>كلٌّ يرى ما يعنيه</h3><p>سلّمٌ واضح للصفات: المتربّي في صفحته، ومساعد المربّي فالمربّي في فوجهما، ثمّ متابع النادي ورئيسه في ناديهما، ثمّ المتابع المركزي فالإدارة.</p></div>
@@ -267,7 +258,6 @@ footer a{margin:0 .5rem}
 
 <section><div class="wrap feat reveal">
   <div>
-    <span class="kick">الوضع الليليّ</span>
     <h2>مريحٌ في لقاءات المساء</h2>
     <p class="lead">بلمسةٍ واحدة تتحوّل الألوان إلى وضعٍ ليليّ هادئ يحفظ الهويّة ويريح العين، ويتذكّره التطبيق في المرّة القادمة.</p>
   </div>

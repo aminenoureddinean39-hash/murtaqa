@@ -172,7 +172,7 @@
           const key = 'g|' + normGroup(gt) + '|' + normClub(ct);
           const cs = from.filter(g => normGroup(g.name) === normGroup(gt) && (!ct || normClub(M.clubName(g.club_id)) === normClub(ct)));
           if (cs.length === 1) gid = cs[0].id;
-          else { need.set(key, { key, label: gt + (ct ? ' — ' + ct : ''), many: cs.length > 1, opts: cs.length > 1 ? cs : from }); gid = D.pick[key] || null; if (gid === 'skip') { x.skip = 1; gid = null; } }
+          else { need.set(key, { key, label: gt + (ct ? ' · ' + ct : ''), many: cs.length > 1, opts: cs.length > 1 ? cs : from }); gid = D.pick[key] || null; if (gid === 'skip') { x.skip = 1; gid = null; } }
         } else gid = D.group || null;
         if (gid && !from.some(g => g.id === gid)) gid = null;
         x.gid = gid;
@@ -239,7 +239,7 @@
   const cnt = (kind, n) => kind === 'members' ? M.memCount(n) : kind === 'students' ? M.countAr(n, 'طالب واحد', 'طالبان', 'طلبة', 'طالبًا') : kind === 'circles' ? M.countAr(n, 'حلقة واحدة', 'حلقتان', 'حلقات', 'حلقة') : M.countAr(n, 'فوج واحد', 'فوجان', 'أفواج', 'فوجًا');
   const drafts = {};   // ما لُصق ولم يُحفظ يبقى إن أُغلقت النافذة خطأً
   const opts = (list, cur, first) => `<option value="">${esc(first)}</option>` + list.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
-  const gOpts = (list) => list.map(g => ({ v: g.id, t: g.club_id ? `${g.name} — ${M.clubName(g.club_id)}` : g.name }));
+  const gOpts = (list) => list.map(g => ({ v: g.id, t: g.club_id ? `${g.name} · ${M.clubName(g.club_id)}` : g.name }));
   const SAMPLE = { members: ['الاسم الكامل', 'الفوج', 'النادي', 'تاريخ الميلاد', 'المستوى الدراسي', 'اسم الوليّ', 'هاتف الوليّ'],
     groups: ['الفوج', 'النادي', 'المستوى', 'يوم اللقاء', 'الساعة', 'المكان', 'المربّي'],
     students: ['الاسم الكامل', 'الحلقة', 'تاريخ الميلاد', 'هاتف الوليّ', 'المحفوظ عند الالتحاق'], circles: ['الحلقة', 'النادي', 'المعلّم', 'الرواية', 'الأيّام', 'التوقيت', 'المكان'] };
@@ -259,10 +259,10 @@
           <textarea id="f_text" name="text" style="min-height:11rem" placeholder="${P ? 'انسخ الأعمدة من Excel، أو اكتب اسمًا في كلّ سطر' : kind === 'circles' ? 'انسخ الأعمدة من Excel، أو اكتب حلقة في كلّ سطر' : 'انسخ الأعمدة من Excel، أو اكتب فوجًا في كلّ سطر'}">${esc(d.text)}</textarea></div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:-.2rem 0 .8rem"><label class="btn-2 btn-s" style="cursor:pointer">${icon('clip')} ملفّ CSV<input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-file hidden></label>
           <button type="button" class="btn-link" data-tpl>تنزيل نموذج فارغ</button></div>
-        ${P ? `<div class="field"><label for="f_group">إن لم ${qur(kind) ? 'تكن' : 'يكن'} ${one} ${W}${qur(kind) ? '' : 'ًا'} في القائمة، فالأسماء كلّها في</label><select id="f_group" name="group">${opts(gOpts(parents(kind)), d.group, `— ${one} ${W} في القائمة —`)}</select></div>`
-          : `<div class="row"><div class="field"><label for="f_club">النادي إن لم يُكتب</label><select id="f_club" name="club">${opts(usableClubs(kind).map(c => ({ v: c.id, t: c.name })), d.club, '— مكتوب في القائمة —')}</select></div>
-            ${kind === 'circles' ? '' : `<div class="field"><label for="f_level">المستوى إن لم يُكتب</label><select id="f_level" name="level">${opts(LEVELS.map(x => ({ v: x, t: x })), d.level, '— مكتوب في القائمة —')}</select></div>`}</div>`}
-        <p class="muted" style="font-size:.82rem;margin:0">الأعمدة بأيّ ترتيب، وسطر العناوين يُعرف وحده. وسترى كلّ شيء قبل أن يُحفظ.</p>`,
+        ${P ? `<div class="field"><label for="f_group">إن لم ${qur(kind) ? 'تكن' : 'يكن'} ${one} ${W}${qur(kind) ? '' : 'ًا'} في القائمة، فالأسماء كلّها في</label><select id="f_group" name="group">${opts(gOpts(parents(kind)), d.group, `${one} ${W} في القائمة`)}</select></div>`
+          : `<div class="row"><div class="field"><label for="f_club">النادي إن لم يُكتب</label><select id="f_club" name="club">${opts(usableClubs(kind).map(c => ({ v: c.id, t: c.name })), d.club, 'مكتوب في القائمة')}</select></div>
+            ${kind === 'circles' ? '' : `<div class="field"><label for="f_level">المستوى إن لم يُكتب</label><select id="f_level" name="level">${opts(LEVELS.map(x => ({ v: x, t: x })), d.level, 'مكتوب في القائمة')}</select></div>`}</div>`}
+        <p class="muted" style="font-size:var(--t2);margin:0">الأعمدة بأيّ ترتيب، وسطر العناوين يُعرف وحده. وسترى كلّ شيء قبل أن يُحفظ.</p>`,
       onOpen: (b) => {
         const keep = () => Object.assign(d, M.vals(b));
         b.addEventListener('input', keep); b.addEventListener('change', keep);
@@ -297,14 +297,14 @@
         ${hid ? '<div class="msg">الهواتف والعناوين وتواريخ الميلاد لن تُحفظ: يكتبها ' + (Q ? 'معلّم الحلقة' : 'مربّي الفوج') + ' أو رئيس النادي أو الإدارة.</div>' : ''}
         ${R.need.length ? `<div class="card flat" style="margin-bottom:.8rem"><h3 style="margin-top:0">${P ? (Q ? 'حلقات' : 'أفواج') + ' لم يعرفها التطبيق' : 'نوادٍ لم يعرفها التطبيق'}</h3>
           ${R.need.map(n => `<div class="field"><label>«${esc(n.label)}»${n.many ? ' <span class="muted">في أكثر من نادٍ</span>' : ''}</label><select data-need="${esc(n.key)}">
-            ${opts([...(n.club ? n.opts.map(c => ({ v: c.id, t: c.name })) : gOpts(n.opts)), ...(n.club && M.canEditClubs() ? [{ v: 'new', t: '+ أنشئ ناديًا بهذا الاسم' }] : []), { v: 'skip', t: 'اتركه ولا تُدخله' }], D.pick[n.key], '— اختر —')}</select></div>`).join('')}</div>` : ''}
+            ${opts([...(n.club ? n.opts.map(c => ({ v: c.id, t: c.name })) : gOpts(n.opts)), ...(n.club && M.canEditClubs() ? [{ v: 'new', t: '+ أنشئ ناديًا بهذا الاسم' }] : []), { v: 'skip', t: 'اتركه ولا تُدخله' }], D.pick[n.key], 'اختر')}</select></div>`).join('')}</div>` : ''}
         <details ${D.map.includes(nm) && D.map.filter(k => k === '-').length < 2 ? '' : 'open'} style="margin-bottom:.8rem"><summary>الأعمدة كما فهمها التطبيق</summary>
           <div class="grid g3" style="margin-top:.6rem">${D.map.map((k, i) => `<div class="field"><label>${esc(D.rows[D.head ? 1 : 0]?.[i] || D.rows[0][i] || 'عمود ' + (i + 1))}</label>
-            <select data-col="${i}">${opts(F[kind].map(f => ({ v: f.k, t: f.t })), k, '— لا تُدخله —')}</select></div>`).join('')}</div>
-          <label style="display:flex;gap:.5rem;align-items:center;font-size:.86rem"><input type="checkbox" data-head style="width:auto" ${D.head ? 'checked' : ''}> السطر الأوّل عناوين</label></details>
+            <select data-col="${i}">${opts(F[kind].map(f => ({ v: f.k, t: f.t })), k, 'لا تُدخله')}</select></div>`).join('')}</div>
+          <label style="display:flex;gap:.5rem;align-items:center;font-size:var(--t2)"><input type="checkbox" data-head style="width:auto" ${D.head ? 'checked' : ''}> السطر الأوّل عناوين</label></details>
         <div class="tw"><table class="lite"><thead><tr><th></th><th>${P ? 'الاسم' : par}</th><th>${P ? par : 'النادي'}</th><th>البيانات</th><th>الحال</th></tr></thead><tbody>
           ${shown.map(x => `<tr${x.bad || x.off ? ' style="opacity:.65"' : ''}><td><input type="checkbox" style="width:auto" data-row="${x.i}" aria-label="إدخال ${esc(x.title)}" ${x.bad ? 'disabled' : x.off ? '' : 'checked'}></td>
-            <td><b>${esc(x.title || '—')}</b></td><td>${esc(where(x))}</td><td class="muted" style="font-size:.8rem">${esc(facts(x)) || '—'}</td>
+            <td><b>${esc(x.title || '—')}</b></td><td>${esc(where(x))}</td><td class="muted" style="font-size:var(--t1)">${esc(facts(x)) || '—'}</td>
             <td>${x.bad ? `<span class="tag bad">${esc(x.bad)}</span>` : x.warn.length ? `<span class="tag warn">${esc(x.warn.join('، '))}</span>` : '<span class="tag ok">جاهز</span>'}</td></tr>`).join('')}</tbody></table></div>
         ${shown.length < R.rows.length ? `<button type="button" class="btn-link" data-all>عرض الكلّ (${R.rows.length})</button>` : ''}`;
       $$('[data-need]', b).forEach(s => s.onchange = () => { D.pick[s.dataset.need] = s.value; draw(b); });
@@ -355,7 +355,7 @@
     modal({ title: 'تمّ الحفظ', body: `<p style="margin-top:0">أُضيف <b>${cnt(kind, n)}</b>${made.staff ? `، ومعها أسماء ${made.staff.length} من المربّين` : ''}${made.clubs ? `، و${made.clubs.length === 1 ? 'نادٍ جديد' : made.clubs.length + ' نوادٍ جديدة'}` : ''}.</p>
         ${kind === 'groups' ? '<p>والخطوة التالية: أدخل المتربّين، ثمّ اكتب بريد كلّ مربٍّ في «الطاقم» ليُربط بفوجه.</p>' : ''}
         ${kind === 'circles' ? '<p>والخطوة التالية: أدخل الطلبة، ثمّ أسند كلّ حلقة إلى حساب معلّمها من «الصلاحيات».</p>' : ''}
-        ${can ? '<p class="muted" style="margin-bottom:0;font-size:.84rem">إن أخطأت القائمة فتراجع الآن: يُحذف ما أُضيف في هذه الدفعة وحدها.</p>' : ''}`,
+        ${can ? '<p class="muted" style="margin-bottom:0;font-size:var(--t2)">إن أخطأت القائمة فتراجع الآن: يُحذف ما أُضيف في هذه الدفعة وحدها.</p>' : ''}`,
       actions: [...(kind === 'circles' ? [{ label: 'إدخال الطلبة', run: async () => { setTimeout(() => open('students')); } }] : []),
         ...(kind === 'groups' ? [{ label: 'إدخال المتربّين', run: async () => { setTimeout(() => open('members')); } }] : []),
         ...(can ? [{ label: 'تراجع عن الدفعة', cls: 'btn-danger', run: async () => {

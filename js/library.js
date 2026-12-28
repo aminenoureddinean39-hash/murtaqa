@@ -38,29 +38,29 @@
   // أدوات الآية: كتبٌ يُفتح كلٌّ منها على الآية نفسها (روابط فقط، لا يُنسخ من نصوصها شيء)
   const AYAH_TOOLS = [
     { g: 'تفاسير المالكية', tafsir: true, items: [
-      { k: 'qurtubi', t: 'الجامع لأحكام القرآن — القرطبي' }, { k: 'ibn-atiyah', t: 'المحرّر الوجيز — ابن عطيّة' },
-      { k: 'altasheel', t: 'التسهيل لعلوم التنزيل — ابن جُزَيّ' }, { k: 'althaalabi', t: 'الجواهر الحسان — الثعالبي الجزائري' },
-      { k: 'ibn-aashoor', t: 'التحرير والتنوير — ابن عاشور' }, { k: 'zimneen', t: 'تفسير ابن أبي زمنين' },
-      { k: 'makki', t: 'الهداية إلى بلوغ النهاية — مكّي بن أبي طالب' }] },
+      { k: 'qurtubi', t: 'الجامع لأحكام القرآن · القرطبي' }, { k: 'ibn-atiyah', t: 'المحرّر الوجيز · ابن عطيّة' },
+      { k: 'altasheel', t: 'التسهيل لعلوم التنزيل · ابن جُزَيّ' }, { k: 'althaalabi', t: 'الجواهر الحسان · الثعالبي الجزائري' },
+      { k: 'ibn-aashoor', t: 'التحرير والتنوير · ابن عاشور' }, { k: 'zimneen', t: 'تفسير ابن أبي زمنين' },
+      { k: 'makki', t: 'الهداية إلى بلوغ النهاية · مكّي بن أبي طالب' }] },
     { g: 'تفاسير ميسّرة', tafsir: true, items: [
       { k: 'muyassar', t: 'التفسير الميسّر' }, { k: 'mukhtasar', t: 'المختصر في التفسير' }, { k: 'saadi', t: 'تفسير السعدي' },
-      { k: 'aysar-altafasir', t: 'أيسر التفاسير — أبو بكر الجزائري' }, { k: 'jalalayn', t: 'تفسير الجلالين' },
+      { k: 'aysar-altafasir', t: 'أيسر التفاسير · أبو بكر الجزائري' }, { k: 'jalalayn', t: 'تفسير الجلالين' },
       { k: 'tadabbur-wa-amal', t: 'القرآن تدبّر وعمل' }] },
     { g: 'أمّهات التفسير', tafsir: true, items: [
-      { k: 'tabari', t: 'جامع البيان — الطبري' }, { k: 'ibn-katheer', t: 'تفسير ابن كثير' }, { k: 'baghawi', t: 'معالم التنزيل — البغوي' }] },
-    { g: 'أحكام القرآن', items: [{ k: 'ahkam-ibn-alarabee', t: 'أحكام القرآن — ابن العربي المالكي' }] },
+      { k: 'tabari', t: 'جامع البيان · الطبري' }, { k: 'ibn-katheer', t: 'تفسير ابن كثير' }, { k: 'baghawi', t: 'معالم التنزيل · البغوي' }] },
+    { g: 'أحكام القرآن', items: [{ k: 'ahkam-ibn-alarabee', t: 'أحكام القرآن · ابن العربي المالكي' }] },
     { g: 'الغريب والمعاني', items: [
       { k: 'siraaj-ghareeb', t: 'السراج في بيان غريب القرآن' }, { k: 'almuyassar-ghareeb', t: 'الميسّر في غريب القرآن' },
-      { k: 'ghareeb-ibn-qutaybah', t: 'تفسير غريب القرآن — ابن قتيبة' }] },
-    { g: 'أسباب النزول', items: [{ k: 'wahidi-asbab', t: 'أسباب النزول — الواحدي' }] },
+      { k: 'ghareeb-ibn-qutaybah', t: 'تفسير غريب القرآن · ابن قتيبة' }] },
+    { g: 'أسباب النزول', items: [{ k: 'wahidi-asbab', t: 'أسباب النزول · الواحدي' }] },
     { g: 'الإعراب', items: [
-      { k: 'aliraab-almuyassar', t: 'الإعراب الميسّر' }, { k: 'iraab-daas', t: 'إعراب القرآن — الدعّاس' },
+      { k: 'aliraab-almuyassar', t: 'الإعراب الميسّر' }, { k: 'iraab-daas', t: 'إعراب القرآن · الدعّاس' },
       { k: 'aljadwal', t: 'الجدول في إعراب القرآن' }] },
     { g: 'القراءات', items: [
-      { k: 'm-sahabah', t: 'القراءات العشر من الشاطبية والدرّة' }, { k: 'tahbeer-altayseer', t: 'تحبير التيسير — ابن الجزري' }] },
+      { k: 'm-sahabah', t: 'القراءات العشر من الشاطبية والدرّة' }, { k: 'tahbeer-altayseer', t: 'تحبير التيسير · ابن الجزري' }] },
     { g: 'المصحف', items: [
       { k: 'm-warsh-text', t: 'رواية ورش عن نافع' }, { k: 'm-warsh', t: 'رواية ورش (صفحة المصحف)' },
-      { k: 'm-t-warsh-alazraq', t: 'مصحف التجويد — ورش' }, { k: 'm-madinah-text', t: 'رواية حفص عن عاصم' }] }
+      { k: 'm-t-warsh-alazraq', t: 'مصحف التجويد · ورش' }, { k: 'm-madinah-text', t: 'رواية حفص عن عاصم' }] }
   ];
   const TAFASIR = AYAH_TOOLS.filter(g => g.tafsir).flatMap(g => g.items);
   const TKEY = 'mq-tafsir';
@@ -310,7 +310,7 @@
   const AI_T = { ...Object.fromEntries(AI_MODES.map(m => [m.k, m.t])), prep: 'بطاقة تحضير', tafsir: 'بيان الآية', athar: 'أسئلة قياس الأثر' };
   const LEVELS = ['بنيان', 'رواسي', 'رسوخ'];
   function packPassages(ps) {
-    return ps.map((p, i) => `[${i + 1}] (${p.kind === 'lesson' ? 'مقرّر' : 'تحضير'}: ${p.title || '—'} — ${p.where} — ${p.field})\n${String(p.text).slice(0, 2200)}`).join('\n\n');
+    return ps.map((p, i) => `[${i + 1}] (${p.kind === 'lesson' ? 'مقرّر' : 'تحضير'}: ${p.title || '—'} · ${p.where} · ${p.field})\n${String(p.text).slice(0, 2200)}`).join('\n\n');
   }
   // حقول الطلب بأسمائها (تُبنى بالترتيب نفسه في دالّة الخادم)
   const AI_FIELDS = [['q', 'السؤال'], ['title', 'الموضوع'], ['module_name', 'المشروع'], ['audience', 'الفئة'], ['level', 'المستوى'], ['duration', 'المدّة'],
@@ -437,7 +437,7 @@
       <header><div><span class="ai-tag">${icon('star')} ${esc(AI_T[mode] || 'جواب')}</span>${DEPTH_MODES.includes(mode) ? ` <span class="ai-depth ${r.web ? 'deep' : ''}">${r.web ? 'محقّق' : 'سريع'}</span>` : ''}${title ? `<h3>${esc(title)}</h3>` : ''}</div>
         <div class="ai-acts">${r.deepen ? `<button type="button" class="btn-2 btn-s" data-deepen>${icon('book')} حقّقه من كتب أهل العلم</button>` : ''}<button type="button" class="btn-2 btn-s" data-copy-ans>${icon('copy')} نسخ</button></div></header>
       <div class="ans">${renderAnswer(r.text, ps)}</div>
-      <footer class="ai-foot">${icon('info')} ${r.web ? 'جوابٌ محقَّق موثَّقٌ من كتب أهل العلم، بمصادره في مواضعها' : 'جوابٌ فوريّ سريع'} — راجعه وتحقّق من نصوصه قبل اعتماده.${r.left != null ? ` <span class="muted">(بقي لك اليوم ${esc(r.left)})</span>` : ''}</footer>
+      <footer class="ai-foot">${icon('info')} ${r.web ? 'جوابٌ محقَّق موثَّقٌ من كتب أهل العلم، بمصادره في مواضعها' : 'جوابٌ فوريّ سريع'}. راجعه وتحقّق من نصوصه قبل اعتماده.${r.left != null ? ` <span class="muted">(بقي لك اليوم ${esc(r.left)})</span>` : ''}</footer>
     </article>`;
   }
   function wireAnswer(root, r, ps = []) {
@@ -488,7 +488,7 @@
       ${g.items.map(it => `<a href="${esc(quranUrl(s, a, it.k))}" target="_blank" rel="noopener" class="${it.k === tafsir() ? 'on' : ''}">${esc(it.t)}</a>`).join('')}</div></div>`).join('');
   const ayahNote = '<p class="muted ayt-n">الأرقام بعدّ مصحف المدينة. وقد لا يكون للآية كلامٌ في بعض كتب الغريب وأسباب النزول والقراءات؛ فهي لا تتناول كلّ آية.</p>';
   const ayahBody = (s, a) => `<div class="ayt-ai"><button type="button" data-ayx>${icon('spark')} بيان الآية من كتب التفسير</button>
-      <small class="muted">المعنى والغريب وسبب النزول وأقوال المفسّرين — المالكية أوّلًا — والأحكام والقراءات والهدايات، هنا في التطبيق.</small></div>
+      <small class="muted">المعنى والغريب وسبب النزول وأقوال المفسّرين (المالكية أوّلًا) والأحكام والقراءات والهدايات، هنا في التطبيق.</small></div>
     <div data-ayout></div>
     <details class="ayt-more"><summary>تصفّح الآية في كتبها</summary><div class="ayt">${ayahTools(s, a)}</div>${ayahNote}</details>`;
   function wireAyah(b, s, a) {
@@ -536,7 +536,7 @@
     pane.innerHTML = `<div class="chips lib-mods">${mods.map(k => `<button data-mod="${k}" class="${k === curMod ? 'on' : ''}">${esc(modName(k))}
         <small>${all.filter(l => l.module === k).length}</small></button>`).join('')}</div>
       <div class="card lib-plan"><header><h3>مقرّر ${esc(modName(curMod))}</h3>
-        <span class="muted" style="font-size:.8rem">على ترتيب الخطّة: ${esc(sh.track)} ← ${esc(sh.unit)} ← ${esc(sh.item)}</span>
+        <span class="muted" style="font-size:var(--t1)">على ترتيب الخطّة: ${esc(sh.track)} ← ${esc(sh.unit)} ← ${esc(sh.item)}</span>
         ${canAdd(curMod) ? `<button class="btn-s" id="lib-add">${icon('plus')} إضافة مادّة</button>` : ''}</header>
         ${rows.length ? [...byTrack].map(([t, us]) => `<section class="lib-track"><h4><i></i>${esc(sh.track)}: ${esc(t)}</h4>
           ${[...us].map(([u, ls]) => `<div class="lib-unit"><div class="lib-uh">${u === '—' ? '<b>موادّ مساندة</b>' : `${esc(sh.unit)}: <b>${esc(u)}</b>`} <small class="muted">${ls.length} ${esc(sh.item)}</small></div>
@@ -568,7 +568,7 @@
         ${curator ? `<div class="field"><label for="lf_status">الحالة</label><select id="lf_status" name="status">
           <option value="approved" ${l.status !== 'draft' ? 'selected' : ''}>معتمد: يظهر لكلّ من في المشروع</option>
           <option value="draft" ${l.status === 'draft' ? 'selected' : ''}>مسودّة: لا يراها إلّا مسؤولو المقرّر</option></select></div>`
-          : `<p class="muted" style="margin:0;font-size:.82rem">تظهر المادّة لكلّ من في المشروع منسوبةً إليك، ويستطيع مسؤول المقرّر مراجعتها.</p>`}`,
+          : `<p class="muted" style="margin:0;font-size:var(--t2)">تظهر المادّة لكلّ من في المشروع منسوبةً إليك، ويستطيع مسؤول المقرّر مراجعتها.</p>`}`,
       actions: [{ label: 'حفظ', run: async (bd) => {
         const v = M.vals(bd);
         if (!S(v.title) || !S(v.track)) throw new Error(`اكتب ${sh.track} وعنوان ${sh.item}`);
@@ -600,7 +600,7 @@
       ${block('النصوص والأدلّة', l.texts)}
       <div class="grid g2">${block('الأنشطة والوسائل', l.activities)}${block('التقويم', l.assess)}</div>
       ${block('المراجع', l.refs)}
-      ${canEditLesson(l) && S(l.edit_note) ? `<div class="card lib-blk"><header><h3>ملاحظات التحرير</h3><span class="muted" style="font-size:.8rem">تظهر لمن يحرّر المقرّر وحده</span></header>${linesHtml(l.edit_note)}</div>` : ''}
+      ${canEditLesson(l) && S(l.edit_note) ? `<div class="card lib-blk"><header><h3>ملاحظات التحرير</h3><span class="muted" style="font-size:var(--t1)">تظهر لمن يحرّر المقرّر وحده</span></header>${linesHtml(l.edit_note)}</div>` : ''}
       <div class="card"><header><h3>تحضيرات هذا ${esc(sh.item)}</h3></header>
         ${preps.length ? `<ul class="lib-list">${preps.map(p => `<li><button class="btn-link" data-prep="${esc(p.id)}"><b>${esc(p.title)}</b></button>
           <small class="muted">${esc(p.by_name || '')} · ${esc(M.dt(p.date || p.at) || '')}</small></li>`).join('')}</ul>`
@@ -645,7 +645,7 @@
       </tbody></table></div>`;
     pane.innerHTML = `<div class="card"><header><h3>تحضيراتي</h3></header>${my.length ? list(my)
         : `<div class="empty"><b>لا تحضير بعد</b>بطاقة التحضير منهجٌ واحد لكلّ لقاء: الأهداف، المدخل، تحرير المفهوم، المحاور، الأدلّة الموثّقة، التطبيق، التقويم.</div>`}</div>
-      ${others.length ? `<div class="card"><header><h3>تحضيرات الإخوة</h3><span class="muted" style="font-size:.8rem">ما شاركه أصحابه مع المشروع، وما يقع في نطاق متابعتك</span></header>${list(others)}</div>` : ''}`;
+      ${others.length ? `<div class="card"><header><h3>تحضيرات الإخوة</h3><span class="muted" style="font-size:var(--t1)">ما شاركه أصحابه مع المشروع، وما يقع في نطاق متابعتك</span></header>${list(others)}</div>` : ''}`;
     $$('[data-prep]', pane).forEach(b => b.onclick = () => M.go('prep', b.dataset.prep));
   }
 
@@ -692,7 +692,7 @@
   async function quranPane(pane) {
     const opts = Array.from({ length: 114 }, (_, i) => `<option value="${i + 1}" ${i + 1 === qa.s ? 'selected' : ''}>${i + 1}. ${esc(surahName(i + 1))}</option>`).join('');
     pane.innerHTML = `<div class="card lib-q">
-        <header><h3>${icon('book')} أدوات الآية</h3><span class="muted" style="font-size:.8rem">اختر السورة والآية، ثمّ افتح ما تحتاجه من كتب التفسير والغريب وأسباب النزول والإعراب والقراءات</span></header>
+        <header><h3>${icon('book')} أدوات الآية</h3><span class="muted" style="font-size:var(--t1)">اختر السورة والآية، ثمّ افتح ما تحتاجه من كتب التفسير والغريب وأسباب النزول والإعراب والقراءات</span></header>
         <form id="lqf" class="lib-qf">
           <label class="field"><span>السورة</span><select name="s" aria-label="السورة">${opts}</select></label>
           <label class="field"><span>الآية</span><input name="a" type="number" min="1" value="${qa.a}" aria-label="رقم الآية"></label>
@@ -806,7 +806,7 @@
 
   /* ---------- بطاقة التحضير ---------- */
   const EV_K = [['q', 'آية'], ['h', 'حديث'], ['a', 'أثر أو قول']];
-  const surahSel = (cur) => `<option value="">— السورة —</option>` + (QN()?.names || []).map((n, i) => `<option value="${i + 1}" ${+cur === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('');
+  const surahSel = (cur) => `<option value="">السورة</option>` + (QN()?.names || []).map((n, i) => `<option value="${i + 1}" ${+cur === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('');
   function evRow(e = {}, i = 0) {
     const k = e.k || 'q';
     return `<div class="ev" data-ev>
@@ -913,7 +913,7 @@
         ${editable ? `<div class="prep-ai"><div><b>ساعدني في التحضير</b><small class="muted">مسودّةٌ على هذا المنهج من المكتبة، تملأ الخانات الفارغة وحدها؛ فراجعها وعدّلها قبل اعتمادها.</small></div>
           <button type="button" class="btn-2" id="pp-ai">اكتب المسودّة</button></div>` : ''}</div>
         ${SEC.map(([k, t, fs], n) => `<div class="card prep-sec"><header><h3><span class="prep-n">${n + 1}</span>${esc(t)}</h3>
-          ${k === 'ev' ? `<span class="muted" style="font-size:.78rem">الآيات بعدّ مصحف المدينة؛ وكلّ دليلٍ يُتحقَّق منه في مصدره قبل اللقاء</span>` : ''}</header>
+          ${k === 'ev' ? `<span class="muted" style="font-size:var(--t1)">الآيات بعدّ مصحف المدينة؛ وكلّ دليلٍ يُتحقَّق منه في مصدره قبل اللقاء</span>` : ''}</header>
           ${k === 'ev' ? `<div id="pp-ev">${(p.evidence || []).map(evRow).join('')}</div>${editable ? `<button type="button" class="btn-2 btn-s" id="pp-evadd">${icon('plus')} دليل</button>` : ''}`
             : fs.length > 1 ? `<div class="grid g3">${fs.map(([n, l, ph]) => `<div class="field"><label>${esc(l)}</label>${ta(n, ph, 3)}</div>`).join('')}</div>`
             : ta(fs[0][0], fs[0][2], k === 'points' || k === 'concept' ? 5 : 3)}
@@ -998,8 +998,8 @@
   function prepDoc(p, lesson) {
     const row = (t, v) => S(v) ? `<tr><th>${esc(t)}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>` : '';
     const ev = (p.evidence || []).map(e => `<li>${e.k === 'q' ? `<b>﴿${esc(surahName(e.s))}: ${esc(e.a)}﴾</b> ` : ''}${esc(e.text || '')}${e.ref ? ` <small>(${esc(e.ref)})</small>` : ''}${e.ok ? ' ✓' : ''}</li>`).join('');
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بطاقة تحضير — ${esc(p.title)}</title>
-      <style>body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.7}
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بطاقة تحضير · ${esc(p.title)}</title>
+      <style>:root{--t0:.72rem;--t1:.8rem;--t2:.88rem;--t3:1rem;--t4:1.25rem;--t5:1.6rem;--t6:2.1rem}body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.7}
       h1{font-family:"Markazi Text",Amiri,serif;font-size:1.6rem;text-align:center;margin:.2rem 0}.meta{text-align:center;color:#555;margin-bottom:1rem}
       table{width:100%;border-collapse:collapse;font-size:.95rem}td,th{border:1px solid #bbb;padding:.45rem .6rem;text-align:start;vertical-align:top}
       th{background:#F3EEE2;width:22%}ul{margin:.2rem 0;padding-inline-start:1.2rem}@media print{body{margin:0}}</style></head><body>

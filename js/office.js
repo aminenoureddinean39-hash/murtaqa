@@ -180,7 +180,7 @@
           ${p.items?.length ? numList(p.items) : '<p class="muted">لا بنود بعد.</p>'}${p.note ? `<p class="og-note">${esc(p.note)}</p>` : ''}</div>`).join('')}
       </section>`).join('')}
       ${g.history?.length ? `<details class="card og-hist"><summary>سجلّ التعديلات (${g.history.length})</summary>
-        <ul>${g.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> — ${esc(h.by)}: ${esc(h.note)}</li>`).join('')}</ul></details>` : ''}`;
+        <ul>${g.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> · ${esc(h.by)}: ${esc(h.note)}</li>`).join('')}</ul></details>` : ''}`;
 
     $('[data-gprint]', view).onclick = () => openPrint(g.title || 'دليل النادي', sections.map(s => `<h2 style="font-size:16px;color:#0F4C3A;margin:18px 0 6px">${esc(s.title)}</h2>
       ${s.intro ? paras(s.intro) : ''}${partsOf(s).map(p => `${p.title ? `<h3 style="font-size:14px;margin:10px 0 4px">${esc(p.title)}</h3>` : ''}<ol style="margin:0;font-size:13px">${(p.items || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${p.note ? `<p>${esc(p.note)}</p>` : ''}`).join('')}`).join(''));
@@ -206,7 +206,7 @@
 
   function editSection(g, idx) {
     const s = idx >= 0 ? g.sections[idx] : { id: M.uid(), title: '', intro: '', parts: [] };
-    const postOpts = [{ v: '', t: '— لا صفة —' }, ...POST_KEYS.map(k => ({ v: k, t: POSTS[k].t }))];
+    const postOpts = [{ v: '', t: 'لا صفة' }, ...POST_KEYS.map(k => ({ v: k, t: POSTS[k].t }))];
     const partHtml = (p, i) => `<fieldset class="og-ed" data-part="${i}"><legend>قسم ${i + 1}</legend>
       <div class="row">${field('عنوان القسم', 'pt_' + i, { value: p.title || '' })}${select('مهامّ صفة (تظهر في «مكتبي»)', 'pp_' + i, p.post === 'media' && !M.MEDIA ? [...postOpts, { v: 'media', t: 'الإعلام (موقوف الآن)' }] : postOpts, p.post || '')}</div>
       <div class="field"><label for="f_pi_${i}">البنود (كلّ سطر بند)</label><textarea id="f_pi_${i}" name="pi_${i}" style="min-height:8rem">${esc((p.items || []).join('\n'))}</textarea></div>
@@ -359,7 +359,7 @@
         ${pend.length ? `<button class="btn-link" data-tg="inbox">${pend.length > 3 ? `كلّ المهامّ (${pend.length})` : 'افتح مهامّي'}</button>` : ''}</div>
       ${eye}
       ${rdy && rdy.left ? `<button class="ops-hub" data-tg="ready" data-ta="${esc(rc)}"><span class="ops-hub-k">${icon('check')} جاهزيّة النادي</span><b>اكتمل ${rdy.done} من ${rdy.of}</b><span class="muted">افتحها لترى ما بقي وتكمله.</span></button>` : ''}
-      ${meet ? `<button class="ops-hub" data-tg="meeting" data-ta="${esc(meet.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(meet.title || meet.kind)} — ${esc(O.dLong(meet.date))}${meet.time ? ' · ' + esc(meet.time) : ''}</b><span class="muted">${esc(meet.place || '')}</span></button>` : ''}
+      ${meet ? `<button class="ops-hub" data-tg="meeting" data-ta="${esc(meet.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(meet.title || meet.kind)} · ${esc(O.dLong(meet.date))}${meet.time ? ' · ' + esc(meet.time) : ''}</b><span class="muted">${esc(meet.place || '')}</span></button>` : ''}
     </div>`;
     $$('[data-tg]', el).forEach(b => b.onclick = () => M.go(b.dataset.tg, b.dataset.ta || null));
     $$('[data-zreg]', el).forEach(b => b.onclick = () => M.newCircleSession(b.dataset.zreg, b.dataset.date).catch(e => toast(e.message, 'err')));
@@ -403,11 +403,11 @@
       const P = O.POSTS[k], parts = O.postItems(g, k);
       const holders = off[k];
       const links = P.links.filter(([v]) => M.allowedViews().includes(v));
-      return `<div class="card of-post"><header><h2>${icon(P.ic)}${esc(P.t)}${P.sub ? ` <small class="muted" style="font-weight:500;font-size:.74rem">${esc(P.sub)}</small>` : ''}</h2>
+      return `<div class="card of-post"><header><h2>${icon(P.ic)}${esc(P.t)}${P.sub ? ` <small class="muted" style="font-weight:500;font-size:var(--t1)">${esc(P.sub)}</small>` : ''}</h2>
           <div class="sp">${holders.length ? holders.map(h => `<span class="tag">${esc(h.name)}</span>`).join(' ') : '<span class="tag warn">شاغر</span>'}</div></header>
         ${links.length ? `<div class="chips">${links.map(([v, t]) => `<button class="chip" data-go="${v}">${esc(t)}</button>`).join('')}</div>` : ''}
         ${parts.length ? parts.map(p => `<details class="of-duties"><summary>${esc(p.title || 'المهامّ')} (${p.items.length})</summary>${O.numList(p.items)}</details>`).join('')
-          : '<p class="muted" style="font-size:.82rem;margin:.5rem 0 0">مهامّ هذه الصفة تُكتب في «دليل النادي».</p>'}</div>`;
+          : '<p class="muted" style="font-size:var(--t2);margin:.5rem 0 0">مهامّ هذه الصفة تُكتب في «دليل النادي».</p>'}</div>`;
     };
 
     view.innerHTML = O.head('مكتبي', `${club?.name || ''}${posts.length && !O.isTop() ? ' · ' + O.postsTxt(posts) : ''}`) + O.clubPicker() + `
@@ -419,12 +419,12 @@
         ${O.stat('اجتماعات هذا الشهر', cm.filter(m => String(m.date).startsWith(O.ym())).length)}
         ${O.stat('أنشطة قادمة', upAct.length)}
       </div>
-      ${showWeekly ? O.card('التخطيط الأسبوعي', `<p class="muted" style="margin-top:0;font-size:.82rem">هذا الأسبوع${wk?.by ? ` · آخر تحديث: ${esc(wk.by)} ${esc(M.dt(wk.at))}` : ''}</p>
+      ${showWeekly ? O.card('التخطيط الأسبوعي', `<p class="muted" style="margin-top:0;font-size:var(--t2)">هذا الأسبوع${wk?.by ? ` · آخر تحديث: ${esc(wk.by)} ${esc(M.dt(wk.at))}` : ''}</p>
         <div class="of-week">${O.WEEKLY.map((t, i) => `<label class="chip ${wk?.checks?.[i] ? 'on' : ''}"><input type="checkbox" data-wk="${i}" ${wk?.checks?.[i] ? 'checked' : ''} ${O.live() ? '' : 'disabled'} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
         <div class="field" style="margin-top:.6rem"><label for="f_wknote">ملاحظة الأسبوع</label><textarea id="f_wknote" ${O.live() ? '' : 'disabled'}>${esc(wk?.note || '')}</textarea></div>
         ${O.live() ? '<button class="btn-s" data-wksave>حفظ</button>' : ''}`, { ic: 'calendar' }) : ''}
       ${showFollow ? O.card('متابعة تنفيذ القرارات', openDec.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>القرار</th><th>المسؤول</th><th>الأجل</th></tr></thead><tbody>
-          ${openDec.sort((a, b) => String(a.due).localeCompare(String(b.due))).map(t => `<tr${t.overdue ? ' class="late"' : ''}><td><b>${esc(t.title)}</b>${t.meeting_title ? `<div class="muted" style="font-size:.74rem">${esc(M.dtIn(t.meeting_title))}</div>` : ''}</td>
+          ${openDec.sort((a, b) => String(a.due).localeCompare(String(b.due))).map(t => `<tr${t.overdue ? ' class="late"' : ''}><td><b>${esc(t.title)}</b>${t.meeting_title ? `<div class="muted" style="font-size:var(--t1)">${esc(M.dtIn(t.meeting_title))}</div>` : ''}</td>
             <td>${esc(t.assignee_name)}</td><td>${t.overdue ? `<span class="tag bad">متأخّر · ${esc(O.dt(t.due))}</span>` : esc(O.dt(t.due) || '—')}</td></tr>`).join('')}</tbody></table></div>`
           : '<p class="muted">لا قرارات مفتوحة. كلّ قرار يُتّخذ في اجتماع يصير مهمّة لها مسؤول وأجل، ويظهر هنا حتى يُنجز.</p>', { ic: 'check', actions: '<button class="btn-2 btn-s" data-go="tasks">كلّ المهامّ</button>' })
         + (M.okModule('manhal') ? O.card('رصد الفتور والانقطاع', alerts.length ? `<p style="margin-top:0">${alerts.length} من المتربّين في دائرة التنبيه في أفواج النادي، ${alerts.filter(a => a.task).length} منهم أُسندت متابعتهم.</p>
@@ -437,7 +437,7 @@
             return `<tr><td><b>${esc(p.name)}</b></td><td>${esc(O.postsTxt(p.posts))}</td>
               <td>${ps.none ? '—' : pl ? `<span class="tag ${pl.ver === ps.ver ? 'ok' : 'warn'}">${pl.ver === ps.ver ? 'وقّع' : 'وقّع نسخة سابقة'} ${esc(O.dt(pl.at))}</span>` : '<span class="tag mut">لم يوقّع</span>'}</td>
               <td>${r == null ? '<span class="muted">—</span>' : `<span class="tag ${r >= 75 ? 'ok' : r >= 50 ? 'warn' : 'bad'}">${r}٪</span>`}</td></tr>`; }).join('')}</tbody></table></div>
-          <p class="muted" style="font-size:.8rem;margin-bottom:0">الشاغر من الصفات: ${esc(O.postsTxt(O.POST_KEYS.filter(k => !off[k].length)) || 'لا شيء')}. تُسنَد الصفات من «الصلاحيات».</p>`
+          <p class="muted" style="font-size:var(--t1);margin-bottom:0">الشاغر من الصفات: ${esc(O.postsTxt(O.POST_KEYS.filter(k => !off[k].length)) || 'لا شيء')}. تُسنَد الصفات من «الصلاحيات».</p>`
         : O.empty('لا أعضاء في مكتب هذا النادي بعد', 'تُسنَد صفات المكتب من «الصلاحيات»، مع اختيار النادي.'), { ic: 'users' }) : ''}
       <div class="grid g2">
         ${O.card('الاجتماعات القادمة', upMeet.length ? upMeet.map(m => `<button class="of-row" data-gomeet="${esc(m.id)}"><b>${esc(m.title || m.kind)}</b><span class="muted">${esc(O.dLong(m.date))}${m.time ? ' · ' + esc(m.time) : ''}</span></button>`).join('') : '<p class="muted">لا اجتماع مبرمج.</p>', { ic: 'users', actions: '<button class="btn-2 btn-s" data-go="meetings">الكلّ</button>' })}
@@ -504,7 +504,7 @@
         ${((n) => O.stat('قرارات متأخّرة', n, '', n ? 'gold' : ''))(tasks.filter(t => t.status === M.TASK_OPEN && t.due && t.due < t0).length)}
       </div>
       <div class="card">${list.length ? `<div class="tw"><table class="stack st1 tight"><thead><tr><th>الاجتماع</th><th>الموعد</th><th>الحضور</th><th>القرارات</th><th>الحال</th></tr></thead><tbody>
-        ${list.map(m => { const r = rate(m); return `<tr><td><button class="btn-link" data-mopen="${esc(m.id)}"><b>${esc(m.title || m.kind)}</b></button><div class="muted" style="font-size:.74rem">${esc([(m.title || m.kind) !== m.kind && m.kind, m.place].filter(Boolean).join(' · '))}</div></td>
+        ${list.map(m => { const r = rate(m); return `<tr><td><button class="btn-link" data-mopen="${esc(m.id)}"><b>${esc(m.title || m.kind)}</b></button><div class="muted" style="font-size:var(--t1)">${esc([(m.title || m.kind) !== m.kind && m.kind, m.place].filter(Boolean).join(' · '))}</div></td>
           <td class="nl">${esc(O.dLong(m.date))}${m.time ? ' · ' + esc(m.time) : ''}</td>
           <td>${m.status === STATUS.PLAN ? `<span class="muted">${(m.invitees || []).length} مدعوّ</span>` : r == null ? '—' : `<span class="tag ${r >= 75 ? 'ok' : r >= 50 ? 'warn' : 'bad'}">${r}٪</span>`}</td>
           <td>${(m.decisions || []).length || '—'}</td><td class="nl">${stTag(m.status)}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -513,11 +513,11 @@
     $$('[data-mopen]', view).forEach(b => b.onclick = () => M.go('meeting', b.dataset.mopen));
     const nb = $('[data-mnew]', view);
     if (nb) nb.onclick = () => modal({ title: 'اجتماع جديد',
-      body: `${select('النوع', 'kind', Object.keys(KINDS), 'اجتماع دوري')}<p class="muted" id="mk-d" style="font-size:.8rem;margin:-.4rem 0 .7rem">${esc(KINDS['اجتماع دوري'].d)}</p>
+      body: `${select('النوع', 'kind', Object.keys(KINDS), 'اجتماع دوري')}<p class="muted" id="mk-d" style="font-size:var(--t1);margin:-.4rem 0 .7rem">${esc(KINDS['اجتماع دوري'].d)}</p>
         ${field('العنوان (اختياري)', 'title', { placeholder: 'مثلًا: الاجتماع الشهري لشهر جانفي' })}
         <div class="row">${field('التاريخ', 'date', { type: 'date', value: today(), required: true })}${field('الساعة', 'time', { type: 'time' })}</div>
         ${field('المكان', 'place', { placeholder: 'مقرّ النادي' })}
-        <p class="muted" style="font-size:.8rem;margin:0">يُعدّ جدول الأعمال من نموذج النوع، ويُدعى أعضاء المكتب (ومربّو النادي في «لقاء المربّين»)، ويمكنك تعديل ذلك كلّه.</p>`,
+        <p class="muted" style="font-size:var(--t1);margin:0">يُعدّ جدول الأعمال من نموذج النوع، ويُدعى أعضاء المكتب (ومربّو النادي في «لقاء المربّين»)، ويمكنك تعديل ذلك كلّه.</p>`,
       onOpen: (b) => { const k = $('[name=kind]', b); k.onchange = () => { $('#mk-d', b).textContent = KINDS[k.value].d; }; },
       actions: [{ label: 'إنشاء', run: async (b) => {
         const v = vals(b); if (!O.D(v.date)) throw new Error('التاريخ مطلوب'); M.fixPlan(v.date, null, 'تاريخ الاجتماع');
@@ -542,12 +542,12 @@
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
     const taskOf = (d) => tasks.find(t => t.id === d.task_id);
     const people = O.peopleOf(off);
-    const ownerOpts = [{ v: '', t: '— اختر —' }, ...people.map(p => ({ v: p.id + '|' + p.name, t: `${p.name} (${O.postsTxt(p.posts)})` })),
+    const ownerOpts = [{ v: '', t: 'اختر' }, ...people.map(p => ({ v: p.id + '|' + p.name, t: `${p.name} (${O.postsTxt(p.posts)})` })),
       ...(m.invitees || []).filter(x => !people.some(p => p.id === x.key)).map(x => ({ v: (x.key.startsWith('n:') ? '' : x.key) + '|' + x.name, t: `${x.name} (${x.post || 'مدعوّ'})` }))];
     const inv = m.invitees || [];
     const present = inv.filter(x => ['حاضر', 'متأخر'].includes(m.att?.[x.key])).length;
     const quorum = inv.length ? present * 2 > inv.length : false;
-    const tStatus = (t) => !t ? '<span class="muted">—</span>' : t.status === M.TASK_DONE ? `<span class="tag ok">أُنجز ${esc(O.dt(t.closed))}</span>${t.outcome ? `<div class="muted" style="font-size:.76rem">${esc(t.outcome)}</div>` : ''}`
+    const tStatus = (t) => !t ? '<span class="muted">—</span>' : t.status === M.TASK_DONE ? `<span class="tag ok">أُنجز ${esc(O.dt(t.closed))}</span>${t.outcome ? `<div class="muted" style="font-size:var(--t1)">${esc(t.outcome)}</div>` : ''}`
       : t.status === M.TASK_CANCEL ? '<span class="tag mut">أُلغي</span>' : t.due && t.due < today() ? `<span class="tag bad">متأخّر · ${esc(O.dt(t.due))}</span>` : `<span class="tag warn">قيد التنفيذ · ${esc(O.dt(t.due))}</span>`;
     const inp = (name, value, ph = '', type = 'text') => edit ? `<input name="${name}" type="${type}" value="${esc(value ?? '')}" placeholder="${esc(ph)}">` : esc(nz(value, '—'));
     const mins = (m.agenda || []).reduce((a, x) => a + (+x.mins || 0), 0);
@@ -559,7 +559,7 @@
         m.status === STATUS.PLAN ? { mine: can, next: 'يُعقد الاجتماع، ثمّ يُسجَّل الحضور وما دار في كلّ بند والقرارات، ويُضغط «حفظ وتسجيل انعقاد الاجتماع» (رئيس النادي أو متابعه أو مسؤول الإدارة).' }
         : m.status === STATUS.HELD ? { mine: O.isHead(cid), next: 'يعتمد رئيس النادي المحضر، فيُقفل ولا يُعدَّل بعده.' }
         : { done: true, next: 'اكتمل مسار الاجتماع. قراراته مهامّ تُتابَع في «متابعة المتربّين»، وتُعرض حصيلتها في الاجتماع القادم.' })}
-      ${prev ? O.card('متابعة قرارات الاجتماع السابق', (prev.decisions || []).length ? `<p class="muted" style="margin-top:0;font-size:.82rem">${esc(prev.title || prev.kind)} — ${esc(M.dt(prev.date))}</p>
+      ${prev ? O.card('متابعة قرارات الاجتماع السابق', (prev.decisions || []).length ? `<p class="muted" style="margin-top:0;font-size:var(--t2)">${esc(prev.title || prev.kind)} · ${esc(M.dt(prev.date))}</p>
         <div class="tw"><table class="stack st1"><thead><tr><th>القرار</th><th>المسؤول</th><th>الحال</th></tr></thead><tbody>
         ${prev.decisions.map(d => `<tr><td>${esc(d.t)}</td><td>${esc(nz(d.owner_name))}</td><td>${tStatus(taskOf(d))}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">لم تُتّخذ قرارات في الاجتماع السابق.</p>', { ic: 'check' }) : ''}
@@ -568,8 +568,8 @@
         ${(m.agenda || []).map((a, i) => `<tr data-ag="${esc(a.id)}" ${edit ? `data-fold="${esc(a.id)}"` : ''}><td class="fh">${edit ? `<span class="fh-n">${i + 1}</span><button type="button" class="fh-b" aria-label="البند ${i + 1}"><span class="fh-s"></span></button>` : i + 1}</td><td>${inp('ag_t', a.t)}</td><td>${inp('ag_o', a.owner, 'اختياري')}</td><td>${inp('ag_m', a.mins, '', 'number')}</td>
           <td>${edit ? `<textarea name="ag_n" rows="2">${esc(a.notes || '')}</textarea>` : esc(nz(a.notes, '—'))}</td>${edit ? `<td><button type="button" class="btn-link bad" data-agdel="${i}">×</button></td>` : ''}</tr>`).join('')}
         </tbody></table></div>${edit ? `<button type="button" class="btn-2 btn-s" data-agadd>${icon('plus')} بند</button>` : ''}
-        ${mins ? `<p class="muted" style="font-size:.8rem;margin-bottom:0">المدّة المقدّرة: ${M.countAr(mins, 'دقيقة واحدة', 'دقيقتان', 'دقائق', 'دقيقة')}.</p>` : ''}`, { ic: 'clip' })}
-      ${O.card('الحضور', `<p style="margin-top:0">${inv.length ? `حضر ${present} من ${inv.length}${m.status === STATUS.PLAN ? '' : quorum ? ' — <span class="tag ok">النصاب مكتمل</span>' : ' — <span class="tag warn">النصاب غير مكتمل</span>'}` : 'لا مدعوّين.'}</p>
+        ${mins ? `<p class="muted" style="font-size:var(--t1);margin-bottom:0">المدّة المقدّرة: ${M.countAr(mins, 'دقيقة واحدة', 'دقيقتان', 'دقائق', 'دقيقة')}.</p>` : ''}`, { ic: 'clip' })}
+      ${O.card('الحضور', `<p style="margin-top:0">${inv.length ? `حضر ${present} من ${inv.length}${m.status === STATUS.PLAN ? '' : quorum ? ' · <span class="tag ok">النصاب مكتمل</span>' : ' · <span class="tag warn">النصاب غير مكتمل</span>'}` : 'لا مدعوّين.'}</p>
         ${edit && inv.some(x => !m.att?.[x.key]) ? '<button type="button" class="btn-2 btn-s" data-allp style="margin-bottom:.5rem">الكلّ حاضر، ثمّ عدّل من غاب</button>' : ''}
         <div class="tw"><table class="stack st1 m-att"><thead><tr><th>الاسم</th><th>الصفة</th><th>الحال</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>
         ${inv.map((x, i) => `<tr><td><b>${esc(x.name)}</b></td><td class="muted">${esc(nz(x.post, ''))}</td>
@@ -578,7 +578,7 @@
         ${edit ? `<details class="m-inv" ${invOpen === m.id ? 'open' : ''}><summary>إضافة مدعوّ</summary><div class="row" style="align-items:end"><div class="field"><label for="f_invname">الاسم</label><input id="f_invname" placeholder="الاسم"></div>
           <div class="field"><label for="f_invpost">صفته</label><input id="f_invpost" placeholder="ضيف، مربٍّ…"></div><div class="field"><button type="button" class="btn-2" data-invadd>إضافة</button></div></div>
           </details>` : ''}`, { ic: 'users' })}
-      ${O.card('القرارات', `<p class="muted" style="margin-top:0;font-size:.82rem">كلّ قرار له مسؤول وأجل يصير مهمّة عند حفظ الاجتماع بعد انعقاده، فيتابعها مسؤول المتابعة حتى تُنجز.</p>
+      ${O.card('القرارات', `<p class="muted" style="margin-top:0;font-size:var(--t2)">كلّ قرار له مسؤول وأجل يصير مهمّة عند حفظ الاجتماع بعد انعقاده، فيتابعها مسؤول المتابعة حتى تُنجز.</p>
         <div class="tw"><table class="stack st1"><thead><tr><th>القرار</th><th>المسؤول</th><th>الأجل</th><th>التنفيذ</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>
         ${(m.decisions || []).map((d, i) => `<tr data-dc="${esc(d.id)}"><td>${d.task_id || !edit ? esc(d.t) : `<input name="dc_t" value="${esc(d.t)}">`}</td>
           <td>${d.task_id || !edit ? esc(nz(d.owner_name)) : `<select name="dc_o">${ownerOpts.map(o => `<option value="${esc(o.v)}" ${o.v.endsWith('|' + d.owner_name) && d.owner_name ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select>`}</td>
@@ -587,8 +587,8 @@
         ${edit ? `<button type="button" class="btn-2 btn-s" data-dcadd>${icon('plus')} قرار</button>` : ''}`, { ic: 'check' })}
       ${O.card('الخلاصة', `${edit ? `<textarea name="summary" style="min-height:6rem" placeholder="أهمّ ما دار، وما اتُّفق عليه…">${esc(m.summary || '')}</textarea>
           <div class="row" style="margin-top:.6rem">${field('موعد الاجتماع القادم', 'next_date', { type: 'date', value: m.next_date || '' })}${field('كاتب المحضر', 'scribe', { value: m.scribe || (M.has('secretary') ? O.me() : '') })}${field('رئيس الجلسة', 'chair', { value: m.chair || '' })}</div>`
-        : `<p>${esc(nz(m.summary, 'لا خلاصة.'))}</p><p class="muted" style="font-size:.82rem">كاتب المحضر: ${esc(nz(m.scribe))} · رئيس الجلسة: ${esc(nz(m.chair))}${m.next_date ? ' · الاجتماع القادم: ' + esc(M.dt(m.next_date)) : ''}</p>`}
-        ${m.approved_by ? `<p class="muted" style="font-size:.8rem">اعتمد المحضرَ ${esc(m.approved_by)} في ${esc(O.dt(m.approved_at))}.</p>` : ''}`, { ic: 'book' })}
+        : `<p>${esc(nz(m.summary, 'لا خلاصة.'))}</p><p class="muted" style="font-size:var(--t2)">كاتب المحضر: ${esc(nz(m.scribe))} · رئيس الجلسة: ${esc(nz(m.chair))}${m.next_date ? ' · الاجتماع القادم: ' + esc(M.dt(m.next_date)) : ''}</p>`}
+        ${m.approved_by ? `<p class="muted" style="font-size:var(--t1)">اعتمد المحضرَ ${esc(m.approved_by)} في ${esc(O.dt(m.approved_at))}.</p>` : ''}`, { ic: 'book' })}
       </form>
       ${edit ? `<div class="m-actions"><span id="m-state" role="status"></span><button data-msave>${icon('check')} حفظ</button>
         ${m.status === STATUS.PLAN ? '<button class="btn-2" data-mheld>حفظ وتسجيل انعقاد الاجتماع</button>' : ''}
@@ -667,8 +667,8 @@
     if (del) del.onclick = async () => { if (!(await M.confirmBox('حذف هذا الاجتماع المبرمج؟'))) return; await M.removeDoc('meetings', m.id, () => M.docOf('meetings', m.id).delete(), 'حُذف الاجتماع', ['meeting', m.id]); keep?.clean(); M.go('meetings'); };
     const ul = $('[data-munlock]', view);
     if (ul) ul.onclick = async () => { const x = { ...m, status: STATUS.HELD }; delete x.id; await M.docOf('meetings', m.id).set(M.clean(x)); M.render(); };
-    const summaryText = () => [`${m.title || m.kind} — ${O.dFull(m.date)}${m.place ? ' — ' + m.place : ''}`,
-      inv.length ? `الحضور: ${present} من ${inv.length}` : '', '', 'جدول الأعمال:', ...(m.agenda || []).map((a, i) => `${i + 1}. ${a.t}${a.notes ? ' — ' + a.notes : ''}`),
+    const summaryText = () => [`${m.title || m.kind} · ${O.dFull(m.date)}${m.place ? ' · ' + m.place : ''}`,
+      inv.length ? `الحضور: ${present} من ${inv.length}` : '', '', 'جدول الأعمال:', ...(m.agenda || []).map((a, i) => `${i + 1}. ${a.t}${a.notes ? ' · ' + a.notes : ''}`),
       (m.decisions || []).length ? '\nالقرارات:' : '', ...(m.decisions || []).map((d, i) => `${i + 1}. ${d.t}${d.owner_name ? ' (' + d.owner_name + (d.due ? '، قبل ' + M.dt(d.due) : '') + ')' : ''}`),
       m.summary ? '\nالخلاصة: ' + m.summary : '', m.next_date ? 'الاجتماع القادم: ' + O.dLong(m.next_date) : ''].filter(x => x !== '').join('\n');
     $('[data-mcopy]', view).onclick = () => O.copyText(summaryText());
@@ -713,8 +713,8 @@
   const overnight = (a) => isAw(a) && (OVERNIGHT.includes(a.kind) || (multiDay(a) && a.sleep !== 'لا'));
   // سؤال المبيت: يظهر للنشاط الميدانيّ الممتدّ أكثر من يوم، ولا يُحفظ بلا جواب
   const asksSleep = (v) => AW_KINDS.includes(v.kind) && !OVERNIGHT.includes(v.kind) && multiDay(v);
-  const sleepField = (val) => `<div data-sleep hidden>${select('هل يبيت المشاركون خارج بيوتهم؟', 'sleep', [{ v: '', t: '— اختر —' }, { v: 'نعم', t: 'نعم، يبيتون' }, { v: 'لا', t: 'لا، يعودون كلّ يوم' }], val || '')}
-      <p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">إن باتوا خارج بيوتهم اعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي.</p></div>`;
+  const sleepField = (val) => `<div data-sleep hidden>${select('هل يبيت المشاركون خارج بيوتهم؟', 'sleep', [{ v: '', t: 'اختر' }, { v: 'نعم', t: 'نعم، يبيتون' }, { v: 'لا', t: 'لا، يعودون كلّ يوم' }], val || '')}
+      <p class="muted" style="font-size:var(--t1);margin:-.2rem 0 .6rem">إن باتوا خارج بيوتهم اعتمده رئيس النادي، ثمّ مسؤول أوتاد المركزي.</p></div>`;
   const sleepWire = (b) => { const f = () => { $('[data-sleep]', b).hidden = !asksSleep(vals(b)); }; b.addEventListener('input', f); b.addEventListener('change', f); f(); };
   const sleepOf = (v) => { if (!asksSleep(v)) return null; if (!['نعم', 'لا'].includes(v.sleep)) throw new Error('النشاط أكثر من يوم: أجب، هل يبيت المشاركون خارج بيوتهم؟'); return v.sleep; };
   // مسؤول أوتاد المركزي: الإدارة والمتابع المركزي، ومسؤول مشروع أوتاد غير المقيَّد بنادٍ
@@ -789,11 +789,11 @@
   // إنشاء نشاط: النوع الميداني يذهب إلى أوتاد تلقائيًّا
   function newActivity({ only = null, cid = null } = {}) {
     const projs = Object.keys(PROJ).filter(projOk);
-    modal({ title: only === 'awtad' ? 'نشاط ميداني جديد — أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title', { required: true })}
+    modal({ title: only === 'awtad' ? 'نشاط ميداني جديد · أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title', { required: true })}
       <div class="row">${only === 'awtad' ? '' : select('المشروع', 'project', projs.map(k => ({ v: k, t: PROJ[k] })), 'club')}${select('النوع', 'kind', kindOpts(only), only === 'awtad' ? 'خرجة' : 'تربوي')}</div>
-      ${only === 'awtad' ? '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بطلبة ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:.78rem;margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
+      ${only === 'awtad' ? '<p class="muted" style="font-size:var(--t1);margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بطلبة ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:var(--t1);margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
       <div class="row">${field('من', 'start', { type: 'date', value: today(), required: true })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>${sleepField()}
-      ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: '— نشاط مركزي —' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
+      ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: 'نشاط مركزي' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
       onOpen: sleepWire, actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
         const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب اسم النشاط'); if (!O.D(v.start)) throw new Error('حدّد تاريخ النشاط');
         if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
@@ -844,7 +844,7 @@
         ${!list.length ? O.empty('لا أنشطة هنا', 'اقترح نشاطًا فتُملأ بطاقته خطوة خطوة، ويعتمده رئيس النادي.')
           : mode === 'cal' ? [...byMonth].map(([k, xs]) => `<div class="a-month"><h3>${esc(k === '—' ? 'بلا تاريخ' : M.monthName(k))}</h3>${xs.map(a => row(a)).join('')}</div>`).join('')
           : `<div class="tw"><table class="stack st1 tight"><thead><tr><th>النشاط</th><th>المشروع</th><th>الموعد</th><th>الجاهزية</th><th>الحال</th></tr></thead><tbody>
-              ${list.map(a => `<tr><td><button class="btn-link" data-aopen="${esc(a.id)}"><b>${esc(a.title)}</b></button><div class="muted" style="font-size:.74rem">${esc(a.kind || '')}${a.club_id ? ' · ' + esc(M.clubName(a.club_id)) : ''}</div></td>
+              ${list.map(a => `<tr><td><button class="btn-link" data-aopen="${esc(a.id)}"><b>${esc(a.title)}</b></button><div class="muted" style="font-size:var(--t1)">${esc(a.kind || '')}${a.club_id ? ' · ' + esc(M.clubName(a.club_id)) : ''}</div></td>
                 <td>${isAw(a) ? `<span class="tag">${esc(PROJ.awtad)}</span>` : esc(PROJ[a.project] || '')}</td><td>${esc(O.dLong(a.start))}${a.end && a.end !== a.start ? ' ← ' + esc(M.dt(a.end)) : ''}</td>
                 <td>${M.bar(ready(a), 100)}</td><td class="nl">${stTagA(a)}</td></tr>`).join('')}</tbody></table></div>`}
       </div>`;
@@ -886,7 +886,7 @@
           : O.empty('لا نشاط ميدانيّ قادم', 'خرجة أو رحلة أو مبيت أو مخيّم: أنشئ بطاقته، ثمّ سجّل المشاركين وأذونات أوليائهم.')}</div>
       ${past.length ? `<div class="card"><header><h2>السابقة</h2><span class="tag mut">${past.length}</span></header>
         <div class="tw"><table class="stack st1 tight"><thead><tr><th>النشاط</th><th>الموعد</th><th>المشاركون</th><th>التقدير</th><th>الحال</th></tr></thead><tbody>
-        ${past.slice(0, 60).map(a => `<tr><td><button class="btn-link" data-aopen="${esc(a.id)}"><b>${esc(a.title)}</b></button><div class="muted" style="font-size:.74rem">${esc(a.kind || '')}${a.club_id ? ' · ' + esc(M.clubName(a.club_id)) : ''}</div></td>
+        ${past.slice(0, 60).map(a => `<tr><td><button class="btn-link" data-aopen="${esc(a.id)}"><b>${esc(a.title)}</b></button><div class="muted" style="font-size:var(--t1)">${esc(a.kind || '')}${a.club_id ? ' · ' + esc(M.clubName(a.club_id)) : ''}</div></td>
           <td>${esc(O.dLong(a.start))}</td><td>${a.eval?.actual ?? going(a).length}</td><td>${esc(nz(a.eval?.rating, '—'))}</td><td><span class="tag ${stCls[a.status] || 'mut'}">${esc(a.status)}</span></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
     $$('[data-awc]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('mq-awc', b.dataset.awc); M.render(); });
     $$('[data-aopen]', view).forEach(b => b.onclick = () => M.go('activity', b.dataset.aopen));
@@ -953,17 +953,17 @@
         <div class="cr-auto"><span>المسجَّلون: ${parts.length}</span><span>المؤكَّدون: ${sure(a).length}</span><span class="${g.length && consents < g.length ? 'warn' : ''}">الأذونات: ${consents} من ${g.length}</span>${ratio ? `<span>مؤطّر لكلّ ${ratio}${ratio > ratioMax(a) ? ' (أقلّ من المقترح)' : ''}</span>` : ''}</div>
         ${parts.length ? `<div class="tw"><table class="stack st1 a-pt"><thead><tr><th>المشارك</th><th>الحالة</th><th>إذن الوليّ</th>${ed ? '<th>هاتف الوليّ</th>' : ''}<th>المجموعة</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
           ${parts.map((p, i) => `<tr data-pt data-k="${esc(p.k)}" data-pid="${esc(p.pid || '')}">
-            <td>${ed && !p.pid ? `<input name="pt_n" value="${esc(p.name)}" placeholder="الاسم">` : `<b>${esc(p.name)}</b>`}<div class="muted" style="font-size:.72rem">${esc(p.group || (p.pid ? '' : 'من خارج الأفواج'))}</div></td>
+            <td>${ed && !p.pid ? `<input name="pt_n" value="${esc(p.name)}" placeholder="الاسم">` : `<b>${esc(p.name)}</b>`}<div class="muted" style="font-size:var(--t0)">${esc(p.group || (p.pid ? '' : 'من خارج الأفواج'))}</div></td>
             <td>${ed ? `<select name="pt_s">${PSTATE.map(s => `<option ${p.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : `<span class="tag ${p.state === 'مؤكَّد' ? 'ok' : p.state === 'معتذر' ? 'mut' : ''}">${esc(p.state)}</span>`}</td>
             <td><input type="checkbox" name="pt_c" ${p.consent ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td>
-            ${ed ? `<td>${p.pid ? (phOf(p) === null ? '<span class="muted" style="font-size:.76rem">عند مربّيه</span>' : phOf(p) ? `<span dir="ltr">${esc(phOf(p))}</span>` : '<span class="muted" style="font-size:.76rem">غير مسجَّل</span>')
-              : !seePh ? '<span class="muted" style="font-size:.76rem">عند رئيس النادي</span>' : `<input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem">`}</td>` : ''}
+            ${ed ? `<td>${p.pid ? (phOf(p) === null ? '<span class="muted" style="font-size:var(--t1)">عند مربّيه</span>' : phOf(p) ? `<span dir="ltr">${esc(phOf(p))}</span>` : '<span class="muted" style="font-size:var(--t1)">غير مسجَّل</span>')
+              : !seePh ? '<span class="muted" style="font-size:var(--t1)">عند رئيس النادي</span>' : `<input name="pt_ph" value="${esc(p.gphone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem">`}</td>` : ''}
             <td>${ed ? `<input name="pt_t" value="${esc(p.team || '')}" style="max-width:7rem">` : esc(nz(p.team, '—'))}</td>
             ${ed ? `<td><button type="button" class="btn-link bad" data-ptdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لم يُسجَّل مشاركون بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-ptpick>${icon('users')} من الأفواج</button>
           <button type="button" class="btn-link" data-ptadd>${icon('plus')} مشارك من خارج الأفواج</button></div>
-          <p class="muted" style="font-size:.76rem;margin:.3rem 0 0">هاتف وليّ المتربّي يظهر لمربّي فوجه ورئيس ناديه والإدارة وحدهم، ويُعدَّل من ملفّ المتربّي. فإن احتاجه المؤطّر طبع «قائمة المؤطّر» أحدُهم. ولا تكتب هاتف مشارك من خارج الأفواج إلا لحاجة. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`, '', parts.length ? `المسجَّلون ${parts.length} · الأذونات ${consents} من ${g.length}` : '')}
+          <p class="muted" style="font-size:var(--t1);margin:.3rem 0 0">هاتف وليّ المتربّي يظهر لمربّي فوجه ورئيس ناديه والإدارة وحدهم، ويُعدَّل من ملفّ المتربّي. فإن احتاجه المؤطّر طبع «قائمة المؤطّر» أحدُهم. ولا تكتب هاتف مشارك من خارج الأفواج إلا لحاجة. والحالة الصحّية لا تُحفظ في التطبيق: تُكتب باليد في «قائمة المؤطّر» المطبوعة، حفظًا لبيانات المتربّين.</p>` : ''}`, '', parts.length ? `المسجَّلون ${parts.length} · الأذونات ${consents} من ${g.length}` : '')}
       ${sec('المؤطّرون والمجموعات', `
         ${staff.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>المؤطّر</th><th>دوره</th>${ed ? (seePh ? '<th>الهاتف</th>' : '') + '<th></th>' : ''}</tr></thead><tbody>
           ${staff.map((s, i) => `<tr data-sf><td>${ed ? `<input name="sf_n" value="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
@@ -971,7 +971,7 @@
             ${ed ? `${seePh ? `<td><input name="sf_p" value="${esc(s.phone || '')}" inputmode="tel" dir="ltr" style="max-width:9rem"></td>` : ''}<td><button type="button" class="btn-link bad" data-sfdel="${i}">×</button></td>` : ''}</tr>`).join('')}
           </tbody></table></div>` : '<p class="muted">لا مؤطّرين بعد.</p>'}
         ${ed ? `<div class="m-actions" style="justify-content:flex-start"><button type="button" class="btn-2 btn-s" data-sfpick>${icon('users')} من حسابات النادي</button><button type="button" class="btn-link" data-sfadd>${icon('plus')} مؤطّر</button></div>` : ''}
-        <p class="muted" style="font-size:.76rem;margin:.4rem 0 0">النسبة المقترحة: مؤطّر لكلّ ${ratioMax(a)} مشاركين${night ? ' في كلّ نشاط فيه مبيت' : ''}. ووزّع المشاركين على مجموعات من عمود «المجموعة».</p>`, '', staff.map(s => s.name).join('، '))}
+        <p class="muted" style="font-size:var(--t1);margin:.4rem 0 0">النسبة المقترحة: مؤطّر لكلّ ${ratioMax(a)} مشاركين${night ? ' في كلّ نشاط فيه مبيت' : ''}. ووزّع المشاركين على مجموعات من عمود «المجموعة».</p>`, '', staff.map(s => s.name).join('، '))}
       ${sec('البرنامج' + (nDays > 1 ? ' اليومي' : ''), `
         ${prog.length ? `<div class="tw"><table class="stack st1"><thead><tr>${nDays > 1 ? '<th>اليوم</th>' : ''}<th>الوقت</th><th>الفقرة</th><th>المسؤول</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
           ${prog.map((x, i) => `<tr data-pg>${nDays > 1 ? `<td>${ed ? `<select name="pg_d">${Array.from({ length: nDays }, (_, d) => `<option value="${d + 1}" ${+x.day === d + 1 ? 'selected' : ''}>اليوم ${d + 1}</option>`).join('')}</select>` : 'اليوم ' + esc(x.day || 1)}</td>` : ''}
@@ -992,17 +992,17 @@
         ${roll.g.map(p => `<tr data-rk="${esc(p.k)}"><td><b>${esc(p.name)}</b> <span class="tag bad" data-nc ${p.consent ? 'hidden' : ''}>بلا إذن</span></td><td>${esc(nz(p.team, '—'))}</td>
           <td><input type="checkbox" name="ro" ${a.roll?.out?.[p.k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td>
           <td><input type="checkbox" name="rb" ${a.roll?.back?.[p.k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto"></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">سجّل المشاركين أوّلًا.</p>'}
-      ${ed ? '<p class="muted" style="font-size:.76rem;margin:.3rem 0 0">يُحفظ كلّ تأشير فور وضعه؛ يُستعمل من الهاتف في مكان التجمّع.</p>' : ''}`, 'a-roll', `انطلق ${roll.out.length} من ${roll.g.length} · عاد ${roll.back.length}`, 'roll');
+      ${ed ? '<p class="muted" style="font-size:var(--t1);margin:.3rem 0 0">يُحفظ كلّ تأشير فور وضعه؛ يُستعمل من الهاتف في مكان التجمّع.</p>' : ''}`, 'a-roll', `انطلق ${roll.out.length} من ${roll.g.length} · عاد ${roll.back.length}`, 'roll');
 
     view.innerHTML = O.head(a.title, `${PROJ[a.project] || ''} · ${a.kind || ''} · ${O.dFull(a.start)}${a.end && a.end !== a.start ? ' ← ' + O.dt(a.end) : ''}${aw && multiDay(a) && !OVERNIGHT.includes(a.kind) ? (a.sleep === 'لا' ? ' · يعود المشاركون كلّ يوم' : a.sleep ? ' · يبيت المشاركون خارج بيوتهم' : ' · لم يُجب عن سؤال المبيت') : ''}${a.place ? ' · ' + a.place : ''}${a.club_id ? ' · ' + M.clubName(a.club_id) : ''}`,
       `<span class="tag ${stCls[a.status]}">${esc(a.status)}</span><button class="btn-2" data-aprint>${icon('print')} البطاقة</button>
        ${aw && ed ? `<button class="btn-2" data-aplist>${icon('print')} قائمة المؤطّر</button>` : ''}
        ${ed ? '<button class="btn-2" data-ainfo>التعريف</button>' : ''}${M.MEDIA && O.live() && (O.canTg(a.club_id) || canEdit(a)) ? '<button class="btn-2" data-atg>' + icon('send') + ' إلى الإعلام</button>' : ''}`) + `
-      ${aw ? `<p class="muted" style="font-size:.8rem;margin:-.4rem 0 .6rem"><span class="tag">أوتاد</span> نشاط ميدانيّ — يظهر أيضًا في رزنامة النادي لرئيسه.</p>` : ''}
+      ${aw ? `<p class="muted" style="font-size:var(--t1);margin:-.4rem 0 .6rem"><span class="tag">أوتاد</span> نشاط ميدانيّ، يظهر أيضًا في رزنامة النادي لرئيسه.</p>` : ''}
       ${O.flow(STATUS.filter(s => s !== 'ملغى'), a.status === 'ملغى' ? -1 : STATUS.indexOf(a.status), { ...actNext(), extra: a.status === 'ملغى' ? '<span class="a-ready" style="background:var(--bad-soft);color:var(--bad)">ملغى</span>' : `<span class="a-ready">الجاهزية ${ready(a)}٪</span>` })}
       ${approvalMsg()}
       ${a.project === 'rawahil' ? `<div class="msg info">هذه البطاقة لتنظيم الدورة وتقييمها. أمّا لقاءات التكوين وحضور المتكوّنين وواجباتهم فتُسجَّل في مدرسة الرواحل${M.allowedViews().includes('rawahil') ? ' <button class="btn-s" data-go="rawahil">فتح الرواحل</button>' : ''}.</div>` : ''}
-      ${a.approved_by ? `<p class="muted" style="font-size:.8rem">اعتمده ${a.club_ok && a.central_ok ? `رئيس النادي (${esc(a.club_ok.by)}) ثمّ أوتاد المركزي (${esc(a.central_ok.by)})` : esc(a.approved_by)} في ${esc(O.dt(a.approved_at))}.</p>` : ''}
+      ${a.approved_by ? `<p class="muted" style="font-size:var(--t1)">اعتمده ${a.club_ok && a.central_ok ? `رئيس النادي (${esc(a.club_ok.by)}) ثمّ أوتاد المركزي (${esc(a.central_ok.by)})` : esc(a.approved_by)} في ${esc(O.dt(a.approved_at))}.</p>` : ''}
       ${rollSec()}
       <form id="aform">
       ${sec('الأهداف', `${ed ? `<textarea name="goals" placeholder="كلّ سطر هدف: ما الذي نريد أن يتحقّق في المشاركين؟">${esc(goals.join('\n'))}</textarea>` : goals.length ? O.numList(goals) : '<p class="muted">لم تُكتب الأهداف.</p>'}`, '', goals.join('، '))}
@@ -1017,11 +1017,11 @@
         ${(a.roles || []).map((x, i) => `<tr data-rl><td>${ed ? `<input name="rl_t" value="${esc(x.t)}">` : esc(x.t)}</td><td>${ed ? `<input name="rl_w" value="${esc(x.who || '')}">` : esc(nz(x.who))}</td>${ed ? `<td><button type="button" class="btn-link bad" data-rldel="${i}">×</button></td>` : ''}</tr>`).join('')}
         </tbody></table></div>${ed ? `<button type="button" class="btn-2 btn-s" data-rladd>${icon('plus')} مهمّة</button>` : ''}
         <h3 class="a-h3">إشراك المتربّين في التنظيم وتحمّل المسؤولية</h3>${txt('youth', a.youth, 'من المتربّين يتولّى الاستقبال، التوقيت، الترتيب، التوثيق…')}`, '', (a.roles || []).map(x => x.t).join('، ') || a.youth || '')}
-      ${sec('السلامة والانضباط', `${aw ? `<p class="muted" style="font-size:.8rem;margin:0 0 .4rem">أذونات الأولياء المسجّلة: ${consents} من ${g.length}${ratio ? ` · مؤطّر لكلّ ${ratio}` : ''}</p>` : ''}
+      ${sec('السلامة والانضباط', `${aw ? `<p class="muted" style="font-size:var(--t1);margin:0 0 .4rem">أذونات الأولياء المسجّلة: ${consents} من ${g.length}${ratio ? ` · مؤطّر لكلّ ${ratio}` : ''}</p>` : ''}
         <div class="a-safe">${SAFETY.map(([k, t]) => `<label class="chip ${a.safety?.[k] ? 'on' : ''}"><input type="checkbox" name="sf_${k}" ${a.safety?.[k] ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
         ${txt('safety_note', a.safety_note, 'ملاحظات السلامة والانضباط')}`, '', SAFETY.some(([k]) => a.safety?.[k]) ? `أُشّر ${SAFETY.filter(([k]) => a.safety?.[k]).length} من ${SAFETY.length}` : a.safety_note || '')}
       ${!M.MEDIA ? '' : sec('التوثيق الإعلامي', `${txt('media_brief', a.media_brief, 'ما الذي يُوثَّق، ومن يصوّر، وما الذي لا يُنشر (الوجوه، الأسماء…)')}
-        <p class="muted" style="font-size:.8rem;margin:.3rem 0 0">زرّ «إلى الإعلام» يصوغ إعلانًا أو تغطية في سجلّ الإعلام، مرتبطًا بهذا النشاط.</p>`, '', a.media_brief || '')}
+        <p class="muted" style="font-size:var(--t1);margin:.3rem 0 0">زرّ «إلى الإعلام» يصوغ إعلانًا أو تغطية في سجلّ الإعلام، مرتبطًا بهذا النشاط.</p>`, '', a.media_brief || '')}
       ${evalOn ? sec('التقييم والتقرير', `<div class="row">${ed ? field('عدد الحاضرين فعلًا', 'ev_actual', { type: 'number', value: ev.actual || (aw && roll.out.length ? roll.out.length : '') }) + select('التقدير العامّ', 'ev_rating', ['', ...RATING], rateOf(ev.rating))
           : `<p><b>الحضور الفعلي:</b> ${esc(nz(ev.actual))}${a.expected ? ' من ' + esc(a.expected) + ' متوقّعين' : ''}</p><p><b>التقدير:</b> ${esc(nz(rateOf(ev.rating)))}</p>`}</div>
         ${goals.length ? `<div class="tw"><table class="stack st1"><thead><tr><th>الهدف</th><th>تحقّقه</th></tr></thead><tbody>${goals.map((gl, i) => `<tr><td>${esc(gl)}</td><td>${ed ? `<select name="ev_g${i}"><option value="">—</option>${GOALS.map(x => `<option ${ev.goals?.[i] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>` : esc(nz(ev.goals?.[i]))}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -1264,10 +1264,10 @@
     const tg = $('[data-atg]', view);
     if (tg) tg.onclick = async () => { if (!M.hooks.tgFromActivity) return; tg.disabled = true; try { await M.hooks.tgFromActivity(a); } catch (e) { toast(e.message, 'err'); } finally { tg.disabled = false; } };
     const progTxt = () => prog.length ? `<h3>البرنامج</h3><table><thead><tr>${nDays > 1 ? '<th>اليوم</th>' : ''}<th>الوقت</th><th>الفقرة</th><th>المسؤول</th></tr></thead><tbody>${[...prog].sort((x, y) => (x.day || 1) - (y.day || 1) || String(x.time || '').localeCompare(String(y.time || ''))).map(x => `<tr>${nDays > 1 ? `<td>${esc(x.day || 1)}</td>` : ''}<td>${esc(x.time || '')}</td><td>${esc(x.t)}</td><td>${esc(x.who || '')}</td></tr>`).join('')}</tbody></table>` : '';
-    $('[data-aprint]', view).onclick = () => O.openPrint('بطاقة نشاط — ' + a.title, `<p>${esc(PROJ[a.project] || '')} · ${esc(a.kind || '')} · ${esc(O.dFull(a.start))}${a.end ? ' ← ' + esc(M.dt(a.end)) : ''} · ${esc(a.place || '')} · المسؤول: ${esc(a.owner || '')} · الحال: ${esc(a.status)}</p>
+    $('[data-aprint]', view).onclick = () => O.openPrint('بطاقة نشاط · ' + a.title, `<p>${esc(PROJ[a.project] || '')} · ${esc(a.kind || '')} · ${esc(O.dFull(a.start))}${a.end ? ' ← ' + esc(M.dt(a.end)) : ''} · ${esc(a.place || '')} · المسؤول: ${esc(a.owner || '')} · الحال: ${esc(a.status)}</p>
       <h3>الأهداف</h3><ol>${goals.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
       <p><b>الفئة:</b> ${esc(nz(a.target))} · <b>العدد المتوقّع:</b> ${esc(nz(a.expected))}</p><p><b>الاحتياجات:</b> ${esc(nz(a.needs))}</p>
-      ${aw ? `<p><b>المشاركون:</b> ${g.length} (الأذونات ${consents}) · <b>المؤطّرون:</b> ${staff.map(s => esc(s.name) + (s.role ? ' — ' + esc(s.role) : '')).join('، ') || '—'}</p>
+      ${aw ? `<p><b>المشاركون:</b> ${g.length} (الأذونات ${consents}) · <b>المؤطّرون:</b> ${staff.map(s => esc(s.name) + (s.role ? ' · ' + esc(s.role) : '')).join('، ') || '—'}</p>
         <p><b>التجمّع:</b> ${esc(nz(a.gather_place))} ${esc(a.gather_time || '')} · <b>العودة:</b> ${esc(nz(a.return_time))} · <b>النقل:</b> ${esc(nz(a.transport))}</p>${progTxt()}
         ${(a.packing || []).length ? `<p><b>الأمتعة:</b> ${a.packing.map(esc).join('، ')}</p>` : ''}` : ''}
       <table><thead><tr><th>الترتيب</th><th>المسؤول</th><th class="b">تمّ</th></tr></thead><tbody>${(a.logistics || []).map(x => `<tr><td>${esc(x.t)}</td><td>${esc(x.owner || '')}</td><td class="b">${x.done ? '✓' : ''}</td></tr>`).join('')}</tbody></table>
@@ -1278,11 +1278,11 @@
         <p><b>ما نجح:</b> ${esc(nz(ev.good))}</p><p><b>ما يُحسَّن:</b> ${esc(nz(ev.bad))}</p><p><b>التوصيات:</b> ${esc(nz(ev.rec))}</p>` : ''}`);
     // قائمة المؤطّر: الأسماء والمجموعات وهواتف الأولياء والملاحظات الصحّية، مع خانتي التعداد للتأشير باليد
     const pl = $('[data-aplist]', view);
-    if (pl) pl.onclick = () => O.openPrint('قائمة المؤطّر — ' + a.title, `<p>${esc(a.kind || '')} · ${esc(O.dFull(a.start))}${a.end ? ' ← ' + esc(M.dt(a.end)) : ''} · ${esc(a.place || '')} · التجمّع: ${esc(a.gather_place || '—')} ${esc(a.gather_time || '')}</p>
+    if (pl) pl.onclick = () => O.openPrint('قائمة المؤطّر · ' + a.title, `<p>${esc(a.kind || '')} · ${esc(O.dFull(a.start))}${a.end ? ' ← ' + esc(M.dt(a.end)) : ''} · ${esc(a.place || '')} · التجمّع: ${esc(a.gather_place || '—')} ${esc(a.gather_time || '')}</p>
       <p><b>المؤطّرون:</b> ${staff.map(s => `${esc(s.name)}${s.role ? ' (' + esc(s.role) + ')' : ''}${s.phone ? ' ' + esc(s.phone) : ''}`).join(' · ') || '—'}</p>
       <table><thead><tr><th class="b">#</th><th>المشارك</th><th>المجموعة</th><th>هاتف الوليّ</th><th>الحالة الصحّية (باليد)</th><th class="b">إذن</th><th class="b">انطلق</th><th class="b">عاد</th></tr></thead><tbody>
       ${[...g].sort((x, y) => String(x.team || '').localeCompare(String(y.team || ''), 'ar', { numeric: true }) || String(x.name).localeCompare(String(y.name), 'ar', { numeric: true })).map((p, i) => `<tr><td class="b">${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.team || '')}</td><td>${esc(phOf(p) || '')}</td><td style="min-width:9rem"></td><td class="b">${p.consent ? '✓' : '✗'}</td><td class="b"></td><td class="b"></td></tr>`).join('')}</tbody></table>
-      <p style="font-size:.8rem">وثيقة خاصّة بالمؤطّرين: فيها هواتف الأولياء، وتُكتب فيها الحالة الصحّية باليد؛ لا تُنشر ولا تُترك، وتُتلف بعد النشاط.</p>`);
+      <p style="font-size:var(--t1)">وثيقة خاصّة بالمؤطّرين: فيها هواتف الأولياء، وتُكتب فيها الحالة الصحّية باليد؛ لا تُنشر ولا تُترك، وتُتلف بعد النشاط.</p>`);
   });
   // ما ينتظر صاحب الحساب في الأنشطة: الاعتماد لمن يعتمد، والتحضير والتقييم لمن يدير البطاقة
   const actPending = (acts, lead = O.isHead) => {
@@ -1324,7 +1324,7 @@
     activities: { t: 'تقرير الأنشطة', f: [['programs', 'البرامج المنفّذة', ''], ['participation', 'المشاركة', 'عدد المشاركين وتفاعلهم'], ['results', 'النتائج', ''], ['recs', 'التوصيات', '']],
       auto: async (cid, mo) => { const xs = (await M.rowsOf('activities')).filter(x => x.club_id === cid && inMonth(x.start, mo) && x.status !== 'ملغى');
         const done = xs.filter(x => ['منفّذ', 'مقيَّم'].includes(x.status));
-        return { lines: [`أنشطة الشهر: ${xs.length}`, `نُفّذ منها: ${done.length}`, `قُيّم: ${xs.filter(x => x.status === 'مقيَّم').length}`, `الحضور الفعلي: ${done.reduce((n, x) => n + (+x.eval?.actual || 0), 0)}`, `منها في أوتاد: ${xs.filter(x => x.project === 'awtad').length}`, `مشاركو أوتاد المؤكَّدون: ${xs.filter(x => x.project === 'awtad').reduce((n, x) => n + (x.participants || []).filter(p => p.state === 'مؤكَّد').length, 0)}`], list: xs.map(x => `${x.title}${x.project === 'awtad' ? ' — أوتاد' : ''} (${x.status})`) }; } },
+        return { lines: [`أنشطة الشهر: ${xs.length}`, `نُفّذ منها: ${done.length}`, `قُيّم: ${xs.filter(x => x.status === 'مقيَّم').length}`, `الحضور الفعلي: ${done.reduce((n, x) => n + (+x.eval?.actual || 0), 0)}`, `منها في أوتاد: ${xs.filter(x => x.project === 'awtad').length}`, `مشاركو أوتاد المؤكَّدون: ${xs.filter(x => x.project === 'awtad').reduce((n, x) => n + (x.participants || []).filter(p => p.state === 'مؤكَّد').length, 0)}`], list: xs.map(x => `${x.title}${x.project === 'awtad' ? ' · أوتاد' : ''} (${x.status})`) }; } },
     training: { t: 'تقرير التكوين', f: [['courses', 'الدورات المنجزة', 'في مدرسة الرواحل وخارجها'], ['attendance', 'الحضور', ''], ['skills', 'المهارات المكتسبة', ''], ['needs', 'الاحتياجات التكوينية', 'وفق نتائج المتابعة']],
       auto: async (cid, mo) => { if (!M.okModule('rawahil')) return { lines: [], list: [] };
         const [ls, tr] = await Promise.all([M.rowsOf('lessons'), M.rowsOf('trainees')]);
@@ -1366,14 +1366,14 @@
       <div class="chips" style="margin-bottom:.8rem">${months().map(m => O.chip('cmo', m, mo, esc(M.monthName(m)))).join('')}</div>
       <div class="card"><div class="tw"><table class="stack st1 tight"><thead><tr><th>التقرير</th><th>المسؤول</th><th>الحال</th><th>آخر تحديث</th><th></th></tr></thead><tbody>
         ${ORDER.map(k => {
-          if (k === 'club_followup') return `<tr><td><b>تقرير المتابعة</b><div class="muted" style="font-size:.74rem">في الخليّة، بدورته مع الرئيس والمتابع المركزي</div></td>
-            <td>${off[k].map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td><td class="nl">${cell ? tag(cell.status) + `<div class="muted" style="font-size:.74rem">${esc(cell.period_name || '')}</div>` : tag(null)}</td>
+          if (k === 'club_followup') return `<tr><td><b>تقرير المتابعة</b><div class="muted" style="font-size:var(--t1)">في الخليّة، بدورته مع الرئيس والمتابع المركزي</div></td>
+            <td>${off[k].map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td><td class="nl">${cell ? tag(cell.status) + `<div class="muted" style="font-size:var(--t1)">${esc(cell.period_name || '')}</div>` : tag(null)}</td>
             <td class="muted">${esc(M.dt(cell?.status_at || cell?.updated) || '—')}</td><td>${M.allowedViews().includes('cell') ? '<button class="btn-link" data-go="cell">الخليّة</button>' : ''}</td></tr>`;
           const r = rep(k);
           return `<tr><td><b>${esc(FORMS[k].t)}</b></td><td>${off[k].map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td>
             <td class="nl">${tag(r?.status)}</td><td class="muted">${esc(M.dt(r?.updated) || '—')}</td><td><button class="btn-link" data-cr="${k}">${canWrite(cid, k, off) && (!r || [RS.DRAFT, RS.RET].includes(r.status)) ? 'كتابة' : 'فتح'}</button></td></tr>`;
         }).join('')}
-        <tr class="cr-gen"><td><b>التقرير العامّ</b><div class="muted" style="font-size:.74rem">يحرّره رئيس النادي من تقارير المسؤولين</div></td><td>${off.club_manager.map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td>
+        <tr class="cr-gen"><td><b>التقرير العامّ</b><div class="muted" style="font-size:var(--t1)">يحرّره رئيس النادي من تقارير المسؤولين</div></td><td>${off.club_manager.map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td>
           <td class="nl">${tag(gen?.status)}</td><td class="muted">${esc(M.dt(gen?.updated) || '—')}</td><td><button class="btn-link" data-cr="general">فتح</button></td></tr>
       </tbody></table></div></div>`;
     O.bindClubPicker(view);
@@ -1423,7 +1423,7 @@
         ${headRev ? '<button data-crok>استلام واعتماد</button><button class="btn-link bad" data-crret>إعادة للتعديل</button>' : ''}
         ${central ? '<button data-crok>اعتماد نهائي</button><button class="btn-link bad" data-crret>إعادة للتعديل</button>' : ''}
       </div>
-      ${(r.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقرير</summary><ul>${r.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> — ${esc(h.by)}: ${esc(h.action)}${h.note ? ' — ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
+      ${(r.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقرير</summary><ul>${r.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> · ${esc(h.by)}: ${esc(h.action)}${h.note ? ' · ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
     const fields = () => { const v = vals($('#crform', view)), o = {}; for (const k in v) o[k] = O.S(v[k], 4000); return o; };
     const draft = () => persist({ fields: fields(), author: O.me(), author_id: O.myId(), status: r.status || RS.DRAFT });
     const keep = editable ? M.hold({ back: 'creports', paint: O.paintState, save: async () => {
@@ -1451,7 +1451,7 @@
     $('[data-crprint]', view).onclick = () => {
       const f = editable ? fields() : (r.fields || {});
       const defs = gen ? [['summary', 'الحصيلة العامّة'], ['results', 'أهمّ النتائج'], ['challenges', 'التحدّيات'], ['needs', 'الاحتياجات']] : FORMS[post].f;
-      O.openPrint(`${gen ? 'التقرير العامّ' : FORMS[post].t} — ${M.clubName(cid)} — ${M.monthName(mo)}`,
+      O.openPrint(`${gen ? 'التقرير العامّ' : FORMS[post].t} · ${M.clubName(cid)} · ${M.monthName(mo)}`,
         `${auto?.lines.length ? `<p>${auto.lines.map(esc).join(' · ')}</p>` : ''}${defs.map(([k, t]) => `<h3 style="font-size:14px;margin:12px 0 2px">${esc(t)}</h3><p style="color:#16201c">${esc(nz(f[k], '—'))}</p>`).join('')}
         <p style="margin-top:14px">${esc(r.author || O.me())} · ${esc(r.status || RS.DRAFT)}</p>`);
     };
@@ -1533,12 +1533,12 @@
     modal({ title: isNew ? 'منشور جديد' : 'المنشور', wide: true, body: `${field('العنوان', 'title', { value: p.title || '', required: true })}
       <div class="row">${select('النوع', 'kind', KINDS, p.kind || 'إعلان')}${field('تاريخ النشر', 'date', { type: 'date', value: p.date || today() })}${select('الحال', 'status', STATUS, p.status || 'فكرة')}</div>
       <div class="row">${select('النشاط المرتبط', 'activity_id', [{ v: '', t: '—' }, ...acts.map(a => ({ v: a.id, t: a.start ? `${a.title} (${M.dt(a.start)})` : a.title }))], p.activity_id || '')}
-      ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.id === p.media_id || (x.club_id && x.club_id !== cid ? ['جاهزة', 'نُشرت'].includes(x.status) : x.status !== 'نُشرت')).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' — ' + x.series : ''}${x.club_id && x.club_id !== cid ? ' (' + M.clubName(x.club_id) + ')' : ''}` }))], p.media_id || '') : ''}</div>
+      ${media.length ? select('مادّة من «هذه سبيلي»', 'media_id', [{ v: '', t: '—' }, ...media.filter(x => x.id === p.media_id || (x.club_id && x.club_id !== cid ? ['جاهزة', 'نُشرت'].includes(x.status) : x.status !== 'نُشرت')).map(x => ({ v: x.id, t: `${x.title}${x.series ? ' · ' + x.series : ''}${x.club_id && x.club_id !== cid ? ' (' + M.clubName(x.club_id) + ')' : ''}` }))], p.media_id || '') : ''}</div>
       <div class="field"><label for="f_text">نصّ المنشور</label><textarea id="f_text" name="text" style="min-height:10rem">${esc(p.text || '')}</textarea></div>
       <label class="chip"><input type="checkbox" name="photos" ${p.photos ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">فيه صور أو مقاطع لأشخاص</label>
       <label class="chip"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} style="width:auto;margin-inline-end:.3rem">تأكّدتُ من موافقة أولياء من يظهرون، ومن أنّ النشر وفق الضوابط</label>
       ${field('رابط المنشور في القناة (بعد النشر)', 'link', { value: p.link || '', placeholder: 'https://t.me/…' })}
-      <p class="muted" style="font-size:.78rem;margin:0">مراعاة الخصوصية: لا يُرسَل المنشور إلى القناة ولا يُعلَّم «منشورًا» إن كان فيه صور لأشخاص دون تأكيد الموافقة.</p>`,
+      <p class="muted" style="font-size:var(--t1);margin:0">مراعاة الخصوصية: لا يُرسَل المنشور إلى القناة ولا يُعلَّم «منشورًا» إن كان فيه صور لأشخاص دون تأكيد الموافقة.</p>`,
       // ما نُشر قبل موعده المخطّط يأخذ تاريخ اليوم، فيُحسب في شهره
       onOpen: (b) => { const st = $('[name=status]', b), dt = $('[name=date]', b); st.addEventListener('change', () => { if (st.value === 'منشور' && dt.value > today()) dt.value = today(); }); },
       actions: [
@@ -1613,7 +1613,7 @@
     const done = mine.filter(p => p.status === 'منشور').sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const clubActs = acts.filter(a => a.club_id === cid && a.status !== 'ملغى').sort((a, b) => String(b.start).localeCompare(String(a.start))).slice(0, 40);
     const actOf = (p) => p.activity_id ? acts.find(a => a.id === p.activity_id) : null;
-    const row = (p) => `<tr><td><b>${esc(p.title)}</b><div class="muted" style="font-size:.74rem">${p.src === 'sabili' && p.kind === 'أخرى' ? '' : esc(p.kind || '')}${p.activity_id ? ' · ' + esc(actOf(p)?.title || 'نشاط') : ''}${p.src === 'sabili' ? `${p.kind === 'أخرى' ? '' : ' · '}من «هذه سبيلي»${p.by ? ': ' + esc(p.by) : ''}` : ''}${p.photos ? ` · <span class="tag ${p.consent ? 'ok' : 'warn'}">${p.consent ? 'صور بموافقة' : 'صور: تنتظر الموافقة'}</span>` : ''}${p.status !== 'منشور' && ['مقترح', 'ملغى'].includes(actOf(p)?.status) ? ` · <span class="tag warn">${actOf(p).status === 'ملغى' ? 'النشاط ملغى' : 'النشاط لم يُعتمد بعد'}</span>` : ''}</div></td>
+    const row = (p) => `<tr><td><b>${esc(p.title)}</b><div class="muted" style="font-size:var(--t1)">${p.src === 'sabili' && p.kind === 'أخرى' ? '' : esc(p.kind || '')}${p.activity_id ? ' · ' + esc(actOf(p)?.title || 'نشاط') : ''}${p.src === 'sabili' ? `${p.kind === 'أخرى' ? '' : ' · '}من «هذه سبيلي»${p.by ? ': ' + esc(p.by) : ''}` : ''}${p.photos ? ` · <span class="tag ${p.consent ? 'ok' : 'warn'}">${p.consent ? 'صور بموافقة' : 'صور: تنتظر الموافقة'}</span>` : ''}${p.status !== 'منشور' && ['مقترح', 'ملغى'].includes(actOf(p)?.status) ? ` · <span class="tag warn">${actOf(p).status === 'ملغى' ? 'النشاط ملغى' : 'النشاط لم يُعتمد بعد'}</span>` : ''}</div></td>
       <td class="nl">${esc(O.dLong(p.date))}</td><td class="nl"><span class="tag ${stCls[p.status] || 'mut'}">${esc(p.status)}</span></td>
       <td style="white-space:nowrap"><button class="btn-link" data-tcopy="${esc(p.id)}">${icon('copy')} نسخ</button>
         ${p.status !== 'منشور' && cfg.tg ? blockOf(p, actOf(p)) ? `<button class="btn-link off" data-tno="${esc(p.id)}">${icon('send')} تلغرام</button>` : `<a class="btn-link" href="${esc(shareUrl(p, cfg))}" target="_blank" rel="noopener">${icon('send')} تلغرام</a>` : ''}
@@ -1638,11 +1638,11 @@
     $$('[data-tedit]', view).forEach(b => b.onclick = () => postModal(find(b.dataset.tedit), cid, clubActs, cfg, media, acts));
     const nb = $('[data-tnew]', view); if (nb) nb.onclick = () => postModal({}, cid, clubActs, cfg, media);
     const sm = $('[data-tsum]', view);
-    if (sm) sm.onclick = () => O.copyText([`الحصيلة الإعلامية — ${M.clubName(cid)} — ${M.monthName(mo)}`, ...done.filter(p => String(p.date).startsWith(mo)).map((p, i) => `${i + 1}. ${p.title} (${p.kind}، ${M.dt(p.date)})`)].join('\n'));
+    if (sm) sm.onclick = () => O.copyText([`الحصيلة الإعلامية · ${M.clubName(cid)} · ${M.monthName(mo)}`, ...done.filter(p => String(p.date).startsWith(mo)).map((p, i) => `${i + 1}. ${p.title} (${p.kind}، ${M.dt(p.date)})`)].join('\n'));
     const cf = $('[data-tcfg]', view);
     if (cf) cf.onclick = () => modal({ title: 'قناة تلغرام', body: `${field('رابط القناة أو اسمها', 'tg', { value: cfg.tg || '', placeholder: 'https://t.me/… أو @اسم_القناة' })}
       ${field('وسوم تُضاف إلى كلّ منشور', 'tags', { value: cfg.tags || '', placeholder: '#نادي_… #مرتقى' })}
-      <p class="muted" style="font-size:.78rem;margin:0">القناة خاصّة؛ يكفي رابط الدعوة أو الاسم. لا يحفظ مُرتقى أيّ مفتاح لحساب تلغرام، والنشر يتمّ من تطبيق تلغرام نفسه.</p>`,
+      <p class="muted" style="font-size:var(--t1);margin:0">القناة خاصّة؛ يكفي رابط الدعوة أو الاسم. لا يحفظ مُرتقى أيّ مفتاح لحساب تلغرام، والنشر يتمّ من تطبيق تلغرام نفسه.</p>`,
       actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), tg = O.S(v.tg, 200);
         if (tg && tg !== cfg.tg) { if (/[\/.]/.test(tg)) v.tg = M.fixUrl(tg, null, 'رابط القناة'); else if (!/^@?[A-Za-z]\w{3,}$/.test(tg)) throw new Error('اسم القناة غير صحيح. اكتبه بالحروف اللاتينيّة مثل @murtaqa_club، أو انسخ رابط الدعوة.'); }
         const now = { ...(await M.oneOf('office_cfg', cid) || {}) };   // أحدث نسخة، فلا يضيع جدول مداومة ضُبط من جهاز آخر
@@ -1689,7 +1689,7 @@
     const ob = $('[data-dopen]', view);
     $$('[data-dsee]', view).forEach(b => b.onclick = () => {
       const l = logs.find(x => x.id === b.dataset.dsee), p = (t, v) => `<h3 class="a-h3">${t}</h3><p style="margin-top:0;white-space:pre-wrap">${esc(nz(v, '—'))}</p>`;
-      modal({ title: `مداومة ${l.by} — ${O.dLong(l.date)}`, body: `<p style="margin-top:0">${esc(span(l))} · ${l.unclosed ? `لم يُغلقها صاحبها، فلا وقت إغلاق ولا تأكيد للسلامة${l.closed_by ? '. أُغلقت حين فتح المقرّ ' + esc(l.closed_by) : ''}` : l.closed_safe ? 'أُكّدت سلامة المقرّ عند الإغلاق' : 'لم يُسجَّل تأكيد السلامة'}</p>
+      modal({ title: `مداومة ${l.by} · ${O.dLong(l.date)}`, body: `<p style="margin-top:0">${esc(span(l))} · ${l.unclosed ? `لم يُغلقها صاحبها، فلا وقت إغلاق ولا تأكيد للسلامة${l.closed_by ? '. أُغلقت حين فتح المقرّ ' + esc(l.closed_by) : ''}` : l.closed_safe ? 'أُكّدت سلامة المقرّ عند الإغلاق' : 'لم يُسجَّل تأكيد السلامة'}</p>
         <h3 class="a-h3">تفقّد المقرّ</h3><ul style="margin-top:0">${CHECKS.map(([k, t]) => `<li>${esc(t)}: ${l.checks?.[k] ? 'حسن' : '<b>لم يُؤشَّر</b>'}</li>`).join('')}</ul>
         <h3 class="a-h3">الأعضاء والزوّار</h3>${(l.visitors || []).length ? `<ul style="margin-top:0">${l.visitors.map(v => `<li>${esc([v.n, v.p, v.t].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : '<p style="margin-top:0">—</p>'}
         ${p('الاتّصالات والمراسلات', l.calls)}${p('الملاحظات والاحتياجات', l.needs)}${p('الأعطال والحالات الطارئة' + (l.reported ? ` <span class="tag gold">أُبلغ ${esc(l.reported)}</span>` : l.faults ? ' <span class="tag warn">لم يُبلَّغ بها أحد</span>' : ''), l.faults)}${p('التسليم إلى المداوم الموالي', l.handover)}` });
@@ -1727,7 +1727,7 @@
 
   function dutyCard(l, can, last) {
     const dis = can ? '' : 'disabled';
-    return `<div class="card d-open" id="dcard"><header><h2>${icon('key')}${O.dutyStale(l) ? 'مداومة لم تُغلق' : 'المداومة الجارية'} — ${esc(l.by)}</h2><div class="sp"><span class="tag ${O.dutyStale(l) ? 'bad' : 'ok'}">مفتوح منذ ${l.date !== today() ? esc(O.dLong(l.date)) + ' ' : ''}${esc(O.dt(l.open))}</span>${can ? '<span class="tag ok" id="m-state">حُفظ</span>' : ''}</div></header>
+    return `<div class="card d-open" id="dcard"><header><h2>${icon('key')}${O.dutyStale(l) ? 'مداومة لم تُغلق' : 'المداومة الجارية'} · ${esc(l.by)}</h2><div class="sp"><span class="tag ${O.dutyStale(l) ? 'bad' : 'ok'}">مفتوح منذ ${l.date !== today() ? esc(O.dLong(l.date)) + ' ' : ''}${esc(O.dt(l.open))}</span>${can ? '<span class="tag ok" id="m-state">حُفظ</span>' : ''}</div></header>
       ${last?.handover ? `<div class="msg info" style="margin-top:0"><b>مستجدّات من المداوم السابق (${esc(last.by)}):</b> ${esc(last.handover)}</div>` : ''}
       <div class="chips" style="margin-bottom:.6rem">${CHECKS.map(([k, t]) => `<label class="chip ${l.checks?.[k] ? 'on' : ''}"><input type="checkbox" name="ck_${k}" ${l.checks?.[k] ? 'checked' : ''} ${dis} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
       <h3 class="a-h3">الأعضاء والزوّار</h3>
@@ -1780,7 +1780,7 @@
     const tell = async (b) => {
       const f = read().faults, [aid, an] = String(vals(b).to || '|').split('|'), who = an || 'رئيس النادي';
       await put();
-      const report_task = await O.addTask({ club_id: cid, title: 'عطل في المقرّ: ' + f.slice(0, 200), note: f, assignee_id: aid || null, assignee_name: who, due: M.daysAgo(-3), reason: 'من مداومة ' + M.dt(l.date, 1) + ' — ' + l.by, source: 'duty' });
+      const report_task = await O.addTask({ club_id: cid, title: 'عطل في المقرّ: ' + f.slice(0, 200), note: f, assignee_id: aid || null, assignee_name: who, due: M.daysAgo(-3), reason: 'من مداومة ' + M.dt(l.date, 1) + ' · ' + l.by, source: 'duty' });
       await put({ reported: who, reported_text: f, report_task });
     };
     $('[data-dreport]', c).onclick = async (e) => {
@@ -1928,13 +1928,13 @@
       <form id="ceform">
       ${DOMAINS.map(([k, t, d], i) => `<section class="card ce-dom a-sec" data-fold="${k}" ${k === firstDom ? 'data-open' : ''}><header class="fh"><h2><span class="a-n">${i + 1}</span><span>${esc(t)}<span class="fh-s"></span></span></h2>
           ${fin?.ratings?.[k] ? `<div class="sp"><span class="tag ok">المعتمد: ${esc(fin.ratings[k])}</span></div>` : ''}<button type="button" class="fh-b" aria-label="${esc(t)}"></button></header>
-        <p class="muted" style="font-size:.8rem;margin:0 0 .5rem">${esc(d)}</p>
+        <p class="muted" style="font-size:var(--t1);margin:0 0 .5rem">${esc(d)}</p>
         <div class="cr-auto">${fig[k].map(([n, v]) => `<span>${esc(n)}: <b>${esc(String(v))}</b></span>`).join('')}</div>
         <div class="row ce-row"><div class="field"><label>تقدير رئيس النادي</label>${ratingSel('r_' + k, e.self?.[k], !ed)}</div>
           ${central ? `<div class="field"><label>تقدير المتابع المركزي</label>${ratingSel('c_' + k, e.central?.ratings?.[k] || e.self?.[k], false)}</div>` : ''}</div>
         <div class="field"><label>التعليل والشواهد</label>${ta('n_' + k, e.notes?.[k], 'لماذا هذا التقدير؟ ما الذي يشهد له من الواقع؟')}</div></section>`).join('')}
       <section class="card a-sec" data-fold="impact"><header class="fh"><h2>${icon('spark')}<span>الأثر في المتربّين<span class="fh-s"></span></span></h2><button type="button" class="fh-b" aria-label="الأثر في المتربّين"></button></header>
-        <p class="muted" style="font-size:.8rem;margin:0 0 .5rem">ما الذي ظهر من أثر العمل في إيمان المتربّي وسمته ومعرفته ومهاراته واستعداده للعطاء؟ شواهد قليلة صادقة خيرٌ من أرقام كثيرة.</p>
+        <p class="muted" style="font-size:var(--t1);margin:0 0 .5rem">ما الذي ظهر من أثر العمل في إيمان المتربّي وسمته ومعرفته ومهاراته واستعداده للعطاء؟ شواهد قليلة صادقة خيرٌ من أرقام كثيرة.</p>
         ${IMPACT.map(([k, t]) => `<div class="field"><label>${esc(t)}</label>${ta('i_' + k, e.impact?.[k], '')}</div>`).join('')}</section>
       <section class="card a-sec" data-fold="plan" ${firstDom ? '' : 'data-open'}><header class="fh"><h2><span>الخلاصة وخطّة التحسين<span class="fh-s"></span></span></h2><button type="button" class="fh-b" aria-label="الخلاصة وخطّة التحسين"></button></header>
         <div class="field"><label>أبرز نقاط القوّة</label>${ta('strengths', e.strengths)}</div>
@@ -1942,13 +1942,13 @@
         <div class="field"><label>خطّة التحسين للفترة القادمة (كلّ سطر إجراء)</label>${ta('plan', (e.plan || []).join('\n'), 'إجراءٌ محدّد في كلّ سطر')}</div>
         ${central || fin ? `<div class="field"><label>ملاحظة المتابع المركزي</label>${ta('c_note', e.central?.note, '', central)}</div>` : ''}
         ${(e.plan || []).length && e.status === ES.OK && canHead(cid) && !e.plan_tasks ? `<button type="button" class="btn-2" data-ceplan>${icon('check')} تحويل خطّة التحسين إلى مهامّ</button>` : ''}
-        ${e.plan_tasks ? `<p class="muted" style="font-size:.8rem">حُوّلت الخطّة إلى ${M.countAr(e.plan_tasks, 'مهمّة واحدة', 'مهمّتين', 'مهامّ', 'مهمّة')} في «متابعة المتربّين».</p>` : ''}</section>
+        ${e.plan_tasks ? `<p class="muted" style="font-size:var(--t1)">حُوّلت الخطّة إلى ${M.countAr(e.plan_tasks, 'مهمّة واحدة', 'مهمّتين', 'مهامّ', 'مهمّة')} في «متابعة المتربّين».</p>` : ''}</section>
       </form>
       <div class="m-actions">
         ${ed ? `<span id="m-state" role="status"></span><button data-cesave>${icon('check')} حفظ</button><button class="btn-2" data-ceup>رفع إلى المتابع المركزي</button>` : ''}
         ${central ? '<button data-ceok>اعتماد التقييم</button><button class="btn-link bad" data-ceret>إعادة للتعديل</button>' : ''}
       </div>
-      ${(e.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقييم</summary><ul>${e.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> — ${esc(h.by)}: ${esc(h.action)}${h.note ? ' — ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
+      ${(e.history || []).length ? `<details class="card og-hist"><summary>سجلّ التقييم</summary><ul>${e.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> · ${esc(h.by)}: ${esc(h.action)}${h.note ? ' · ' + esc(h.note) : ''}</li>`).join('')}</ul></details>` : ''}`;
 
     O.bindClubPicker(view);
     const fold = M.folds(view, 'ceval|' + id, { sum: (el) => { const k = el.dataset.fold;
@@ -1992,7 +1992,7 @@
       for (const t of e.plan) await O.addTask({ club_id: cid, title: t, assignee_id: h?.id || null, assignee_name: h?.name || 'رئيس النادي', due: M.daysAgo(-30), source: 'eval', reason: 'خطّة تحسين ' + qName(q) });
       await persist({ plan_tasks: e.plan.length }); toast(`أُنشئت ${M.countAr(e.plan.length, 'مهمّة واحدة', 'مهمّتان', 'مهامّ', 'مهمّة')}`); M.render();
     };
-    $('[data-ceprint]', view).onclick = () => O.openPrint(`تقييم ${M.clubName(cid)} — ${qName(q)}`, `<p>الحال: ${esc(e.status)} · تقدير الرئيس: ${pcTxt(selfScore)}${fin ? ' · التقدير المعتمد: ' + pcTxt(finScore) : ''}</p>
+    $('[data-ceprint]', view).onclick = () => O.openPrint(`تقييم ${M.clubName(cid)} · ${qName(q)}`, `<p>الحال: ${esc(e.status)} · تقدير الرئيس: ${pcTxt(selfScore)}${fin ? ' · التقدير المعتمد: ' + pcTxt(finScore) : ''}</p>
       ${DOMAINS.map(([k, t]) => `<h3>${esc(t)}</h3><p>${fig[k].map(([n, v]) => `${esc(n)}: ${esc(String(v))}`).join(' · ')}</p>
         <p><b>تقدير الرئيس:</b> ${esc(nz(e.self?.[k], '—'))}${fin?.ratings?.[k] ? ` · <b>المعتمد:</b> ${esc(fin.ratings[k])}` : ''}</p><p>${esc(nz(e.notes?.[k], ''))}</p>`).join('')}
       <h3>الأثر في المتربّين</h3>${IMPACT.map(([k, t]) => `<p><b>${esc(t)}:</b> ${esc(nz(e.impact?.[k], '—'))}</p>`).join('')}
@@ -2140,7 +2140,7 @@
         ${O.stat('ينتظر اعتمادك', xs.filter(x => x.g === 'appr').length)}${O.stat('مسندة إليك', xs.filter(x => x.g === 'task').length)}</div>
       ${groups.map(([k, l]) => `<section class="card inbox-g"><h2>${icon(G[k][1])}${esc(G[k][0])} <span class="muted">(${l.length})</span></h2>
         ${l.map(x => `<button class="inbox-i ${x.urg || ''}" data-ib="${xs.indexOf(x)}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')}</section>`).join('')}
-      <p class="muted" style="font-size:.78rem">الأحمر: متأخّر أو مُعاد إليك. الذهبيّ: حان وقته. وما سواهما: مفتوح بلا استعجال.</p>`
+      <p class="muted" style="font-size:var(--t1)">الأحمر: متأخّر أو مُعاد إليك. الذهبيّ: حان وقته. وما سواهما: مفتوح بلا استعجال.</p>`
       : `<div class="card">${O.empty('لا شيء ينتظرك الآن', 'كلّ ما يخصّك من اعتماد أو تقرير أو مهمّة أو حصّة يظهر هنا حين يحين.')}</div>`);
     $$('[data-ib]', view).forEach(b => b.onclick = () => { const x = xs[+b.dataset.ib];
       if (x.run) return x.run();
@@ -2197,7 +2197,7 @@
     ${r.month.length ? `<p><b>كلّ شهر:</b></p><ul>${r.month.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${(r.quarter || []).length ? `<p><b>كلّ ثلاثة أشهر:</b></p><ul>${r.quarter.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <p class="role-io"><span><b>يستلم من:</b> ${esc(r.from)}</span><span><b>يرفع إلى:</b> ${esc(r.to)}</span></p>
-    <p class="muted" style="font-size:.78rem;margin:.3rem 0 0">وكلّ ما ينتظره يجده في «مهامّي».</p></section>`;
+    <p class="muted" style="font-size:var(--t1);margin:.3rem 0 0">وكلّ ما ينتظره يجده في «مهامّي».</p></section>`;
   const flowMap = () => `<div class="card a-sec" data-fold="flows"><header class="fh"><h2>${icon('path')}<span>مسارات الاعتماد</span></h2><button type="button" class="fh-b" aria-label="مسارات الاعتماد"></button></header>
     ${FLOWS.map(([t, steps]) => `<div class="fmap"><b>${esc(t)}</b><div class="a-status">${steps.map(s => `<span>${esc(s)}</span>`).join('<i aria-hidden="true">‹</i>')}</div></div>`).join('')}</div>`;
 

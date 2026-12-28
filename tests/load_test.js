@@ -51,7 +51,7 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   // ---- القوائم
   await go('sessions'); ok(await p.locator('#view tbody tr').count() === 25, 'sessions: 25 rows drawn'); await p.click('#more-ses'); ok(await p.locator('#view tbody tr').count() === 75, '... 50 more');
   const nth = await p.innerText('#view tbody tr:nth-child(60) .l1 b'); await p.click('#view tbody tr:nth-child(60) .l1'); await p.waitForTimeout(500); ok(await p.evaluate(() => Murtaqa.state.view) === 'session', 'a later row opens');
-  await go('sessions'); const op = await p.$$eval('#f_s_group option', o => o.map(x => x.text).filter(x => /^فوج \d+ —/.test(x)).map(x => +x.match(/\d+/)[0])); ok(op.join() === [...op].sort((a, b) => a - b).join() && op.length === 40, 'groups sorted by number: 2 before 10');
+  await go('sessions'); const op = await p.$$eval('#f_s_group option', o => o.map(x => x.text).filter(x => /^فوج \d+ ·/.test(x)).map(x => +x.match(/\d+/)[0])); ok(op.join() === [...op].sort((a, b) => a - b).join() && op.length === 40, 'groups sorted by number: 2 before 10');
   await p.selectOption('#f_s_group', 'zg7'); await p.waitForTimeout(500); ok(await p.locator('#view tbody tr').count() === 10, 'one group: its sessions only'); await p.click('#new'); ok(await p.inputValue('.modal [name=group_id]') === 'zg7', 'and a new session starts on it');
   await p.keyboard.press('Escape'); ok(!await p.$('.modal'), 'Escape closes the dialog'); ok(await p.evaluate(() => document.activeElement?.id) === 'new', 'and focus returns to its button');
   await p.click('#new'); await p.fill('.modal [name=month_label]', 'شهر'); await p.keyboard.press('Escape'); ok(await p.$('.modal [name=month_label]') !== null, 'Escape asks when something was typed');

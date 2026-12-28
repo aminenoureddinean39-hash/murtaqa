@@ -209,9 +209,9 @@ const Murtaqa = (() => {
     if (!rows.length) return '<div class="empty">لا بيانات بعد.</div>';
     return `<div style="display:grid;gap:.45rem">${rows.map(r => `
       <div style="display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:.5rem;align-items:center">
-        <span style="font-size:.82rem;color:var(--ink-2)">${esc(r.label)}</span>
+        <span style="font-size:var(--t2);color:var(--ink-2)">${esc(r.label)}</span>
         ${bar(r.value, 100)}
-        <b style="font-size:.84rem;font-variant-numeric:tabular-nums;min-width:38px;text-align:end">${r.value}٪</b>
+        <b style="font-size:var(--t2);font-variant-numeric:tabular-nums;min-width:38px;text-align:end">${r.value}٪</b>
       </div>`).join('')}</div>`;
   }
 
@@ -331,8 +331,8 @@ const Murtaqa = (() => {
   const MONTH_SESSIONS = 6;
   const sessionKind = (no) => (+no === 5 ? 'athar' : +no === 6 ? 'takmili' : 'tarbawi');
   const SESSION_KIND_T = { tarbawi: 'حصة تربوية', athar: 'قياس الأثر والمراجعة', takmili: 'النشاط التكميلي' };
-  const sessionTitle = (no) => (no ? `الحصة ${no}${+no >= 5 ? ' — ' + SESSION_KIND_T[sessionKind(no)] : ''}` : 'حصة');
-  const SESSION_NO_OPTS = [1, 2, 3, 4, 5, 6].map(n => ({ v: n, t: n <= 4 ? `${n} — حصة تربوية` : `${n} — ${SESSION_KIND_T[sessionKind(n)]}` }));
+  const sessionTitle = (no) => (no ? `الحصة ${no}${+no >= 5 ? ' · ' + SESSION_KIND_T[sessionKind(no)] : ''}` : 'حصة');
+  const SESSION_NO_OPTS = [1, 2, 3, 4, 5, 6].map(n => ({ v: n, t: n <= 4 ? `${n}: حصة تربوية` : `${n} · ${SESSION_KIND_T[sessionKind(n)]}` }));
   const IMPACT = ['يحتاج متابعة', 'متوسّط', 'متمكّن'];
   const ACT_TYPES = ['رحلة', 'نشاط رياضي', 'زيارة', 'عمل تطوّعي', 'مسابقة', 'أمسية أو سهرة', 'مخيّم قصير', 'أخرى'];
   // حصص الشهر التربوية نفسه للفوج نفسه
@@ -2020,12 +2020,12 @@ const Murtaqa = (() => {
       const add = (id, name, note) => { if (name && !out.some(x => (id && x.id === id) || x.name === name)) out.push({ id, name, note }); };
       // المربّون أوّلًا، ثمّ متابع النادي، ثمّ رئيسه
       const live = acc.filter(a => a.status !== 'suspended');
-      for (const a of live) if (rolesOf(a).includes('mentor') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مربّي الفوج — له حساب');
-      for (const a of live) if (rolesOf(a).includes('assistant') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مساعد المربّي — له حساب');
-      for (const a of live) if (rolesOf(a).includes('club_followup') && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي — له حساب');
-      for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي — له حساب');
+      for (const a of live) if (rolesOf(a).includes('mentor') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مربّي الفوج · له حساب');
+      for (const a of live) if (rolesOf(a).includes('assistant') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مساعد المربّي · له حساب');
+      for (const a of live) if (rolesOf(a).includes('club_followup') && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي · له حساب');
+      for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي · له حساب');
       if (state.myId) add(state.myId, state.user.full_name, 'أنت');
-      for (const st of staff.filter(x => x.group_id === g.id && !x.account_id)) add(null, st.name, st.role + ' — بلا حساب');
+      for (const st of staff.filter(x => x.group_id === g.id && !x.account_id)) add(null, st.name, st.role + ' · بلا حساب');
       return out;
     }
     if (path === '/tasks/people' && method === 'GET') {
@@ -2587,7 +2587,7 @@ const Murtaqa = (() => {
           && (inOffice() || (x.invitees || []).some(i => i.key === state.myId))))
         if (m.date && m.date >= iso(now)) out.push({ date: m.date, t: m.title || m.kind || 'اجتماع', s: `${clubName(m.club_id)}${m.time ? ' · ' + m.time : ''}`, view: 'meeting', arg: m.id });
       if (okModule('nour')) for (const c of (await rowsOf('centers')).filter(x => okClub(x.club_id)))
-        if (c.start && c.start >= iso(now)) out.push({ date: c.start, t: `انطلاق مركز النور — ${c.season}`, s: clubName(c.club_id), view: 'nour' });
+        if (c.start && c.start >= iso(now)) out.push({ date: c.start, t: `انطلاق مركز النور · ${c.season}`, s: clubName(c.club_id), view: 'nour' });
       return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12);
     }
 
@@ -2801,7 +2801,7 @@ const Murtaqa = (() => {
     const sc = v.scores || {}, nt = v.notes || {};
     const clubs = [...new Set(groups.map(g => g.club_name || '—'))];
     const gsel = `<div class="field"><label for="f_group_id">الفوج</label><select id="f_group_id" name="group_id" required>
-      <option value="">— اختر الفوج —</option>${clubs.map(c => `<optgroup label="${esc(c)}">${groups.filter(g => (g.club_name || '—') === c)
+      <option value="">اختر الفوج</option>${clubs.map(c => `<optgroup label="${esc(c)}">${groups.filter(g => (g.club_name || '—') === c)
         .map(g => `<option value="${esc(g.id)}" ${g.id === v.group_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</optgroup>`).join('')}
       </select></div>`;
     const pick = (key) => `<div class="vf-pick" role="radiogroup">${VISIT_SCALE.map(o => `
@@ -2820,7 +2820,7 @@ const Murtaqa = (() => {
         ${field('المسجّلون في الفوج', 'enrolled', { type: 'number', min: 0, value: v.enrolled ?? '' })}
       </div>
       <details class="vf-help"><summary>سلّم القياس وكيف تُحسب النتيجة</summary>
-        <ul>${VISIT_SCALE.map(o => `<li><b>${o.v} — ${o.t}:</b> ${o.d}</li>`).join('')}<li><b>— :</b> لم يُلاحَظ أو لا ينطبق، فلا يدخل في الحساب.</li></ul>
+        <ul>${VISIT_SCALE.map(o => `<li><b>${o.v} · ${o.t}:</b> ${o.d}</li>`).join('')}<li><b>(—):</b> لم يُلاحَظ أو لا ينطبق، فلا يدخل في الحساب.</li></ul>
         <p>نسبة كلّ قسم = مجموع درجاته ÷ أعلى درجاته الممكنة. والنتيجة العامّة متوسّط موزون:
         ${VISIT_SECTIONS.map(s => `${s.t} ${s.w}٪`).join('، ')}.
         التقدير: ${VISIT_BANDS.map(([m, t]) => m ? `${t} من ${m}٪` : `${t} دون 50٪`).join('، ')}.</p>
@@ -2880,11 +2880,11 @@ const Murtaqa = (() => {
     state.hijri = hjAdj(ward?.hijri);
   }
   // قوائم الإضافة: الأفواج العاملة، ومعها فوج السجلّ المفتوح إن كان متوقّفًا
-  const groupOptions = (cur) => state.groups.filter(g => !groupOff(g) || g.id === cur).map(g => ({ v: g.id, t: `${g.name} — ${g.club_name}` }));
+  const groupOptions = (cur) => state.groups.filter(g => !groupOff(g) || g.id === cur).map(g => ({ v: g.id, t: `${g.name} · ${g.club_name}` }));
   // والمحور المسجَّل من قبل يبقى خيارًا وإن حُذف من القائمة، فلا يمحوه حفظ الحصة
   const axisOptions = (cur) => [{ v: '', t: '—' }, ...state.axes.map(a => ({ v: a.name, t: a.name })),
     ...(cur && !state.axes.some(a => a.name === cur) ? [{ v: cur, t: cur + ' (ليس في القائمة)' }] : [])];
-  const dayOptions = (cur) => [{ v: '', t: '— لم يُحدَّد —' }, ...['السبت', ...WEEK.slice(0, 6)], ...(cur && dayIdx(cur) === undefined ? [cur] : [])];
+  const dayOptions = (cur) => [{ v: '', t: 'لم يُحدَّد' }, ...['السبت', ...WEEK.slice(0, 6)], ...(cur && dayIdx(cur) === undefined ? [cur] : [])];
 
   /* ---------- التوجيه ---------- */
   const routes = {};
@@ -3377,7 +3377,6 @@ const Murtaqa = (() => {
         try { return await f.call(b, e); } catch (x) { toast(errAr(x), 'err'); } finally { on = false; b.removeAttribute('aria-busy'); } }; });
     $$('.stack td', view).forEach(td => { if (td.textContent.trim() === '—') td.classList.add('nil'); });
     const h = $('.phead > div:first-child', view);
-    if (h && !$('.kicker', h)) h.insertAdjacentHTML('afterbegin', `<div class="kicker" aria-hidden="true"><i></i>${esc(sectionOf(key))}</div>`);
     // «ما هذه الصفحة؟»: سطران مطويّان، ورابط إلى الأدوار والمسارات
     const help = hooks.pageHelp && hooks.pageHelp(key);
     if (help && h && !$('.pg-help', view)) {
@@ -3631,7 +3630,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
       // لا نعيد رسم الصفحة والمستعمل يكتب في نموذج أو نافذة مفتوحة
       const busy = document.querySelector('.modal-bg, .modal, dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
       if ((st.pulled || st.deletedHere) && !busy && !unsaved()) await render();
-      toast('مزامنة تلقائية: ' + parts.join('، ') + (busy && (st.pulled || st.deletedHere) ? ' — تظهر عند الانتقال إلى صفحة أخرى' : ''));
+      toast('مزامنة تلقائية: ' + parts.join('، ') + (busy && (st.pulled || st.deletedHere) ? '، تظهر عند الانتقال إلى صفحة أخرى' : ''));
     } catch (e) {
       state.syncAuto = 'err'; state.syncErr = e.message || 'تعذّرت المزامنة التلقائية';
     }
@@ -3659,7 +3658,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     userCap = await claude.use('user').catch(() => null);
     dl = await claude.use('downloads').catch(() => null);
     if (!db) {
-      screen.innerHTML = `<div><div class="display" style="font-size:2rem;color:var(--brand)">مُرتقى</div>
+      screen.innerHTML = `<div><div class="display" style="font-size:var(--t6);color:var(--brand)">مُرتقى</div>
         <div class="msg info" style="margin-top:1rem">لا يمكن فتح قاعدة البيانات في هذا العرض.
         افتح الصفحة من حسابك في Claude.</div></div>`;
       return;
@@ -3681,11 +3680,11 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
         try { await docOf('access_requests', myId).set(clean({ name: nm, email: state.me?.email || undefined, at: today() })); } catch { /* قد يُمنع */ }
       }
       screen.innerHTML = `<div style="max-width:30rem">
-        <div class="display" style="font-size:2.2rem;font-weight:700;color:var(--brand)">مُرتقى</div>
+        <div class="display" style="font-size:var(--t6);font-weight:700;color:var(--brand)">مُرتقى</div>
         <div class="muted" style="margin-bottom:1rem">منظومة العمل التربوي</div>
         <div class="card" style="text-align:start">
           <h3 style="margin-top:0">مرحبًا ${esc(nm)}</h3>
-          <p class="muted">وصل طلبك إلى الإدارة العامة. حين يُسنَد إليك نطاقك — ناديك أو أفواجك أو مشروعك —
+          <p class="muted">وصل طلبك إلى الإدارة العامة. حين يُسنَد إليك نطاقك (ناديك أو أفواجك أو مشروعك)
           تفتح الصفحة فتجد عملك أمامك.</p>
           <button onclick="location.reload()">تحديث</button>
         </div>

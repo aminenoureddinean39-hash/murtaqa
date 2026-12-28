@@ -160,7 +160,7 @@ const MOCK = `
   await go('session', s5); await pg.waitForSelector('#imp-ai');
   await pg.click('#imp-ai'); await pg.waitForSelector('#imp-q .lib-ans');
   c = await last();
-  ok(/حصّة قياس الأثر والمراجعة/.test(c.t) && /1\. الإخلاص \(المحور: الإيمان\) — الحصة 1/.test(c.t) && /3\. الصبر/.test(c.t), 'athar prompt has materials');
+  ok(/حصّة قياس الأثر والمراجعة/.test(c.t) && /1\. الإخلاص \(المحور: الإيمان\) · الحصة 1/.test(c.t) && /3\. الصبر/.test(c.t), 'athar prompt has materials');
   ok(/الكلمة: الكلمة الطيبة صدقة/.test(c.t) && /الموعظة: موعظة في الصبر/.test(c.t) && /المستوى: رواسي/.test(c.t), 'athar prompt has words, sermons, level');
   ok(!/مقاطع المكتبة/.test(c.t.split('=====')[1]) && !c.opts.webSearch, 'athar: no library, no web');
   ok(await M(() => document.querySelector('#imp-q .ans h5').textContent === 'الإخلاص'), 'athar renders sub-headings');

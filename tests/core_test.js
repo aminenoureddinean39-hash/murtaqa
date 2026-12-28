@@ -276,7 +276,7 @@ const MOCK = (role) => `
   await M(() => Murtaqa.go('dashboard')); await pg.waitForTimeout(400);
   await pg.click('[data-assign-task]'); await pg.waitForSelector('.modal #f_who');
   console.log('assignee options:', await pg.$$eval('#f_who option', o => o.map(x => x.textContent)));
-  await pg.selectOption('#f_who', { label: 'المربّي سالم (مربّي الفوج — له حساب)' });
+  await pg.selectOption('#f_who', { label: 'المربّي سالم (مربّي الفوج · له حساب)' });
   await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
   await shot('dash-assigned');
   console.log('dup task:', await M(async () => { const a = (await Murtaqa.api.get('/alerts')).find(x => x.task);
