@@ -1880,3 +1880,30 @@ details.club-sec>.grid{padding:.7rem}
 /* زرّ الشريط السفليّ لا يبقى ملوّنًا بعد رفع الإصبع، و«الأكثر فتحًا» مفصول عن القائمة الكاملة */
 .tabbar button:hover{background:none}
 .more-fav{padding-bottom:.9rem;margin-bottom:.5rem;border-bottom:1px solid var(--line-2)}
+
+/* جلسة اللوح الواحد: مقدار في الأعلى، وسطر لكلّ طالب بأربعة أزرار */
+.zmode{display:inline-flex;gap:3px;padding:3px;background:var(--zs);border-radius:var(--r-s)}
+.zmode button{background:none;border:0;color:var(--ink-2);padding:.4rem .8rem;min-height:38px;border-radius:calc(var(--r-s) - 3px);box-shadow:none;font-size:var(--t1)}
+.zmode button:hover{background:none;color:var(--ink)}
+.zmode button.on{background:var(--surface);color:var(--ink);font-weight:700}
+.zr-q{display:flex;flex-wrap:wrap;gap:6px;margin-top:.1rem}.zr-q:empty{display:none}
+.zb{display:grid;gap:.7rem;margin-bottom:.8rem}.zb h3{margin:0}.zb>#allok{width:100%;min-height:48px;justify-content:center}
+.zj1 .zsc{gap:.5rem;align-self:start}.zj1 .opt{margin:0}.zj1 .opt>summary{min-height:40px;font-size:var(--t1)}
+.zj1 .opt .states{margin:.5rem 0}.zj1 .opt [data-note]{width:100%;margin-top:.6rem}
+.zj1 .zown{display:inline;color:var(--ink-2)}
+.zact{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.zact button{min-height:44px;padding:.3rem .2rem;justify-content:center;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:none;font-size:var(--t1);font-weight:600}
+.zact button:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
+.zact .on,.zact .on:hover{background:var(--z2);border-color:var(--z2);color:#fff}
+.zact .on[data-act=redo],.zact .on[data-act=redo]:hover{background:var(--warn);border-color:var(--warn);color:var(--bg)}
+.zact .on[data-act=came],.zact .on[data-act=came]:hover{background:var(--ink-2);border-color:var(--ink-2);color:var(--bg)}
+.zact .on[data-act=abs],.zact .on[data-act=abs]:hover{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+.zmiss{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:var(--t1);color:var(--ink-2)}
+.zmiss .btn-link{flex:none;min-height:40px}
+.ze{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.2rem .75rem;min-height:36px;font-size:var(--t1);font-weight:500;box-shadow:none}
+.ze:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
+.ze.on,.ze.on:hover{background:var(--z2);border-color:var(--z2);color:#fff}
+.zj1 .zsc{position:relative}.zj1 .zsc>header{padding-inline-end:5.6rem}
+.zj1 .zsc>.opt>summary{position:absolute;inset-block-start:.35rem;inset-inline-end:.7rem}.zj1 .zsc>.opt>summary small{display:none}
+#save2{width:100%;min-height:48px;justify-content:center;margin-top:.7rem}
+.zmiss[hidden]{display:none}
