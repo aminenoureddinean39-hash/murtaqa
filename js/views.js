@@ -145,10 +145,10 @@
 <style>:root{--t0:.72rem;--t1:.8rem;--t2:.88rem;--t3:1rem;--t4:1.25rem;--t5:1.6rem;--t6:2.1rem}
 @page{size:A4;margin:10mm}
 body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;margin:0;color:#16201C}
-h1{font-size:15px;margin:0 0 6mm;color:#0F4C3A}
+h1{font-size:15px;margin:0 0 6mm;color:#352B5E}
 .w{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}
-.c{border:1.2px solid #0F4C3A;border-radius:4mm;padding:4mm;text-align:center;break-inside:avoid;height:80mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
-.h{background:#0F4C3A;color:#fff;border-radius:2mm;padding:1mm 4mm;font-weight:700;font-size:12px;letter-spacing:.5px}
+.c{border:1.2px solid #352B5E;border-radius:4mm;padding:4mm;text-align:center;break-inside:avoid;height:80mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.h{background:#352B5E;color:#fff;border-radius:2mm;padding:1mm 4mm;font-weight:700;font-size:12px;letter-spacing:.5px}
 img{width:34mm;height:34mm}
 .n{font-weight:700;font-size:14px}.g{font-size:11px;color:#55605A}
 .k{font-family:monospace;font-size:12px;border-top:1px dashed #A67C2E;padding-top:1.5mm;width:100%}
@@ -1196,23 +1196,23 @@ img{width:34mm;height:34mm}
   const MR_CSS = `@page{size:A4;margin:12mm}
 body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;color:#16201C;margin:0;font-size:11.5px;line-height:1.6}
 .mr{break-after:page}.mr:last-child{break-after:auto}
-.mr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:#0F4C3A;color:#fff;padding:12px 16px;border-radius:8px}
+.mr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:#352B5E;color:#fff;padding:12px 16px;border-radius:8px}
 .mr-head h2{margin:2px 0;font-size:22px}.mr-kicker{color:#E8C97A;font-weight:700;font-size:11px}.mr-sub{opacity:.85;font-size:11px}
 .mr-range{white-space:nowrap;font-weight:600;font-size:11px;background:rgba(255,255,255,.12);padding:3px 9px;border-radius:99px}
 .mr-lead{font-size:13px;margin:10px 0}
 .mr-figs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
 .mr-fig{border:1px solid #E6E1D6;border-radius:6px;padding:6px 8px}.mr-fig span{display:block;color:#55605A;font-size:10px}
-.mr-fig b{font-size:19px;color:#0F4C3A}.mr-fig.gold b{color:#A67C2E}.mr-fig small{display:block;color:#55605A;font-size:9.5px}
-h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E1D6;padding-bottom:3px}
+.mr-fig b{font-size:19px;color:#352B5E}.mr-fig.gold b{color:#A67C2E}.mr-fig small{display:block;color:#55605A;font-size:9.5px}
+h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E1D6;padding-bottom:3px}
 .mr-t{width:100%;border-collapse:collapse}.mr-t th,.mr-t td{border-bottom:1px solid #F0ECE3;padding:3px 5px;text-align:start;vertical-align:top}
 .mr-t th{background:#F7F5F0;font-size:10px;color:#55605A}.mr-low td{background:#FAE9E8}
 .mr-m{color:#55605A;font-size:10px}.mr-wrap{max-width:220px}
 .mr-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .mr-chips span{display:inline-block;border:1px solid #E6E1D6;border-radius:99px;padding:0 7px;margin:2px;font-size:10px;color:#55605A}
-.mr-chips span.on{background:#E7F0EB;border-color:#B9D4C6;color:#0F4C3A}
+.mr-chips span.on{background:#ECE9F4;border-color:#C9C2E2;color:#352B5E}
 .mr-row{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr auto;gap:6px;align-items:center;margin:2px 0}
 .mr-bar{display:inline-block;width:70px;height:6px;background:#EEE9DF;border-radius:9px;vertical-align:middle;overflow:hidden}
-.mr-row .mr-bar{width:100%}.mr-bar i{display:block;height:100%;background:#2F8A69}
+.mr-row .mr-bar{width:100%}.mr-bar i{display:block;height:100%;background:#6456A0}
 .mr-notes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mr-notes div{border:1px solid #E6E1D6;border-radius:6px;padding:6px 8px}
 .mr-notes p{margin:3px 0 0;white-space:pre-wrap}`;
 
@@ -1341,20 +1341,20 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   }
 
   const PC_CSS = `
-.pc{border:1.4px solid #0F4C3A;border-radius:10px;padding:12px 16px;margin-bottom:10px;break-inside:avoid;background:#fff;color:#16201C}
+.pc{border:1.4px solid #352B5E;border-radius:10px;padding:12px 16px;margin-bottom:10px;break-inside:avoid;background:#fff;color:#16201C}
 .pc header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #E6E1D6;padding-bottom:6px}
-.pc-b{font-weight:700;color:#0F4C3A}.pc-p{background:#0F4C3A;color:#fff;border-radius:99px;padding:1px 10px;font-size:11px}
-.pc-to{color:#55605A;font-size:11px;margin-top:8px}.pc h2{font-family:"Markazi Text",Amiri,serif;font-size:26px;margin:0;color:#0F4C3A}
+.pc-b{font-weight:700;color:#352B5E}.pc-p{background:#352B5E;color:#fff;border-radius:99px;padding:1px 10px;font-size:11px}
+.pc-to{color:#55605A;font-size:11px;margin-top:8px}.pc h2{font-family:"Markazi Text",Amiri,serif;font-size:26px;margin:0;color:#352B5E}
 .pc-g{color:#55605A;font-size:12px;margin-bottom:8px}
 .pc-grid{display:grid;grid-template-columns:150px 1fr;gap:12px}
 .pc-att,.pc-ward{background:#F7F5F0;border-radius:8px;padding:8px 10px}.pc span{color:#55605A;font-size:10.5px;display:block}
 .pc-att b{font-size:30px;color:#A67C2E;display:block;line-height:1.2}.pc-att b small{font-size:13px;color:#55605A}.pc-att small{font-size:10.5px;color:#55605A}
 .pc-wr{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr auto;gap:6px;align-items:center;font-size:11.5px;margin:2px 0}
 .pc-wr span{font-size:11.5px;color:#16201C;display:inline}.pc-wr i{height:6px;background:#E6E1D6;border-radius:9px;overflow:hidden;display:block}
-.pc-wr u{display:block;height:100%;background:#2F8A69;text-decoration:none}
+.pc-wr u{display:block;height:100%;background:#6456A0;text-decoration:none}
 .pc-sec{margin-top:8px}.pc-sec p{margin:2px 0;font-size:12px}
 .pc blockquote{margin:8px 0 0;padding:6px 10px;border-inline-start:3px solid #A67C2E;background:#F7EFDD;font-size:12.5px;white-space:pre-wrap}
-.pc footer{margin-top:8px;text-align:end;font-size:11.5px;color:#0F4C3A;font-weight:600}`;
+.pc footer{margin-top:8px;text-align:end;font-size:11.5px;color:#352B5E;font-weight:600}`;
 
   function saveParentCards(d, list) {
     if (!list.length) return toast('لا متربّين', 'err');
@@ -1657,9 +1657,9 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const b = M.visitBand(v.total);
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>استمارة النزول · ${esc(v.group_name)}</title>
       <style>:root{--t0:.72rem;--t1:.8rem;--t2:.88rem;--t3:1rem;--t4:1.25rem;--t5:1.6rem;--t6:2.1rem}body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.6}
-      h1{font-size:1.4rem;text-align:center;margin:.2rem 0}h2{font-size:1.05rem;margin:1.2rem 0 .4rem;border-bottom:2px solid #0F4C3A;padding-bottom:.2rem}
+      h1{font-size:1.4rem;text-align:center;margin:.2rem 0}h2{font-size:1.05rem;margin:1.2rem 0 .4rem;border-bottom:2px solid #352B5E;padding-bottom:.2rem}
       table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border:1px solid #bbb;padding:.35rem .5rem;text-align:start;vertical-align:top}
-      th{background:#F3EEE2;width:34%}.meta td{width:25%}.tot{font-size:1.1rem;text-align:center;margin:1rem 0;padding:.6rem;border:2px solid #0F4C3A;border-radius:8px}
+      th{background:#F3EEE2;width:34%}.meta td{width:25%}.tot{font-size:1.1rem;text-align:center;margin:1rem 0;padding:.6rem;border:2px solid #352B5E;border-radius:8px}
       small{color:#555}@media print{body{margin:0}}</style></head><body>
       <h1>استمارة متابعة الأفواج التربوية</h1>
       <table class="meta"><tr><td><b>الفوج:</b> ${esc(v.group_name)}</td><td><b>النادي:</b> ${esc(v.club_name)}</td><td><b>المربّي:</b> ${esc(v.mentor_name || '—')}</td><td><b>المتابع:</b> ${esc(v.by_name || '—')}</td></tr>
@@ -1963,7 +1963,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
     const r = d.report, F = d.figures, sm = F.summary, gs = r.groups || {};
     const title = `تقرير المتابعة · ${d.club.name} · ${d.period.name}`;
     const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>:root{--t0:.72rem;--t1:.8rem;--t2:.88rem;--t3:1rem;--t4:1.25rem;--t5:1.6rem;--t6:2.1rem}${MR_CSS}.mr-pre{white-space:pre-wrap}.st{display:inline-block;padding:1px 8px;border-radius:99px;background:#E7F0EB;color:#0F4C3A;font-weight:700}</style></head><body>
+<style>:root{--t0:.72rem;--t1:.8rem;--t2:.88rem;--t3:1rem;--t4:1.25rem;--t5:1.6rem;--t6:2.1rem}${MR_CSS}.mr-pre{white-space:pre-wrap}.st{display:inline-block;padding:1px 8px;border-radius:99px;background:#ECE9F4;color:#352B5E;font-weight:700}</style></head><body>
 <section class="mr">
   <div class="mr-head"><div><div class="mr-kicker">مُرتقى · تقرير متابعة النادي</div><h2>${esc(d.club.name)}</h2>
     <div class="mr-sub">${esc(d.period.name)} · كتبه ${esc(nz(r.author_name, '—'))}</div></div><span class="mr-range">${esc(r.status || 'مسوّدة')}</span></div>
@@ -2227,7 +2227,7 @@ h3{font-size:12.5px;color:#0F4C3A;margin:12px 0 5px;border-bottom:1px solid #E6E
   const printable = M.printable = (title, body) => `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
     <title>${esc(title)}</title><style>:root{--t0:.72rem;--t1:.8rem;--t2:.88rem;--t3:1rem;--t4:1.25rem;--t5:1.6rem;--t6:2.1rem}
       body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#16201c;margin:24px;line-height:1.6}
-      h1{font-size:19px;margin:0 0 4px;color:#0F4C3A} p{margin:2px 0;font-size:13px;color:#55605a}
+      h1{font-size:19px;margin:0 0 4px;color:#352B5E} p{margin:2px 0;font-size:13px;color:#55605a}
       table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
       th,td{border:1px solid #cfcabd;padding:6px 8px;text-align:right}
       th{background:#eef3f0;font-size:12px} td.b{width:30px;text-align:center}

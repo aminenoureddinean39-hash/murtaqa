@@ -182,7 +182,7 @@
       ${g.history?.length ? `<details class="card og-hist"><summary>سجلّ التعديلات (${g.history.length})</summary>
         <ul>${g.history.map(h => `<li><b>${esc(M.dt(h.at))}</b> · ${esc(h.by)}: ${esc(h.note)}</li>`).join('')}</ul></details>` : ''}`;
 
-    $('[data-gprint]', view).onclick = () => openPrint(g.title || 'دليل النادي', sections.map(s => `<h2 style="font-size:16px;color:#0F4C3A;margin:18px 0 6px">${esc(s.title)}</h2>
+    $('[data-gprint]', view).onclick = () => openPrint(g.title || 'دليل النادي', sections.map(s => `<h2 style="font-size:16px;color:#352B5E;margin:18px 0 6px">${esc(s.title)}</h2>
       ${s.intro ? paras(s.intro) : ''}${partsOf(s).map(p => `${p.title ? `<h3 style="font-size:14px;margin:10px 0 4px">${esc(p.title)}</h3>` : ''}<ol style="margin:0;font-size:13px">${(p.items || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${p.note ? `<p>${esc(p.note)}</p>` : ''}`).join('')}`).join(''));
     const move = async (i, d) => { const ss = [...sections]; [ss[i], ss[i + d]] = [ss[i + d], ss[i]]; await saveGuide({ ...g, sections: ss }, `نقل «${sections[i].title}»`); M.render(); };
     $$('[data-gup]', view).forEach(b => b.onclick = () => move(+b.dataset.gup, -1));

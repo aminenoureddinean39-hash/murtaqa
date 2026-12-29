@@ -1851,3 +1851,9 @@ details.club-sec>.grid{padding:.7rem}
 /* لوحٌ واحد لكلّ عنصر: لا ظلّ مع الحدّ */
 .zp-figs>div,.zp-ring,.cs-step{box-shadow:none}
 .lib-tabs button.on{color:color-mix(in srgb,var(--brand) 85%,var(--ink))}
+
+/* نصرّح للمتصفّح بالوضعين، فلا يُعتّم الوضع النهاريّ من عنده (متصفّحات الهواتف والمتصفّح داخل التطبيقات) */
+:root{color-scheme:only light}
+:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark}}
+@media print{:root,:root[data-theme=dark],:root:not([data-theme=light]){color-scheme:only light}}

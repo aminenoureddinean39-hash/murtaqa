@@ -1,3 +1,4 @@
+:root{color-scheme:only light}
 @font-face{font-family:Naskh;src:url(fonts/naskh-arabic.woff2) format("woff2");font-display:swap}
 :root{--ink:#22203a;--brand:#352B5E;--gold:#B8862B;--bg:#FBF8F1;--line:#E6DFCF}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.85 Naskh,"Noto Naskh Arabic",Tahoma,serif}

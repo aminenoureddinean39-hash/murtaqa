@@ -451,7 +451,7 @@
   }
 
   /* ---------- شاشة الدخول ---------- */
-  const LOGO = `<img src="logos/murtaqa-mark.webp" alt="" width="104" height="104" style="display:block;margin:0 auto .4rem;object-fit:contain" onerror="this.remove()">`;
+  const LOGO = `<img class="mq-logo" src="logos/murtaqa-mark.webp" alt="" width="104" height="104" style="display:block;margin:0 auto .4rem;object-fit:contain" onerror="this.remove()">`;
   function screen(inner) {
     const b = $('#boot'); b.classList.remove('hidden');
     b.innerHTML = `<div class="mq-login">${LOGO}<div class="display" style="font-size:var(--t6);font-weight:700;color:var(--brand);line-height:1.2">مُرتقى</div>

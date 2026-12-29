@@ -101,3 +101,6 @@ table.wg th.now span{color:var(--brand-2);text-decoration:underline;text-underli
   #mine table.wg td[colspan]{width:100%} #mine .wscale,.modal .mb-grid .wscale{flex-wrap:nowrap} #mine .wsc,.modal .mb-grid .wsc{flex:1 1 auto;padding-inline:.35rem;white-space:nowrap}
   .modal .mb-grid table.wg td[colspan]{width:100%}
 }
+
+:root[data-theme=dark] .mq-logo{background:#FBF8F1;border-radius:var(--r);padding:6px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mq-logo{background:#FBF8F1;border-radius:var(--r);padding:6px}}

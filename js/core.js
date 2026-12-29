@@ -3205,7 +3205,7 @@ const Murtaqa = (() => {
       b.setAttribute('aria-label', dark ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي');
       b.title = b.getAttribute('aria-label');
     });
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0B1A14' : '#FBF7EE');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#120F22' : '#FBF7EE');
   }
   function setTheme(t) {
     document.documentElement.dataset.theme = t;
