@@ -27,7 +27,7 @@
   const head = (title, sub, actions = '') => `<div class="phead">
     <div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>
     ${actions ? `<div class="sp">${actions}</div>` : ''}</div>`;
-  const empty = (t, s) => `<div class="empty"><b>${esc(t)}</b>${esc(s || '')}</div>`;
+  const empty = (t, s, add) => `<div class="empty"><b>${esc(t)}</b>${esc(s || '')}${add ? M.addBtn(add, s) : ''}</div>`;
   const stat = (k, v, s = '', cls = '') => `<div class="stat ${cls}"><div class="k">${esc(k)}</div><div class="v">${esc(String(v))}</div>${s ? `<div class="s">${esc(s)}</div>` : ''}</div>`;
   const card = (title, body, { ic = '', actions = '', id = '' } = {}) => `<div class="card"${id ? ` id="${id}"` : ''}><header><h2>${ic ? icon(ic) : ''}${esc(title)}</h2>${actions ? `<div class="sp">${actions}</div>` : ''}</header>${body}</div>`;
   const chip = (attr, v, cur, t) => `<button class="chip ${String(cur) === String(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${t}</button>`;
@@ -374,7 +374,7 @@
 
   M.route('office', async (view) => {
     const cid = O.curClub();
-    if (!cid) { view.innerHTML = O.head('مكتبي', '') + `<div class="card">${O.empty('لا نادي لك بعد', 'صفات مكتب النادي تعمل في نادٍ بعينه؛ تضبطه الإدارة في «الصلاحيات».')}</div>`; return; }
+    if (!cid) { view.innerHTML = O.head('مكتبي', '') + `<div class="card">${O.empty('لا نادي لك بعد', M.state.admin ? 'صفات المكتب تعمل في نادٍ بعينه؛ أضفه أوّلًا.' : 'صفات مكتب النادي تعمل في نادٍ بعينه؛ تضبطه الإدارة في «الصلاحيات».', 'club')}</div>`; return; }
     const club = st().clubs.find(c => c.id === cid);
     const [g, off, ps, tasks, meets, acts, pledges, wk] = await Promise.all([O.guideLoad(), O.officeOf(cid), O.pledgeState(),
       M.api.get('/tasks'), M.rowsOf('meetings'), M.rowsOf('activities'), M.rowsOf('pledges'), M.oneOf('weekly', cid + '_' + O.isoWeek()).catch(() => null)]);
@@ -1356,7 +1356,7 @@
 
   M.route('creports', async (view) => {
     const cid = O.curClub();
-    if (!cid) { view.innerHTML = O.head('تقارير المكتب', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
+    if (!cid) { view.innerHTML = O.head('تقارير المكتب', '') + `<div class="card">${O.empty('لا نادي بعد', M.state.admin ? 'هذه الصفحة لمكتب كلّ نادٍ؛ أضف النادي أوّلًا.' : 'تضبط الإدارة ناديك في «الصلاحيات».', 'club')}</div>`; return; }
     const mo = sessionStorage.getItem('mq-cmo') || O.ym();
     const [off, reps, cells] = await Promise.all([O.officeOf(cid), M.rowsOf('office_reports'), M.rowsOf('cell_reports')]);
     const rep = (post) => reps.find(r => r.id === rid(cid, mo, post));
@@ -1604,7 +1604,7 @@
 
   M.route('tg', async (view) => {
     const cid = O.curClub();
-    if (!cid) { view.innerHTML = O.head('الإعلام', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
+    if (!cid) { view.innerHTML = O.head('الإعلام', '') + `<div class="card">${O.empty('لا نادي بعد', M.state.admin ? 'هذه الصفحة لمكتب كلّ نادٍ؛ أضف النادي أوّلًا.' : 'تضبط الإدارة ناديك في «الصلاحيات».', 'club')}</div>`; return; }
     const [posts, cfg0, acts, mediaAll] = await Promise.all([M.rowsOf('tg_posts'), M.oneOf('office_cfg', cid), M.rowsOf('activities'), M.MEDIA_TRACK ? M.rowsOf('media') : []]);
     const media = mediaAll.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const cfg = cfg0 || {}, can = O.canTg(cid), mo = O.ym();
@@ -1662,7 +1662,7 @@
 
   M.route('duty', async (view) => {
     const cid = O.curClub();
-    if (!cid || !O.canDutyRead(cid)) { view.innerHTML = O.head('المداومة', '') + `<div class="card">${O.empty('المداومة خارج نطاقك', '')}</div>`; return; }
+    if (!cid || !O.canDutyRead(cid)) { view.innerHTML = O.head('المداومة', '') + `<div class="card">${cid ? O.empty('المداومة خارج نطاقك', '') : O.empty('لا نادي بعد', 'المداومة لمقرّ كلّ نادٍ.', 'club')}</div>`; return; }
     const [logs0, cfg0, off] = await Promise.all([M.rowsOf('duty_log'), M.oneOf('office_cfg', cid), O.officeOf(cid)]);
     const cfg = cfg0 || {}, can = O.canDutyWrite(cid), sched = O.isHead(cid) || (M.has('secretary') && O.live());
     const logs = logs0.filter(l => l.club_id === cid)
@@ -1886,7 +1886,7 @@
 
   M.route('ceval', async (view, arg) => {
     const cid = O.curClub();
-    if (!cid) { view.innerHTML = O.head('تقييم النادي', '') + `<div class="card">${O.empty('لا نادي لك', '')}</div>`; return; }
+    if (!cid) { view.innerHTML = O.head('تقييم النادي', '') + `<div class="card">${O.empty('لا نادي بعد', M.state.admin ? 'هذه الصفحة لمكتب كلّ نادٍ؛ أضف النادي أوّلًا.' : 'تضبط الإدارة ناديك في «الصلاحيات».', 'club')}</div>`; return; }
     const quarters = [qOf()]; for (let i = 0; i < 5; i++) quarters.push(qPrev(quarters[quarters.length - 1]));
     let q = arg && /^\d{4}-Q[1-4]$/.test(arg) ? arg : (sessionStorage.getItem('mq-cq') || qOf());
     if (!quarters.includes(q)) q = qOf();

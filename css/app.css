@@ -239,6 +239,7 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:var(--
 .msg.ok{background:var(--ok-soft);color:var(--ok)}
 .msg.info{background:var(--gold-soft);color:color-mix(in srgb,var(--gold) 55%,var(--ink))}
 .empty{text-align:center;color:var(--ink-3);padding:2.2rem 1rem;font-size:var(--t2)}
+.empty-a{margin-top:.9rem}
 .empty b{display:block;color:var(--ink-2);font-size:var(--t3);margin-bottom:.2rem}
 .muted{color:var(--ink-2);font-size:var(--t2)}
 
@@ -1802,6 +1803,9 @@ details.club-sec>.grid{padding:.7rem}
 @media (max-width:720px){.doors{grid-template-columns:repeat(auto-fit,minmax(min(9.6rem,100%),1fr))}}
 .doors button{overflow-wrap:normal;word-break:normal}
 @media(max-width:480px){.modal table.wg thead th.wd{font-size:min(.6rem,10px)}}
+/* الهاتف: الألسنة كلّها ظاهرة، تلتفّ سطرًا ثانيًا ولا يختبئ منها شيء خلف الحافة */
+@media (max-width:720px){.tabs2{flex-wrap:wrap;gap:.15rem .1rem}.tabs2 button{padding:.45rem .62rem}
+  .lib-tabs{flex-wrap:wrap;overflow:visible}.lib-tabs button{flex:1 1 auto}}
 /* ألسنة أكثر من عرض الشاشة: طرفها يتلاشى، فيُعلم أنّ وراءه بقيّة */
 .tabs2.more{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent)}
 .toast button{margin-inline-start:.7rem;flex:none}

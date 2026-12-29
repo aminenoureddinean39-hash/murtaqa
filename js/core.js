@@ -426,10 +426,10 @@ const Murtaqa = (() => {
     // ----- الزاد (تحفيظ القرآن) -----
     circles: { module: 'zad', label: 'الحلقة', fields: [
       { k: 'name', t: 'اسم الحلقة', type: 'text', req: 1, col: 1 },
-      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, def: 'club' },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'teacher', t: 'المعلّم', type: 'text', col: 1 },
-      { k: 'inside', t: 'المعلّم من المشروع', type: 'select', opts: ['نعم', 'لا'], col: 1 },
-      { k: 'riwaya', t: 'الرواية', type: 'select', opts: ['ورش', 'حفص'], col: 1 },
+      { k: 'inside', t: 'المعلّم من المشروع', type: 'select', opts: ['نعم', 'لا'] },
+      { k: 'riwaya', t: 'الرواية', type: 'select', opts: ['ورش', 'حفص'], col: 1, def: 'ورش' },
       { k: 'place', t: 'المكان', type: 'text' },
       { k: 'day', t: 'الأيام', type: 'days', ph: 'الأحد والأربعاء', col: 1 },
       { k: 'time', t: 'التوقيت', type: 'clock', ph: '16:00 أو بعد العصر' },
@@ -437,7 +437,7 @@ const Murtaqa = (() => {
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     students: { module: 'zad', label: 'الطالب', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
-      { k: 'circle_id', t: 'الحلقة', type: 'ref', ref: 'circles', col: 1 },
+      { k: 'circle_id', t: 'الحلقة', type: 'ref', ref: 'circles', col: 1, must: 1 },
       { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date', priv: 1 },
       { k: 'guardian_phone', t: 'هاتف الوليّ', type: 'tel', col: 1, priv: 1 },
       { k: 'memorized', t: 'المحفوظ عند الالتحاق (وصف)', type: 'text' },
@@ -472,20 +472,20 @@ const Murtaqa = (() => {
     centers: { module: 'nour', label: 'المركز', fields: [
       { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1 },
       { k: 'kind', t: 'نوع المحضن', type: 'select', col: 1, opts: ['صيفي', 'ربيعي', 'شتوي', 'على مدار العام', 'مناسبة خاصّة'] },
-      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1 },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'director', t: 'المدير', type: 'text', col: 1 },
       { k: 'start', t: 'البداية', type: 'date', col: 1 },
       { k: 'end', t: 'النهاية', type: 'date' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     center_staff: { module: 'nour', label: 'العضو', fields: [
       { k: 'name', t: 'الاسم', type: 'text', req: 1, col: 1 },
-      { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers' },
+      { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers', must: 1 },
       { k: 'role', t: 'المهمّة', type: 'select', col: 1, opts: ['مدير', 'نائب المدير', 'مسؤول الخدمات', 'مسؤول النشاطات',
         'مشرف مادّة', 'مسؤول الترفيه', 'معلّم القرآن'] },
       { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 } ] },
     campers: { module: 'nour', label: 'الطالب', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
-      { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers' },
+      { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers', must: 1 },
       { k: 'age', t: 'السنّ', type: 'number', min: 3, max: 99, col: 1 },
       { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] }
@@ -646,6 +646,39 @@ const Murtaqa = (() => {
     if (Object.keys(p).length || Object.keys(s).length) x.contacts = JSON.stringify({ p, s }); return x; };
   const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف متربّين ولا يحذف حصصًا
+  /* ما يلزم قبل غيره: النادي ثمّ الفوج ثمّ المتربّون، والحلقة ثمّ طلبتها. لكلّ واحد موضع إضافته ومن يضيفه؛
+     فالصفحة الفارغة تفتح نموذج الإضافة نفسه، ولا تُحيل إلى صفحة أخرى، ولا يقف زرّ عند «أضف كذا أوّلًا». */
+  const ADD = {
+    club: { t: 'إضافة نادٍ', v: 'clubs', may: () => canEditClubs(), no: 'لا نادي بعد', who: 'تُضيف النواديَ إدارةُ المنظومة أو المتابع المركزي.' },
+    group: { t: 'إضافة فوج', v: 'groups', may: () => canAddGroup(), no: 'لا أفواج بعد', who: 'يُضيف الأفواجَ رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
+    member: { t: 'إضافة متربٍّ', v: 'members', may: () => canAddMembers(), no: 'لا متربّين بعد', who: 'يُضيف المتربّين رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
+    circle: { t: 'إضافة حلقة', v: 'zad', tab: ['tab_zad', 'circles'], may: () => canAddCircle(), no: 'لا حلقات بعد', who: 'تُضيف الحلقاتِ إدارةُ المنظومة أو رئيسُ النادي ومتابعُه.' },
+    student: { t: 'إضافة طالب', v: 'zad', tab: ['tab_zad', 'students'], may: () => !readOnly() && (canAddCircle() || sc().circles.length > 0), no: 'لا طلبة بعد', who: 'يُضيف الطلبةَ معلّمُ الحلقة أو رئيسُ النادي ومتابعُه.' },
+    trainee: { t: 'إضافة متكوّن', v: 'rawahil', tab: ['tab_rawahil', 'trainees'], may: () => !readOnly(), no: 'لا متكوّنين بعد', who: 'يُضيف المتكوّنين مسؤولُ التكوين أو رئيسُ النادي.' },
+    center: { t: 'إضافة مركز', v: 'nour', tab: ['tab_nour', 'centers'], may: () => !readOnly(), no: 'لا مركز بعد', who: 'يُضيف المراكزَ مسؤولُ المشروع أو رئيسُ النادي.' }
+  };
+  const mayAdd = (k) => ADD[k].may() && allowedViews().includes(ADD[k].v);
+  const addBtn = (k, said = '') => mayAdd(k) ? `<div class="empty-a"><button data-goadd="${k}">${icon('plus')} ${ADD[k].t}</button></div>` : said === ADD[k].who ? '' : `<div>${ADD[k].who}</div>`;
+  // الزرّ يُضغط بعد أن تُرسم صفحته هو، لا والصفحة السابقة ما زالت على الشاشة
+  const press = async (sel) => { const v = state.view;
+    for (let i = 0; i < 60 && state.view === v; i++) { if (renderSeq === doneSeq && String(painted).startsWith(v) && $(sel)) return $(sel).click(); await new Promise(r => setTimeout(r, 50)); } };
+  const goAdd = async (k) => { const a = ADD[k]; if (a.tab) sessionStorage.setItem(...a.tab); await go(a.v); await press('#view #add, #pane [data-add]'); };
+  // ينقص شيء قبل هذا: يُقال ما هو ولماذا، ومعه زرّه لمن يملكه، واسم من يملكه لغيره
+  const howMany = async (k) => k === 'club' ? state.clubs.length : k === 'group' ? state.groups.length : (await api.get(`/${k}s`)).length;
+  // أضاف ما كان ينقص: يعود من نفسه إلى النموذج الذي بدأ به
+  const addThenBack = async (k, sel) => {
+    const v = state.view, arg = state.arg, tabs = ['tab_zad', 'tab_nour', 'tab_rawahil'].map(t => [t, sessionStorage.getItem(t)]), n = await howMany(k);
+    await goAdd(k); const at = state.view, root = $('#modal-root'); if (!root?.innerHTML) return;
+    const seen = new MutationObserver(async () => { if (root.innerHTML) return; seen.disconnect();
+      for (let i = 0; i < 50 && state.view === at; i++) { if (renderSeq === doneSeq && await howMany(k) > n) {   // بعد أن يتمّ رسم صفحته
+        tabs.forEach(([t, x]) => x == null ? sessionStorage.removeItem(t) : sessionStorage.setItem(t, x)); await go(v, arg); return press(sel); }
+        await new Promise(r => setTimeout(r, 120)); } });
+    seen.observe(root, { childList: true });
+  };
+  const needFirst = (k, why = '', sel = '#view #add, #pane [data-add]') => { const a = ADD[k], may = mayAdd(k);
+    modal({ title: a.no, body: `<p style="margin:0">${esc(why)} ${esc(may ? (k === 'circle' ? 'أضفها' : 'أضفه') + ' الآن، ثمّ نعود بك إلى هنا.' : a.who)}</p>`,
+      actions: may ? [{ label: a.t, run: async () => { setTimeout(() => addThenBack(k, sel), 0); } }] : [] }); };
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-goadd]'); if (b) goAdd(b.dataset.goadd); });
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
   const okModule = (k) => seesAll() || sc().modules.includes(k);
   const isMeeting = (r) => !r.module; // لقاء حضور في مدرسة الرواحل، لا مادّة من مقرّر المكتبة
@@ -3744,7 +3777,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

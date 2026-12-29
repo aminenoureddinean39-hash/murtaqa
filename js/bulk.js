@@ -249,8 +249,8 @@
     if (qur(kind)) circ = (await M.api.get('/circles')).filter(c => M.zadWrite(c) && c.status !== 'متوقّفة');
     const P = ppl(kind), one = kind === 'students' ? 'الحلقة' : 'الفوج', W = qur(kind) ? 'مكتوبة' : 'مكتوب';
     if (!(kind === 'members' ? M.canAddMembers() : kind === 'students' ? circ.length || M.canAddCircle() : kind === 'circles' ? M.canAddCircle() : M.canAddGroup())) return;
-    if (kind === 'students' && !circ.length) return toast('أضف الحلقات أوّلًا، ثمّ طلبتها', 'err');
-    if (kind === 'members' && !usableGroups().length) return toast('أضف الأفواج أوّلًا، ثمّ متربّيها', 'err');
+    if (kind === 'students' && !circ.length) return M.needFirst('circle', 'الطلبة في حلقات.', '#pane [data-bulk]');
+    if (kind === 'members' && !usableGroups().length) return M.needFirst('group', 'المتربّون في أفواج.', '#bulk');
     const d = drafts[kind] ||= { text: '', group: '', club: '', level: '' };
     if (preset && parents(kind).some(g => g.id === preset)) d.group = preset;
     if (kind === 'students' && circ.length === 1) d.group = circ[0].id;   // معلّم حلقة واحدة

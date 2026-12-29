@@ -274,8 +274,9 @@ async function as(br, access, fn) {
     await no(`return api.post('/lessons', { title: 'لقاء', date: '2099-01-01' })`, 'لقاء سنة 2099');
     await no(`return api.post('/centers', { season: 'صيف', club_id: 'c1', start: '${iso(-9)}', end: '${iso(-3)}' })`, 'مركز ينتهي قبل بدايته');
     await yes(`return api.post('/centers', { season: 'صيف', club_id: 'c1', start: '${iso(-3)}', end: '${iso(-9)}' })`, 'مركز صحيح');
-    await yes(`await api.post('/center_staff', { name: 'سعيد بن عمر' })`, 'عضو مركز');
-    await no(`const x = (await M.rowsOf('center_staff'))[0]; return api.put('/center_staff/' + x.id, { name: '', role: 'مدير' })`, 'محو اسم العضو عند التعديل');
+    await no(`return api.post('/center_staff', { name: 'سعيد بن عمر' })`, 'عضو بلا مركز', /المركز مطلوب/);
+    await yes(`await api.post('/centers', { season: 'صيف 2027', club_id: 'c1' }); await api.post('/center_staff', { name: 'سعيد بن عمر', center_id: (await M.rowsOf('centers'))[0].id })`, 'عضو مركز');
+    await no(`const x = (await M.rowsOf('center_staff'))[0]; return api.put('/center_staff/' + x.id, { name: '', role: 'مدير', center_id: x.center_id })`, 'محو اسم العضو عند التعديل');
     await no(`return api.post('/tasks', { member_id: 'm1', assignee_name: 'سعيد', due: '2099-01-01' })`, 'مهمّة سنة 2099');
     await no(`return api.post('/groups', { name: 'فوج جديد', club_id: 'c1', level: 'بنيان', meeting_time: '##12 ' })`, 'توقيت برموز');
     await no(`const [a, b] = (await M.rowsOf('groups')).filter(g => g.club_id === 'c1'); return api.put('/groups/' + b.id, { name: a.name, level: 'بنيان' })`, 'فوج يأخذ اسم فوج آخر');
