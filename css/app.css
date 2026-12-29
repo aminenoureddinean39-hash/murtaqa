@@ -1961,6 +1961,9 @@ details.club-sec>.grid{padding:.7rem}
 #la-top{scroll-margin-top:5rem}
 .mic-t{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .mic-w[hidden],.mic-a [hidden]{display:none}
+/* توقيت كلّ يوم، وقراءة الساعة */
+.dtm{margin:0 0 .8rem} .dtm .btn-link{min-height:40px}
+.clk{font-size:var(--t1);color:var(--ink-2);margin-top:.25rem} .clk .btn-link{min-height:32px;font-size:var(--t1)}
 /* رسائل الأولياء */
 .gm{list-style:none;margin:.4rem 0 0;padding:0}
 .gm li{padding:.75rem 0;border-top:1px solid var(--line-2)}

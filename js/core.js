@@ -518,8 +518,23 @@ const Murtaqa = (() => {
       if (f.type === 'date') { o[f.k] = fixPlan(v, cur[f.k], f.t); continue; }
       o[f.k] = f.type === 'number' ? fixNum(v, cur[f.k], f.min ?? 0, f.max ?? 100000, f.t) : f.type === 'tel' ? fixPhone(v, cur[f.k]) : f.type === 'clock' ? fixTime(v, cur[f.k]) : S(v, f.type === 'area' ? 3000 : 200);
     }
+    // توقيت كلّ يوم على حدة، إن اختلفت الأوقات
+    if (name === 'circles') {
+      const l = daysIn(o.day), t = {}, asked = Object.prototype.hasOwnProperty.call(body, 'by_day');
+      for (const i of l) {
+        let x = cur.times?.[i];
+        if (asked) try { x = body.by_day ? fixTime(body['tm_' + i], x) : null; } catch (e) { throw new Error(`${WEEK[i]}: ${e.message}`); }
+        if (x) t[i] = x;
+      }
+      const v = Object.values(t), same = v.length === l.length && new Set(v).size === 1;
+      o.times = v.length && !same ? t : undefined;
+      if (v.length) o.time = same ? v[0] : null;
+    }
     return clean(o);
   }
+  // موعد الحلقة كما يُقرأ، وتوقيتها في يوم بعينه
+  const circleWhen = (c) => c.times ? daysIn(c.day).map(i => WEEK[i] + (c.times[i] ? ' ' + c.times[i] : '')).join('، ') : [c.day, c.time].filter(Boolean).join(' ');
+  const circleTime = (c, date) => (c.times ? c.times[new Date(date + 'T12:00:00').getDay()] : c.time) || '';
 
   const entCheck = (name, o) => {
     for (const f of entFields(name)) if (f.req && !S(o[f.k])) throw new Error(f.t + ' مطلوب');   // لا يُمحى الاسم عند التعديل
@@ -2421,7 +2436,7 @@ const Murtaqa = (() => {
         const ss = recs.filter(r => r.circle_id === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
         const mrows = ss.filter(r => String(r.date).startsWith(m0)).flatMap(r => Object.values(r.rows || {})).filter(r => r.state);
         return { id: c.id, name: c.name, teacher: c.teacher || null, riwaya: rwOf(c), status: c.status || 'نشطة', may: zadWrite(c), club: clubName(c.club_id),
-          day: c.day || null, time: c.time || null, students: mine.length, quarters: mine.reduce((a, x) => a + x.quarters, 0),
+          day: c.day || null, time: c.time || null, times: c.times || undefined, students: mine.length, quarters: mine.reduce((a, x) => a + x.quarters, 0),
           month: mine.reduce((a, x) => a + x.month, 0), month_ayahs: mine.reduce((a, x) => a + x.month_ayahs, 0),
           month_text: gainText(mine.reduce((a, x) => a + x.month, 0), mine.reduce((a, x) => a + x.month_ayahs, 0)),
           sessions: ss.length, month_sessions: ss.filter(r => String(r.date).startsWith(m0)).length,
@@ -2954,7 +2969,16 @@ const Murtaqa = (() => {
     <input id="f_${name}" name="${name}" type="${o.type || 'text'}" value="${esc(o.value ?? '')}"
       ${o.required ? 'required' : ''} ${o.min != null ? `min="${esc(o.min)}"` : ''} ${o.max != null ? `max="${esc(o.max)}"` : ''} ${o.type === 'tel' ? 'dir="ltr" inputmode="tel" maxlength="40"' : ''} ${o.list ? `list="l_${name}"` : ''} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''}>${o.list ? `<datalist id="l_${name}">${o.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : ''}</div>`;
   const TIMES = ['بعد الفجر', 'بعد الظهر', 'بعد العصر', 'بعد المغرب', 'بعد العشاء'];
-  const timeField = (label, name, value, ph = '16:00 أو بعد العصر') => field(label, name, { value: softTime(value) || value, placeholder: ph, list: TIMES });
+  const timeField = (label, name, value, ph = '16:00 أو بعد العصر') => field(label, name, { value: softTime(value) || value, placeholder: ph, list: TIMES }).replace('<input ', '<input data-clk ');
+  // «05:00» قد يُقصد بها الخامسة مساءً: نقرؤها لصاحبها، ونصحّحها بلمسة
+  const clkHint = (e) => {
+    const i = e.target; if (!i.matches?.('input[data-clk]')) return;
+    const f = i.closest('.field'), m = /^0?([1-6])(?::([0-5]\d)?)?$/.exec(digits(i.value)), pm = m && `${+m[1] + 12}:${m[2] || '00'}`;
+    let b = $('.clk', f); if (!b) { if (!m) return; b = document.createElement('div'); b.className = 'clk'; f.append(b); }
+    b.innerHTML = m ? `<span>هذه ساعة من الصباح.</span> <button type="button" class="btn-link">للمساء: <bdi dir="ltr">${pm}</bdi></button>` : '';
+    if (m) $('button', b).onclick = () => { i.value = pm; i.dispatchEvent(new Event('input', { bubbles: true })); };
+  };
+  ['input', 'focusin'].forEach(k => document.addEventListener(k, clkHint));
   const area = (label, name, value = '', ph = '') => `
     <div class="field"><label for="f_${name}">${esc(label)}</label>
     <textarea id="f_${name}" name="${name}" placeholder="${esc(ph)}">${esc(value)}</textarea></div>`;
@@ -3947,5 +3971,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

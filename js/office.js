@@ -318,7 +318,7 @@
   O.circleDue = async () => { const cs = await myCircles(); if (!cs.length) return [];
     const [all, sks] = await Promise.all([M.api.get('/circle_sessions'), M.rowsOf('skips').catch(() => [])]); return cs.map(c => ({ c, ...circleState(c, all, sks) })); };
   const circleCard = ({ c, back, due, last, done, off }) => {
-    const time = c.time ? ' · ' + c.time : '', open = due && !done;
+    const tm = due ? M.circleTime(c, due) : '', time = tm ? ' · ' + tm : '', open = due && !done;
     const t = !open ? (last ? `آخر جلسة: ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}` : 'لا جلسات بعد') : `${esc(M.dayOf(due))} ${esc(M.dt(due))}${esc(time)}`;
     return `<div class="card next ${open ? (back ? 'bad' : 'warn') : due ? 'ok' : ''}"><div class="next-k">${icon('mushaf')} ${open ? (back ? 'جلسة لم تُسجَّل' : 'تسميع اليوم') : 'حلقتك'} <span class="muted">${esc(c.name)}</span></div>
       <b class="next-t">${t}</b>${open && back ? '<p class="muted">مضى موعدها ولم تُسجَّل. سجّلها، أو اختر سبب عدم انعقادها.</p>' : off ? `<p class="muted">لم تنعقد جلسة ${esc(M.dayOf(due))} ${esc(M.dt(due))}: ${esc(off.why)}.</p>` : due === null ? '<p class="muted">اطلب من إدارة النادي كتابة أيّام الحلقة، لتظهر جلستها هنا في يومها.</p>' : c.day ? `<p class="muted">موعدها: ${esc(c.day)}${esc(time)}</p>` : ''}
@@ -2095,7 +2095,7 @@
     for (const p of posts.filter(x => x.status === 'جاهز' && (x.date || t0) <= t0 && O.canTg(x.club_id) && own(x.club_id)))
       out.push({ g: 'act', t: O.tgBlock(p, acts.find(a => a.id === p.activity_id)) ? 'أكمل ما ينقصه قبل النشر' : 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
     for (const x of await safe(O.circleDue)) if (x.due && !x.done) out.push({ g: 'zad', t: x.back ? `لم تُسجَّل جلسة ${M.dayOf(x.due)}` : 'سجّل تسميع اليوم',
-      s: `${x.c.name}${x.c.time ? ' · ' + x.c.time : ''} · ${O.dt(x.due)}`, urg: x.back ? 'bad' : 'warn', run: () => M.newCircleSession(x.c.id, x.due) });
+      s: `${x.c.name}${[M.circleTime(x.c, x.due)].filter(Boolean).map(t => ' · ' + t).join('')} · ${O.dt(x.due)}`, urg: x.back ? 'bad' : 'warn', run: () => M.newCircleSession(x.c.id, x.due) });
     // متابع النادي (أو رئيسه إن لم يكن له متابع): ما فات من لقاءات النادي بلا تسجيل، ومنه الفوج أو الحلقة التي لا حساب لصاحبها فلا يذكّره أحد
     const watch = !st().admin && myC && !M.clubOff(myC) && (M.has('club_followup') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('club_followup'))));
     if (watch) {

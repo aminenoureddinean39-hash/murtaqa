@@ -433,18 +433,32 @@ img{width:34mm;height:34mm}
       return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req });
     };
 
+    // أوقات الحلقة قد تختلف بين أيّامها: خانة لكلّ يوم من الأيّام المكتوبة
+    const dayTimes = (b, r = {}) => {
+      if (name !== 'circles') return;
+      const dayI = $('[name=day]', b), timeI = $('[name=time]', b), one = timeI.closest('.field'), had = { ...(r.times || {}) }, w = document.createElement('div');
+      let on = !!r.times, was = M.daysIn(dayI.value).join(); w.className = 'dtm'; one.after(w);
+      const keep = () => $$('[name^=tm_]', w).forEach(i => { had[i.name.slice(3)] = i.value; });
+      const draw = () => {
+        keep(); const l = M.daysIn(dayI.value), by = on && l.length > 1; one.hidden = by;
+        w.innerHTML = `<input type="hidden" name="by_day" value="${by ? 1 : ''}">` + (by ? l.map(i => M.timeField('توقيت ' + M.WEEK[i], 'tm_' + i, had[i] ?? timeI.value)).join('') : '')
+          + (l.length > 1 ? `<button type="button" class="btn-link" data-by>${by ? 'توقيت واحد لكلّ الأيّام' : 'الأوقات تختلف؟ اكتب توقيت كلّ يوم'}</button>` : '');
+        const x = $('[data-by]', w); if (x) x.onclick = () => { keep(); if (on && !timeI.value) timeI.value = l.map(i => had[i]).find(Boolean) || ''; on = !on; draw(); };
+      };
+      draw(); dayI.addEventListener('input', () => { const n = M.daysIn(dayI.value).join(); if (n !== was) { was = n; draw(); } });
+    };
     const reload = async () => { delete refCache[name]; await entityPane(box, name, opts); if (opts.after) opts.after(); };
     const addBtn = box.querySelector('[data-add]');
     if (opts.wire) opts.wire(box);
     // سجلّ لا يقوم إلا بغيره (طالب بلا حلقة، حلقة بلا نادٍ): يُفتح طريق إضافة ما ينقص
     const lack = fields.find(f => f.type === 'ref' && f.must && !choices(f).length), KIND = { clubs: 'club', circles: 'circle', centers: 'center' };
-    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'الطالب في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(),
+    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'الطالب في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => dayTimes(b),
       actions: [{ label: 'حفظ', run: (b) => save(b) }, ...(['students', 'trainees', 'campers', 'center_staff'].includes(name) ? [{ label: 'حفظ وإضافة المزيد', cls: 'btn-2', run: (b) => save(b, true) }] : [])] });
     const save = async (b, next) => { const v = vals(b); if (await sameAsk(() => api.post('/' + name, v), () => api.post('/' + name, { ...v, same_ok: 1 }))) return true;
       await reload(); toast(next ? 'أُضيف: ' + (v.full_name || v.name) : 'أُضيف'); if (next) { M.again(b); return true; } };
     $$('[data-eid]', box).forEach(b => b.onclick = () => {
       const r = rows.find(x => x.id === b.dataset.eid);
-      modal({ title: 'تعديل ' + label, body: formHtml(r),
+      modal({ title: 'تعديل ' + label, body: formHtml(r), onOpen: (b) => dayTimes(b, r),
         actions: [{ label: 'حفظ', run: async (bd) => { const to = name === 'students' && vals(bd).circle_id !== r.circle_id;
           if (await sameAsk(() => api.put(`/${name}/${r.id}`, vals(bd)), () => api.put(`/${name}/${r.id}`, { ...vals(bd), same_ok: 1 }))) return true; await reload(); toast(to ? 'نُقل الطالب، وانتقل محفوظه وحضوره معه' : 'حُفظ'); } }] });
     });
@@ -607,7 +621,7 @@ img{width:34mm;height:34mm}
         ${M.canAddCircle() ? `<div style="margin-bottom:.7rem"><button class="btn-2 btn-s" data-goadd="circle">${icon('plus')} إضافة حلقة</button></div>` : ''}
         ${P.circles.length ? `<div class="zc-grid">${P.circles.map(c => `<div class="zc ${c.status === 'متوقّفة' ? 'off' : ''}">
             <div class="zc-h"><b>${esc(c.name)}</b><span class="tag">${esc(c.riwaya)}</span></div>
-            <div class="muted" style="font-size:var(--t1)">${esc(nz(c.teacher, 'بلا معلّم مسجَّل'))}${c.day ? ' · ' + esc(c.day) : ''}${c.time ? ' ' + esc(c.time) : ''}</div>
+            <div class="muted" style="font-size:var(--t1)">${esc(nz(c.teacher, 'بلا معلّم مسجَّل'))}${M.circleWhen(c) ? ' · ' + esc(M.circleWhen(c)) : ''}</div>
             <div class="zc-f"><div><b>${c.students}</b><span>الطلبة</span></div>
               <div><b>${c.month_ayahs ? esc(c.month_text) : '—'}</b><span>هذا الشهر</span></div>
               <div><b>${c.month_rate == null ? '—' : c.month_rate + '٪'}</b><span>الحضور</span></div></div>
