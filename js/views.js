@@ -723,7 +723,7 @@ img{width:34mm;height:34mm}
           ${ro ? '' : '<button type="button" class="btn-2 zsc-n" data-next></button>'}
         </article>`).join('')}</div>`
         : empty('لا طلبة في هذه الحلقة', 'أضف طلبة الحلقة، ثمّ سجّل تسميعهم.', 'student')}
-      <div class="card flat">${area('ملاحظات الجلسة', 'snotes', d.session.notes || '')}${ro || !d.rows.length ? '' : `<button type="button" id="save2">${icon('check')} حفظ الجلسة</button>`}</div></div>`;
+      <div class="card flat">${area('ملاحظات الجلسة', 'snotes', d.session.notes || '')}${ro || !d.rows.length ? '' : `<div class="save-foot"><button type="button" id="save2">${icon('check')} حفظ الجلسة</button><button type="button" class="btn-2" id="to-par">${icon('send')} أبلغ الأولياء</button></div>`}</div></div>`;
     $('#back').onclick = () => { sessionStorage.setItem('tab_zad', 'rec'); M.go('zad'); };
     const grades = {};
     d.rows.forEach(r => { grades[r.student_id] = { grade: r.grade || '', rgrade: r.rgrade || '' }; });
@@ -874,6 +874,7 @@ img{width:34mm;height:34mm}
     if (keep) { ['input', 'change'].forEach(ev => $$('.zsc, #f_snotes', view).forEach(x => x.addEventListener(ev, keep.touch)));
       $$('.zg, [data-clear]', view).forEach(x => x.addEventListener('click', keep.touch)); }
     ['#save', '#save2'].forEach(k => { if ($(k, view)) $(k, view).onclick = async (e) => { const b = e.currentTarget; b.disabled = true; const ok = await save(); b.disabled = false; if (ok && !keep.count()) M.render(); }; });
+    if ($('#to-par')) $('#to-par').onclick = () => askGuardians(keep, save, 'zad/' + id);
     if ($('#del')) $('#del').onclick = async () => {
       if (!(await M.confirmBox('حذف جلسة التسميع هذه؟'))) return;
       await M.removeDoc('circle_sessions', id, () => api.del('/circle_sessions/' + id), 'حُذفت الجلسة', ['zad_session', id]); keep.clean(); sessionStorage.setItem('tab_zad', 'rec'); M.go('zad');
@@ -1376,11 +1377,71 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   /* ===================== بطاقة الوليّ الشهرية ===================== */
   // رقم واتساب: يُقبل الدولي كما هو، والمحلّي الجزائري (0XXXXXXXXX) يُحوَّل إلى 213
   const waNum = (ph) => {
-    let d = String(ph || '').replace(/\D/g, '');
-    if (d.startsWith('00')) d = d.slice(2); else if (/^0\d{9}$/.test(d)) d = '213' + d.slice(1);
+    let d = String(ph || '').split(/[\/،,؛]/)[0].replace(/\D/g, '');   // رقمان في الخانة: الأوّل
+    if (d.startsWith('00')) d = d.slice(2); else if (/^0\d{9}$/.test(d)) d = '213' + d.slice(1); else if (/^[567]\d{8}$/.test(d)) d = '213' + d;
+    d = d.replace(/^2130(?=\d{9}$)/, '213');
     return d.length >= 9 ? d : null;
   };
   M.waNum = waNum;
+
+  /* ---------- رسالة إلى وليّ كلّ واحد بعد الحصّة أو جلسة التسميع ----------
+     التطبيق يُعدّ النصّ ويفتح واتساب على رقم الوليّ، والمرسِل صاحبُ الهاتف؛ فلا يمرّ شيء بخادم. */
+  function guardianText(d, r, note) {
+    const day = `يوم ${M.dayOf(d.date)} ${M.dt(d.date)}`, came = r.state === 'حاضر' || r.state === 'متأخر', z = d.kind === 'students', at = z ? `جلسة التسميع في «${d.group}»` : `حصّة «${d.group}»`;
+    const l = ['السلام عليكم ورحمة الله وبركاته', `${r.guardian ? 'الفاضل ' + r.guardian : 'وليّ الأمر الكريم'}،`];
+    if (!came) l.push(r.state === 'غائب بعذر' ? `سجّلنا غياب ${r.name} بعذر عن ${at}، ${day}. نسأل الله لكم العافية، وننتظر الحضور في المرّة القادمة بإذن الله.`
+      : `نفيدكم بغياب ${r.name} عن ${at}، ${day}. نرجو أن يكون المانع خيرًا، وأن تخبرونا بالسبب إن كان ثمّة عذر.`);
+    else if (!z) { l.push(`نفيدكم بحضور ${r.name} ${at}، ${day}${r.state === 'متأخر' ? '، مع تأخّر في الوصول' : ''}.`); if (d.topics.length) l.push(`• موضوع الحصّة: ${d.topics.join('، ')}.`); }
+    else {
+      l.push(`هذه حصيلة ${r.name} من ${at}، ${day}:`, `• الحضور: ${r.state === 'متأخر' ? 'حضور مع تأخّر' : 'حاضر'}`);
+      const g = (x) => x === 'يُعاد' ? ' (يحتاج إلى إعادته)' : x ? ` (التقدير: ${x})` : '';
+      l.push(r.hifz ? `• الحفظ الجديد: ${r.hifz}${g(r.grade)}` : '• لم يُسجَّل حفظ جديد في هذه الجلسة');
+      if (r.rev) l.push(`• المراجعة: ${r.rev}${g(r.rgrade)}`);
+      if (r.method) l.push(`• طريقة الحفظ: ${r.method}`);
+      if (r.total && r.total !== 'لا شيء بعد') l.push(`• مجموع المحفوظ: ${r.total}`);
+      l.push('نرجو أن تعينوا على المراجعة في البيت، بارك الله فيكم.');
+    }
+    if (note && r.note) l.push(`ملاحظة: ${r.note}`);
+    l.push('', 'مع التقدير،', d.by || (z ? 'معلّم الحلقة' : 'مربّي الفوج'));
+    return l.join('\n');
+  }
+  M.guardians = async (path) => {
+    const d = await api.get('/notify/' + path), ORD = { 'غائب': 0, 'غائب بعذر': 1, 'متأخر': 2, 'حاضر': 3 };
+    if (!d.rows.length) return toast('أشّر الحضور واحفظه أوّلًا، ثمّ أبلغ الأولياء', 'err');
+    d.rows.sort((a, b) => ORD[a.state] - ORD[b.state] || a.name.localeCompare(b.name, 'ar'));
+    // ما فُتح من الرسائل: على هذا الجهاز وحده، ويُنسى بعد ثلاثة أيّام كالمسوّدات. وإن تغيّر ما سُجّل عادت الرسالة غير مرسلة
+    const key = `mq_draft|sent|${M.state.myId || ''}|${path}`, hash = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
+    let sent = {}; try { sent = JSON.parse(localStorage.getItem(key))?.m || {}; } catch { /* لا شيء */ }
+    const facts = (r) => hash(JSON.stringify([r.state, r.hifz, r.grade, r.rev, r.rgrade])), own = {}, withNote = {};
+    const text = (r) => own[r.id] ?? guardianText(d, r, withNote[r.id]), url = (r) => `https://wa.me/${waNum(r.phone)}?text=${encodeURIComponent(text(r))}`, away = d.rows.filter(r => r.state.startsWith('غائب')).length;
+    let only = false;
+    const item = (r) => { const n = waNum(r.phone), done = sent[r.id] === facts(r);
+      return `<li data-g="${esc(r.id)}"><div class="gm-h"><b>${esc(r.name)}</b>${stateTag(r.state)}
+          ${n ? `<a class="btn ${done ? 'btn-2' : ''} btn-s" data-wa href="${esc(url(r))}" target="_blank" rel="noopener">${done ? 'أعد فتحها' : 'واتساب'}</a>` : ''}</div>
+        ${n ? `${done ? '<small class="muted gm-d">فُتحت رسالته في واتساب</small>' : ''}${r.note ? `<label class="gm-n"><input type="checkbox" data-nt ${withNote[r.id] ? 'checked' : ''}> <span>أضف الملاحظة: «${esc(r.note)}»</span></label>` : ''}
+          <details><summary>اقرأ الرسالة أو عدّلها</summary><textarea data-tx rows="9" aria-label="رسالة وليّ ${esc(r.name)}">${esc(text(r))}</textarea></details>`
+        : d.may ? `<div class="gm-p"><input type="tel" inputmode="tel" dir="ltr" data-ph aria-label="رقم وليّ ${esc(r.name)}" placeholder="0550 00 00 00" value="${esc(r.phone)}"><button type="button" class="btn-2 btn-s" data-sv>احفظ رقم الوليّ</button></div>`
+        : `<small class="muted">${d.see ? 'لا رقم لوليّه. يضيفه المربّي.' : 'رقم الوليّ يراه المربّي أو المعلّم ورئيس النادي.'}</small>`}</li>`; };
+    const paint = (b) => { const l = d.rows.filter(r => !only || r.state.startsWith('غائب'));
+      b.innerHTML = `<p class="muted" style="margin-top:0">اضغط «واتساب»: تُفتح محادثة الوليّ والرسالة مكتوبة، فاضغط زرّ الإرسال فيها ثمّ ارجع إلى الذي يليه.</p>
+        ${away && away < d.rows.length ? `<div class="chips"><button type="button" class="chip${only ? '' : ' on'}" data-f="0">الجميع (${d.rows.length})</button><button type="button" class="chip${only ? ' on' : ''}" data-f="1">الغائبون (${away})</button></div>` : ''}
+        <ul class="gm">${l.map(item).join('')}</ul>`;
+      $$('[data-f]', b).forEach(x => x.onclick = () => { only = x.dataset.f === '1'; paint(b); });
+      $$('[data-g]', b).forEach(li => wire(b, li, d.rows.find(r => r.id === li.dataset.g))); };
+    const again = (b, li, r) => { li.outerHTML = item(r); wire(b, $$('[data-g]', b).find(x => x.dataset.g === r.id), r); };
+    const wire = (b, li, r) => {
+      const a = $('[data-wa]', li), t = $('[data-tx]', li), nt = $('[data-nt]', li), sv = $('[data-sv]', li);
+      if (a) a.onclick = () => { a.href = url(r); sent[r.id] = facts(r); try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), m: sent })); } catch { /* لا تخزين */ } setTimeout(() => again(b, li, r), 400); };
+      if (t) t.oninput = () => { own[r.id] = t.value; };
+      if (nt) nt.onchange = () => { withNote[r.id] = nt.checked; delete own[r.id]; t.value = text(r); };
+      if (sv) { const inp = $('[data-ph]', li), go = async () => { sv.disabled = true;
+          try { if (!waNum(M.fixPhone(inp.value))) throw new Error('رقم الهاتف غير صحيح. اكتبه أرقامًا، مثل 0550123456.');
+            r.phone = (await api.put(`/notify/phone/${d.kind}/${r.id}`, { phone: inp.value })).phone; toast('حُفظ رقم الوليّ في بطاقته'); again(b, li, r); } catch (e) { toast(e.message, 'err'); sv.disabled = false; } };
+        sv.onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }; }
+    };
+    modal({ title: 'رسائل الأولياء', body: '<div id="gm"></div>', onOpen: (b) => paint($('#gm', b)) });
+  };
+  const askGuardians = async (keep, save, path) => { try { if (keep.count() && !(await save())) return; await M.guardians(path); } catch (e) { toast(e.message, 'err'); } };
   const gWords = (d) => d.group.gender === 'إناث'
     ? { child: 'ابنتكم', att: 'حضرت', abs: 'غابت', her: 'حضرتها', bless: 'بارك الله فيها', will: 'تحضرها' }
     : { child: 'ابنكم', att: 'حضر', abs: 'غاب', her: 'حضرها', bless: 'بارك الله فيه', will: 'يحضرها' };
@@ -3217,7 +3278,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
             <td><input data-note aria-label="ملاحظة عن ${esc(r.full_name || 'المتربّي')}" value="${esc(r.note || '')}" placeholder="ملاحظة" ${ro ? 'disabled' : ''}></td>
           </tr>`).join('')}</tbody></table></div>`
           : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canManageGroup(s.group_id) ? 'أضف متربّي الفوج أوّلًا ليظهروا في كشف الحضور.' : 'يظهرون في كشف الحضور حين يضيفهم رئيس النادي.'}${ro || !M.canManageGroup(s.group_id) ? '' : `<p><button class="btn-2" data-go="group" data-arg="${s.group_id}">إضافة المتربّين</button></p>`}</div>`}
-        ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button><span id="save-state" data-save-state role="status"></span>
+        ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button>${s.level === 'بنيان' && d.rows.length && M.canSeePrivate(s.group_id) ? `<button type="button" class="btn-2" id="to-par">${icon('send')} أبلغ الأولياء</button>` : ''}<span id="save-state" data-save-state role="status"></span>
           <button type="button" class="btn-link" id="to-content">${icon('book')} مضمون الحصة ↓</button></div>`}
       </div>
       ${kind === 'athar' ? impactCard() : ''}
@@ -3407,6 +3468,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     if (!ro) window.MurtaqaMember?.session(s, d.rows.filter(r => !r.gone && !Object.keys(r.ward || {}).length), $('#mb-ses'), (mid, w, user) => {
       if (touched[mid]) return false; wardState[mid] = w; touched[mid] = filled[mid] = true; chips(); if (user) keep.touch(); return true; });
     saveBtns.forEach(b => b.onclick = saveSession);
+    if ($('#to-par')) $('#to-par').onclick = () => askGuardians(keep, saveSession, 'sessions/' + id);
     if ($('#to-content')) $('#to-content').onclick = () => $('#content').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (keep) ['input', 'change'].forEach(ev => $$('#sform, #att, #imp', view).forEach(x => x.addEventListener(ev, keep.touch)));
     if ($('#del')) $('#del').onclick = async () => {

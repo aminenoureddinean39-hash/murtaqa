@@ -1961,3 +1961,13 @@ details.club-sec>.grid{padding:.7rem}
 #la-top{scroll-margin-top:5rem}
 .mic-t{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .mic-w[hidden],.mic-a [hidden]{display:none}
+/* رسائل الأولياء */
+.gm{list-style:none;margin:.4rem 0 0;padding:0}
+.gm li{padding:.75rem 0;border-top:1px solid var(--line-2)}
+.gm-h{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.gm-h .btn{margin-inline-start:auto;min-height:42px;min-width:6.2rem;justify-content:center}
+.gm-d{display:block;margin-top:.2rem}
+.gm-n{display:flex;gap:.5rem;align-items:flex-start;margin:.5rem 0 0;font-weight:500;font-size:var(--t2)}
+.gm-n input{width:1.2rem;height:1.2rem;flex:none;margin:.2rem 0 0}
+.gm details{margin-top:.35rem;font-size:var(--t2)} .gm summary{cursor:pointer;color:var(--brand-2);min-height:36px;display:flex;align-items:center}
+.gm-p{display:flex;gap:.5rem;margin-top:.5rem} .gm-p input{flex:1;min-width:0} .gm-p button{flex:none}

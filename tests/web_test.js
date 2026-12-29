@@ -560,7 +560,7 @@ const srv = http.createServer((q, r) => {
   orgs.demo1 = { name: 'منظومة العرض', owner: orgs[trialId].owner, kind: 'org', join_code: 'DEMOCODE', at: 9 };
   await M(() => { localStorage.mq_org = 'demo1'; localStorage.mq_org_pick = '1'; }); await pg.goto('http://localhost:8780/');
   await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForSelector('#mq-orgbar [data-fill]', { timeout: 5000 }); await shot('w_demo_empty');
-  hits.rest = 0; await pg.click('[data-fill]'); await pg.waitForFunction(() => Murtaqa.state?.clubs?.length === 3, null, { timeout: 15000 });
+  hits.rest = 0; await pg.click('[data-fill]'); await pg.waitForFunction(() => typeof Murtaqa !== 'undefined' && Murtaqa.state?.clubs?.length === 3, null, { timeout: 15000 });
   await pg.waitForSelector('#app:not(.hidden)'); await pg.waitForTimeout(600);
   const inDemo = [...docs.keys()].filter(k => k.startsWith('demo1::')).length;
   check(inDemo === nSeed && rest0() === before, `demo org filled in batches (${inDemo} of ${nSeed}), others untouched`);

@@ -422,6 +422,7 @@ const Murtaqa = (() => {
 
   /* ======== الكيانات العامّة لبقيّة المشاريع ======== */
   // كلّ كيان: حقوله، وما يظهر منها في الجدول. type: text|area|date|number|select|ref
+  const ZAD_METHODS = ['الكتابة على اللوح', 'من المصحف', 'التلقين', 'السماع والترديد'];
   const ENT = {
     // ----- الزاد (تحفيظ القرآن) -----
     circles: { module: 'zad', label: 'الحلقة', fields: [
@@ -441,6 +442,7 @@ const Murtaqa = (() => {
       { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date', priv: 1, x: 1 },
       { k: 'guardian_phone', t: 'هاتف الوليّ', type: 'tel', col: 1, priv: 1 },
       { k: 'memorized', t: 'المحفوظ عند الالتحاق (وصف)', type: 'text', x: 1 },
+      { k: 'method', t: 'طريقة الحفظ', type: 'select', opts: ZAD_METHODS, x: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط', x: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     // ----- مدرسة الرواحل -----
@@ -2467,6 +2469,36 @@ const Murtaqa = (() => {
       const [m1, s1] = await Promise.all([oneOf('members', mid), oneOf('students', st.id)]).catch(() => []);
       if (m1?.group_id !== gid || s1?.member_id !== mid) throw new Error('لم يتأكّد حفظ الضمّ. افتح صفحة الفوج: فإن لم تجد اسمه فيها فأعد المحاولة.');
       return { ok: true, id: mid, full_name: st.full_name, group: groupOf(gid).name, circle: c?.name || '' };
+    }
+    /* رسائل الأولياء: ما حُفظ في الحصّة أو الجلسة لكلّ واحد، ورقم وليّه لمن يحقّ له أن يراه */
+    if (p[0] === 'notify' && p[1] === 'sessions' && p[2] && method === 'GET') {
+      const s = await oneOf('sessions', p[2]); if (!s) throw new Error('الحصة غير موجودة');
+      if (!okGroup(s.group_id)) throw new Error('هذه الحصة خارج نطاقك');
+      const g = groupOf(s.group_id), see = canSeePrivate(s.group_id);
+      return { kind: 'members', see, may: see && !assistantOnly() && !state.suspended && state.writable, date: s.date, group: g?.name || '', by: state.user?.full_name || '',
+        topics: sessionKind(s.session_no) === 'takmili' ? [s.activity].filter(Boolean) : [s.material_1, s.material_2].filter(Boolean),
+        rows: (await rowsOf('members')).filter(m => m.group_id === s.group_id && m.status === 'نشط' && s.rows?.[m.id]?.state)
+          .map(m => ({ id: m.id, name: m.full_name, guardian: m.guardian_name || '', phone: see ? m.guardian_phone || '' : '', state: s.rows[m.id].state, note: s.rows[m.id].note || '' })) };
+    }
+    if (p[0] === 'notify' && p[1] === 'zad' && p[2] && method === 'GET') {
+      const s = okModule('zad') && await oneOf('circle_sessions', p[2]); if (!s) throw new Error('الجلسة غير موجودة');
+      const [students, all, circles] = await Promise.all([rowsOf('students'), rowsOf('circle_sessions'), rowsOf('circles')]);
+      const c = circles.find(x => x.id === s.circle_id); if (!zadOk(c)) throw new Error('هذه الحلقة خارج نطاقك');
+      const rw = rwOf(c), see = canSeeStudent(c), recs = all.filter(r => r.date <= s.date);
+      // من كان متربّيًا في فوج أيضًا: يكفي رقم وليّه المسجَّل في بطاقة الفوج
+      const cards = new Map((see && okModule('manhal') ? await rowsOf('members').catch(() => []) : []).filter(m => okGroup(m.group_id) && canSeePrivate(m.group_id)).map(m => [m.id, m]));
+      return { kind: 'students', see, may: see && zadWrite(c), date: s.date, group: c.name, by: c.teacher || state.user?.full_name || '', topics: [],
+        rows: students.filter(st => st.circle_id === s.circle_id && st.status !== 'منقطع' && s.rows?.[st.id]?.state).map(st => { const r = s.rows[st.id];
+          const m = cards.get(st.member_id);
+          return { id: st.id, name: st.full_name, guardian: m?.guardian_name || '', phone: see ? st.guardian_phone || m?.guardian_phone || '' : '', state: r.state, note: r.note || '', hifz: r.hifz ? rangeText(r.hifz, rw) : '', grade: r.hifz && r.grade || '',
+            rev: r.rev ? rangeText(r.rev, rw) : '', rgrade: r.rev && r.rgrade || '', method: st.method || '', total: zadSummary(st, c, zadRowsOf(st, c, recs, circles)).text }; }) };
+    }
+    if (p[0] === 'notify' && p[1] === 'phone' && ['members', 'students'].includes(p[2]) && p[3] && method === 'PUT') {
+      const x = await oneOf(p[2], p[3]); if (!x) throw new Error('البطاقة غير موجودة');
+      if (p[2] === 'members') needWriteIn(okGroup(x.group_id) && canSeePrivate(x.group_id) && !assistantOnly());
+      else { const c = await oneOf('circles', x.circle_id); if (!zadWrite(c) || !canSeeStudent(c)) throw new Error('رقم الوليّ يكتبه معلّم الحلقة أو رئيس النادي أو الإدارة'); }
+      const ph = fixPhone(body.phone); if (!ph) throw new Error('اكتب رقم الوليّ');
+      await mutate(p[2], p[3], (cur) => clean({ ...(cur || x), id: undefined, guardian_phone: ph })); return { phone: ph };
     }
     if (p[0] === 'zad' && p[1] === 'session' && p[2]) {
       if (!okModule('zad')) throw new Error('هذا المشروع خارج نطاقك');
