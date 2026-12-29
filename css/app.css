@@ -1961,8 +1961,17 @@ details.club-sec>.grid{padding:.7rem}
 #la-top{scroll-margin-top:5rem}
 .mic-t{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .mic-w[hidden],.mic-a [hidden]{display:none}
+/* السؤال قبل الخانات: اختيار بلمسة، ثمّ ما يخصّه وحده */
+.field .lb{display:block;font-size:var(--t2);color:var(--ink-2);margin-bottom:.3rem}
+.seg{display:flex;gap:3px;padding:3px;background:var(--bg-2,var(--line-2));border-radius:var(--r-s)}
+.seg button{flex:1;background:none;border:0;box-shadow:none;color:var(--ink-2);font-size:var(--t2);font-weight:500;min-height:42px;padding:.3rem .5rem;border-radius:calc(var(--r-s) - 3px);justify-content:center}
+.seg button:hover{background:none;color:var(--ink)}
+.seg button.on{background:var(--btn-bg,var(--brand));color:#fff;font-weight:700}
+.seg.wrap{flex-wrap:wrap;background:none;padding:0;gap:.4rem}
+.seg.wrap button{flex:0 1 auto;border:1px solid var(--line);border-radius:999px;padding:.3rem .8rem}
+.seg.wrap button.on{border-color:transparent}
 /* توقيت كلّ يوم، وقراءة الساعة */
-.dtm{margin:0 0 .8rem} .dtm .btn-link{min-height:40px}
+.dtm .field{display:grid;grid-template-columns:7.5rem minmax(0,1fr);align-items:center;column-gap:.6rem} .dtm .field label{margin:0;font-weight:700;color:var(--ink)} .dtm .clk{grid-column:2}
 .clk{font-size:var(--t1);color:var(--ink-2);margin-top:.25rem} .clk .btn-link{min-height:32px;font-size:var(--t1)}
 /* رسائل الأولياء */
 .gm{list-style:none;margin:.4rem 0 0;padding:0}

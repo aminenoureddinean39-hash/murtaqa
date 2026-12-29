@@ -47,7 +47,7 @@
     modal({ title: (task ? 'تعديل مهمّة متابعة · ' : 'إسناد متابعة · ') + member.full_name,
       body: select('من يتولّاها', 'who', people.map((x, i) => ({ v: i, t: `${x.name} (${x.note})` })), Math.max(cur, 0)) +
         field('الموعد', 'due', { type: 'date', min: task ? null : today(), value: task?.due || M.daysAgo(-7) }) +
-        (task ? '' : field('السبب', 'reason', { value: reason, placeholder: 'غياب متكرّر، فتور، ظرف عائلي…' })) +
+        (task ? '' : field('السبب', 'reason', { value: reason, placeholder: 'اختر أو اكتب', list: ['غياب متكرّر', 'فتور', 'ظرف عائليّ', 'تراجع في الورد', 'تعثّر في الدراسة'] })) +
         area('توجيه لمن يتولّاها', 'note', task?.note || '', 'ما المطلوب تحديدًا: اتصال بالوليّ، زيارة، لقاء فردي…') +
         `<p class="muted" style="margin:0;font-size:var(--t1)">من له حساب يجدها في «مهامّي» حين يفتح التطبيق. ومن لا حساب له تبقى المهمّة باسمه، ويغلقها عنه المدير.</p>`,
       actions: [{ label: task ? 'حفظ' : 'إسناد', run: async (b) => {
@@ -422,7 +422,7 @@ img{width:34mm;height:34mm}
             <button class="btn-link bad" data-did="${r.id}">حذف</button>` : '<span class="muted">للاطّلاع</span>'}</td>`}</tr>`).join('')}
       </tbody></table></div>` : empty(`لا ${one} بعد`, opts.hideAdd && opts.who ? opts.who : opts.emptyHint || '')}`;
 
-    const formHtml = (r = {}) => { const fs = fields.filter(f => !(f.priv && r.id && opts.noPriv?.(r))); return fs.filter(f => !f.x).map(f => fieldHtml(f, r)).join('') + M.more(fs.filter(f => f.x).map(f => fieldHtml(f, r)).join(''), !!r.id); };
+    const formHtml = (r = {}) => { const fs = fields.filter(f => !(f.priv && r.id && opts.noPriv?.(r)) && !(f.k === 'status' && f.x && !r.id)); return fs.filter(f => !f.x).map(f => fieldHtml(f, r)).join('') + M.more(fs.filter(f => f.x).map(f => fieldHtml(f, r)).join(''), !!r.id); };
     const fieldHtml = (f, r) => {
       const v = r[f.k] ?? (opts.filter && opts.filter[f.k]) ?? (r.id ? '' : firstVal(f));
       if (f.type === 'area') return area(f.t, f.k, v);
@@ -430,35 +430,37 @@ img{width:34mm;height:34mm}
       if (f.type === 'ref') return select(f.t, f.k,
         [{ v: '', t: '—' }, ...choices(f, v).map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
       if (f.type === 'clock') return M.timeField(f.t, f.k, v);
+      if (f.type === 'days') return M.daysField(f.t, f.k, v);
       return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req });
     };
 
-    // أوقات الحلقة قد تختلف بين أيّامها: خانة لكلّ يوم من الأيّام المكتوبة
-    const dayTimes = (b, r = {}) => {
+    // موعد الحلقة: الأيّام أوّلًا، ثمّ أموحّد توقيتها أم يختلف، ثمّ خانة واحدة أو خانة لكلّ يوم باسمه
+    const formOpen = (b, r = {}) => {
+      for (const f of fields) if (f.sug) M.suggest(b, f.k, rows.map(x => x[f.k]));
       if (name !== 'circles') return;
-      const dayI = $('[name=day]', b), timeI = $('[name=time]', b), one = timeI.closest('.field'), had = { ...(r.times || {}) }, w = document.createElement('div');
-      let on = !!r.times, was = M.daysIn(dayI.value).join(); w.className = 'dtm'; one.after(w);
-      const keep = () => $$('[name^=tm_]', w).forEach(i => { had[i.name.slice(3)] = i.value; });
+      const dayI = $('[name=day]', b), timeI = $('[name=time]', b), one = timeI.closest('.field'), had = { ...(r.times || {}) }, ask = document.createElement('div'), each = document.createElement('div');
+      let by = !!r.times; one.before(ask); one.after(each); each.className = 'dtm';
+      const keep = () => $$('[name^=tm_]', each).forEach(i => { had[i.name.slice(3)] = i.value; });
       const draw = () => {
-        keep(); const l = M.daysIn(dayI.value), by = on && l.length > 1; one.hidden = by;
-        w.innerHTML = `<input type="hidden" name="by_day" value="${by ? 1 : ''}">` + (by ? l.map(i => M.timeField('توقيت ' + M.WEEK[i], 'tm_' + i, had[i] ?? timeI.value)).join('') : '')
-          + (l.length > 1 ? `<button type="button" class="btn-link" data-by>${by ? 'توقيت واحد لكلّ الأيّام' : 'الأوقات تختلف؟ اكتب توقيت كلّ يوم'}</button>` : '');
-        const x = $('[data-by]', w); if (x) x.onclick = () => { keep(); if (on && !timeI.value) timeI.value = l.map(i => had[i]).find(Boolean) || ''; on = !on; draw(); };
+        keep(); const l = M.daysIn(dayI.value), on = by && l.length > 1; one.hidden = on;
+        ask.innerHTML = l.length > 1 ? M.seg('هل التوقيت واحد في كلّ الأيّام؟', [['one', 'توقيت موحّد'], ['each', 'يختلف من يوم إلى يوم']], on ? 'each' : 'one') : '';
+        each.innerHTML = `<input type="hidden" name="by_day" value="${on ? 1 : ''}">` + (on ? l.map(i => M.timeField('جلسة ' + M.WEEK[i], 'tm_' + i, had[i] ?? timeI.value, '16:00')).join('') : '');
+        $$('[data-sv]', ask).forEach(x => x.onclick = () => { keep(); by = x.dataset.sv === 'each'; if (!by && !timeI.value) timeI.value = l.map(i => had[i]).find(Boolean) || ''; draw(); $(`[data-sv=${x.dataset.sv}]`, ask).focus(); });
       };
-      draw(); dayI.addEventListener('input', () => { const n = M.daysIn(dayI.value).join(); if (n !== was) { was = n; draw(); } });
+      draw(); dayI.addEventListener('input', draw);
     };
     const reload = async () => { delete refCache[name]; await entityPane(box, name, opts); if (opts.after) opts.after(); };
     const addBtn = box.querySelector('[data-add]');
     if (opts.wire) opts.wire(box);
     // سجلّ لا يقوم إلا بغيره (طالب بلا حلقة، حلقة بلا نادٍ): يُفتح طريق إضافة ما ينقص
     const lack = fields.find(f => f.type === 'ref' && f.must && !choices(f).length), KIND = { clubs: 'club', circles: 'circle', centers: 'center' };
-    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'الطالب في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => dayTimes(b),
+    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'الطالب في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => formOpen(b),
       actions: [{ label: 'حفظ', run: (b) => save(b) }, ...(['students', 'trainees', 'campers', 'center_staff'].includes(name) ? [{ label: 'حفظ وإضافة المزيد', cls: 'btn-2', run: (b) => save(b, true) }] : [])] });
     const save = async (b, next) => { const v = vals(b); if (await sameAsk(() => api.post('/' + name, v), () => api.post('/' + name, { ...v, same_ok: 1 }))) return true;
       await reload(); toast(next ? 'أُضيف: ' + (v.full_name || v.name) : 'أُضيف'); if (next) { M.again(b); return true; } };
     $$('[data-eid]', box).forEach(b => b.onclick = () => {
       const r = rows.find(x => x.id === b.dataset.eid);
-      modal({ title: 'تعديل ' + label, body: formHtml(r), onOpen: (b) => dayTimes(b, r),
+      modal({ title: 'تعديل ' + label, body: formHtml(r), onOpen: (b) => formOpen(b, r),
         actions: [{ label: 'حفظ', run: async (bd) => { const to = name === 'students' && vals(bd).circle_id !== r.circle_id;
           if (await sameAsk(() => api.put(`/${name}/${r.id}`, vals(bd)), () => api.put(`/${name}/${r.id}`, { ...vals(bd), same_ok: 1 }))) return true; await reload(); toast(to ? 'نُقل الطالب، وانتقل محفوظه وحضوره معه' : 'حُفظ'); } }] });
     });
@@ -2906,11 +2908,11 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
        <div class="row">${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', min: M.yearsAgo(99), max: M.yearsAgo(3), value: m?.birth_date }) : ''}
        ${see ? field('هاتف المتربّي', 'phone', { type: 'tel', value: m?.phone }) : ''}</div>
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
-       ${field('المستوى الدراسي', 'school_level', { value: m?.school_level })}</div>
+       ${field('المستوى الدراسي', 'school_level', { value: m?.school_level, placeholder: 'اختر أو اكتب', list: SCHOOL })}</div>
        ${see ? field('العنوان', 'address', { value: m?.address }) : privHint}
        <div class="row">${select('المرحلة في خطة العوالم الثلاثة', 'world_stage',
           ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'], m?.world_stage)}
-       ${field('التكليف', 'assignment', { value: m?.assignment, placeholder: 'مساعد مربٍّ، مسؤول نشاطات…' })}</div>
+       ${field('التكليف', 'assignment', { value: m?.assignment, placeholder: 'اختر أو اكتب', list: ['مساعد مربٍّ', 'مسؤول نشاطات', 'مسؤول الحضور', 'مسؤول الإعلام'] })}</div>
        <div class="row">${field('تاريخ الانتساب', 'join_date', { type: 'date', value: m?.join_date || today() })}
        ${m ? select('الحالة', 'status', ['نشط', 'منقطع', 'منتقل'], m.status) : ''}</div>` +
       area('ملاحظات', 'notes', m?.notes || ''), !!m),
@@ -3103,6 +3105,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   const monthList = (root, labels) => { const i = $('[name=month_label]', root); if (!i) return;
     const l = document.createElement('datalist'); l.id = 'edu-months'; l.innerHTML = [...new Set([...labels.filter(Boolean), ...M.EDU_MONTHS.map(x => M.fixMonth(x, labels))])].map(x => `<option value="${esc(x)}">`).join('');
     i.after(l); i.setAttribute('list', 'edu-months'); i.autocomplete = 'off'; };
+  const SCHOOL = [...['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'].map(x => x + ' ابتدائي'), ...['الأولى', 'الثانية', 'الثالثة', 'الرابعة'].map(x => x + ' متوسّط'), ...['الأولى', 'الثانية', 'الثالثة'].map(x => x + ' ثانوي'), 'جامعيّ', 'تكوين مهنيّ'];
   const newSession = M.newSession = (presetGroup, presetDate) => {
     const opts = myGroupOptions();
     if (presetGroup && !opts.some(o => o.v === presetGroup)) presetGroup = null;
@@ -3301,7 +3304,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
           <div class="row">
             ${field('الشهر التربوي', 'month_label', { value: s.month_label })}
             ${select('رقم الحصة', 'session_no', M.SESSION_NO_OPTS, s.session_no || 1)}
-            ${field('المدّة (دقيقة)', 'duration_min', { type: 'number', min: 1, max: 600, value: s.duration_min })}
+            ${field('المدّة (دقيقة)', 'duration_min', { type: 'number', min: 1, max: 600, value: s.duration_min, list: [45, 60, 90, 120] })}
           </div>
           <div data-k="takmili">
             <p class="muted" style="margin:.2rem 0 .6rem">نشاطٌ يكمّل موادّ الشهر ويُنزلها في واقع المتربّين؛ يُسجَّل فيه الحضور ووِرد المحاسبة كسائر الحصص.</p>
@@ -3770,8 +3773,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     });
     const saveOff = async (off, t) => { await api.put('/config/ward', { off }); await M.loadRefs(); M.render(); toast(t); };
     if ($('#add-off', view)) $('#add-off', view).onclick = () => modal({ title: 'عطلة جديدة', body: field('اسمها', 'name', { placeholder: 'مثال: عطلة الشتاء', required: true }) +
-        `<div class="row">${field('من', 'from', { type: 'date', value: today() })}${field('إلى', 'to', { type: 'date', value: today() })}</div>` + select('الحلقات القرآنيّة', 'zad', [{ v: '1', t: 'تتوقّف هي أيضًا' }, { v: '', t: 'مستمرّة في العطلة' }], '1'),
-      actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), n = String(v.name || '').trim(); if (!n) throw new Error('اكتب اسم العطلة'); if (!M.isDate(v.from) || !M.isDate(v.to)) throw new Error('حدّد التاريخين');
+        M.span({ start: 'from', end: 'to', from: today(), many: true, ask: 'مدّة العطلة' }) + select('الحلقات القرآنيّة', 'zad', [{ v: '1', t: 'تتوقّف هي أيضًا' }, { v: '', t: 'مستمرّة في العطلة' }], '1'),
+      actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), n = String(v.name || '').trim(); if ($('[data-span] [data-sv=one]', b).classList.contains('on')) v.to = v.from; if (!n) throw new Error('اكتب اسم العطلة'); if (!M.isDate(v.from) || !M.isDate(v.to)) throw new Error('حدّد التاريخين');
         if (v.to < v.from) throw new Error('نهاية العطلة قبل بدايتها'); if ((new Date(v.to) - new Date(v.from)) / 864e5 > 120) throw new Error('العطلة أطول من أربعة أشهر، راجع التاريخين');
         await saveOff([...(M.state.off || []), { name: n, from: v.from, to: v.to, zad: v.zad ? 1 : 0 }], 'حُفظت العطلة'); } }] });
     $$('[data-offdel]', view).forEach(b => b.onclick = async () => { const h = M.state.off.find(x => x.id === b.dataset.offdel);

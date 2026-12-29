@@ -516,7 +516,7 @@
       body: `${select('النوع', 'kind', Object.keys(KINDS), 'اجتماع دوري')}<p class="muted" id="mk-d" style="font-size:var(--t1);margin:-.4rem 0 .7rem">${esc(KINDS['اجتماع دوري'].d)}</p>
         ${field('العنوان (اختياري)', 'title', { placeholder: 'مثلًا: الاجتماع الشهري لشهر جانفي' })}
         <div class="row">${field('التاريخ', 'date', { type: 'date', value: today(), required: true })}${field('الساعة', 'time', { type: 'time' })}</div>
-        ${field('المكان', 'place', { placeholder: 'مقرّ النادي' })}
+        ${field('المكان', 'place', { placeholder: 'مقرّ النادي', list: ['مقرّ النادي', 'المسجد', 'عن بُعد'] })}
         <p class="muted" style="font-size:var(--t1);margin:0">يُعدّ جدول الأعمال من نموذج النوع، ويُدعى أعضاء المكتب (ومربّو النادي في «لقاء المربّين»)، ويمكنك تعديل ذلك كلّه.</p>`,
       onOpen: (b) => { const k = $('[name=kind]', b); k.onchange = () => { $('#mk-d', b).textContent = KINDS[k.value].d; }; },
       actions: [{ label: 'إنشاء', run: async (b) => {
@@ -586,7 +586,7 @@
           ${edit ? `<td>${d.task_id ? '' : `<button type="button" class="btn-link bad" data-dcdel="${i}">×</button>`}</td>` : ''}</tr>`).join('')}</tbody></table></div>
         ${edit ? `<button type="button" class="btn-2 btn-s" data-dcadd>${icon('plus')} قرار</button>` : ''}`, { ic: 'check' })}
       ${O.card('الخلاصة', `${edit ? `<textarea name="summary" style="min-height:6rem" placeholder="أهمّ ما دار، وما اتُّفق عليه…">${esc(m.summary || '')}</textarea>
-          <div class="row" style="margin-top:.6rem">${field('موعد الاجتماع القادم', 'next_date', { type: 'date', value: m.next_date || '' })}${field('كاتب المحضر', 'scribe', { value: m.scribe || (M.has('secretary') ? O.me() : '') })}${field('رئيس الجلسة', 'chair', { value: m.chair || '' })}</div>`
+          <div class="row" style="margin-top:.6rem">${field('موعد الاجتماع القادم', 'next_date', { type: 'date', value: m.next_date || '' })}${field('كاتب المحضر', 'scribe', { value: m.scribe || (M.has('secretary') ? O.me() : ''), list: (m.invitees || []).map(x => x.name).filter(Boolean) })}${field('رئيس الجلسة', 'chair', { value: m.chair || '', list: (m.invitees || []).map(x => x.name).filter(Boolean) })}</div>`
         : `<p>${esc(nz(m.summary, 'لا خلاصة.'))}</p><p class="muted" style="font-size:var(--t2)">كاتب المحضر: ${esc(nz(m.scribe))} · رئيس الجلسة: ${esc(nz(m.chair))}${m.next_date ? ' · الاجتماع القادم: ' + esc(M.dt(m.next_date)) : ''}</p>`}
         ${m.approved_by ? `<p class="muted" style="font-size:var(--t1)">اعتمد المحضرَ ${esc(m.approved_by)} في ${esc(O.dt(m.approved_at))}.</p>` : ''}`, { ic: 'book' })}
       </form>
@@ -786,16 +786,21 @@
 
   const spanOk = (v, cur) => { M.fixPlan(v.start, cur.start, 'تاريخ النشاط'); M.fixPlan(v.end, cur.end, 'تاريخ النهاية');
     if (O.D(v.end) && (v.end !== cur.end || v.start !== cur.start) && new Date(v.end) - new Date(v.start) > 60 * 864e5) throw new Error('المدّة أطول من شهرين. راجع تاريخ النهاية، والمحضن الموسميّ يُسجَّل في مركز النور.'); };
+  const actSug = async (b) => { const l = (await M.rowsOf('activities').catch(() => [])).filter(visible); if (!b.isConnected) return; M.suggest(b, 'place', l.map(x => x.place)); M.suggest(b, 'owner', l.map(x => x.owner)); };
+  const spanAsk = (b, v) => { if ($('[data-span] [data-sv=many]', b).classList.contains('on') && !O.D(v.end)) throw new Error('حدّد اليوم الأخير، أو اختر «يوم واحد»'); };
   // إنشاء نشاط: النوع الميداني يذهب إلى أوتاد تلقائيًّا
   function newActivity({ only = null, cid = null } = {}) {
     const projs = Object.keys(PROJ).filter(projOk);
     modal({ title: only === 'awtad' ? 'نشاط ميداني جديد · أوتاد' : 'نشاط جديد', body: `${field('اسم النشاط', 'title', { required: true })}
       <div class="row">${only === 'awtad' ? '' : select('المشروع', 'project', projs.map(k => ({ v: k, t: PROJ[k] })), 'club')}${select('النوع', 'kind', kindOpts(only), only === 'awtad' ? 'خرجة' : 'تربوي')}</div>
       ${only === 'awtad' ? '<p class="muted" style="font-size:var(--t1);margin:-.2rem 0 .6rem">أوتاد للنشاط الذي يدوم ساعات أو أيّامًا. أمّا المحضن الموسميّ الممتدّ أسابيع بطلبة ثابتين فيُسجَّل في مركز النور.</p>' : '<p class="muted" style="font-size:var(--t1);margin:-.2rem 0 .6rem">الخرجة والرحلة والمبيت والمخيّم والنشاط الرياضي والترفيهي والملتقى تُدار في أوتاد للنشاطات والرحلات. والدورة التكوينية تُنظَّم هنا، ولقاءاتها وحضورها في مدرسة الرواحل.</p>'}
-      <div class="row">${field('من', 'start', { type: 'date', value: today(), required: true })}${field('إلى (اختياري)', 'end', { type: 'date' })}</div>${sleepField()}
+      ${M.span({ from: today() })}${sleepField()}
       ${field('المكان', 'place')}${O.clubsMine().length ? select('النادي', 'club_id', [...(awCentral() ? [{ v: '', t: 'نشاط مركزي' }] : []), ...O.clubsMine().map(c => ({ v: c.id, t: c.name }))], cid || O.curClub() || '') : ''}`,
-      onOpen: sleepWire, actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
-        const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب اسم النشاط'); if (!O.D(v.start)) throw new Error('حدّد تاريخ النشاط');
+      onOpen: (b) => { sleepWire(b); actSug(b);
+        // المبيت والمخيّم أيّام متتابعة، فتُفتح خانة النهاية وحدها
+        $('[name=kind]', b).addEventListener('change', (e) => { const m = $('[data-span] [data-sv=many]', b); if (['مبيت', 'مخيّم'].includes(e.target.value) && !m.classList.contains('on')) m.click(); }); },
+      actions: [{ label: 'إنشاء البطاقة', run: async (b) => {
+        const v = vals(b); if (!O.S(v.title)) throw new Error('اكتب اسم النشاط'); if (!O.D(v.start)) throw new Error('حدّد تاريخ النشاط'); spanAsk(b, v);
         if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
         spanOk(v, {});
         const kind = KINDS.includes(v.kind) ? v.kind : 'أخرى';
@@ -979,9 +984,9 @@
             <td>${ed ? `<input name="pg_t" value="${esc(x.t)}">` : esc(x.t)}</td><td>${ed ? `<input name="pg_w" value="${esc(x.who || '')}">` : esc(nz(x.who))}</td>
             ${ed ? `<td><button type="button" class="btn-link bad" data-pgdel="${i}">×</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم يُكتب البرنامج بعد.</p>'}
         ${ed ? `<button type="button" class="btn-2 btn-s" data-pgadd>${icon('plus')} فقرة</button>` : ''}`, '', prog.length ? `الفقرات: ${prog.length}` : '')}
-      ${sec('التجمّع والنقل والأمتعة', `<div class="row">${ed ? field('مكان التجمّع', 'gather_place', { value: a.gather_place || '' }) + field('وقت الانطلاق', 'gather_time', { value: a.gather_time || '', placeholder: '07:30' }) + field('وقت العودة المتوقّع', 'return_time', { value: a.return_time || '', placeholder: '18:00' })
+      ${sec('التجمّع والنقل والأمتعة', `<div class="row">${ed ? field('مكان التجمّع', 'gather_place', { value: a.gather_place || '' }) + M.timeField('وقت الانطلاق', 'gather_time', a.gather_time || '', '07:30 أو بعد الفجر') + M.timeField('وقت العودة المتوقّع', 'return_time', a.return_time || '', '18:00 أو بعد العصر')
           : `<p><b>التجمّع:</b> ${esc(nz(a.gather_place))} ${a.gather_time ? '· ' + esc(a.gather_time) : ''}</p><p><b>العودة:</b> ${esc(nz(a.return_time))}</p>`}</div>
-        ${ed ? field('وسيلة النقل', 'transport', { value: a.transport || '', placeholder: 'حافلة مرخّصة، سيّارات المؤطّرين…' }) : `<p><b>النقل:</b> ${esc(nz(a.transport))}</p>`}
+        ${ed ? field('وسيلة النقل', 'transport', { value: a.transport || '', placeholder: 'اختر أو اكتب', list: ['حافلة مرخّصة', 'سيّارات المؤطّرين', 'سيّارات الأولياء', 'مشيًا'] }) : `<p><b>النقل:</b> ${esc(nz(a.transport))}</p>`}
         <h3 class="a-h3">قائمة الأمتعة</h3>${ed ? `<textarea name="packing" placeholder="كلّ سطر غرض: غطاء، مصحف، قارورة ماء…">${esc((a.packing || []).join('\n'))}</textarea>` : (a.packing || []).length ? `<ul>${a.packing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">—</p>'}`, '', join(a.gather_place, a.gather_time, a.transport))}`;
 
     const roll = rollOf(a);
@@ -1006,7 +1011,7 @@
       ${rollSec()}
       <form id="aform">
       ${sec('الأهداف', `${ed ? `<textarea name="goals" placeholder="كلّ سطر هدف: ما الذي نريد أن يتحقّق في المشاركين؟">${esc(goals.join('\n'))}</textarea>` : goals.length ? O.numList(goals) : '<p class="muted">لم تُكتب الأهداف.</p>'}`, '', goals.join('، '))}
-      ${sec('الفئة المستهدفة واحتياجاتها', `<div class="row">${ed ? field('الفئة', 'target', { value: a.target || '', placeholder: 'متربّو فوج…، أولياء، عموم الشباب' }) + field('العدد المتوقّع', 'expected', { type: 'number', value: a.expected || '' })
+      ${sec('الفئة المستهدفة واحتياجاتها', `<div class="row">${ed ? field('الفئة', 'target', { value: a.target || '', placeholder: 'اختر أو اكتب', list: ['بنيان', 'رواسي', 'رسوخ', 'الأولياء', 'عموم الشباب'] }) + field('العدد المتوقّع', 'expected', { type: 'number', value: a.expected || '' })
         : `<p><b>الفئة:</b> ${esc(nz(a.target))}</p><p><b>العدد المتوقّع:</b> ${esc(nz(a.expected))}</p>`}</div>${ed ? area('الاحتياجات (الوسائل، الأماكن…)', 'needs', a.needs || '') : `<p><b>الاحتياجات:</b> ${esc(nz(a.needs))}</p>`}`, '', join(a.target, a.expected && `المتوقّع ${a.expected}`, a.needs))}
       ${awSections()}
       ${sec('الترتيبات اللوجستية', `<div class="tw"><table class="stack st1"><thead><tr><th>الترتيب</th><th>المسؤول</th><th>تمّ</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
@@ -1200,9 +1205,9 @@
       const cb = $('[data-acancel]', view); if (cb) cb.onclick = async () => { if (holdBack('ألغِ النشاط')) return; if (!(await M.confirmBox('إلغاء هذا النشاط؟ تبقى بطاقته في السجلّ.'))) return; await guarded(async () => { await save((x) => { allBack('ألغِ النشاط')(x); return { status: 'ملغى' }; }); M.render(); }); };
       $('[data-ainfo]', view).onclick = () => modal({ title: 'تعريف النشاط', body: `${field('اسم النشاط', 'title', { value: a.title })}
         <div class="row">${aw ? '' : select('المشروع', 'project', Object.keys(PROJ).filter(k => projOk(k) && k !== 'awtad').map(k => ({ v: k, t: PROJ[k] })), a.project)}${select('النوع', 'kind', kindOpts(aw ? 'awtad' : null), a.kind)}</div>
-        <div class="row">${field('من', 'start', { type: 'date', value: a.start || '' })}${field('إلى', 'end', { type: 'date', value: a.end || '' })}${M.timeField('التوقيت', 'time', a.time || '', '09:00 – 12:00')}</div>${sleepField(a.sleep)}
+        ${M.span({ from: a.start || '', to: a.end || '' })}${M.timeField('التوقيت', 'time', a.time || '', '09:00 – 12:00')}${sleepField(a.sleep)}
         ${field('المكان', 'place', { value: a.place || '' })}${field('المسؤول عن النشاط', 'owner', { value: a.owner || '' })}`,
-        onOpen: sleepWire, actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.S(v.title) || !O.D(v.start)) throw new Error('الاسم والتاريخ مطلوبان'); if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
+        onOpen: (b) => { sleepWire(b); actSug(b); }, actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b); if (!O.S(v.title) || !O.D(v.start)) throw new Error('الاسم والتاريخ مطلوبان'); spanAsk(b, v); if (O.D(v.end) && v.end < v.start) throw new Error('تاريخ النهاية قبل البداية');
           spanOk(v, a);
           const kind = KINDS.includes(v.kind) ? v.kind : a.kind;
           let project = aw ? 'awtad' : (PROJ[v.project] ? v.project : a.project);

@@ -59,7 +59,7 @@ async function forms(br) {
   await go('members'); await pg.click('#list [data-ed]'); await pg.waitForSelector('.modal');
   ok(await pg.$eval('.modal details.opt', d => d.open), 'وعند التعديل التفاصيل مفتوحة');
   await go('hub'); await pg.evaluate(() => Murtaqa.goAdd('circle')); await pg.waitForSelector('.modal [name=name]');
-  const c = await names(pg); ok(['name', 'club_id', 'riwaya', 'place', 'status', 'notes'].every(k => c.includes(k)), 'الحلقة: خاناتها كلّها باقية');
+  const c = await names(pg); ok(['name', 'club_id', 'riwaya', 'place', 'day', 'time', 'notes'].every(k => c.includes(k)) && !c.includes('status'), 'الحلقة: خاناتها كلّها باقية');
   // التصفية مطويّة على الهاتف وتعمل
   await go('members'); ok(!(await pg.$eval('.flt', d => d.open)), 'التصفية مطويّة على الهاتف');
   await pg.click('.flt>summary'); const cnt = () => pg.$$eval('#list tbody tr', l => l.length), a = await cnt();

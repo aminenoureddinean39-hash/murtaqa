@@ -595,14 +595,14 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   // ---------- أكثر من يوم: سؤال المبيت والاعتماد الثاني ----------
   await as('act'); await go('awtad'); await pg.click('[data-awnew]'); await pg.fill('.modal [name=title]', 'رحلة يومين'); await pg.selectOption('.modal [name=kind]', 'رحلة'); await pg.fill('.modal [name=start]', '2027-02-20');
   const qs = () => pg.isVisible('.modal [name=sleep]'); check('one day: no overnight question', !(await qs()));
-  await pg.fill('.modal [name=end]', '2027-02-21'); check('two days: overnight question appears', await qs()); await shot('awtad-sleep', false);
+  check('one day: no end date asked', !(await pg.isVisible('.modal [name=end]'))); await pg.click('.modal [data-sv=many]'); await pg.fill('.modal [name=end]', '2027-02-21'); check('two days: overnight question appears', await qs()); await shot('awtad-sleep', false);
   await pg.selectOption('.modal [name=kind]', 'مخيّم'); check('camp: no need to ask', !(await qs())); await pg.selectOption('.modal [name=kind]', 'رحلة');
   await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(300); check('not created without an answer', await M(() => Murtaqa.state.view) === 'awtad' && /هل يبيت/.test(await pg.innerText('.modal')));
   await pg.selectOption('.modal [name=sleep]', 'نعم'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#aform'); const sl = await M(() => Murtaqa.state.arg);
   await pg.setViewportSize({ width: 1200, height: 900 });   // المحتوى هنا، والطيّ على الهاتف في fold_test
   check('card says they sleep out, ratio 8', /يبيت المشاركون خارج بيوتهم/.test(await pg.innerText('#view')) && /مؤطّر لكلّ 8/.test(await pg.innerText('#view')));
   await as('head'); await go('activity', sl); await appr(); await pg.waitForTimeout(400); check('two-day trip with sleep waits for the central', (await aRow(sl)).status === 'مقترح' && !!(await aRow(sl)).club_ok);
-  const edit = async (o) => { await pg.click('[data-ainfo]'); for (const k in o) await (k === 'end' ? pg.fill(`.modal [name=${k}]`, o[k]) : pg.selectOption(`.modal [name=${k}]`, o[k])); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };
+  const edit = async (o) => { await pg.click('[data-ainfo]'); if (o.end) await pg.click('.modal [data-sv=many]'); for (const k in o) await (k === 'end' ? pg.fill(`.modal [name=${k}]`, o[k]) : pg.selectOption(`.modal [name=${k}]`, o[k])); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(500); };
   await as('act'); await go('activity', sl); await edit({ sleep: 'لا' }); check('answer turned to «no»: the head looks again, no silent approval', (await aRow(sl)).status === 'مقترح' && !(await aRow(sl)).club_ok);
   await as('head'); await go('activity', sl); check('head sees that they go home daily', /يعود المشاركون كلّ يوم/.test(await pg.innerText('#view'))); await appr(); await pg.waitForTimeout(400); check('without sleep the head approval is enough', (await aRow(sl)).status === 'معتمد');
   await as('act'); await put('xc', { ...okA, title: 'خرجة امتدّت', start: '2027-02-07', roll: { out: { p1: 1, p2: 1 }, back: {} } }); await go('activity', 'xc'); await edit({ end: '2027-02-08', sleep: 'نعم' }).catch(() => {});
@@ -654,7 +654,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await as('trn'); const api = (m, p, b) => M(async ([m, p, b]) => { try { return await Murtaqa.api[m](p, b); } catch (e) { return { err: e.message }; } }, [m, p, b]), K = 'فوج الخميس';
   for (const [k, n, c] of [['r1', 'متكوّن أ', C], ['r2', 'متكوّن ب', C], ['r3', 'متكوّن ج', C], ['r9', 'متكوّن الجوار', 'cx']]) await setD('trainees', k, { full_name: n, club_id: c, cohort: K, status: 'نشط' });
   await setD('lessons', 'lx', { date: '2027-02-02', title: 'لقاء الجوار', cohort: K, club_id: 'cx', rows: { r9: { state: 'حاضر', note: 'ملاحظة الجوار' } } });
-  await M(() => sessionStorage.setItem('tab_rawahil', 'trainees')); await go('rawahil'); await pg.click('[data-add]'); check('trainee: my club and «active» filled', (await pg.inputValue('.modal [name=club_id]')) === C && (await pg.inputValue('.modal [name=status]')) === 'نشط');
+  await M(() => sessionStorage.setItem('tab_rawahil', 'trainees')); await go('rawahil'); await pg.click('[data-add]'); check('trainee: my club filled, status not asked', (await pg.inputValue('.modal [name=club_id]')) === C && !(await pg.$('.modal [name=status]')));
   await pg.fill('.modal [name=full_name]', 'بلا فوج'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(200); check('trainee needs a cohort', /الفوج مطلوب/.test(await err())); await pg.click('#modal-root .foot [data-x]'); await pg.click('[data-y]');
   await pg.click('[data-mt=lessons]'); await pg.waitForSelector('#new'); check('list says my club is not recorded yet', /لقاء الجوار[\s\S]*لم يُسجَّل/.test(await vt()));
   await pg.click('#new'); await pg.fill('.modal [name=title]', 'آداب المربّي'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForSelector('#rt'); const lid = (await M(() => Murtaqa.state.arg)).split(':')[1];

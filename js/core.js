@@ -428,11 +428,11 @@ const Murtaqa = (() => {
     circles: { module: 'zad', label: 'الحلقة', fields: [
       { k: 'name', t: 'اسم الحلقة', type: 'text', req: 1, col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
-      { k: 'teacher', t: 'المعلّم', type: 'text', col: 1 },
+      { k: 'teacher', t: 'المعلّم', type: 'text', col: 1, sug: 1 },
       { k: 'inside', t: 'المعلّم من المشروع', type: 'select', opts: ['نعم', 'لا'], x: 1 },
       { k: 'riwaya', t: 'الرواية', type: 'select', opts: ['ورش', 'حفص'], col: 1, def: 'ورش' },
-      { k: 'place', t: 'المكان', type: 'text', x: 1 },
-      { k: 'day', t: 'الأيام', type: 'days', ph: 'الأحد والأربعاء', col: 1 },
+      { k: 'place', t: 'المكان', type: 'text', x: 1, sug: 1 },
+      { k: 'day', t: 'أيّام الحلقة', type: 'days', col: 1 },
       { k: 'time', t: 'التوقيت', type: 'clock', ph: '16:00 أو بعد العصر' },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['نشطة', 'متوقّفة'], col: 1, def: 'نشطة', x: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
@@ -457,7 +457,7 @@ const Murtaqa = (() => {
     missions: { module: 'sabili', label: 'الثغر', fields: [
       { k: 'title', t: 'الثغر / المهمّة', type: 'text', req: 1, col: 1 },
       { k: 'kind', t: 'النوع', type: 'select', opts: ['متابعة مدرسة قرآنية', 'اتّفاق مع إدارة', 'شراكة مع مسجد أو جمعية', 'مبادرة مستمرّة', 'أخرى'], col: 1 },
-      { k: 'owner', t: 'المتربّي المكلَّف', type: 'text', col: 1 },
+      { k: 'owner', t: 'المتربّي المكلَّف', type: 'text', col: 1, sug: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'due', t: 'الموعد', type: 'date', col: 1, must: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['مسنَد', 'جارٍ', 'أُنجز', 'متعثّر'], col: 1, must: 1, def: 'مسنَد' },
@@ -465,17 +465,17 @@ const Murtaqa = (() => {
     media: { module: 'sabili', label: 'المادّة الإعلامية', shared: 1, fields: [   // shared: يقرؤها كلّ من له المشروع، ولا يغيّرها إلا ناديها
       { k: 'title', t: 'العنوان', type: 'text', req: 1, col: 1 },
       { k: 'series', t: 'السلسلة', type: 'select', opts: ['فتية عظماء', 'أنوار الفتح', 'مكارم'], col: 1 },
-      { k: 'owner', t: 'المُعِدّ', type: 'text', col: 1 },
+      { k: 'owner', t: 'المُعِدّ', type: 'text', col: 1, sug: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'date', t: 'التاريخ', type: 'date', col: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['فكرة', 'قيد الإعداد', 'جاهزة', 'نُشرت'], col: 1, def: 'فكرة' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
     // ----- مركز النور -----
     centers: { module: 'nour', label: 'المركز', fields: [
-      { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1 },
+      { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1, ph: 'صيف 2027' },
       { k: 'kind', t: 'نوع المحضن', type: 'select', col: 1, opts: ['صيفي', 'ربيعي', 'شتوي', 'على مدار العام', 'مناسبة خاصّة'] },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
-      { k: 'director', t: 'المدير', type: 'text', col: 1, x: 1 },
+      { k: 'director', t: 'المدير', type: 'text', col: 1, x: 1, sug: 1 },
       { k: 'start', t: 'البداية', type: 'date', col: 1 },
       { k: 'end', t: 'النهاية', type: 'date', x: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
@@ -510,7 +510,7 @@ const Murtaqa = (() => {
     delete o.id;
     for (const f of entFields(name)) {
       if (!Object.prototype.hasOwnProperty.call(body, f.k) && cur[f.k] !== undefined) continue;
-      const v = body[f.k];
+      const v = !Object.prototype.hasOwnProperty.call(body, f.k) && f.k === 'status' ? f.def : body[f.k];   // السجلّ الجديد: حاله الأولى بلا سؤال
       if (f.type === 'days' && S(v) && v !== cur[f.k] && !daysIn(v).length) throw new Error('لم تُعرف أيّام الحلقة. اكتبها بأسمائها، مثل: الأحد والأربعاء.');
       if (f.k === 'full_name' || (name === 'center_staff' && f.k === 'name')) { o[f.k] = fixName(v, cur[f.k], f.t); continue; }
       if (f.k === 'birth_date') { o[f.k] = fixBirth(v, cur[f.k]); continue; }
@@ -2979,6 +2979,34 @@ const Murtaqa = (() => {
     if (m) $('button', b).onclick = () => { i.value = pm; i.dispatchEvent(new Event('input', { bubbles: true })); };
   };
   ['input', 'focusin'].forEach(k => document.addEventListener(k, clkHint));
+  /* السؤال قبل الخانات: يختار صاحب الاستمارة الحال أوّلًا، فلا يرى إلّا الخانات التي تخصّه */
+  const seg = (label, opts, value, attr = '') => `<div class="field" ${attr}><span class="lb">${esc(label)}</span><div class="seg" role="group" aria-label="${esc(label)}">${opts.map(([v, t]) =>
+    `<button type="button" data-sv="${esc(v)}" class="${v === value ? 'on' : ''}" aria-pressed="${v === value}">${esc(t)}</button>`).join('')}</div></div>`;
+  const segPick = (b) => $$('[data-sv]', b.parentNode).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+  const fire = (i) => ['input', 'change'].forEach(k => i.dispatchEvent(new Event(k, { bubbles: true })));
+  // المدّة: يوم واحد أم أيّام متتابعة
+  const span = ({ start = 'start', end = 'end', from = '', to = '', many = !!to && to !== from, ask = 'المدّة', req = true } = {}) =>
+    `<div data-span="${end}">${seg(ask, [['one', 'يوم واحد'], ['many', 'أيّام متتابعة']], many ? 'many' : 'one')}
+      <div class="row">${field(many ? 'من' : 'التاريخ', start, { type: 'date', value: from, required: req })}${field('إلى', end, { type: 'date', value: many ? to : '' }).replace('<div class="field"', many ? '<div class="field"' : '<div class="field" hidden')}</div></div>`;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-span] [data-sv]'); if (!b) return;
+    const w = b.closest('[data-span]'), end = $(`[name="${w.dataset.span}"]`, w), many = b.dataset.sv === 'many'; segPick(b);
+    if (!many) { w.dataset.was = end.value; end.value = ''; } else if (!end.value) end.value = w.dataset.was || '';
+    end.closest('.field').hidden = !many; $('.row label', w).textContent = many ? 'من' : 'التاريخ'; fire(end);
+  });
+  // أيّام الأسبوع تُختار بلمسة. وما كُتب قديمًا بصيغة أخرى يُقرأ كما هو
+  const daysField = (label, name, value) => { const on = daysIn(value);
+    return `<div class="field" data-days><span class="lb">${esc(label)}</span><div class="seg wrap" role="group" aria-label="${esc(label)}">${[6, 0, 1, 2, 3, 4, 5].map(i =>
+      `<button type="button" data-dy="${i}" class="${on.includes(i) ? 'on' : ''}" aria-pressed="${on.includes(i)}">${WEEK[i]}</button>`).join('')}</div>
+      ${value && !on.length ? `<small class="muted">المكتوب من قبل: ${esc(value)}</small>` : ''}<input type="hidden" name="${name}" value="${esc(value ?? '')}"></div>`; };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-dy]'); if (!b) return;
+    const w = b.closest('[data-days]'), i = $('input', w), on = b.classList.toggle('on'); b.setAttribute('aria-pressed', on);
+    i.value = $$('.on', w).map(x => WEEK[+x.dataset.dy]).join(' و'); fire(i);
+  });
+  // ما كُتب من قبل يُقترح، فلا يُكتب الاسم الواحد بصيغتين
+  const suggest = (root, name, list) => { const i = $(`[name="${name}"]`, root), l = [...new Set(list.map(x => String(x ?? '').trim()).filter(Boolean))].slice(0, 60); if (!i || !l.length) return;
+    const d = document.createElement('datalist'); d.id = 'sg_' + name; d.innerHTML = l.map(x => `<option value="${esc(x)}">`).join(''); i.after(d); i.setAttribute('list', d.id); i.autocomplete = 'off'; };
   const area = (label, name, value = '', ph = '') => `
     <div class="field"><label for="f_${name}">${esc(label)}</label>
     <textarea id="f_${name}" name="${name}" placeholder="${esc(ph)}">${esc(value)}</textarea></div>`;
@@ -3971,5 +3999,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
