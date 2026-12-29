@@ -1034,7 +1034,7 @@
     const free = () => inApp() && typeof Murtaqa !== 'undefined' && !Murtaqa.unsaved() && !$('#modal-root')?.innerHTML && !$('.modal-bg,#leave-ask')
       && ![...document.querySelectorAll('#view textarea,#view input:not([type=checkbox]):not([type=radio])')].some(x => x.value !== x.defaultValue);
     const swap = () => { try { if (Date.now() - (+sessionStorage.getItem('mq_swap') || 0) < 6e4) return false; sessionStorage.setItem('mq_swap', Date.now()); } catch { return false; } location.reload(); return true; };
-    const offer = () => { ready = true; if ((!acted && performance.now() < 2e4 && (free() || !inApp() && !$('input'))) && swap()) return; if ($('.mq-update')) return;
+    const offer = () => { ready = true; if ((!acted && performance.now() < 2e4 && (free() || !inApp() && ![...document.querySelectorAll('input')].some(x => x.value && x.type !== 'checkbox'))) && swap()) return; if ($('.mq-update')) return;
       const d = document.createElement('div'); d.className = 'msg info mq-update';
       d.innerHTML = 'نسخة أحدث من مُرتقى جاهزة. <button class="btn-s">تحديث الآن</button>';
       $('button', d).onclick = () => location.reload(); document.body.appendChild(d); };

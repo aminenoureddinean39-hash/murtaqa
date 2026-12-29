@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>تجديد مُرتقى</title><link rel="stylesheet" href="page.css"><link rel="icon" href="icons/favicon-32.png">
+<style>
+.go{background:#352B5E;border-color:#352B5E;color:#fff;font-weight:700;padding:.8rem}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;text-align:center}.sw i{display:block;height:64px;border-radius:12px}.sw img{display:block;width:100%;height:64px;border-radius:12px}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:1rem;padding:.35rem 0;border-bottom:1px solid var(--line)}dl div:last-child{border:0}dt{color:#6b6578}dd{margin:0;font-weight:700;text-align:left}
+#ua{direction:ltr;text-align:left;font-size:.72rem;color:#6b6578;overflow-wrap:anywhere}
+</style></head>
+<body><main>
+<header><img src="logos/murtaqa-mark.webp" alt=""><div><h1>تجديد مُرتقى</h1><div class="sub">تُنزّل هذه الصفحة آخر نسخة إلى جهازك، ولا تمسّ حسابك ولا بياناتك.</div></div></header>
+<div id="st" class="msg" role="status">يُنزّل آخر نسخة، لحظات…</div>
+<button id="go" class="go" disabled>افتح مُرتقى بالوضع النهاريّ</button>
+<h2>هل يغيّر متصفّحك الألوان؟</h2>
+<div class="card">
+  <div class="sw"><div><i id="a" style="background:#FBF8F1;border:1px solid #888"></i>لون الصفحة</div><div><img id="b" alt="">اللون الصحيح</div></div>
+  <p id="v" style="margin:.8rem 0 0">إن كان المربّعان مختلفين، فالمتصفّح يغيّر الألوان.</p>
+</div>
+<h2>معلومات للمساعدة</h2>
+<div class="card"><dl id="inf"></dl><p id="ua"></p></div>
+<p class="sub">إن بقي الخلل فأرسل صورة لهذه الصفحة. لا يُرسَل منها شيء تلقائيًّا.</p>
+</main>
+<script>
+(async () => {
+  const $ = (i) => document.getElementById(i);
+  // مربّع مرسوم صورةً: لا يغيّره المتصفّح كما يغيّر ألوان الصفحة
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#FBF8F1'; x.fillRect(0, 0, 64, 64); $('b').src = c.toDataURL();
+  const d = document.createElement('div'); d.style.cssText = 'display:none;background-color:canvas;color-scheme:light'; document.body.append(d);
+  const forced = getComputedStyle(d).backgroundColor !== 'rgb(255, 255, 255)', dark = matchMedia('(prefers-color-scheme:dark)').matches;
+  const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const info = (k, v) => { const r = document.createElement('div'), t = document.createElement('dt'), w = document.createElement('dd'); t.textContent = k; w.textContent = v; r.append(t, w); $('inf').append(r); };
+  const ver = (t) => (/'murtaqa-(\w+)'/.exec(t) || [])[1] || '؟';
+  let had = 'لا شيء محفوظ', now = '؟';
+  try {
+    const sw = await (await fetch('sw.js?t=' + Date.now(), { cache: 'reload' })).text(); now = ver(sw);
+    const files = JSON.parse(/SHELL = (\[.*?\]);/.exec(sw)[1]);
+    const names = 'caches' in self ? (await caches.keys()).filter(k => k.startsWith('murtaqa-')) : [];
+    if (names.length) had = names.map(k => k.slice(8)).join('، ');
+    const all = await Promise.all(files.map(async (f) => { const r = await fetch(f, { cache: 'reload' }); if (!r.ok) throw new Error(f); return [f, r]; }));
+    for (const k of names) { const box = await caches.open(k); for (const [f, r] of all) await box.put(f, r.clone()); }
+    if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistration())?.update().catch(() => {});
+    $('st').className = 'msg ok'; $('st').textContent = 'وصلت آخر نسخة إلى جهازك.'; $('go').disabled = false;
+  } catch {
+    $('st').className = 'msg err'; $('st').textContent = 'تعذّر تنزيل النسخة. تأكّد من الاتّصال ثمّ أعد فتح هذه الصفحة.';
+  }
+  $('go').onclick = () => { try { localStorage.setItem('mq-theme', 'light'); } catch {} location.href = './'; };
+  if (forced) $('v').textContent = 'متصفّحك يفرض التعتيم على المواقع. إن اختلف المربّعان فأوقف تعتيم المواقع من إعدادات المتصفّح.';
+  info('النسخة على الموقع', now); info('النسخة التي كانت عندك', had);
+  info('الوضع المختار في مُرتقى', { light: 'نهاريّ', dark: 'ليليّ' }[get('mq-theme')] || 'بحسب الجهاز');
+  info('وضع الجهاز', dark ? 'داكن' : 'فاتح'); info('تعتيم مفروض من المتصفّح', forced ? 'نعم' : 'لم يُكتشف');
+  $('ua').textContent = navigator.userAgent;
+})();
+</script></body></html>
