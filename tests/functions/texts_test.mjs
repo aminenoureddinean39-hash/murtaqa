@@ -14,6 +14,8 @@ globalThis.fetch = async (u, o = {}) => {
     if (name === 'study_ayah') return R(rsc({ ayah: { textImlaei: 'واستعينوا بالصبر والصلاة' }, loci: [{ bookId: 1, pageId: 1, book: 'تفسير', author: 'البغوي', textMatched: true, snippet: 'واستعينوا' }, { bookId: 2, pageId: 1, book: 'تفسير القرطبي', author: 'القرطبي', textMatched: true, snippet: 'و' }, { bookId: 3, pageId: 1, book: 'خ', author: 'ط', textMatched: false, snippet: 'و' }] }));
     if (name === 'search_text' && /الفتور/.test(a.query)) return R(rsc({ hits: [{ bookId: 949, pageId: 99, book: 'جامع', author: 'ابن رجب', snippet: 'العمل على المحبّة لا يدخله <mark>الفتور</mark>. _________ أخرجه الترمذي' }, { bookId: 199, pageId: 99, book: 'مدارج', author: 'ابن القيم', snippet: 'كلام المؤلّف _________ حاشية فيها <mark>الفتور</mark>' }] }));
     return R(rsc({})); }
+  if (u.includes('turath.io/search')) { const c = +/cat_id=(\d+)/.exec(u)[1], m = (o) => JSON.stringify({ headings: ['فضل الصدق'], page_id: 7, page: 9, vol: '3', book_name: 'نضرة النعيم', author_name: 'مجموعة', ...o }), tx = '<span data-type="title">فضل الصدق</span>\n' + '<em>الصدق</em> أصل البرّ وبه يعرف أهل الإيمان. '.repeat(4);
+    return R({ count: 3, data: [{ book_id: 199, cat_id: c, meta: m({ book_name: 'مدارج السالكين - ط الكتاب' }), text: tx }, { book_id: 22798, cat_id: c, meta: m({}), text: tx + '\n_________\nحاشية الناشر' }, { book_id: 5, cat_id: c, meta: m({ book_name: 'بعيد', headings: [] }), text: 'أحاديث في فضل الصدقة والإنفاق في سبيل الله وما جاء فيها من الأجر العظيم الذي أعدّه الله للمنفقين' }] }); }
   if (u.includes('hadeethenc') && u.includes('search')) return R([{ id: '1', title: 'عليكم بالصدق', hadith_text: '' }, { id: '2', title: 'تبسمك صدقة', hadith_text: '' }]);
   if (u.includes('hadeethenc')) return R({ hadeeth: 'عليكم بالصدق', grade: 'صحيح', attribution: 'متفق عليه', explanation: 'شرح' });
   return R('', 500);   // موقع الدروس متعطّل: لا يُسقط البقيّة
@@ -29,6 +31,7 @@ const r = await post({ mode: 'topic', q: 'كيف نغرس الصدق في الش
 ok(r.s === 200 && b.items.length === 1 && b.items[0].src === 'مدارج السالكين' && b.items[0].at === 'ج ٢، ص ٥', 'الكتاب بمؤلّفه وجزئه وصفحته، و«الصدقة» لا تختلط بـ«الصدق»');
 ok(b.items[0].text.startsWith('قال المؤلّف') && !b.items[0].text.includes('حاشية') && b.items[0].head === 'باب الصدق', 'يبدأ النصّ بعد العنوان بلا حواشٍ');
 ok(h.items.length === 1 && h.items[0].tag === 'صحيح', 'الحديث بدرجته، بلا ما لا يتعلّق');
+const tu = r.j.sections.find(s => s.k === 'turath').items; ok(tu.length === 1 && tu[0].src === 'نضرة النعيم' && tu[0].at === 'ج ٣، ص ٩' && tu[0].text.startsWith('الصدق أصل') && !/[<>_]|حاشية/.test(tu[0].text), 'مكتبة تراث: نصٌّ نظيف بمصدره، بلا تكرار كتابٍ ولا نتيجة بعيدة');
 ok(!r.j.sections.some(s => s.k === 'sheikh'), 'تعطّل مصدرٍ لا يُسقط البقيّة');
 ok(!/u1|x@y|good/.test(sent.join()), 'لا اسم ولا بريد ولا معرّف إلى المصادر');
 const n = (await post({ mode: 'topic', q: 'الفتور' })).j.sections.find(s => s.k === 'books').items; ok(n.length === 1 && !/الترمذي|___/.test(n[0].text), 'لا تُنسب حاشية المحقّق إلى المؤلّف');

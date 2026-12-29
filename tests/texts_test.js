@@ -38,7 +38,7 @@ const MOCK = `(() => {
   ok(!/غير مفعَّل/.test(await T('.lib-ask')), 'لا عبارة «غير مفعَّل»');
   await ask('الصدق'); let t = await T('#lar');
   ok(/مدارج السالكين، ابن القيم، ج ٢، ص ٦٢٧/.test(t) && /الصدق مع الله»، الدقيقة ١٥:٤٥/.test(t) && /صحيح/.test(t), 'النصوص بمصادرها: كتاب ودرس وحديث');
-  ok(/دلائل/.test(t) && /HadeethEnc/.test(t), 'ذكر المصدرين كما تشترط شروطهما');
+  ok(/دلائل/.test(t) && /نقاية/.test(t) && /HadeethEnc/.test(t), 'ذكر المصدرين كما تشترط شروطهما');
   ok(await pg.locator('#lar a[href^="http"]').count() === 0, 'لا روابط إلى الخارج');
   ok(!(await pg.evaluate(() => window.__xss)), 'النصّ مهرَّب');
   ok(await pg.locator('.tx-more').count() === 1, '«بقيّة النصّ» للطويل وحده'); await shot('texts-topic');
@@ -46,7 +46,7 @@ const MOCK = `(() => {
   await pg.locator('[data-txc]').first().click(); ok(/مدارج السالكين، ابن القيم، ج ٢، ص ٦٢٧$/.test(await pg.evaluate(() => navigator.clipboard.readText())), 'النسخ مع المصدر');
   await pg.locator('[data-txp]').first().click(); await pg.waitForSelector('.tx-pg'); ok(/الصفحة 1358/.test(await T('.tx-pg')), 'قراءة الصفحة داخل التطبيق'); await pg.waitForTimeout(500); await pg.screenshot({ path: OUT + '/texts-page.png' });
   await pg.click('[data-nx]'); await pg.waitForFunction(() => /الصفحة 1359/.test(document.querySelector('.tx-pg')?.innerText || '')); ok(true, 'الصفحة التالية');
-  await pg.evaluate(() => Murtaqa.go('dash')); await pg.waitForTimeout(300); await pg.keyboard.press('Escape'); await pg.evaluate(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#lar .tx');
+  await pg.evaluate(() => Murtaqa.go('rawahil')); await pg.waitForTimeout(300); await pg.keyboard.press('Escape'); await pg.evaluate(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#lar .tx');
   ok(true, 'تبقى النتائج عند العودة');
   await ask('لا شيء'); ok(/لم أجد نصًّا قريبًا/.test(await T('#lar')), 'عند الخلوّ: إرشاد');
   await ask('خطأ'); ok(/تعذّر البحث/.test(await T('#lar')) , 'عند الخطأ: رسالة، والزرّ يعود');

@@ -1,8 +1,8 @@
 // مُرتقى — «نصوص أهل العلم في الموضوع» (Supabase Edge Function): مجّانيّة بلا مفتاح ولا نموذج ذكاء
 // POST برمز دخول المستخدم: {mode:'topic'|'verify', q} | {mode:'tafsir', s, a} | {mode:'page', b, p}
-// GET: هل تستجيب المصادر الثلاثة؟ (كلمة ثابتة، ومرّةً كلّ عشر دقائق)
+// GET: هل تستجيب المصادر الأربعة؟ (كلمة ثابتة، ومرّةً كلّ عشر دقائق)
 // لا يُحفظ شيء من الأسئلة؛ ويُرسل نصّ البحث وحده إلى المصادر، بلا اسمٍ ولا بريدٍ ولا معرّف.
-import { topic, verify, tafsir, page, books, sheikh, hadeeth } from './texts.ts';
+import { topic, verify, tafsir, page, books, turath, sheikh, hadeeth } from './texts.ts';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info' };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -19,7 +19,7 @@ export function allowed(uid: string, now = Date.now()) {
 const int = (v: unknown, a: number, b: number) => { const n = Number(v); return Number.isInteger(n) && n >= a && n <= b ? n : 0; };
 
 let hp: { t: number; v: Promise<unknown> } | null = null;
-const health = () => { if (!hp || Date.now() - hp.t > 600e3) hp = { t: Date.now(), v: Promise.all([books(['الصدق'], 1), sheikh(['الصدق'], 1), hadeeth(() => 1, ['الصدق'], 1)]).then(([d, s, h]) => ({ dalail: !!d.length, sheikh: !!s.length, hadeethenc: !!h.length })) }; return hp.v; };
+const health = () => { if (!hp || Date.now() - hp.t > 600e3) hp = { t: Date.now(), v: Promise.all([books(['الصدق'], 1), sheikh(['الصدق'], 1), turath(['الصدق'], 23, 1), hadeeth(() => 1, ['الصدق'], 1)]).then(([d, s, t, h]) => ({ dalail: !!d.length, sheikh: !!s.length, turath: !!t.length, hadeethenc: !!h.length })) }; return hp.v; };
 
 export async function handle(req: Request) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

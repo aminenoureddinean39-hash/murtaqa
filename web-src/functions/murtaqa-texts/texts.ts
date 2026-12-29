@@ -1,6 +1,7 @@
 // نصوص أهل العلم في الموضوع، بمصادرها، بلا نموذج ذكاء ولا مفتاح ولا كلفة:
 //  - مكتبة دلائل العامّة (خادم MCP للقراءة، بلا مصادقة): كتب التزكية والأدب، وفقه المالكيّة، والتفسير، وكتب السنّة.
 //  - دروس الشيخ أحمد السيد (صفحة البحث العامّة؛ وملفّ robots.txt عنده يمنع /api/ وحده).
+//  - مكتبة تراث من مشاريع نقاية (api.turath.io، بلا مفتاح): كتب الأخلاق والتربية، وفقه المالكيّة.
 //  - موسوعة الأحاديث (HadeethEnc، واجهة مفتوحة): الحديث ودرجته وشرحه.
 export type It = { text: string; src: string; by?: string; at?: string; tag?: string; more?: string; head?: string; page?: [number, number] };
 export type Sec = { k: string; t: string; note?: string; items: It[] };
@@ -32,7 +33,7 @@ const STOP = new Set(('كيف ما ماذا هل من في على عن إلى ا
 export function keys(q: string) {
   const l = String(q).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[^\u0621-\u064A\s]/g, ' ').split(/\s+/)
     .map(w => /^و/.test(w) && w.length > 5 && !/^(والد|وسائل|وسواس|وسوس|واجب|واقع)/.test(w) ? w.slice(1) : w)
-    .filter(w => (w.length > 2 || ['بر', 'حب', 'حق'].includes(w)) && !STOP.has(bare(w)));
+    .filter(w => (w.length > 2 || ['بر', 'حب', 'حق', 'غض', 'حج', 'سب', 'ظن'].includes(w)) && !STOP.has(bare(w)));
   return [...new Set(l)].slice(0, 4);
 }
 // هنا تبقى التاء المربوطة، فلا يختلط «الصدق» بـ«الصدقة»
@@ -45,7 +46,7 @@ const has = (t: string, ks: string[]) => ks.filter(k => count(t, k)).length;
 const close = (t: string, ks: string[]) => { const b = bareT(t); return ks.some((a, i) => ks.some((c, j) => i !== j && new RegExp(`${pat(a)}[^]{0,45}?${pat(c)}`).test(b))); };
 
 /* ---------- تنسيق النصّ ---------- */
-const clean = (s: unknown) => String(s || '').replace(/<\/?mark>/g, '').replace(/\(?\u00AC[٠-٩0-9]+\)?/g, '').replace(/\(\(+|\)\)+/g, '').replace(/[*#]{2,}/g, '').replace(/\u8204/g, '').replace(/\s+/g, ' ').trim();
+const clean = (s: unknown) => String(s || '').replace(/<\/?mark>/g, '').replace(/\(?\u00AC[٠-٩0-9]+\)?/g, '').replace(/\(\(+|\)\)+/g, '').replace(/\[\*\]|[*#]{2,}/g, '').replace(/\u8204/g, '').replace(/\s+/g, ' ').trim();
 const cut = (t: string, n: number) => t.length > n ? t.slice(0, t.lastIndexOf(' ', n)) + '…' : t;
 const tidy = (s: unknown, n = 900) => cut(clean(s), n);
 // ما بعد الفاصل حواشي المحقّق، لا كلام المؤلّف
@@ -91,7 +92,7 @@ export async function books(ks: string[], n = 4): Promise<It[]> {
   for (const x of more) if (res.length < 3 && !used.has(x.bookId)) { used.add(x.bookId); res.push(it(x, centre(x.snippet, 800)) as any); }
   return res;
 }
-const FIQH = /(?<![ء-ي])(?:و|ب|ل)?(?:ال)?(?:صلا[ةه]|صوم|صيام|زكا[ةه]|وضوء|غسل|تيمم|طهار[ةه]|مسافر|اذان|حج|عمر[ةه]|يجوز|تجوز|يحرم|حرام|حلال|حكم|واجب|نجاس[ةه]|قنوت|وتر|جناز[ةه]|جنائز|نكاح|طلاق|بيع|ربا|يمين|نذر|كفار[ةه]|اضحي[ةه]|عقيق[ةه])(?![ء-ي])/;
+const FIQH = /(?<![ء-ي])(?:و|ب|ل)?(?:ال)?(?:صلا[ةه]|صوم|صيام|زكا[ةه]|وضوء|غسل|تيمم|طهار[ةه]|مسافر|اذان|فوا[ئي]ت|فا[ئي]ت[ةه]|سهو|مسبوق|حيض|اعتكاف|فطر|حج|عمر[ةه]|يجوز|تجوز|يحرم|حرام|حلال|حكم|واجب|نجاس[ةه]|قنوت|وتر|جناز[ةه]|جنائز|نكاح|طلاق|بيع|ربا|يمين|نذر|كفار[ةه]|اضحي[ةه]|عقيق[ةه])(?![ء-ي])/;
 export async function maliki(ks: string[], n = 3): Promise<It[]> {
   const two = ks.slice(0, 2), qs = [...new Set([ks.join(' '), two.join(' ')])];
   const got = (await Promise.all(qs.map(q => dalail('study_fiqh', { query: q, school: 'maliki', limit: 6 })))).flatMap(r => (r?.sources || []) as R[]);
@@ -139,8 +140,33 @@ export async function tafsir(s: number, a: number): Promise<Sec[]> {
   return items.length ? [{ k: 'tafsir', t: 'من كتب التفسير', items }] : [];
 }
 export async function page(b: number, p: number) {
-  const x = (await pagesOf(b, p, 2)); if (!x[0]) return null;
+  const x = (await pagesOf(b, p, 2)); if (!x[0]) return await turathPage(b, p);
   return { text: String(x[0].text).replace(/\r/g, '\n').replace(/_{5,}/g, '\n(حاشية التحقيق)\n').replace(/\n{3,}/g, '\n\n').slice(0, 9000), src: name(x[0].book), by: x[0].author || '', at: vol(x[0]), next: x[1]?.pageId || null };
+}
+
+/* ---------- مكتبة تراث (نقاية): أرقام الكتب والصفحات فيها هي أرقام دلائل نفسها ---------- */
+const plain = (s: unknown) => String(s || '').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/⦗[^⦘]*⦘/g, '');
+const meta = (x: R): R => { try { return typeof x.meta === 'string' ? JSON.parse(x.meta) : x.meta || {}; } catch { return {}; } };
+const TU = 'https://api.turath.io/';
+const GOOD = new Set([22798, 38218, 31348, 96265, 17083, 749, 3528]);   // كتب جامعة في الأخلاق والتربية
+export async function turath(ks: string[], cat: number, n = 3, titled = false): Promise<It[]> {
+  if (!ks.length) return [];
+  const d = await get(`${TU}search?q=${encodeURIComponent(ks.join(' '))}&cat_id=${cat}&ver=3`), need = Math.min(2, ks.length), used = new Set<string>(), out: It[] = [];
+  const L = ((d?.data || []) as R[]).map((x, i) => { const m = meta(x), head = clean(plain((m.headings || []).at(-1) || '')).replace(/^[\[٠-٩0-9]+\s*[-ـ–.]?\s*|[\]:]+$/g, ''), t = plain(notes(String(x.text || '')));
+    return { x, m, head, t, s: has(head, ks) * 6 + Math.min(4, count(t, ks[0])) + (GOOD.has(x.book_id) ? 4 : 0) - i * 0.2 }; })
+    .filter(o => o.m.book_name && o.x.cat_id === cat && has(o.head + ' ' + o.t, ks) >= need && (!titled || has(o.head, ks) >= need) && (need < 2 || close(o.head + ' . ' + o.t, ks)));
+  for (const { x, m, head, t } of L.sort((a, b) => b.s - a.s)) {
+    const src = name(m.book_name), f = head ? find(t, head) : null; let body = f ? t.slice(f[1]) : t;
+    if (!f) { const i = body.search(new RegExp(pat(ks[0]))); if (i > 300) body = '…' + body.slice(body.indexOf(' ', i - 110)); }
+    const text = tidy(body.replace(/^[\s\])*:.،]+/, ''), 900); if (text.length < 80 || used.has(bare(src))) continue;
+    used.add(bare(src)); out.push({ text, src, by: m.author_name, at: vol({ part: m.vol, page: m.page }), head: has(head, ks) ? head : undefined, page: [x.book_id, m.page_id] });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+async function turathPage(b: number, p: number) {
+  const d = await get(`${TU}page?book_id=${b}&pg=${p}&ver=3`), m = d ? meta(d) : {}; if (!d?.text || !m.book_name) return null;
+  return { text: plain(d.text).replace(/\r/g, '\n').replace(/_{5,}/g, '\n(حاشية التحقيق)\n').replace(/\n{3,}/g, '\n\n').slice(0, 9000), src: name(m.book_name), by: m.author_name || '', at: vol({ part: m.vol, page: m.page }), next: p + 1 };
 }
 
 /* ---------- دروس الشيخ أحمد السيد: النتائج مضمَّنة في صفحة البحث نفسها ---------- */
@@ -172,8 +198,11 @@ export async function sheikh(ks: string[], n = 4, min = 2): Promise<It[]> {
 
 export async function topic(q: string): Promise<Sec[]> {
   const ks = keys(q), two = ks.slice(0, 2), fq = FIQH.test(bare(q)), hukm = fq && /حكم|يجوز|تجوز|حرام|حلال|واجب|خلف|قضاء/.test(bare(q)), none = Promise.resolve([] as It[]);
-  const [sh, tz, ml, hd] = await Promise.all([sheikh(ks, 4, fq ? 3 : 2), hukm ? none : books(ks), fq ? maliki(ks) : none,
-    ks.length ? hadeeth((t, ti) => has(t + ' ' + ti, two) === two.length && (two.length < 2 || close(t + ' ' + ti, two)) ? 1 + has(ti, two) * 2 : 0, [two.map(k => k.length > 3 ? k.replace(/^ال/, '') : k).join(' '), two.join(' ')], 3) : none]);
-  return ([{ k: 'fiqh', t: 'من كتب المالكيّة', note: 'نصوص في المسألة، لا فتوى. ولنازلة بعينها اسأل أهل العلم في بلدك.', items: ml }, { k: 'books', t: 'من كتب أهل العلم', items: tz },
+  const [sh, tz, ml, hd, tr, tf] = await Promise.all([sheikh(ks, 4, fq ? 3 : 2), hukm ? none : books(ks), fq ? maliki(ks) : none,
+    ks.length ? hadeeth((t, ti) => has(t + ' ' + ti, two) === two.length && (two.length < 2 || close(t + ' ' + ti, two)) ? 1 + has(ti, two) * 2 : 0, [two.map(k => k.length > 3 ? k.replace(/^ال/, '') : k).join(' '), two.join(' ')], 3) : none, hukm ? none : turath(ks, 23, 6, fq), fq ? turath(ks, 15, 5, true) : none]);
+  // لا يتكرّر كتابٌ بين المكتبتين
+  const more = (a: It[], b: It[], n: number) => { const u = new Set(a.map(x => bare(x.src))); return b.filter(x => !u.has(bare(x.src))).slice(0, n); };
+  return ([{ k: 'fiqh', t: 'من كتب المالكيّة', note: 'نصوص في المسألة، لا فتوى. ولنازلة بعينها اسأل أهل العلم في بلدك.', items: [...tf.slice(0, 3), ...more(tf.slice(0, 3), ml, 2)] }, { k: 'books', t: 'من كتب أهل العلم', items: tz },
+    { k: 'turath', t: 'من كتب الأخلاق والتربية', note: 'قد يرد فيها حديثٌ ضعيف؛ فتحقّق منه في «تحقّق من حديث» قبل أن تذكره.', items: more(tz, tr, 3) },
     { k: 'sheikh', t: 'من دروس الشيخ أحمد السيد', note: 'نصّ مفرَّغ من المحاضرات، ففيه لغة المشافهة.', items: sh }, { k: 'enc', t: 'أحاديث ثابتة في الموضوع', items: hd }] as Sec[]).filter(s => s.items.length);
 }

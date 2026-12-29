@@ -479,7 +479,7 @@
     if (!secs.length) return `<div class="card"><div class="empty"><b>لم أجد نصًّا قريبًا</b>${esc(none)}</div></div>`;
     return `<div class="card tx"><nav class="tx-n" ${secs.length < 2 ? 'hidden' : ''} aria-label="أقسام النتائج">${secs.map((s, i) => `<button type="button" class="btn-2 btn-s" data-txs="${i}">${esc(s.t)}</button>`).join('')}</nav>
       ${secs.map((s, i) => `<section data-txsec="${i}"><h3>${esc(s.t)}</h3>${s.note ? `<p class="muted tx-note">${esc(s.note)}</p>` : ''}${s.items.map((x, j) => txItem(x, i, j)).join('')}</section>`).join('')}
-      <footer class="ai-foot">${icon('info')} نصوصٌ منقولة كما هي، اختارها البحث الآليّ لقربها من كلماتك؛ فاقرأها في سياقها قبل أن تعتمدها. الكتب من مكتبة «دلائل»، والأحاديث المشروحة من موسوعة الأحاديث HadeethEnc.com.</footer></div>`;
+      <footer class="ai-foot">${icon('info')} نصوصٌ منقولة كما هي، اختارها البحث الآليّ لقربها من كلماتك؛ فاقرأها في سياقها قبل أن تعتمدها. الكتب من مكتبة «دلائل» ومكتبة «تراث» من مشاريع نقاية، والأحاديث المشروحة من موسوعة الأحاديث HadeethEnc.com.</footer></div>`;
   }
   async function readPage(x, b, p) {
     modal({ title: x.src, wide: true, body: `<div id="txp">${waitTx('أفتح الصفحة…')}</div>`, onOpen: async (body) => {
