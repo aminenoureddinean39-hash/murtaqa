@@ -911,10 +911,33 @@
     micOff = () => close(false); start();
     return { done, cancel: () => close(false) };
   }
-  const TX_MODES = [{ k: 'topic', t: 'ابحث في موضوع', ph: 'مثال: علاج الفتور، برّ الوالدين، صلاة المسافر', b: 'ابحث', w: 'أبحث في كتب أهل العلم ودروسهم…', h: SpeechRec ? 'اكتب الموضوع، أو اضغط «تكلّم» واشرح فكرتك بصوتك.' : 'اكتب الموضوع، ولك أن تشرح فكرتك.' },
+  /* السمع الأدقّ: يُسجَّل الصوت ثمّ يُكتب في الخادم. ما قبل «تمّ» على الجهاز وحده */
+  const canRec = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.MurtaqaCloud?.voice);
+  function record({ alive, mode, onTime, onWork, onEnd }) {
+    micOff?.(); let over = false, st = null, mr = null, ending = false, t0 = 0; const bits = [], ab = new AbortController();
+    const free = () => { clearInterval(watch); st?.getTracks().forEach(t => t.stop()); };
+    const close = (v, why) => { if (over) return; over = true; micOff = null; free(); ab.abort(); if (alive()) onEnd(v, why); };
+    const done = () => { if (over || ending) return; if (!mr) return close(null, 'cancel'); ending = true; onWork(); mr.stop(); };
+    const watch = setInterval(() => { if (!alive() || (document.hidden && !ending)) return close(null, 'cancel'); if (t0 && !ending) { const s = Math.floor((Date.now() - t0) / 1000); onTime(s); if (s >= 120) done(); } }, 300);
+    micOff = () => close(null, 'cancel');
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(s => {
+      st = s; if (over) return free();
+      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
+      mr = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48000 });
+      mr.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
+      mr.onstop = async () => { s.getTracks().forEach(t => t.stop()); if (over) return; ending = true; const blob = new Blob(bits, { type: (mr.mimeType || type || 'audio/webm').split(';')[0] });
+        if (Date.now() - t0 < 700 || blob.size < 800) return close(null, '');
+        try { const v = await window.MurtaqaCloud.voice(blob, mode, ab.signal); close(v.text ? v : null, ''); } catch (e) { close(null, e.code === 'voice' && SpeechRec ? e.message + ' اضغط «تكلّم» وأعد: يسمعك المتصفّح هذه المرّة.' : e.message); } };
+      mr.start(1000); t0 = Date.now();
+    }).catch((e) => close(null, e?.name === 'NotFoundError' ? MIC_ERR['audio-capture'] : e?.name === 'NotAllowedError' ? MIC_ERR['not-allowed'] : 'تعذّر فتح الميكروفون. اكتب الموضوع.'));
+    return { done, cancel: () => close(null, 'cancel') };
+  }
+  const TX_MODES = [{ k: 'topic', t: 'ابحث في موضوع', ph: 'مثال: علاج الفتور، برّ الوالدين، صلاة المسافر', b: 'ابحث', w: 'أبحث في كتب أهل العلم ودروسهم…', h: SpeechRec || canRec() ? 'اكتب الموضوع، أو اضغط «تكلّم» واشرح فكرتك بصوتك.' : 'اكتب الموضوع، ولك أن تشرح فكرتك.' },
     { k: 'verify', t: 'تحقّق من حديث', ph: 'اكتب نصّ الحديث أو جزءًا منه بلفظه', b: 'تحقّق', w: 'أبحث عن النصّ في كتب الحديث…', h: 'أصحّ النتائج ما كُتب بلفظه.' }];
-  let txMode = 'topic', lastTx = null;
-  function textsPane(pane) {
+  let txMode = 'topic', lastTx = null, heard = null;
+  // solo: صفحة المتربّي، فلا مكتبة منظومة فيها
+  function textsPane(pane, solo) {
+    const corp = solo ? async () => [] : corpus;
     micOff?.();
     if (askMode === 'verify') { txMode = 'verify'; askMode = 'ask'; }
     const m = TX_MODES.find(x => x.k === txMode);
@@ -924,11 +947,11 @@
         <div class="ai-modes" role="tablist" aria-label="نوع الطلب">${TX_MODES.map(x => `<button type="button" role="tab" data-am="${x.k}" class="${x.k === m.k ? 'on' : ''}" aria-selected="${x.k === m.k}">${esc(x.t)}</button>`).join('')}</div>
         <form id="laf"><label for="la-q" class="sr-only">${esc(m.t)}</label>
           <textarea id="la-q" name="q" rows="2" required maxlength="1500" placeholder="${esc(m.ph)}">${esc(askQ)}</textarea>
-          <div class="mic-on" id="la-rec" hidden><div class="mic-s"><span class="mic-w" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b role="status">أسمعك… تكلّم على راحتك</b></div>
+          <div class="mic-on" id="la-rec" hidden><div class="mic-s"><span class="mic-w" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b role="status" id="la-say">أسمعك… تكلّم على راحتك</b><bdi dir="ltr" class="mic-t" id="la-sec"></bdi></div>
             <div class="mic-a"><button type="button" id="la-done">تمّ، ابحث</button><button type="button" class="btn-2" id="la-x">إلغاء</button></div></div>
           <p class="msg err" id="la-err" role="alert" hidden></p>
-          <div class="lib-ask-f" id="la-foot"><button id="la-go">${icon('spark')} ${m.b}</button>${SpeechRec ? `<button type="button" class="btn-2 mic-b" id="la-mic">${MIC} تكلّم</button>` : ''}
-            <small class="muted">${esc(m.h)} لا تكتب اسم متربٍّ ولا حالةً شخصية. وبيان الآيات في تبويب «آيات القرآن».</small></div></form>
+          <div class="lib-ask-f" id="la-foot"><button id="la-go">${icon('spark')} ${m.b}</button>${SpeechRec || canRec() ? `<button type="button" class="btn-2 mic-b" id="la-mic"${SpeechRec ? '' : ' hidden'}>${MIC} تكلّم</button>` : ''}
+            <small class="muted">${esc(m.h)} لا تذكر اسم أحد ولا حالةً شخصيّة.${solo ? '' : ' وبيان الآيات في تبويب «آيات القرآن».'}</small></div></form>
       </div><div id="la-top"></div><div id="lar"></div>`;
     const out = $('#lar', pane), f = $('#laf', pane);
     const lib = (q) => { const ps = search(corpusNow || [], q, { mode: 'rel', forms: true }).slice(0, 4); if (!ps.length) return;
@@ -941,24 +964,31 @@
     async function run(q, g) {
       const btn = $('#la-go', pane); if (btn.disabled) return; btn.disabled = true; tops(g, q); const tp = $('#la-top', pane); if (tp.getBoundingClientRect().top > innerHeight * 0.6) tp.scrollIntoView({ block: 'start' });
       const secs = await showTexts(out, { mode: txMode, q }, m.w, txMode === 'verify' ? NO_V : NO_T);
-      corpusNow = await corpus();
+      corpusNow = await corp();
       if (secs && out.isConnected) lastTx = { key: txMode + '|' + askQ, secs, g, on: q };
       if (txMode === 'topic' && out.isConnected) lib(q);
       btn.disabled = false;
     }
-    $$('[data-am]', pane).forEach(b => b.onclick = () => { askQ = $('#la-q', pane).value; txMode = b.dataset.am; textsPane(pane); });
+    $$('[data-am]', pane).forEach(b => b.onclick = () => { askQ = $('#la-q', pane).value; txMode = b.dataset.am; textsPane(pane, solo); });
     f.onsubmit = (e) => { e.preventDefault(); const q = $('#la-q', pane).value.trim(); if (q.length < 3) return;
-      askQ = q; const g = txMode === 'topic' ? gist(q) : [q]; run(g[0], g); };
-    $('#la-mic', pane)?.addEventListener('click', () => {
-      const ta = $('#la-q', pane), old = ta.value, box = $('#la-rec', pane), foot = $('#la-foot', pane), er = $('#la-err', pane);
-      box.hidden = false; foot.hidden = true; er.hidden = true; ta.readOnly = true; ta.value = '';
-      const d = dictate({ alive: () => ta.isConnected, onText: (t) => { ta.value = t.slice(0, 1500); ta.scrollTop = ta.scrollHeight; },
-        onEnd: (t, why) => { box.hidden = true; foot.hidden = false; ta.readOnly = false; ta.value = t.slice(0, 1500) || old;
-          if (t) return f.requestSubmit(); if (why === 'cancel') return;
-          er.textContent = why || 'لم أسمع شيئًا. اضغط «تكلّم» وأعد، أو اكتب الموضوع.'; er.hidden = false; } });
-      $('#la-done', pane).onclick = d.done; $('#la-x', pane).onclick = d.cancel; $('#la-done', pane).focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
+      askQ = q; const g = txMode !== 'topic' ? [q] : heard?.text === q && heard.topics?.length ? heard.topics : gist(q); run(g[0], g); };
+    // السمع الأدقّ إن وُضع مفتاحه في الخادم، وإلّا فسمع المتصفّح
+    let fine = false; const micB = $('#la-mic', pane);
+    const fineNow = () => canRec() && window.MurtaqaCloud.voiceReady().then(v => { fine = v; if (micB?.isConnected) micB.hidden = !v && !SpeechRec; });
+    if (micB) fineNow();
+    micB?.addEventListener('click', () => {
+      const ta = $('#la-q', pane), old = ta.value, box = $('#la-rec', pane), foot = $('#la-foot', pane), er = $('#la-err', pane), say = $('#la-say', pane), sec = $('#la-sec', pane), dn = $('#la-done', pane), wv = $('.mic-w', box);
+      box.hidden = false; foot.hidden = true; er.hidden = true; ta.readOnly = true; ta.value = ''; say.textContent = 'أسمعك… تكلّم على راحتك'; sec.textContent = ''; dn.hidden = false; wv.hidden = false;
+      const alive = () => ta.isConnected, end = (t, why) => { box.hidden = true; foot.hidden = false; ta.readOnly = false; ta.value = t.slice(0, 1500) || old;
+        if (t) return f.requestSubmit(); if (why === 'cancel') return;
+        er.textContent = why || 'لم أسمع شيئًا. اضغط «تكلّم» وأعد، أو اكتب الموضوع.'; er.hidden = false; };
+      const d = fine ? record({ alive, mode: txMode, onTime: (n) => { sec.textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; },
+        onWork: () => { say.textContent = 'أكتب كلامك وأفهم موضوعه…'; sec.textContent = ''; dn.hidden = true; wv.hidden = true; },
+        onEnd: (v, why) => { if (v) heard = { text: v.text.slice(0, 1500), topics: v.topics }; else fineNow(); end(v?.text || '', why); } })
+        : dictate({ alive, onText: (t) => { ta.value = t.slice(0, 1500); ta.scrollTop = ta.scrollHeight; }, onEnd: end });
+      dn.onclick = d.done; $('#la-x', pane).onclick = d.cancel; dn.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
     });
-    if (lastTx && lastTx.key === txMode + '|' + askQ) corpus().then(c => { corpusNow = c; if (out.isConnected && !out.innerHTML) paint(); });
+    if (lastTx && lastTx.key === txMode + '|' + askQ) corp().then(c => { corpusNow = c; if (out.isConnected && !out.innerHTML) paint(); });
     if (askRun) { askRun = false; f.requestSubmit(); }
   }
 
@@ -1171,5 +1201,5 @@
 
   // للاختبار والصيانة
   M.lib = { AI_SOON, soonBlock, norm, stem, search, snippet, parseDraft, draftEvidence, renderAnswer, ASK_SYSTEM, PREP_SYSTEM, WEB_RULES, TASKS, gist, systemFor, userMsg, SHAPE, TAFASIR, tafsir, TKEY,
-    askAI, aiWeb, aiOn, answerCard, wireAnswer, waitHtml, plainAnswer, verifyModal, ayahModal, AI_MODES, LEVELS };
+    askAI, aiWeb, aiOn, answerCard, wireAnswer, waitHtml, plainAnswer, verifyModal, ayahModal, research: (el) => { askQ = ''; lastTx = null; textsPane(el, true); }, AI_MODES, LEVELS };
 })();

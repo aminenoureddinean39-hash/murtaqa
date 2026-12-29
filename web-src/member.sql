@@ -105,13 +105,16 @@ $$;
 
 create or replace function public.murtaqa_member_code(o text, member text, guardian boolean) returns text
 language plpgsql security definer set search_path = public as $$
-declare c text; x record; g text;
+declare c text; x record; g text; b text;
 begin
   select data->>'group_id' into g from public.docs where org = o and path = 'members/' || member;
   if g is null or not public.murtaqa_mb_issues(o, g) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into x from public.murtaqa_mb_ok(o, member);
   if x.mem is null then raise exception 'mb level' using errcode = 'P0001'; end if;
   if guardian is not true then raise exception 'mb guardian' using errcode = 'P0001'; end if;
+  -- شرط خدمات الذكاء الاصطناعيّ: لا يُفتح حساب لمن تاريخ ميلاده المسجَّل يدلّ على أنّه دون 18
+  select data->>'birth_date' into b from public.docs_private where org = o and path = 'members/' || member;
+  if b ~ '^\d{4}-\d{2}-\d{2}$' and b > to_char(now() at time zone 'Africa/Algiers' - interval '18 years', 'YYYY-MM-DD') then raise exception 'mb age' using errcode = 'P0001'; end if;
   if exists (select 1 from public.member_links l where l.org = o and l.member_id = member and l.uid is not null) then raise exception 'mb linked' using errcode = 'P0001'; end if;
   c := public.murtaqa_rand(12, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
   insert into public.member_links as l (org, member_id, code, code_at, guardian, by_uid) values (o, member, c, now(), true, auth.uid())

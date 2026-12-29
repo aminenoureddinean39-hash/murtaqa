@@ -62,7 +62,7 @@ html:not([data-page=hub]) #mq-orgbar.lone :is(.mq-lone-m,[data-o],[data-ox]){dis
 .mq-or{display:flex;align-items:center;gap:.7rem;margin:.9rem 0 .2rem;color:var(--ink-3);font-size:var(--t1)}
 .mq-or::before,.mq-or::after{content:"";flex:1;height:1px;background:var(--line)}
 /* صفحة المتربّي، وبطاقات محاسبة المتربّين عند المربّي (member.js) */
-#mine{max-width:680px;margin:0 auto;padding:calc(env(safe-area-inset-top) + .7rem) .8rem calc(env(safe-area-inset-bottom) + 2rem)}
+#mine,.mine-w{max-width:680px;margin:0 auto;padding:calc(env(safe-area-inset-top) + .7rem) .8rem calc(env(safe-area-inset-bottom) + 2rem)}
 #mine .card{margin-bottom:.8rem}
 .mine-top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.9rem}
 .mine-top b{font-size:var(--t4);color:var(--brand)} .mine-top small{display:block;color:var(--ink-2);font-size:var(--t1)}
@@ -77,6 +77,7 @@ html:not([data-page=hub]) #mq-orgbar.lone :is(.mq-lone-m,[data-o],[data-ox]){dis
 .mine-past li{display:grid;grid-template-columns:8.5rem 1fr 3rem;gap:.6rem;align-items:center;padding:.35rem 0;font-size:var(--t2)} .mine-past b{text-align:end;font-variant-numeric:tabular-nums}
 .mine-bar{height:.5rem;border-radius:1rem;background:var(--line);overflow:hidden} .mine-bar i{display:block;height:100%;background:var(--brand-3);border-radius:inherit}
 .mine-att{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.1rem 1.2rem} .mine-att li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.3rem 0;font-size:var(--t2)}
+.mine-lib h3{margin:0 0 .2rem} .mine-lib p{margin:0 0 .7rem;line-height:1.8}
 .mine-foot{text-align:center;font-size:var(--t1)}
 table.wg th.now span{color:var(--brand-2);text-decoration:underline;text-underline-offset:3px}
 #mine .wday:disabled:not(.on){opacity:.38}

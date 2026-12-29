@@ -9,7 +9,7 @@ window.MurtaqaMember = (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const LEVELS = ['رواسي', 'رسوخ'];
   const ERR = { 'mb closed': 'راجع مربّيك هذا الأسبوع، فلا يُعدَّل بعد المراجعة.', 'mb week': 'انتهى هذا الأسبوع وبدأ غيره. أعد فتح الصفحة.', 'mb level': 'حساب المتربّي لمستويَي رواسي ورسوخ وحدهما، ولمن حالته «نشط».',
-    'mb guardian': 'أكّد موافقة الوليّ أوّلًا.', 'mb linked': 'لهذا المتربّي حساب مربوط من قبل.', 'mb note': 'اكتب ملاحظة تبيّن له سبب الإعادة.' };
+    'mb guardian': 'أكّد أنّه بلغ 18 سنة أوّلًا.', 'mb age': 'تاريخ ميلاده في بطاقته يدلّ على أنّه دون 18 سنة. إن كان خطأً فصحّحه في بطاقته، وإلّا فسجّل أنت وِرده في كشف الحصّة.', 'mb linked': 'لهذا المتربّي حساب مربوط من قبل.', 'mb note': 'اكتب ملاحظة تبيّن له سبب الإعادة.' };
   const call = async (fn, body) => { try { return await C.rpcOrg(fn, body); }
     catch (e) { const k = Object.keys(ERR).find(x => String(e.message).includes(x)); throw k ? Object.assign(new Error(ERR[k]), { mb: k }) : e; } };
   const toD = (s) => new Date(s + 'T00:00:00'), pad = (n) => String(n).padStart(2, '0');
@@ -36,6 +36,16 @@ window.MurtaqaMember = (() => {
     $$('.wsc[data-k]', root).forEach(b => b.onclick = () => { const k = b.dataset.k, n = +b.dataset.n, pc = M.modeOf(items.find(x => x.key === k)) === 'percent', on = pc ? w[k]?.p === n : w[k] === n;
       w[k] = on ? null : pc ? { p: n } : n;
       $$('.wsc', b.parentNode).forEach(x => { const y = x === b && !on; x.classList.toggle('on', y); x.setAttribute('aria-pressed', y); }); $('.tag', b.parentNode)?.remove(); changed(); });
+  }
+
+  /* المساعد في صفحة المتربّي: صفحة فوق صفحته، وزرّ الرجوع يعود منها */
+  function openLib(root) {
+    const y = scrollY, el = document.createElement('main'); el.id = 'mine-lib'; el.className = 'mine-w';
+    el.innerHTML = '<div class="mine-top"><b>موادّي</b><button type="button" class="btn-2 btn-s" data-x>رجوع إلى صفحتي</button></div><div data-pane></div>';
+    root.hidden = true; root.after(el); window.scrollTo(0, 0); M.lib.research($('[data-pane]', el));
+    const pop = () => { const mr = $('#modal-root'); if (mr?.innerHTML && location.hash !== '#lib') { mr.innerHTML = ''; try { history.pushState(null, '', '#lib'); } catch { /* لا سجلّ */ } return; }
+      if (location.hash === '#lib') return; removeEventListener('popstate', pop); el.remove(); root.hidden = false; window.scrollTo(0, y); };
+    try { history.pushState(null, '', '#lib'); addEventListener('popstate', pop); $('[data-x]', el).onclick = () => history.back(); } catch { $('[data-x]', el).onclick = () => { el.remove(); root.hidden = false; }; }
   }
 
   /* ===================== صفحة المتربّي ===================== */
@@ -103,8 +113,9 @@ window.MurtaqaMember = (() => {
               ${st !== 'sent' && d.meeting?.day ? '<p class="muted mine-tip">أرسله قبل اللقاء، ليراجعه مربّيك معك.</p>' : ''}`}</div>
         ${past.length ? `<div class="card"><h3 style="margin-top:0">أسابيعي السابقة</h3><ul class="mine-past">${past.map(y => `<li><span>${'إلى ' + esc(mdt(y.week))}</span>${bar(y.pct)}</li>`).join('')}</ul></div>` : ''}
         ${d.attendance.length ? `<div class="card"><header><h3>حضوري</h3><div class="sp"><span class="tag">${pres} من ${d.attendance.length}</span></div></header><ul class="mine-att">${d.attendance.map(a => `<li><span>${esc(mdt(a.date))}</span><span class="tag ${a.state === 'حاضر' ? 'ok' : a.state === 'غائب' ? 'bad' : 'warn'}">${esc(a.state)}</span></li>`).join('')}</ul></div>` : ''}
+        ${M.lib?.research && C.texts ? `<div class="card mine-lib"><h3>موادّي</h3><p>كُلّفتَ بكلمة أو مادّة؟ ابحث في موضوعها في كتب أهل العلم، كتابةً أو بصوتك.</p><button type="button" class="btn-2" data-lib>ابحث في موضوع</button></div>` : ''}
         <p class="mine-foot"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>`;
-      bind(); if (ro) return;
+      bind(); const lb = $('[data-lib]', root); if (lb) lb.onclick = () => openLib(root); if (ro) return;
       wire(root, items, w, touch);
       $$('[data-w]', root).forEach(b => b.onclick = async () => { if (b.dataset.w === sel) return; if (timer) await save(); sel = b.dataset.w; paint(); });
       if (st !== 'sent') $('[data-send]', root).onclick = async (e) => { const b = e.currentTarget;
@@ -163,7 +174,7 @@ window.MurtaqaMember = (() => {
       actions: [{ label: 'افصل الحساب', cls: 'btn-danger', run: async () => { await call('murtaqa_member_unlink', { member: m.id }); stale(); M.toast('فُصل الحساب'); done?.(); } }] });
     M.modal({ title: 'حساب ' + m.full_name, body: `<p style="margin-top:0">يفتح المتربّي الرابط من هاتفه هو، ويسجّل ببريده، فيملأ وِرده بنفسه ثمّ يرسله إليك لتراجعه. ولا يرى ملاحظاتك الخاصّة ولا شيئًا عن زملائه.</p>
         ${link === 'code' ? '<p class="msg info">أُعطي رابطًا لم يستعمله بعد. والرابط الجديد يُبطل القديم.</p>' : ''}
-        <label class="mb-ok"><input type="checkbox" name="mbok"> <span>وافق وليّه على أن يفتح حسابًا ويستعمله بنفسه، أو هو بالغٌ سنّ الرشد (19 سنة).</span></label><div data-link></div>`,
+        <label class="mb-ok"><input type="checkbox" name="mbok"> <span>بلغ 18 سنة، ووليّه موافق على فتح الحساب إن كان دون 19 (سنّ الرشد).</span></label><div data-link></div>`,
       actions: [{ label: link === 'code' ? 'أنشئ رابطًا جديدًا' : 'أنشئ الرابط', run: async (b) => {
         const c = $('[name=mbok]', b); if (!c.checked) throw new Error(ERR['mb guardian']);
         const code = await call('murtaqa_member_code', { member: m.id, guardian: true }), url = `${location.origin}${location.pathname}?mb=${C.orgId()}.${code}`;

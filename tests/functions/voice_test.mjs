@@ -1,0 +1,37 @@
+// اختبار دالّة «تكلّم» بمزوّدين وهميّين: node --experimental-strip-types tests/functions/voice_test.mjs
+let sent = [], role = [{ data: {} }], links = [], K = {}, down = new Set(), said = 'أريد موضوعًا عن الصحبة';
+globalThis.Deno = { env: { get: (k) => k === 'SUPABASE_URL' ? 'http://sb' : k === 'SUPABASE_SERVICE_ROLE_KEY' ? 'srv' : K[k] }, serve: () => {} };
+console.error = () => {};
+globalThis.fetch = async (u, o = {}) => {
+  u = String(u); const R = (b, s = 200) => new Response(JSON.stringify(b), { status: s });
+  if (u.includes('/auth/v1/user')) return /good/.test(o.headers.Authorization) ? R({ id: globalThis.uid || 'u1', email: 'x@y.z' }) : R({}, 401);
+  if (u.includes('/rest/v1/docs')) return R(role); if (u.includes('app_owner')) return R([]); if (u.includes('member_links')) return R(links);
+  const body = o.body instanceof FormData ? [...o.body.entries()].map(([k, v]) => k + '=' + (v.name || v)).join('&') : String(o.body || ''); sent.push(u + ' ' + body);
+  if (u.includes('transcriptions')) return down.has('stt') ? R({}, 429) : R({ text: said, segments: [{ text: said, no_speech_prob: 0.01, avg_logprob: -0.2 }, { text: ' شكرًا', no_speech_prob: 0.9, avg_logprob: -1 }] });
+  if (u.includes('chat/completions')) return down.has('llm') ? R({}, 429) : R({ choices: [{ message: { content: JSON.stringify({ topics: ['الصحبة الصالحة', 'الفتور', 'الفتور', '<b>', 'كلام طويل جدًّا لا يصلح أن يكون موضوعًا للبحث أبدًا'] }) } }] });
+  if (u.includes('/models?')) return R({ models: ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.8-flash-tts'].map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
+  if (u.includes('3.8-flash:')) return R({}, 429);
+  if (u.includes(':generateContent')) return down.has('gem') ? R({}, 500) : R({ candidates: [{ content: { parts: [{ text: 'تفكير', thought: true }, { text: '{"text":"من جيميناي","topics":["التوبة"]}' }] } }] });
+  return R({}, 500);
+};
+const { handle, clean } = await import('../../web-src/functions/murtaqa-voice/index.ts');
+let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
+let n = 0; const post = async (q = '', t = 'good', type = 'audio/webm;codecs=opus', size = 5000) => { globalThis.uid = 'u' + ++n; const r = await handle(new Request('http://x/' + q, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': type }, body: new Uint8Array(size) })); return { s: r.status, j: await r.json() }; };
+const ready = async () => (await handle(new Request('http://x/'))).json();
+ok(!(await ready()).ready && (await post()).s === 503, 'بلا مفتاح: غير جاهزة');
+K.MURTAQA_STT_KEY = ' gsk '; ok((await ready()).ready && !JSON.stringify(await ready()).includes('gsk'), 'بمفتاح: جاهزة، ولا يظهر المفتاح');
+ok((await post('', 'no')).s === 401, 'بلا دخول: مرفوض');
+role = [{ data: { status: 'suspended' } }]; ok((await post()).s === 403, 'الموقوف: مرفوض'); role = []; ok((await post()).s === 403, 'من لا صلاحية له: مرفوض');
+ok(!sent.length, 'لا يُرسل صوت قبل التحقّق'); links = [{ org: 'main' }]; ok((await post()).s === 200, 'المتربّي صاحب الحساب: مقبول'); role = [{ data: {} }]; links = [];
+ok((await post('', 'good', 'text/html')).s === 400 && (await post('', 'good', 'audio/webm', 7e6)).s === 400 && (await post('', 'good', 'audio/webm', 10)).s === 400, 'ليس تسجيلًا، أو كبير، أو فارغ: مرفوض');
+let r = await post(); ok(r.j.text === said && r.j.topics.join() === 'الصحبة الصالحة,الفتور', 'السمع والفهم، بلا تكرار ولا حشو ' + JSON.stringify(r.j));
+sent = []; r = await post('?m=verify'); ok(r.j.text === said && sent.length === 1, 'نصّ الحديث: يُكتب بحروفه ولا يُحلَّل');
+down.add('llm'); r = await post(); ok(r.j.text === said && !r.j.topics.length, 'تعطّل الفهم لا يُسقط السمع');
+down.add('stt'); ok((await post()).s === 503, 'تعطّل Groq بلا Gemini: رسالة، فيعود التطبيق إلى سمع المتصفّح');
+K.MURTAQA_GEMINI_KEY = 'gem'; r = await post(); ok(r.j.text === 'من جيميناي' && r.j.topics[0] === 'التوبة', 'نفد مقدار Groq: يعمل Gemini، وإن نفد نموذج فالذي يليه');
+down.delete('stt'); r = await post(); ok(r.j.text === said && r.j.topics[0] === 'التوبة', 'يسمع Groq ويفهم Gemini');
+down.add('stt'); down.add('gem'); ok((await post()).s === 503, 'تعطّلا معًا');
+ok(!/x@y|good|"u\d|srv/.test(sent.join()) && !sent.some(s => /key=gem/.test(s)), 'لا بريد ولا معرّف ولا مفتاح في الرابط');
+ok(clean('ترجمة نانسي قنقر') === '' && clean('اشتركوا في القناة') === '' && clean('  برّ   الوالدين ') === 'برّ الوالدين', 'ما يخترعه السمع عند الصمت يُحذف');
+down.clear(); let last; for (let i = 0; i < 9; i++) { n = 900; last = await post(); } ok(last.s === 429, 'حاجز البرامج الآليّة');
+console.log(bad ? bad + ' FAIL' : 'ALL OK'); process.exit(bad ? 1 : 0);

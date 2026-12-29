@@ -74,6 +74,8 @@ const srv = http.createServer(async (req, res) => {
   check(!(await sd.isVisible('#app')) && !sd.url().includes('mb='), 'the app itself is not loaded, link removed from the address');
   check(!seenPaths.some(([u, p]) => u === U(4) && p === 'docs'), 'his account never asks for documents');
   check((await db.query("select count(*)::int n from orgs where owner = $1", [U(4)])).rows[0].n === 0, 'no trial space made for him');
+  await sd.click('[data-lib]'); await sd.waitForSelector('#mine-lib #la-q'); check(!(await sd.isVisible('#mine')) && !/آيات القرآن/.test(await sd.innerText('#mine-lib')), 'he can search a topic for what he was asked to present'); await shot(sd, '6b_lib');
+  await sd.goBack(); await sd.waitForSelector('#mine .wgrid'); check(!(await sd.$('#mine-lib')) && await sd.isVisible('#mine'), '... and back returns to his page');
   await sd.click('.wday[data-k=fajr][data-d="6"]'); await sd.click('.wday[data-k=fajr][data-d="5"]'); await sd.click('.wsc[data-k=prayers][data-n="75"]'); await sd.waitForSelector('.mine-say.ok');
   const row = async (m) => (await db.query('select * from member_wards where member_id = $1 order by week_end desc limit 1', [m])).rows[0];
   let r = await row('m1'); check(r?.status === 'draft' && r.ward.fajr.filter(Boolean).length === 2 && r.ward.prayers.p === 75, 'saved by itself, not sent');

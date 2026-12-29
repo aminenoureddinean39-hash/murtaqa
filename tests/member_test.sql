@@ -26,6 +26,9 @@ select t_err($q$ select murtaqa_member_code('main','y1',false) $q$, 'mb guardian
 select t_err($q$ select murtaqa_member_code('main','y3',true) $q$, 'mb level', 'link: not for بنيان');
 select t_err($q$ select murtaqa_member_code('main','y5',true) $q$, 'mb level', 'link: not for a member who left');
 select t_err($q$ select murtaqa_member_code('main','y4',true) $q$, 'forbidden', 'link: not for another mentor''s member');
+reset role; insert into docs_private (org, path, data) values ('main', 'members/y1', jsonb_build_object('birth_date', to_char(now() - interval '17 years', 'YYYY-MM-DD'))) on conflict (org, path) do update set data = docs_private.data || excluded.data; set role authenticated; select t_as(2);
+select t_err($q$ select murtaqa_member_code('main','y1',true) $q$, 'mb age', 'link: not under 18 by the recorded birth date');
+reset role; update docs_private set data = data || jsonb_build_object('birth_date', to_char(now() - interval '18 years 2 days', 'YYYY-MM-DD')) where path = 'members/y1'; set role authenticated; select t_as(2);
 insert into k values ('old', murtaqa_member_code('main','y1',true)); insert into k values ('y1', murtaqa_member_code('main','y1',true)), ('y2', murtaqa_member_code('main','y2',true));
 select t_ok(murtaqa_claim_member('main', (select v from k where n = 'y1'))->>'error' = 'mentor', 'the mentor opening the link by mistake does not take it');
 select t_as(3); select t_err($q$ select murtaqa_member_code('main','y1',true) $q$, 'forbidden', 'link: not by the assistant');

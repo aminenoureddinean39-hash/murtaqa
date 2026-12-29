@@ -29,9 +29,9 @@ export async function handle(req: Request) {
     const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const u = tok ? await fetch(`${URL0}/auth/v1/user`, { headers: { apikey: SRV, Authorization: `Bearer ${tok}` } }).then(r => r.ok ? r.json() : null) : null;
     if (!u?.id) return json({ error: 'auth' }, 401);
-    // عضوٌ غير موقوف في أيّ منظومة، أو المالك
-    const [acc, own] = await Promise.all([rest(`docs?path=eq.${encodeURIComponent('access/' + u.id)}&select=data`), rest(`app_owner?uid=eq.${u.id}&select=uid`)]);
-    if (!own.length && !acc.some((x: { data?: { status?: string } }) => x.data?.status !== 'suspended')) return json({ error: 'member' }, 403);
+    // عضوٌ غير موقوف في أيّ منظومة، أو متربٍّ له حساب مربوط، أو المالك
+    const [acc, own, mine] = await Promise.all([rest(`docs?path=eq.${encodeURIComponent('access/' + u.id)}&select=data`), rest(`app_owner?uid=eq.${u.id}&select=uid`), rest(`member_links?uid=eq.${u.id}&select=org&limit=1`)]);
+    if (!own.length && !mine.length && !acc.some((x: { data?: { status?: string } }) => x.data?.status !== 'suspended')) return json({ error: 'member' }, 403);
     const b = await req.json().catch(() => ({})), q = typeof b.q === 'string' ? b.q.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
     const s = int(b.s, 1, 114), a = int(b.a, 1, 286), bk = int(b.b, 1, 1e7), pg = int(b.p, 1, 1e7);
     if (!(((b.mode === 'topic' || b.mode === 'verify') && q.length > 2) || (b.mode === 'tafsir' && s && a) || (b.mode === 'page' && bk && pg))) return json({ error: 'bad' }, 400);

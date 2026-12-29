@@ -22,7 +22,8 @@ const MOCK = `(() => {
   window.MurtaqaCloud = { ask: async () => { window.__asked = 1; }, aiReady: async () => false, texts: async (p) => { window.__tx.push(p); await new Promise(r => setTimeout(r, 60));
     if (p.q === 'خطأ') throw new Error('تعذّر البحث الآن.'); if (p.q === 'لا شيء') return { sections: [] };
     if (p.mode === 'page') return { page: { text: 'سطر أوّل من الصفحة ' + p.p + '\\n' + long, src: 'مدارج السالكين', by: 'ابن القيم', at: 'ج ٢، ص ' + p.p, next: p.p + 1 } };
-    return { sections: S[p.mode] }; } };
+    return { sections: S[p.mode] }; },
+    voiceReady: async () => !!window.__fine, voice: async (b, mode) => { window.__vc = { size: b.size, type: b.type, mode }; await new Promise(r => setTimeout(r, 400)); const v = window.__vr; if (v === 'down') { window.__fine = 0; throw Object.assign(new Error('تعذّر السمع الدقيق الآن.'), { code: 'voice' }); } return v; } };
   // ميكروفون وهميّ: يعيد عبارتين على جلستين، والثانية تراكميّة كما في أندرويد
   window.__rec = []; 
   window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { window.__rec.push(this); const me = window.__rec.length, L = window.__script?.[me - 1]; if (L === 'deny') return setTimeout(() => { this.onerror({ error: 'not-allowed' }); this.onend(); }, 20);
@@ -31,7 +32,7 @@ const MOCK = `(() => {
   window.claude = { use: async (n) => n === 'db' ? db : n === 'user' ? user : null };
 })();`;
 (async () => {
-  const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const br = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }), ctx = await br.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
   await ctx.route(/^https:/, r => r.fulfill({ body: '' })); await ctx.addInitScript(MOCK);
   const pg = await ctx.newPage(), errors = [], fails = [];
   pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && errors.push(m.text()));
@@ -72,6 +73,21 @@ const MOCK = `(() => {
   await mic([]); await pg.evaluate(() => window.__rec[0].onend()); await pg.waitForFunction(() => window.__rec.length === 2); await pg.evaluate(() => window.__rec[1].onend()); await pg.waitForSelector('#la-err:not([hidden])'); ok(/لم أسمع شيئًا/.test(await T('#la-err')), 'الصمت: يُغلق الميكروفون وحده');
   await mic([]); const ab = await pg.evaluate(() => window.__aborted); await pg.click('[data-am=verify]'); ok((await pg.evaluate(() => window.__aborted)) > ab, 'يُغلق الميكروفون عند ترك الصفحة');
   await pg.click('[data-am=topic]'); await mic([]); const ab2 = await pg.evaluate(() => window.__aborted); await pg.evaluate(() => Murtaqa.go('rawahil')); await pg.waitForFunction((n) => window.__aborted > n, ab2); ok(true, 'يُغلق عند فتح صفحة أخرى'); await pg.evaluate(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#la-mic');
+  // السمع الأدقّ: تسجيل يُكتب ويُفهم في الخادم
+  await pg.evaluate(() => { window.__fine = 1; window.__vr = { text: 'أريد كلام على الصحبة، والدراري راهم فاترين شوية هاذ الأيام', topics: ['الصحبة الصالحة', 'الفتور'] }; Murtaqa.go('hub'); }); await pg.waitForTimeout(200);
+  await pg.evaluate(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#la-mic'); await pg.waitForTimeout(200); await pg.evaluate(() => { window.__rec.length = 0; });
+  await pg.click('#la-mic'); await pg.waitForFunction(() => /0:0[1-9]/.test(document.querySelector('#la-sec')?.textContent)); await shot('texts_rec');
+  ok(!(await pg.evaluate(() => window.__rec.length)), 'السمع الأدقّ لا يستعمل سمع المتصفّح'); await pg.click('#la-done'); await pg.waitForFunction(() => /أكتب كلامك/.test(document.querySelector('#la-say').textContent)); ok(!(await pg.isVisible('#la-done')) && await pg.isVisible('#la-x'), 'أثناء الانتظار: «إلغاء» وحده'); await shot('texts_rec_wait');
+  await pg.waitForFunction(() => document.querySelectorAll('#la-top button').length === 2); await pg.waitForFunction(() => !document.querySelector('#la-go').disabled);
+  const vc = await pg.evaluate(() => window.__vc), q1 = await pg.evaluate(() => window.__tx.at(-1).q);
+  ok(vc.size > 800 && /^audio\/(webm|mp4|ogg)$/.test(vc.type) && q1 === 'الصحبة الصالحة' && /فاترين/.test(await pg.inputValue('#la-q')), 'يُكتب كلامه في الخانة ويُبحث في الموضوع الذي فُهم ' + JSON.stringify(vc)); await shot('texts_fine');
+  await pg.click('#la-top button:nth-of-type(2)'); await pg.waitForFunction(() => window.__tx.at(-1).q === 'الفتور' && !document.querySelector('#la-go').disabled); ok(true, 'ولكلّ موضوع زرّ');
+  await pg.fill('#la-q', 'برّ الوالدين'); await pg.click('#la-go'); await pg.waitForFunction(() => window.__tx.at(-1).q === 'برّ الوالدين' && !document.querySelector('#la-go').disabled); ok(true, 'ومن عدّل النصّ بحث التطبيق فيما كتبه');
+  const nV = await pg.evaluate(() => { window.__vc = null; return window.__tx.length; }); await pg.click('#la-mic'); await pg.waitForTimeout(1200); await pg.click('#la-x'); await pg.waitForTimeout(300);
+  ok(await pg.evaluate((n) => !window.__vc && window.__tx.length === n, nV) && await pg.inputValue('#la-q') === 'برّ الوالدين', 'الإلغاء: لا يُرسل شيء ويعود ما كان مكتوبًا');
+  await pg.evaluate(() => { window.__vr = { text: '', topics: [] }; }); await pg.click('#la-mic'); await pg.waitForTimeout(1300); await pg.click('#la-done'); await pg.waitForSelector('#la-err:not([hidden])'); ok(/لم أسمع/.test(await T('#la-err')), 'تسجيل بلا كلام: رسالة');
+  await pg.evaluate(() => { window.__vr = 'down'; }); await pg.click('#la-mic'); await pg.waitForTimeout(1300); await pg.click('#la-done'); await pg.waitForSelector('#la-err:not([hidden])'); ok(/يسمعك المتصفّح/.test(await T('#la-err')), 'تعطّلت الخدمة: يُخبَر'); await pg.waitForTimeout(100);
+  await mic([['حديث عن الصدق']]); await pg.waitForFunction(() => /الصدق/.test(document.querySelector('#la-q').value)); await pg.click('#la-done'); ok(true, '... والضغطة التالية بسمع المتصفّح'); await pg.waitForFunction(() => /الصدق/.test(window.__tx.at(-1).q) && !document.querySelector('#la-go').disabled);
   const G = await pg.evaluate(() => ['صلاة المسافر', 'هل يجوز للمسافر أن يجمع بين الصلاتين في الحافلة قبل الوصول', 'أريد درسا عن الهجرة النبوية وما فيها من العبر للشباب'].map(q => Murtaqa.lib.gist(q)[0]));
   ok(G[0] === 'صلاة المسافر' && /للمسافر/.test(G[1]) && /^الهجرة النبوية/.test(G[2]), 'فهم الموضوع: ' + G.join(' | '));
   await pg.click('[data-am=verify]'); await ask('اطلبوا العلم ولو بالصين'); ok(/أسانيده ضعيفة/.test(await T('#lar')) && (await pg.evaluate(() => window.__tx.at(-1).mode)) === 'verify', 'التحقّق من حديث'); await shot('texts-verify');

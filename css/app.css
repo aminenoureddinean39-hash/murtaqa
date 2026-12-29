@@ -1959,3 +1959,5 @@ details.club-sec>.grid{padding:.7rem}
 .la-tp button{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);box-shadow:none;border-radius:999px;padding:.35rem .95rem;font-size:var(--t2);font-weight:600;min-height:40px}
 .la-tp button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 #la-top{scroll-margin-top:5rem}
+.mic-t{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.mic-w[hidden],.mic-a [hidden]{display:none}

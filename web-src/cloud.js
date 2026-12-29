@@ -990,6 +990,20 @@
     return j;
   }
 
+  // «تكلّم» بسمعٍ أدقّ: التسجيل يُكتب ويُفهم موضوعه في الخادم. وإن تعذّر عاد التطبيق إلى سمع المتصفّح بقيّة الجلسة
+  const VOICE_FN = URL0 + '/functions/v1/murtaqa-voice';
+  let voiceP = null;
+  const voiceReady = () => voiceP ||= fetch(VOICE_FN, { headers: { apikey: KEY } }).then(r => r.json()).then(j => !!j.ready).catch(() => { voiceP = null; return false; });
+  async function voice(blob, mode, signal) {
+    const lim = new AbortController(), t = setTimeout(() => lim.abort(), 45000); signal?.addEventListener('abort', () => lim.abort());
+    const r = await fetch(VOICE_FN + (mode === 'verify' ? '?m=verify' : ''), { method: 'POST', signal: lim.signal, headers: { 'Content-Type': blob.type || 'audio/webm', apikey: KEY, Authorization: 'Bearer ' + await token() }, body: blob }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {}; clearTimeout(t);
+    if (r?.ok) return j;
+    if (j.error === 'slow') throw new Error(TEXTS_ERR.slow);
+    if (navigator.onLine === false) throw new Error('أنت دون اتّصال؛ التعرّف على الصوت يحتاج الشبكة.');
+    voiceP = Promise.resolve(false); throw Object.assign(new Error('تعذّر السمع الدقيق الآن.'), { code: 'voice' });
+  }
+
   // هل وُضع مفتاح المساعد في الخادم؟ (بلا مفتاح تبقى ميزات المساعد مخفيّة، ويعمل الباقي كلّه)
   let readyP = null;
   const aiReady = () => readyP ||= fetch(ASK_FN, { headers: { apikey: KEY } }).then(r => r.json()).then(j => !!j.ready).catch(() => false);
@@ -1013,7 +1027,7 @@
       <p class="muted" style="margin:.5rem 0 0;font-size:var(--t1)">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-mq-mine]')) { localStorage.setItem(AS_KEY, org); location.reload(); } });
-  window.MurtaqaCloud = { texts, rpcOrg: (fn, body = {}) => rpc(fn, { o: org, ...body }), mine: () => readThrough('mine', () => rpc('murtaqa_mine', { o: org })), mineKeep: (d) => idb.set(ckey('mine'), d), uid: () => auth?.user?.id || '', orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
+  window.MurtaqaCloud = { texts, voice, voiceReady, rpcOrg: (fn, body = {}) => rpc(fn, { o: org, ...body }), mine: () => readThrough('mine', () => rpc('murtaqa_mine', { o: org })), mineKeep: (d) => idb.set(ckey('mine'), d), uid: () => auth?.user?.id || '', orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
   addEventListener('DOMContentLoaded', async () => {
     if (!configured) {

@@ -6,7 +6,7 @@ globalThis.Deno = { env: { get: () => 'http://sb' }, serve: () => {} };
 globalThis.fetch = async (u, o = {}) => {
   u = String(u); const R = (b, s = 200) => new Response(typeof b === 'string' ? b : JSON.stringify(b), { status: s });
   if (u.includes('/auth/v1/user')) return /good/.test(o.headers.Authorization) ? R({ id: 'u1', email: 'x@y.z' }) : R({}, 401);
-  if (u.includes('/rest/v1/docs')) return R(role); if (u.includes('/rest/v1/app_owner')) return R([]);
+  if (u.includes('/rest/v1/docs')) return R(role); if (u.includes('/rest/v1/app_owner')) return R([]); if (u.includes('member_links')) return R(globalThis.links || []);
   sent.push(u + (o.body || ''));
   if (u.includes('mcp.dalail')) { const { params: { name, arguments: a } } = JSON.parse(o.body);
     if (name === 'search_titles') return R(rsc({ hits: [{ bookId: 199, book: 'مدارج السالكين - ط دار', author: 'ابن القيم', titleId: 1, pageId: 10, snippet: 'باب <mark>الصدق</mark>' }, { bookId: 252, book: 'ك', author: 'م', titleId: 2, pageId: 11, snippet: 'أحاديث في فضل الصدقة' }] }));
@@ -26,7 +26,9 @@ const post = async (b, t = 'good') => { const r = await handle(new Request('http
 ok((await post({ mode: 'topic', q: 'الصدق' }, 'no')).s === 401, 'بلا دخول: مرفوض');
 role = [{ data: { status: 'suspended' } }]; ok((await post({ mode: 'topic', q: 'الصدق' })).s === 403, 'الموقوف: مرفوض');
 role = []; ok((await post({ mode: 'topic', q: 'الصدق' })).s === 403, 'من لا صلاحية له: مرفوض');
-role = [{ data: { status: 'suspended' } }, { data: {} }]; ok(!sent.length, 'لا يُطلب من المصادر شيء قبل التحقّق');
+ok(!sent.length, 'لا يُطلب من المصادر شيء قبل التحقّق');
+globalThis.links = [{ org: 'main' }]; ok((await post({ mode: 'topic', q: 'لاشيء' })).s === 200, 'المتربّي صاحب الحساب: مقبول'); globalThis.links = [];
+role = [{ data: { status: 'suspended' } }, { data: {} }];
 const r = await post({ mode: 'topic', q: 'كيف نغرس الصدق في الشباب؟' }), b = r.j.sections.find(s => s.k === 'books'), h = r.j.sections.find(s => s.k === 'enc');
 ok(r.s === 200 && b.items.length === 1 && b.items[0].src === 'مدارج السالكين' && b.items[0].at === 'ج ٢، ص ٥', 'الكتاب بمؤلّفه وجزئه وصفحته، و«الصدقة» لا تختلط بـ«الصدق»');
 ok(b.items[0].text.startsWith('قال المؤلّف') && !b.items[0].text.includes('حاشية') && b.items[0].head === 'باب الصدق', 'يبدأ النصّ بعد العنوان بلا حواشٍ');
