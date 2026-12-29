@@ -427,7 +427,7 @@
     $$('[data-cite]', root).forEach(b => b.onclick = () => openHit(ps[+b.dataset.cite]));
     $$('a.qref[data-s]', root).forEach(a => a.onclick = (e) => { e.preventDefault(); ayahModal(+a.dataset.s, +a.dataset.a); });
     $$('a.sref[data-vq]', root).forEach(a => a.onclick = async (e) => {
-      e.preventDefault(); if (await aiOn()) verifyModal(unesc(a.dataset.vq));
+      e.preventDefault(); if (canTexts() || await aiOn()) verifyModal(unesc(a.dataset.vq));
     });
   }
   // المصدر يُذكر في موضعه من الجواب، ولا تُعرض تحته قائمةٌ ولا روابط تُخرج القارئ من التطبيق
@@ -465,17 +465,69 @@
       <li class="now">أبحث في كتب التفسير والحديث والفقه المالكيّ</li>
       <li>أراجع الأدلّة والإحالات، وأميّز المتّفق عليه من المختلف فيه</li>
       <li>أصوغ الجواب وخلاصته</li></ol><small class="muted">يظهر الجواب هنا وهو يُكتب.</small></div></div>`;
+  /* ---------- نصوص أهل العلم بمصادرها (تعمل بلا مفتاح ذكاء) ---------- */
+  const canTexts = () => !AI_SOON && !!window.MurtaqaCloud?.texts;
+  const txCite = (x) => [x.src, x.by, x.at].filter(Boolean).join('، ');
+  const txItem = (x, i, j) => `<article class="tx-i">
+      ${x.head ? `<b class="tx-h">${esc(x.head)}</b>` : ''}
+      <div class="tx-t" data-tx="${i}.${j}">${esc(x.text)}</div>
+      ${x.more ? `<details class="tx-m"><summary>الشرح</summary><p>${esc(x.more)}</p></details>` : ''}
+      <div class="tx-f"><cite>${esc(txCite(x))}</cite>${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}
+        <span class="tx-b">${x.page ? `<button type="button" class="btn-link" data-txp="${i}.${j}">اقرأ الصفحة</button>` : ''}<button type="button" class="btn-link" data-txc="${i}.${j}">نسخ</button></span></div>
+    </article>`;
+  function textsHtml(secs, none) {
+    if (!secs.length) return `<div class="card"><div class="empty"><b>لم أجد نصًّا قريبًا</b>${esc(none)}</div></div>`;
+    return `<div class="card tx"><nav class="tx-n" ${secs.length < 2 ? 'hidden' : ''} aria-label="أقسام النتائج">${secs.map((s, i) => `<button type="button" class="btn-2 btn-s" data-txs="${i}">${esc(s.t)}</button>`).join('')}</nav>
+      ${secs.map((s, i) => `<section data-txsec="${i}"><h3>${esc(s.t)}</h3>${s.note ? `<p class="muted tx-note">${esc(s.note)}</p>` : ''}${s.items.map((x, j) => txItem(x, i, j)).join('')}</section>`).join('')}
+      <footer class="ai-foot">${icon('info')} نصوصٌ منقولة كما هي، اختارها البحث الآليّ لقربها من كلماتك؛ فاقرأها في سياقها قبل أن تعتمدها. الكتب من مكتبة «دلائل»، والأحاديث المشروحة من موسوعة الأحاديث HadeethEnc.com.</footer></div>`;
+  }
+  async function readPage(x, b, p) {
+    modal({ title: x.src, wide: true, body: `<div id="txp">${waitTx('أفتح الصفحة…')}</div>`, onOpen: async (body) => {
+      const box = $('#txp', body);
+      const load = async (p) => {
+        box.innerHTML = waitTx('أفتح الصفحة…');
+        try { const { page: g } = await window.MurtaqaCloud.texts({ mode: 'page', b, p }); if (!box.isConnected) return;
+          box.innerHTML = `<div class="tx-pg">${String(g.text).split(/\n+/).filter(l => l.trim()).map(l => `<p>${esc(l)}</p>`).join('')}</div>
+            <div class="tx-f"><cite>${esc(txCite(g))}</cite>${g.next ? '<span class="tx-b"><button type="button" class="btn-2 btn-s" data-nx>الصفحة التالية</button></span>' : ''}</div>`;
+          $('[data-nx]', box)?.addEventListener('click', () => load(g.next)); box.closest('dialog,.modal')?.scrollTo?.(0, 0);
+        } catch (err) { if (box.isConnected) box.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+      };
+      load(p);
+    } });
+  }
+  function wireTexts(root, secs) {
+    const at = (k) => { const [i, j] = k.split('.'); return secs[i].items[j]; };
+    $$('[data-tx]', root).forEach(d => { if (d.scrollHeight > d.clientHeight + 4) {
+      d.insertAdjacentHTML('afterend', '<button type="button" class="btn-link tx-more">بقيّة النصّ</button>');
+      d.nextElementSibling.onclick = (e) => { d.classList.add('open'); e.target.remove(); }; } else d.classList.add('open'); });
+    $$('[data-txs]', root).forEach(b => b.onclick = () => $(`[data-txsec="${b.dataset.txs}"]`, root).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    $$('[data-txp]', root).forEach(b => b.onclick = () => { const x = at(b.dataset.txp); readPage(x, x.page[0], x.page[1]); });
+    $$('[data-txc]', root).forEach(b => b.onclick = async () => { const x = at(b.dataset.txc);
+      try { await navigator.clipboard.writeText(`«${x.text}»\n${txCite(x)}${x.tag ? ` (${x.tag})` : ''}`); toast('نُسخ النصّ بمصدره'); } catch { toast('تعذّر النسخ', 'err'); } });
+  }
+  const waitTx = (msg) => `<div class="card lib-wait"><span class="spin"></span><div><b>${esc(msg)}</b><small class="muted">بضع ثوانٍ.</small></div></div>`;
+  async function showTexts(box, payload, wait, none) {
+    box.innerHTML = waitTx(wait);
+    try { const { sections = [] } = await window.MurtaqaCloud.texts(payload); if (!box.isConnected) return null;
+      box.innerHTML = textsHtml(sections, none); wireTexts(box, sections); return sections; }
+    catch (err) { if (box.isConnected) box.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; return null; }
+  }
+  const NO_V = 'لا يعني ذلك أنّه لا يصحّ، وإنّما لم يقع عليه البحث. جرّب جزءًا أقصر من النصّ بلفظه، أو اسأل من تثق بعلمه.';
+  const NO_T = 'جرّب كلمةً أو كلمتين في الموضوع نفسه، مثل: الفتور، برّ الوالدين.';
+
   // التحقّق من نصٍّ داخل التطبيق
   function verifyModal(q) {
     modal({ title: 'تحقّق من نصّ', wide: true, body: `<blockquote class="pq">${esc(q)}</blockquote><div id="vq-out">${waitHtml('أبحث عن النصّ في كتب الحديث والتراث…')}</div>`,
       onOpen: async (body) => {
         const out = $('#vq-out', body);
+        if (!(await aiOn()) && canTexts()) return void showTexts(out, { mode: 'verify', q }, 'أبحث عن النصّ في كتب الحديث…', NO_V);
         try { const r = await askAI('verify', { q }, [], { web: true, onText: liveAnswer(out) }); if (!out.isConnected) return; out.innerHTML = answerCard(r, { mode: 'verify' }); wireAnswer(out, r); }
         catch (err) { if (out.isConnected) out.innerHTML = `<div class="msg ${err.code === 'off' || err.code === 'no_key' ? 'info' : 'err'}">${esc(err.message)}</div>`; }
       } });
   }
   // بيان الآية داخل التطبيق
   async function ayahExplain(box, s, a) {
+    if (!(await aiOn()) && canTexts()) return void await showTexts(box, { mode: 'tafsir', s, a }, 'أجمع كلام المفسّرين في الآية…', 'تصفّح الآية في كتبها من القائمة أدناه.');
     box.innerHTML = waitHtml('أجمع بيان الآية من كتب التفسير…');
     try {
       const r = await askAI('tafsir', { ayah: `سورة ${surahName(s)} (${s})، الآية ${a} بعدّ مصحف المدينة: {{ق:${s}:${a}}}`, s, a }, [], { web: true, onText: liveAnswer(box) });
@@ -494,7 +546,8 @@
   function wireAyah(b, s, a) {
     const btn = $('[data-ayx]', b);
     if (AI_SOON) { soonBlock(btn.parentElement); $('.ayt-more', b).open = true; }
-    else aiWeb().then(ok => { if (!ok && btn.isConnected) { btn.parentElement.hidden = true; $('.ayt-more', b).open = true; } });
+    else aiWeb().then(ok => { if (!ok && !canTexts() && btn.isConnected) { btn.parentElement.hidden = true; $('.ayt-more', b).open = true; } });
+    if (canTexts()) aiOn().then(on => { if (!on && btn.isConnected) $('.ayt-ai small', b).textContent = 'نصوص المفسّرين في الآية بمصادرها، والمالكيّة أوّلًا، هنا في التطبيق.'; });
     btn.onclick = async () => { btn.disabled = true; await ayahExplain($('[data-ayout]', b), s, a); btn.disabled = false; };
   }
   const ayahModal = (s, a) => modal({ title: `﴿${surahName(s)}: ${a}﴾`, wide: true, body: ayahBody(s, a), onOpen: (b) => wireAyah(b, s, a) });
@@ -508,7 +561,7 @@
     const mods = MODS();
     if (!curMod || !mods.includes(curMod)) curMod = mods[0] || 'manhal';
     view.innerHTML = `<div class="phead"><div><h1>المكتبة والتحضير</h1>
-        <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها، ${AI_SOON ? '' : 'ومساعدٌ ذكيّ يجيب ويكتب ويتحقّق من النصوص، '}وبيانٌ لكلّ آية من كتب التفسير</div></div>
+        <div class="sub">مقرّرات المشاريع على خططها، وبطاقة تحضيرٍ واحدة المنهج، وبحثٌ في المكتبة كلّها، ${AI_SOON ? '' : 'ومساعدٌ ذكيّ يأتيك بنصوص أهل العلم ويتحقّق من الأحاديث، '}وبيانٌ لكلّ آية من كتب التفسير</div></div>
         <div class="sp">
           ${st().suspended ? '' : `<button id="lib-newprep">${icon('plus')} بطاقة تحضير</button>`}</div></div>
       <div class="lib-tabs" role="tablist">${TABS.map(t => `<button role="tab" data-lt="${t.k}" class="${t.k === libTab ? 'on' : ''}${AI_SOON && t.k === 'ask' ? ' soon' : ''}" aria-selected="${t.k === libTab}">${t.t}${AI_SOON && t.k === 'ask' ? ' ' + soonTag : ''}</button>`).join('')}</div>
@@ -740,6 +793,7 @@
       return;
     }
     const web = await aiWeb(), on = await aiOn();
+    if (!on && canTexts()) return textsPane(pane);
     const m = AI_MODES.find(x => x.k === askMode) || AI_MODES[0];
     pane.innerHTML = `<div class="card lib-ask">
         <div class="ai-hd"><span class="ai-orb">${icon('spark')}</span><div><h3>المساعد الذكيّ</h3>
@@ -804,6 +858,42 @@
     if (askRun) { askRun = false; f.requestSubmit ? f.requestSubmit() : f.onsubmit(new Event('submit')); }
   }
 
+  /* --- بلا مفتاح ذكاء: يبحث المساعد في كتب أهل العلم ودروسهم ويعرض نصوصها --- */
+  const TX_MODES = [{ k: 'topic', t: 'ابحث في موضوع', ph: 'مثال: علاج الفتور، برّ الوالدين، صلاة المسافر', b: 'ابحث', w: 'أبحث في كتب أهل العلم ودروسهم…', h: 'اكتب الموضوع بكلمات قليلة.' },
+    { k: 'verify', t: 'تحقّق من حديث', ph: 'اكتب نصّ الحديث أو جزءًا منه بلفظه', b: 'تحقّق', w: 'أبحث عن النصّ في كتب الحديث…', h: 'أصحّ النتائج ما كُتب بلفظه.' }];
+  let txMode = 'topic', lastTx = null;
+  function textsPane(pane) {
+    if (askMode === 'verify') { txMode = 'verify'; askMode = 'ask'; }
+    const m = TX_MODES.find(x => x.k === txMode);
+    pane.innerHTML = `<div class="card lib-ask">
+        <div class="ai-hd"><span class="ai-orb">${icon('spark')}</span><div><h3>المساعد الذكيّ</h3>
+          <small class="muted">يجمع لك نصوص أهل العلم في الموضوع بمصادرها: كتب التزكية والأدب، وفقه المالكيّة، ودروس الشيخ أحمد السيد، والأحاديث الثابتة وشرحها.</small></div></div>
+        <div class="ai-modes" role="tablist" aria-label="نوع الطلب">${TX_MODES.map(x => `<button type="button" role="tab" data-am="${x.k}" class="${x.k === m.k ? 'on' : ''}" aria-selected="${x.k === m.k}">${esc(x.t)}</button>`).join('')}</div>
+        <form id="laf"><label for="la-q" class="sr-only">${esc(m.t)}</label>
+          <textarea id="la-q" name="q" rows="2" required maxlength="400" placeholder="${esc(m.ph)}">${esc(askQ)}</textarea>
+          <div class="lib-ask-f"><button id="la-go">${icon('spark')} ${m.b}</button>
+            <small class="muted">${esc(m.h)} لا تكتب اسم متربٍّ ولا حالةً شخصية. وبيان الآيات في تبويب «آيات القرآن».</small></div></form>
+      </div><div id="lar"></div>`;
+    const out = $('#lar', pane), f = $('#laf', pane);
+    const lib = (q) => { const ps = search(corpusNow || [], q, { mode: 'rel', forms: true }).slice(0, 4); if (!ps.length) return;
+      out.insertAdjacentHTML('beforeend', `<div class="card tx-lib"><header><h3>في مكتبة المنظومة</h3></header>${ps.map((h, i) => `<article class="hit"><button class="btn-link" data-cite="${i}"><b>${esc(h.title || '—')}</b></button>
+        <small class="muted">${esc(h.field)} · ${esc(h.where)}</small><p>${h.snip}</p></article>`).join('')}</div>`); bindCites(out, ps); };
+    let corpusNow = null;
+    const paint = (q) => { out.innerHTML = textsHtml(lastTx.secs, txMode === 'verify' ? NO_V : NO_T); wireTexts(out, lastTx.secs); if (txMode === 'topic') lib(q); };
+    $$('[data-am]', pane).forEach(b => b.onclick = () => { askQ = $('#la-q', pane).value; txMode = b.dataset.am; textsPane(pane); });
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const q = $('#la-q', pane).value.trim(); if (q.length < 3) return;
+      askQ = q; const btn = $('#la-go', pane); btn.disabled = true;
+      const secs = await showTexts(out, { mode: txMode, q }, m.w, txMode === 'verify' ? NO_V : NO_T);
+      corpusNow = await corpus();
+      if (secs && out.isConnected) lastTx = { key: txMode + '|' + q, secs };
+      if (txMode === 'topic' && out.isConnected) lib(q);
+      btn.disabled = false;
+    };
+    if (lastTx && lastTx.key === txMode + '|' + askQ) corpus().then(c => { corpusNow = c; if (out.isConnected && !out.innerHTML) paint(askQ); });
+    if (askRun) { askRun = false; f.requestSubmit(); }
+  }
+
   /* ---------- بطاقة التحضير ---------- */
   const EV_K = [['q', 'آية'], ['h', 'حديث'], ['a', 'أثر أو قول']];
   const surahSel = (cur) => `<option value="">السورة</option>` + (QN()?.names || []).map((n, i) => `<option value="${i + 1}" ${+cur === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('');
@@ -832,7 +922,7 @@
         $('[data-ayt]', links).onclick = () => ayahModal(sv, av);
       } else if (k.value !== 'q' && t.value.trim().length > 6) {
         links.innerHTML = `<button type="button" class="btn-link" data-vfy>تحقّق من النصّ</button>`;
-        $('[data-vfy]', links).onclick = async () => (await aiOn()) ? verifyModal(t.value.trim()) : toast(AI_SOON ? 'التحقّق الآليّ من النصوص قادمٌ قريبًا.' : 'المساعد الذكيّ غير مفعَّل في هذه النسخة بعد.', 'err');
+        $('[data-vfy]', links).onclick = async () => (canTexts() || await aiOn()) ? verifyModal(t.value.trim()) : toast(AI_SOON ? 'التحقّق الآليّ من النصوص قادمٌ قريبًا.' : 'المساعد الذكيّ غير مفعَّل في هذه النسخة بعد.', 'err');
       }
       else links.innerHTML = '';
     };

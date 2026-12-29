@@ -287,10 +287,10 @@ Deno.serve(async (req) => {
     const me = await whoIs(req);
     if (!me?.id) return json({ error: 'auth' }, 401);
     const [acc, own] = await Promise.all([
-      rest(`docs?org=eq.main&path=eq.${encodeURIComponent('access/' + me.id)}&select=data`),
+      rest(`docs?path=eq.${encodeURIComponent('access/' + me.id)}&select=data`),
       rest(`app_owner?uid=eq.${me.id}&select=uid`)
     ]);
-    const member = own?.length || (acc?.length && acc[0].data?.status !== 'suspended');
+    const member = own?.length || acc?.some((x: { data?: { status?: string } }) => x.data?.status !== 'suspended');
     if (!member) return json({ error: 'member' }, 403);
     if (!ready()) return json({ error: 'no_key' }, 503);
 

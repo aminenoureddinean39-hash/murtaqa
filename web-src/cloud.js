@@ -980,6 +980,16 @@
     return { text: j.text, sources: Array.isArray(j.sources) ? j.sources : [], web: j.web, left: j.left };
   }
 
+  // نصوص أهل العلم بمصادرها (مجّانيّة، بلا مفتاح): {mode:'topic'|'verify', q} أو {mode:'tafsir', s, a} أو {mode:'page', b, p}
+  const TEXTS_ERR = { slow: 'أسئلةٌ كثيرة في وقتٍ قصير؛ أعد بعد دقيقة.', member: 'هذا البحث لأصحاب الصلاحيات في المنظومة.', busy: 'تعذّر الوصول إلى الكتاب الآن؛ أعد بعد قليل.' };
+  async function texts(payload) {
+    if (navigator.onLine === false) throw Object.assign(new Error('أنت دون اتّصال؛ البحث في كتب أهل العلم يحتاج الشبكة.'), { code: 'offline' });
+    const r = await fetch(URL0 + '/functions/v1/murtaqa-texts', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r?.ok) throw Object.assign(new Error(TEXTS_ERR[j.error] || 'تعذّر البحث في كتب أهل العلم الآن؛ أعد المحاولة بعد قليل.'), { code: j.error || 'net' });
+    return j;
+  }
+
   // هل وُضع مفتاح المساعد في الخادم؟ (بلا مفتاح تبقى ميزات المساعد مخفيّة، ويعمل الباقي كلّه)
   let readyP = null;
   const aiReady = () => readyP ||= fetch(ASK_FN, { headers: { apikey: KEY } }).then(r => r.json()).then(j => !!j.ready).catch(() => false);
@@ -1003,7 +1013,7 @@
       <p class="muted" style="margin:.5rem 0 0;font-size:var(--t1)">الحدّ اليوميّ: ${n(u.cap)} طلبات لكلّ مستخدم. الأرقام تقديرٌ بالأسعار المعلنة لكلّ طلب، والفاتورة الدقيقة في حساب الفوترة عند مزوّد الخدمة.</p></div>`;
   }
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-mq-mine]')) { localStorage.setItem(AS_KEY, org); location.reload(); } });
-  window.MurtaqaCloud = { rpcOrg: (fn, body = {}) => rpc(fn, { o: org, ...body }), mine: () => readThrough('mine', () => rpc('murtaqa_mine', { o: org })), mineKeep: (d) => idb.set(ckey('mine'), d), uid: () => auth?.user?.id || '', orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
+  window.MurtaqaCloud = { texts, rpcOrg: (fn, body = {}) => rpc(fn, { o: org, ...body }), mine: () => readThrough('mine', () => rpc('murtaqa_mine', { o: org })), mineKeep: (d) => idb.set(ckey('mine'), d), uid: () => auth?.user?.id || '', orgKey: () => curOrg()?.id || '', seatLink, seatInvite, decorate, installHelp, signOut, configured, pushCard, push, ask, aiReady, aiUseCard, moreLine, orgNow, accountSheet, adminLog: () => rpc('murtaqa_log', { o: org, n: 200 }), orgId: () => org };
 
   addEventListener('DOMContentLoaded', async () => {
     if (!configured) {

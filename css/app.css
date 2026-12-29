@@ -1919,3 +1919,24 @@ details.club-sec>.grid{padding:.7rem}
 .skip-l{list-style:none;margin:0;padding:0}.skip-l li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.55rem 0;border-top:1px solid var(--line-2)}.skip-l li:first-child{border-top:0}
 .skip-l .btn-link{white-space:nowrap;flex:none}
 .due-m{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .9rem}
+
+/* نصوص أهل العلم بمصادرها */
+.tx section{scroll-margin-top:5rem}
+.tx section+section{margin-top:1.6rem}
+.tx h3{font-family:var(--display);font-size:var(--t4);color:var(--brand);margin:0 0 .2rem}
+.tx-n{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
+.tx-n[hidden]{display:none}
+.tx-note{margin:0 0 .3rem;font-size:var(--t1)}
+.tx-i{padding:.9rem 0;border-bottom:1px solid var(--line)}
+.tx-i:last-child{border-bottom:0}
+.tx-h{display:block;margin-bottom:.25rem}
+.tx-t{line-height:2;font-size:var(--t3);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.tx-t.open{display:block;overflow:visible}
+.tx-m summary{cursor:pointer;color:var(--brand);padding:.5rem 0}
+.tx-m p{margin:0;line-height:1.95}
+.tx-f{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .7rem;margin-top:.4rem}
+.tx-f cite{font-style:normal;font-size:var(--t1);color:var(--ink-2)}
+.tx-b{display:flex;gap:.9rem;margin-inline-start:auto}
+.tx-b .btn-link,.tx-more{min-height:40px}
+.tx-pg p{margin:.5rem 0;line-height:2.05;font-size:var(--t3)}
+

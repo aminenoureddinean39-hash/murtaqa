@@ -1,0 +1,60 @@
+// اختبار «المساعد الذكيّ» بلا مفتاح: نصوص أهل العلم بمصادرها داخل التطبيق، بلا روابط تُخرج القارئ
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..'), OUT = path.join(__dirname, 'out');
+const srv = http.createServer((q, r) => {
+  const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(ROOT, u === '/' ? 'index.html' : u);
+  try { const b = fs.readFileSync(f); r.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.woff2') ? 'font/woff2' : 'text/html; charset=utf-8' }); r.end(b); }
+  catch { r.writeHead(404); r.end(); }
+}).listen(8838);
+const MOCK = `(() => {
+  const store = {}; const snap = (p) => ({ exists: !!store[p], id: p.split('/').pop(), data: () => JSON.parse(JSON.stringify(store[p] || {})) });
+  const db = { doc: (p) => ({ get: async () => snap(p), set: async (v) => { store[p] = JSON.parse(JSON.stringify(v)); }, update: async (v) => { store[p] = { ...(store[p] || {}), ...v }; }, delete: async () => { delete store[p]; } }),
+    collection: (c) => ({ get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(c + '/') && k.split('/').length === 2).map(snap) }) }) };
+  const user = { me: async () => ({ name: 'المدير' }), isOwner: async () => true, id: async () => 'owner' };
+  const long = 'وهي منزلة القوم الأعظم الذي منه تنشأ جميع منازل السالكين، والطريق الأقوم الذي من لم يسر عليه فهو من المنقطعين الهالكين. '.repeat(7);
+  window.__tx = [];
+  const S = { topic: [{ k: 'books', t: 'من كتب أهل العلم', items: [{ head: 'منزلة الصدق', text: long, src: 'مدارج السالكين', by: 'ابن القيم', at: 'ج ٢، ص ٦٢٧', page: [199, 1358] }, { text: 'نصّ <img src=x onerror="window.__xss=1"> قصير', src: 'المدخل', by: 'ابن الحاج', at: 'ج ٣، ص ٦٠', page: [11406, 700] }] },
+      { k: 'sheikh', t: 'من دروس الشيخ أحمد السيد', note: 'نصّ مفرَّغ من المحاضرات، ففيه لغة المشافهة.', items: [{ text: 'وكما يكون بالجوارح. طيب، من يأتي بدليل على الصدق الذي باللسان؟', src: 'محاضرة «الصدق مع الله»', at: 'الدقيقة ١٥:٤٥' }] },
+      { k: 'enc', t: 'أحاديث ثابتة في الموضوع', items: [{ text: '«عليكم بالصدق، فإنّ الصدق يهدي إلى البرّ»', src: 'متفق عليه', tag: 'صحيح', more: 'شرح الحديث.' }] }],
+    verify: [{ k: 'takhrij', t: 'كلام أهل العلم في تخريجه', note: 'الحكم منقول من كلامهم.', items: [{ text: 'حديث «اطلبوا العلم ولو بالصين»: أسانيده ضعيفة.', src: 'تخريج أحاديث الإحياء', by: 'العراقي', at: 'ص ١٦', page: [1, 1] }] }],
+    tafsir: [{ k: 'tafsir', t: 'من كتب التفسير', items: [{ text: long, src: 'تفسير القرطبي', by: 'القرطبي', at: 'ج ١، ص ٣٧١', tag: 'مالكيّ', page: [2, 2] }] }] };
+  window.MurtaqaCloud = { ask: async () => { window.__asked = 1; }, aiReady: async () => false, texts: async (p) => { window.__tx.push(p); await new Promise(r => setTimeout(r, 60));
+    if (p.q === 'خطأ') throw new Error('تعذّر البحث الآن.'); if (p.q === 'لا شيء') return { sections: [] };
+    if (p.mode === 'page') return { page: { text: 'سطر أوّل من الصفحة ' + p.p + '\\n' + long, src: 'مدارج السالكين', by: 'ابن القيم', at: 'ج ٢، ص ' + p.p, next: p.p + 1 } };
+    return { sections: S[p.mode] }; } };
+  window.claude = { use: async (n) => n === 'db' ? db : n === 'user' ? user : null };
+})();`;
+(async () => {
+  const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.route(/^https:/, r => r.fulfill({ body: '' })); await ctx.addInitScript(MOCK);
+  const pg = await ctx.newPage(), errors = [], fails = [];
+  pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && errors.push(m.text()));
+  const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
+  const T = (s) => pg.locator(s).innerText(), shot = (n) => pg.screenshot({ path: `${OUT}/${n}.png`, fullPage: true });
+  const ask = async (q) => { await pg.fill('#la-q', q); await pg.click('#la-go'); await pg.waitForFunction(() => !document.querySelector('#la-go').disabled); };
+  await pg.goto('http://localhost:8838/'); await pg.waitForSelector('#app:not(.hidden)');
+  await pg.evaluate(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#la-q');
+  ok(!/غير مفعَّل/.test(await T('.lib-ask')), 'لا عبارة «غير مفعَّل»');
+  await ask('الصدق'); let t = await T('#lar');
+  ok(/مدارج السالكين، ابن القيم، ج ٢، ص ٦٢٧/.test(t) && /الصدق مع الله»، الدقيقة ١٥:٤٥/.test(t) && /صحيح/.test(t), 'النصوص بمصادرها: كتاب ودرس وحديث');
+  ok(/دلائل/.test(t) && /HadeethEnc/.test(t), 'ذكر المصدرين كما تشترط شروطهما');
+  ok(await pg.locator('#lar a[href^="http"]').count() === 0, 'لا روابط إلى الخارج');
+  ok(!(await pg.evaluate(() => window.__xss)), 'النصّ مهرَّب');
+  ok(await pg.locator('.tx-more').count() === 1, '«بقيّة النصّ» للطويل وحده'); await shot('texts-topic');
+  await pg.click('.tx-more'); ok(await pg.locator('.tx-t').first().evaluate(e => e.scrollHeight <= e.clientHeight + 4), 'يُفتح النصّ كاملًا');
+  await pg.locator('[data-txc]').first().click(); ok(/مدارج السالكين، ابن القيم، ج ٢، ص ٦٢٧$/.test(await pg.evaluate(() => navigator.clipboard.readText())), 'النسخ مع المصدر');
+  await pg.locator('[data-txp]').first().click(); await pg.waitForSelector('.tx-pg'); ok(/الصفحة 1358/.test(await T('.tx-pg')), 'قراءة الصفحة داخل التطبيق'); await pg.waitForTimeout(500); await pg.screenshot({ path: OUT + '/texts-page.png' });
+  await pg.click('[data-nx]'); await pg.waitForFunction(() => /الصفحة 1359/.test(document.querySelector('.tx-pg')?.innerText || '')); ok(true, 'الصفحة التالية');
+  await pg.evaluate(() => Murtaqa.go('dash')); await pg.waitForTimeout(300); await pg.keyboard.press('Escape'); await pg.evaluate(() => Murtaqa.go('library', 'ask')); await pg.waitForSelector('#lar .tx');
+  ok(true, 'تبقى النتائج عند العودة');
+  await ask('لا شيء'); ok(/لم أجد نصًّا قريبًا/.test(await T('#lar')), 'عند الخلوّ: إرشاد');
+  await ask('خطأ'); ok(/تعذّر البحث/.test(await T('#lar')) , 'عند الخطأ: رسالة، والزرّ يعود');
+  await pg.click('[data-am=verify]'); await ask('اطلبوا العلم ولو بالصين'); ok(/أسانيده ضعيفة/.test(await T('#lar')) && (await pg.evaluate(() => window.__tx.at(-1).mode)) === 'verify', 'التحقّق من حديث'); await shot('texts-verify');
+  await pg.evaluate(() => Murtaqa.lib.ayahModal(2, 45)); await pg.waitForSelector('[data-ayx]'); await pg.waitForTimeout(200); await pg.click('[data-ayx]'); await pg.waitForSelector('[data-ayout] .tx');
+  ok(/تفسير القرطبي/.test(await T('[data-ayout]')), 'بيان الآية من التفاسير'); await pg.waitForTimeout(400); await pg.screenshot({ path: OUT + '/texts-ayah.png' });
+  ok(!(await pg.evaluate(() => window.__asked)), 'لا يُطلب المساعد بلا مفتاح');
+  ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تمرير أفقيّ');
+  ok(!errors.length, 'لا أخطاء ' + errors.slice(0, 3).join(' | '));
+  console.log(fails.length ? fails.length + ' FAIL' : 'ALL OK'); await br.close(); srv.close(); process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.log('FAIL', e.message); process.exit(1); });
