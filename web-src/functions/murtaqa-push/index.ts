@@ -4,7 +4,7 @@
 // - POST {type:'request'} : من قاعدة البيانات وحدها (بمفتاح سرّيّ داخلي) عند طلب انضمام جديد
 // - POST {type:'remind'}  : من جدولة القاعدة كلّ صباح: يُذكَّر مربّي الفوج بحصّة اليوم إن لم تُسجَّل
 //   ومعلّم الحلقة بتسميع اليوم إن لم تُسجَّل جلسته
-// - POST {type:'access'|'task'|'visit'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
+// - POST {type:'access'|'task'|'visit'|'alert'} : من قاعدة البيانات عند إسناد صلاحية أو مهمّة لشخص (يُشعَر هو وحده)
 import webpush from 'npm:web-push@3.6.7';
 
 const BASE = Deno.env.get('SUPABASE_URL')!;
@@ -128,6 +128,14 @@ async function assigned(body: { type: string; path?: string; org?: string; op?: 
       url: SITE + '?v=visits', tag: 'visit-' + path.split('/')[1]
     });
   }
+  // «نبّه»: إلى المستلم حين تصله، وإلى المرسِل حين تُعالَج. والنصّ لا يُكتب في الإشعار: قد يظهر على شاشة مقفلة أمام غيره
+  if (body.type === 'alert') {
+    const back = body.op === 'UPDATE', who = String((back ? doc.by_id : doc.to_id) || '');
+    if (!/^alerts\//.test(path) || !UUID.test(who)) return { sent: 0, devices: 0 };
+    return sendTo([who], { title: back ? 'عولجت ملاحظتك' : 'ملاحظة وصلتك',
+      body: back ? `سجّل ${String(doc.to_name || 'صاحبها').slice(0, 60)} معالجتها. افتح التطبيق لترى ردّه.` : `من ${String(doc.by_name || 'مسؤولك').slice(0, 60)}. افتح التطبيق لتقرأها.`,
+      url: SITE + '?v=alerts', tag: 'alert-' + path.split('/')[1] + (back ? '-d' : '') });
+  }
   // مهمّة
   const to = String(doc.assignee_id || '');
   if (!/^tasks\//.test(path) || !UUID.test(to) || to === body.actor) return { sent: 0, devices: 0 };
@@ -214,7 +222,7 @@ Deno.serve(async (req) => {
       const want = await priv('hook');
       if (!want || hook !== want) return json({ error: 'forbidden' }, 403);
       if (body.type === 'remind') return json(await remind());
-      if (body.type === 'access' || body.type === 'task' || body.type === 'visit') return json(await assigned(body));
+      if (body.type === 'access' || body.type === 'task' || body.type === 'visit' || body.type === 'alert') return json(await assigned(body));
       // طلب منظومة جديدة: إلى مالك المنصّة
       if (body.type === 'org_request') {
         const o = (await rest(`orgs?id=eq.${orgOf(body)}&select=req_name`))?.[0];

@@ -20,11 +20,11 @@ create function net.http_post(url text, body jsonb default null, params jsonb de
 Q
 sed -i '/create extension/d' "$R"/web-src/supabase.sql
 if [ "$1" = member ]; then
-  run "cd $R && psql -h $T -p 5499 -v ON_ERROR_STOP=1 -q -f pre.sql -f web-src/supabase.sql -f web-src/orgs.sql -f web-src/seats.sql -f web-src/seat_email.sql -f web-src/private.sql -f web-src/rules.sql -f web-src/member.sql" >/dev/null 2>&1 || exit 1
+  run "cd $R && psql -h $T -p 5499 -v ON_ERROR_STOP=1 -q -f pre.sql -f web-src/supabase.sql -f web-src/orgs.sql -f web-src/seats.sql -f web-src/seat_email.sql -f web-src/private.sql -f web-src/rules.sql -f web-src/member.sql -f web-src/alerts.sql" >/dev/null 2>&1 || exit 1
   chmod 755 "$T"; PGHOST="$T" PGPORT=5499 PGDATABASE=postgres node tests/member_test.js; exit $?
 fi
 if [ "$1" = sync ]; then
-  run "cd $R && psql -h $T -p 5499 -v ON_ERROR_STOP=1 -q -f pre.sql -f web-src/supabase.sql -f web-src/orgs.sql -f web-src/seats.sql -f web-src/seat_email.sql -f web-src/private.sql -f web-src/rules.sql -f web-src/member.sql -f tests/sync/setup.sql" >/dev/null 2>&1 || exit 1
+  run "cd $R && psql -h $T -p 5499 -v ON_ERROR_STOP=1 -q -f pre.sql -f web-src/supabase.sql -f web-src/orgs.sql -f web-src/seats.sql -f web-src/seat_email.sql -f web-src/private.sql -f web-src/rules.sql -f web-src/member.sql -f web-src/alerts.sql -f tests/sync/setup.sql" >/dev/null 2>&1 || exit 1
   chmod 755 "$T"; PGHOST="$T" PGPORT=5499 PGDATABASE=postgres node tests/sync/sync_test.js; exit $?
 fi
-cd "$R" && run "cd $R && psql -h $T -p 5499 -v ON_ERROR_STOP=1 -q -f pre.sql -f web-src/supabase.sql -f web-src/orgs.sql -f web-src/seats.sql -f web-src/seat_email.sql -f tests/private_test.sql -f web-src/rules.sql -f web-src/rules.sql -f tests/rules_test.sql -f web-src/member.sql -f web-src/member.sql -f tests/member_test.sql" 2>&1 | grep -v "does not exist, skipping\|already exists\|^ *$" | sed 's/^psql:[^ ]* NOTICE:  //'
+cd "$R" && run "cd $R && psql -h $T -p 5499 -v ON_ERROR_STOP=1 -q -f pre.sql -f web-src/supabase.sql -f web-src/orgs.sql -f web-src/seats.sql -f web-src/seat_email.sql -f tests/private_test.sql -f web-src/rules.sql -f web-src/rules.sql -f tests/rules_test.sql -f web-src/member.sql -f web-src/member.sql -f tests/member_test.sql -f web-src/alerts.sql -f web-src/alerts.sql -f tests/alerts_test.sql" 2>&1 | grep -v "does not exist, skipping\|already exists\|^ *$" | sed 's/^psql:[^ ]* NOTICE:  //'

@@ -1367,6 +1367,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     if (d.startsWith('00')) d = d.slice(2); else if (/^0\d{9}$/.test(d)) d = '213' + d.slice(1);
     return d.length >= 9 ? d : null;
   };
+  M.waNum = waNum;
   const gWords = (d) => d.group.gender === 'إناث'
     ? { child: 'ابنتكم', att: 'حضرت', abs: 'غابت', her: 'حضرتها', bless: 'بارك الله فيها', will: 'تحضرها' }
     : { child: 'ابنكم', att: 'حضر', abs: 'غاب', her: 'حضرها', bless: 'بارك الله فيه', will: 'يحضرها' };
@@ -2995,6 +2996,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         toast('سُجِّلت المتابعة'); M.render();
       } }]
     });
+    M.hooks.nudgeFoot?.({ group: m.group_id, t: m.full_name });
   }
 
   /* ===================== الحصص ===================== */

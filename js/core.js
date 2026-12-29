@@ -2999,6 +2999,7 @@ const Murtaqa = (() => {
   const NAV = [
     { k: 'hub', t: 'الرئيسية', i: 'home' }, { k: 'inbox', t: 'مهامّي', i: 'bell' },
     { k: 'dashboard', t: 'اللوحة', i: 'grid' }, { k: 'tasks', t: 'متابعة المتربّين', i: 'check' },
+    { k: 'alerts', t: 'الملاحظات والتنبيهات', i: 'send' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'zad', t: 'حلقتي', i: 'mushaf', only: () => !state.admin && has('circle_teacher') },
     { k: 'members', t: 'المتربّون', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
@@ -3189,7 +3190,10 @@ const Murtaqa = (() => {
     return render();
   }
 
-  function allowedViews() {
+  // «نبّه» يحتاج إلى حسابات وقاعدة تحمي الرسائل، فهو في الموقع وحده
+  const alertsOn = () => !!(window.MurtaqaCloud || window.MQ_ALERTS) && !!state.myId && !onlyRaheel();
+  function allowedViews() { const v = viewsOf(); if (alertsOn()) v.push('alerts'); return v; }
+  function viewsOf() {
     if (onlyRaheel()) return ['hub', 'visits', 'visit', 'about', 'ops'];
     const OFF = ['office', 'meetings', 'meeting', 'activities', 'activity', 'creports', 'creport', 'ceval', 'guide'];
     const tg = MEDIA && (state.admin || ['followup', 'club_manager', 'media'].some(has));
@@ -3452,7 +3456,7 @@ const Murtaqa = (() => {
     club_monthly: 'clubs', ready: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', rowdoc: 'hub', lesson: 'library', prep: 'library' };
   function sectionOf(k) {
     const key = PARENT[k] || k; let sec = 'مُرتقى';
-    for (const n of NAV) { if (n.sec) sec = n.sec; if (n.k === key) return ['hub', 'dashboard', 'tasks'].includes(key) ? 'مُرتقى' : sec; }
+    for (const n of NAV) { if (n.sec) sec = n.sec; if (n.k === key) return ['hub', 'dashboard', 'tasks', 'alerts'].includes(key) ? 'مُرتقى' : sec; }
     return 'مُرتقى';
   }
   // خانة بلا اسم: يُربط بها عنوانها الظاهر، فيقرؤه قارئ الشاشة وتُفتح بلمس العنوان
@@ -3485,6 +3489,7 @@ const Murtaqa = (() => {
       $('.phead', view).insertAdjacentHTML('afterend', `<details class="pg-help"><summary>ما هذه الصفحة؟</summary><p>${esc(help)}${allowedViews().includes('roles') ? ' <button class="btn-link" data-go="roles">الأدوار والمسارات</button>' : ''}</p></details>`);
       const b = $('.pg-help [data-go]', view); if (b) b.onclick = () => go('roles');
     }
+    hooks.nudge?.(view, key, state.arg);
     // في القوائم المختصرة على الهاتف: السطر كلّه يفتح ما يفتحه زرّه الأوّل
     if (!view.dataset.rowtap) { view.dataset.rowtap = '1'; view.addEventListener('click', (e) => {
       const tr = e.target.closest('.lite tbody tr'); if (!tr || e.target.closest('button,a,input,select') || !matchMedia('(max-width:600px)').matches) return;
@@ -3846,7 +3851,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    alertsOn, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

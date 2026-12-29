@@ -1907,3 +1907,9 @@ details.club-sec>.grid{padding:.7rem}
 .zj1 .zsc>.opt>summary{position:absolute;inset-block-start:.35rem;inset-inline-end:.7rem}.zj1 .zsc>.opt>summary small{display:none}
 #save2{width:100%;min-height:48px;justify-content:center;margin-top:.7rem}
 .zmiss[hidden]{display:none}
+
+/* «نبّه» */
+.al-l{display:grid;gap:.7rem;margin-bottom:.8rem}.al-l .card{margin:0}
+.al-t{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;line-height:1.8}
+.al-r{margin:.5rem 0 0;padding:.5rem .8rem;background:var(--surface-2);border-radius:var(--r-s);white-space:pre-wrap;overflow-wrap:anywhere}
+.al-b,.al-call,.al-me{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.al-b{margin-top:.6rem}.al-call{margin-top:.7rem}.al-call:empty{display:none}.al-me{justify-content:space-between}

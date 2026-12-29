@@ -2022,7 +2022,7 @@
   const M = Murtaqa, O = M.office;
   const { esc, $, $$, today, icon } = M;
   const st = () => M.state;
-  const G = { req: ['طلبات دخول تنتظرك', 'users'], appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
+  const G = { req: ['طلبات دخول تنتظرك', 'users'], note: ['ملاحظات وتنبيهات', 'send'], appr: ['ينتظر اعتمادك أو مراجعتك', 'check'], rep: ['تقارير وتقييمات عليك', 'clip'], task: ['مهامّ وقرارات أُسندت إليك', 'flag'],
     late: ['نوادٍ تأخّرت تقاريرها', 'flag'], mis: ['ثغور هذه سبيلي', 'flag'], duty: ['المداومة', 'key'], act: ['أنشطة تحتاج تحضيرًا أو تقييمًا', 'calendar'], ses: ['حصص الأفواج', 'users'], zad: ['حلقات القرآن', 'mushaf'], me: ['شأنك في المكتب', 'brief'] };
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
 
@@ -2069,6 +2069,7 @@
       out.push({ g: 'task', t: t.title || (t.member_name ? 'متابعة ' + t.member_name : 'مهمّة'), s: `${t.due ? (t.overdue ? 'متأخّرة · كان أجلها ' : 'أجلها ') + O.dt(t.due) : 'بلا أجل'}${t.club_name && t.club_name !== '—' ? ' · ' + t.club_name : ''}`,
         urg: t.overdue ? 'bad' : soon ? 'warn' : '', view: 'tasks' });
     }
+    out.push(...await safe(() => O.alertDue()));   // «نبّه»: ما وصلني ولم أعالجه، وما أرسلتُه ولم يُقرأ
     // الاجتماعات
     for (const m of meets.filter(x => O.mine(x.club_id))) {
       if (m.status === 'منعقد' && lead(m.club_id)) out.push({ g: 'appr', t: 'اعتمد محضر الاجتماع', s: `${m.title || m.kind} · ${O.dt(m.date)}${O.isTop() ? ' · ' + M.clubName(m.club_id) : ''}`, urg: 'warn', view: 'meeting', arg: m.id });
@@ -2232,9 +2233,141 @@
     tg: 'سجلّ الإعلام: المنشورات من الفكرة إلى النشر في القناة، مرتبطة بالأنشطة. ولا تُنشر صور الأشخاص قبل موافقة الأولياء.',
     duty: 'المداومة: جدولها، وفتحها وإغلاقها، والزوّار، والأعطال التي تصير مهامّ.',
     guide: 'دليل النادي: مرجع الصفات والمهامّ والمعايير. تحرّره الإدارة ويُحفظ سجلّ تعديلاته.',
+    alerts: 'ملاحظة يرسلها المسؤول إلى من دونه بزرّ «نبّه» في أعلى صفحة الفوج والحصّة والحلقة والنشاط. لا يراها غيرهما، وتبقى في «مهامّي» عند صاحبها حتّى يعالجها.',
     tasks: 'المهامّ المسندة: متابعة المتربّين، وقرارات الاجتماعات، وتوجيهات الخليّة، وخطط التحسين. تُغلق بنتيجتها.',
     cell: 'الخليّة: متابعة الأفواج وتقرير المتابعة الشهريّ بدورته من متابع النادي إلى الرئيس إلى المتابع المركزي.',
     visits: 'النزول الميدانيّ: استمارة تقيس اللقاء والمربّي والمتربّين بسلّم واحد من أربع درجات.',
     access: 'الصلاحيات: لكلّ شخص صفته ونطاقه. ابدأ بقالب جاهز ثمّ عدّل ما يلزم.' };
   M.hooks.pageHelp = (k) => HELP[k] || null;
+})();
+
+/* ===================== «نبّه» =====================
+   ملاحظة من المسؤول إلى من دونه، من الصفحة التي رآها فيها. تصل صاحبها وحده في «مهامّي» وبإشعار، ويرى المرسِل: هل قُرئت؟ وهل عولجت؟
+   والرقم يضيفه صاحبه باختياره، فيراه من يحقّ له أن ينبّهه. والقاعدة تفرض ذلك كلّه في الخادم (web-src/alerts.sql). */
+(() => {
+  const M = Murtaqa, O = M.office;
+  const { esc, $, $$, icon, toast, modal, select, area, vals } = M;
+  const st = () => M.state, me = () => st().myId;
+  const safe = (p) => Promise.resolve().then(p).catch(() => []);
+  const RANK = [['admin', 7], ['followup', 6], ['awtad_lead', 5], ['club_manager', 4], ['club_followup', 3], ['module_lead', 3],
+    ...['mentor', 'circle_teacher', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].map(r => [r, 2]), ['assistant', 1]];
+  const rolesRaw = (a) => Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor'];
+  const rank = (rs) => (RANK.find(([r]) => rs.includes(r)) || [, 0])[1];
+  const clubsOf = (a, cs) => new Set([a.club_id, ...(a.group_ids || []).map(g => st().groups.find(x => x.id === g)?.club_id),
+    ...(rolesRaw(a).includes('circle_teacher') ? a.circle_ids || [] : []).map(c => cs.find(x => x.id === c)?.club_id)].filter(Boolean));
+  /* من لي أن أنبّهه: بالتسلسل. المركز إلى رئيس النادي ومتابعه (ومن دونهما إن لم يكن للنادي رئيس ولا متابع)، ورئيس النادي ومتابعه إلى ناديهما، والمربّي إلى مساعده */
+  async function people() {
+    if (!M.alertsOn() || st().suspended) return [];
+    const acc = (await safe(() => M.rowsOf('access'))).filter(a => a.status !== 'suspended'), f = acc.find(a => a.id === me()) || null;
+    const fr = f ? rolesRaw(f) : [], rf = st().admin ? 7 : f ? rank(fr) : 0;
+    if (!rf || (rf < 3 && !fr.includes('mentor'))) return [];
+    const cs = acc.some(a => (a.circle_ids || []).length) ? await safe(() => M.rowsOf('circles')) : [];
+    const led = new Set(acc.filter(a => rolesRaw(a).some(r => r === 'club_manager' || r === 'club_followup')).map(a => a.club_id).filter(Boolean));
+    return acc.filter(a => a.id !== me() && a.name).map(a => ({ id: a.id, name: a.name, r: rolesRaw(a), g: a.group_ids || [], z: a.circle_ids || [], c: clubsOf(a, cs) })).filter(t => {
+      const rt = rank(t.r), is = (r) => t.r.includes(r); if (!rt || rt >= rf) return false;
+      if (rf >= 6) return rt >= 3 || ![...t.c].some(c => led.has(c));
+      return (fr.includes('awtad_lead') && (is('club_manager') || is('activities')))
+        || (fr.some(r => ['club_manager', 'club_followup', 'module_lead'].includes(r)) && !!f.club_id && t.c.has(f.club_id))
+        || (fr.includes('module_lead') && !f.club_id && is('club_manager'))
+        || (fr.includes('mentor') && is('assistant') && (f.group_ids || []).some(g => t.g.includes(g))); });
+  }
+  // الأقرب إلى الصفحة أوّلًا: مربّي الفوج، ومعلّم الحلقة، ثمّ متابع النادي ورئيسه
+  const near = (l, x) => { const s = (t) => (x.group && t.g.includes(x.group) ? (t.r.includes('mentor') ? 9 : 7) : 0) + (x.circle && t.z.includes(x.circle) ? 9 : 0)
+      + (x.act && t.r.includes('activities') && t.c.has(x.club) ? 8 : 0) + (x.club && t.c.has(x.club) ? (x.group && t.r.includes('club_followup') ? 5 : t.r.includes('club_manager') ? 4 : t.r.includes('club_followup') ? 3 : 1) : 0);
+    return l.map(t => ({ ...t, s: s(t) })).sort((a, b) => b.s - a.s || a.name.localeCompare(b.name, 'ar')); };
+  const roleT = (t) => M.ROLE_ORDER.filter(r => t.r.includes(r) && r !== 'raheel').map(r => M.ROLES[r]).join('، ') + ([...t.c].length === 1 && (st().admin || M.has('followup') || M.has('awtad_lead')) ? ' · ' + M.clubName([...t.c][0]) : '');
+  const call = (ph) => { const n = M.waNum(ph); return !n ? '' : `<a class="btn btn-2 btn-s" href="https://wa.me/${n}" target="_blank" rel="noopener">واتساب</a> <a class="btn btn-2 btn-s" href="tel:${esc(String(ph).replace(/[^\d+]/g, ''))}">اتّصال</a>`; };
+  const phones = async () => new Map((await safe(() => M.rowsOf('contacts'))).map(c => [c.id, c.phone]));
+
+  async function nudge(x = {}) {
+    const [l0, ph] = await Promise.all([people(), phones()]), l = near(l0, x);
+    if (!l.length) return toast('لا أحد دونك في التسلسل له حساب بعد', 'err');
+    modal({ title: 'نبّه', draft: 'nudge|' + (x.a || x.v || ''),
+      body: (x.t ? `<p class="muted" style="margin:0 0 .6rem">بخصوص: <b>${esc(x.t)}</b></p>` : '') + select('إلى', 'who', l.map(t => ({ v: t.id, t: `${t.name} (${roleT(t)})` })), l[0].id)
+        + area('الملاحظة', 'text', '', 'ما الذي رأيته؟ وما المطلوب؟') + '<p class="muted" style="margin:.2rem 0 0;font-size:var(--t1)">تصل إليه وحده، ولا يراها زملاؤه. وترى أنت: هل قرأها؟ وهل عالجها؟</p><div class="al-call"></div>',
+      actions: [{ label: 'أرسل', run: async (b) => {
+        const v = vals(b), to = l.find(t => t.id === v.who), text = String(v.text || '').trim();
+        if (!to) throw new Error('اختر من تنبّهه'); if (!text) throw new Error('اكتب الملاحظة'); if (text.length > 1000) throw new Error('الملاحظة طويلة، اختصرها إلى ألف حرف');
+        await M.docOf('alerts', M.uid()).set(M.clean({ to_id: to.id, to_name: to.name, by_id: me(), by_name: st().user.full_name, by_role: st().user.role_label, text,
+          about: x.t ? { v: x.v, a: x.a || null, t: String(x.t).slice(0, 120) } : null, at: new Date().toISOString() }));
+        toast('أُرسل إلى ' + to.name); if (st().view === 'alerts') { sessionStorage.setItem('tab_alerts', 'out'); M.render(); } } }],
+      onOpen: (b) => { const w = $('[name=who]', b), paint = () => { const c = call(ph.get(w.value)); $('.al-call', b).innerHTML = c ? `<span>للأمر العاجل:</span> ${c}` : ''; }; w.addEventListener('change', paint); setTimeout(paint); } });
+  }
+  const state = (a) => a.done ? ['عولجت', 'ok'] : a.seen ? ['اطّلع عليها', ''] : ['لم تُقرأ بعد', 'warn'];
+  const answer = (id, o) => M.mutate('alerts', id, (d) => { if (!d) throw new Error('سحب المرسِل هذا التنبيه'); return { ...d, seen: d.seen || M.today(), ...o }; });
+  const canOpen = (a) => a.about?.v && M.allowedViews().includes(a.about.v);
+  function open(a) {
+    const end = (o, t) => async (b) => { const r = String(vals(b).reply || '').trim(); await answer(a.id, { ...o, ...(r ? { reply: r.slice(0, 500) } : {}) }); toast(t); M.render(); };
+    modal({ title: 'ملاحظة من ' + a.by_name, body: `<p class="muted" style="margin:0 0 .5rem">${esc([a.by_role, O.dt(String(a.at).slice(0, 10))].filter(Boolean).join(' · '))}</p>
+        <p class="al-t">${esc(a.text)}</p>${a.about?.t ? `<p style="margin:.5rem 0">بخصوص: ${canOpen(a) ? `<button type="button" class="btn-link" data-ab>${esc(a.about.t)}</button>` : `<b>${esc(a.about.t)}</b>`}</p>` : ''}`
+        + (a.done ? '' : area('ردّك (اختياري)', 'reply', a.reply || '', 'ما الذي فعلته؟')),
+      actions: a.done ? [] : [{ label: 'عالجتُها', run: end({ done: M.today() }, 'سُجّلت معالجتها') }, ...(a.seen ? [] : [{ label: 'اطّلعتُ', cls: 'btn-2', run: end({}, 'سُجّل اطّلاعك، وتبقى في «مهامّي» حتّى تعالجها') }])],
+      onOpen: (b, close) => { const x = $('[data-ab]', b); if (x) x.onclick = () => { close(); M.go(a.about.v, a.about.a || null); }; } });
+  }
+  const byNew = (l) => l.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  async function due() {   // ما يظهر منها في «مهامّي»
+    if (!M.alertsOn()) return [];
+    const l = await safe(() => M.rowsOf('alerts')), old = (a, n) => String(a.at).slice(0, 10) <= M.daysAgo(n);
+    return [...byNew(l.filter(a => a.to_id === me() && !a.done)).map(a => ({ g: 'note', t: a.text.length > 90 ? a.text.slice(0, 90) + '…' : a.text, s: `${a.by_name}${a.about?.t ? ' · ' + a.about.t : ''} · ${O.dt(String(a.at).slice(0, 10))}${a.seen ? ' · اطّلعتَ عليها' : ''}`, urg: a.seen ? '' : old(a, 3) ? 'bad' : 'warn', run: () => open(a) })),
+      ...l.filter(a => a.by_id === me() && !a.seen && !a.done && old(a, 3)).map(a => ({ g: 'note', t: `لم يقرأ ${a.to_name} ملاحظتك بعد`, s: a.text.slice(0, 90), urg: 'warn', run: () => { sessionStorage.setItem('tab_alerts', 'out'); M.go('alerts'); } }))];
+  }
+  O.alertDue = due;
+
+  const phoneAsk = async (done) => {
+    const cur = (await M.oneOf('contacts', me()).catch(() => null))?.phone || '';
+    modal({ title: 'رقمي للاتّصال', body: M.field('رقم الهاتف', 'phone', { type: 'tel', value: cur, placeholder: '0550 00 00 00' }) + '<p class="muted" style="margin:0;font-size:var(--t1)">اختياريّ. يراه من ينبّهك في التسلسل وحده، ليتّصل بك أو يراسلك في واتساب. واتركه فارغًا لحذفه.</p>',
+      actions: [{ label: 'حفظ', run: async (b) => { const v = String(vals(b).phone || '').trim(), p = v && String(M.fixPhone(v) || '').replace(/[^\d+]/g, '');
+        if (v && !/^\+?\d{9,15}$/.test(p)) throw new Error('الرقم غير صحيح');
+        if (p) await M.docOf('contacts', me()).set({ phone: p }); else if (cur) await M.docOf('contacts', me()).delete();
+        toast(p ? 'حُفظ رقمك' : 'حُذف رقمك'); done?.(); } }] });
+  };
+  // في «حسابي»: سطر واحد
+  M.hooks.phoneCard = async (el) => {
+    if (!M.alertsOn() || !st().user || !me()) return;
+    const p = (await M.oneOf('contacts', me()).catch(() => null))?.phone; if (!el.isConnected) return;
+    el.innerHTML = `<div class="card"><h3 style="margin:0 0 .3rem">رقمي للاتّصال</h3><p class="muted" style="margin:0 0 .5rem">${p ? `<span dir="ltr">${esc(p)}</span>` : 'لم تضفه.'} يراه من ينبّهك في التسلسل وحده.</p><button type="button" class="btn-2" style="width:100%">${p ? 'تغييره أو حذفه' : 'أضف رقمي'}</button></div>`;
+    $('button', el).onclick = () => { el.closest('.more-sheet')?.remove(); phoneAsk(() => { if (st().view === 'alerts') M.render(); }); };
+  };
+
+  M.route('alerts', async (view) => {
+    const [l, ph, ppl, mine] = await Promise.all([safe(() => M.rowsOf('alerts')), phones(), people(), M.oneOf('contacts', me()).catch(() => null)]);
+    const inn = byNew(l.filter(a => a.to_id === me())), out = byNew(l.filter(a => a.by_id === me())), may = ppl.length > 0;
+    const saved = sessionStorage.getItem('tab_alerts'), tab = saved === 'out' && (may || out.length) ? 'out' : saved === 'in' || inn.some(a => !a.done) || !may && !out.length ? 'in' : out.length ? 'out' : 'in';
+    const rows = tab === 'in' ? inn : out;
+    view.innerHTML = O.head('الملاحظات والتنبيهات', 'ملاحظة بينك وبين صاحبها وحده', may ? `<button id="al-new">${icon('send')} نبّه</button>` : '') + `
+      <div class="tabs2">${[['in', 'وصلتني', inn], ...(may || out.length ? [['out', 'أرسلتُها', out]] : [])].map(([k, t, x]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${t}${x.some(a => !a.done) ? ` (${x.filter(a => !a.done).length})` : ''}</button>`).join('')}</div>
+      ${rows.length ? `<div class="al-l">${rows.map(a => { const [s, c] = state(a); return `<article class="card"><header><div><b>${esc(tab === 'in' ? a.by_name : a.to_name)}</b> <small class="muted">${O.dt(String(a.at).slice(0, 10))}${a.about?.t ? ' · ' + esc(a.about.t) : ''}</small></div><span class="tag ${c}">${s}</span></header>
+        <p class="al-t">${esc(a.text)}</p>${a.reply ? `<p class="al-r"><b>الردّ:</b> ${esc(a.reply)}</p>` : ''}
+        ${tab === 'in' ? (a.done ? '' : `<div class="al-b"><button class="btn-s" data-op="${esc(a.id)}">الردّ</button></div>`)
+          : a.done ? '' : `<div class="al-b">${call(ph.get(a.to_id))} <button class="btn-link bad" data-rm="${esc(a.id)}">سحبها</button></div>`}</article>`; }).join('')}</div>`
+        : `<div class="card">${O.empty(tab === 'in' ? 'لا ملاحظات وصلتك' : 'لم ترسل ملاحظة بعد', tab === 'in' ? 'ما ينبّهك إليه مسؤولك يظهر هنا وفي «مهامّي».' : 'حين ترى ما يحتاج إلى تنبيه في فوج أو حصّة أو حلقة، اضغط «نبّه» في أعلى صفحتها.')}</div>`}
+      <div class="card flat al-me"><span>رقمي للاتّصال: ${mine?.phone ? `<b dir="ltr">${esc(mine.phone)}</b>` : 'لم تضفه (اختياريّ)'}</span><button class="btn-link" id="al-ph">${mine?.phone ? 'تغييره' : 'أضفه'}</button></div>`;
+    $$('[data-t]', view).forEach(b => b.onclick = () => { sessionStorage.setItem('tab_alerts', b.dataset.t); M.render(); });
+    if ($('#al-new', view)) $('#al-new', view).onclick = () => nudge();
+    $('#al-ph', view).onclick = () => phoneAsk(() => M.render());
+    $$('[data-op]', view).forEach(b => b.onclick = () => open(inn.find(a => a.id === b.dataset.op)));
+    $$('[data-rm]', view).forEach(b => b.onclick = async () => { if (!(await M.confirmBox('سحب هذه الملاحظة؟ تختفي عندك وعند من أُرسلت إليه.', { yes: 'اسحبها' }))) return;
+      await M.docOf('alerts', b.dataset.rm).delete(); toast('سُحبت'); M.render(); });
+  });
+
+  // زرّ «نبّه» في أعلى الصفحات التي تُرى فيها الملاحظات، لمن دونه أحد
+  const one = (c, id) => M.oneOf(c, id).catch(() => null), clubOfG = (g) => st().groups.find(x => x.id === g)?.club_id || null;
+  const g = (id) => ({ group: id, club: clubOfG(id) }), z = async (id) => ({ circle: id, club: (await one('circles', id))?.club_id });
+  const CTX = { group: g, monthly: g, parents: (a) => a ? g(a) : {}, session: async (a) => g((await one('sessions', a))?.group_id), zad_session: async (a) => z((await one('circle_sessions', a))?.circle_id),
+    zad_student: async (a) => z((await one('students', a))?.circle_id), activity: async (a) => ({ act: 1, club: (await one('activities', a))?.club_id }), meeting: async (a) => ({ club: (await one('meetings', a))?.club_id }) };
+  for (const k of ['cell_report', 'creport', 'club_monthly', 'ready', 'ceval']) CTX[k] = (a) => ({ club: st().clubs.find(c => String(a || '').split('|').includes(c.id))?.id || sessionStorage.getItem('mq-oclub') || st().user?.club_id });
+  M.hooks.nudge = async (view, k, a) => {
+    if (!CTX[k] || !M.alertsOn()) return;
+    const h = $('.phead', view), t = $('h1', h)?.textContent.trim(); if (!h || !(await people()).length || !h.isConnected || $('[data-nudge]', h)) return;
+    let sp = $('.sp', h); if (!sp) { sp = document.createElement('div'); sp.className = 'sp'; h.appendChild(sp); }
+    sp.insertAdjacentHTML('beforeend', `<button type="button" class="btn-2" data-nudge>${icon('send')} نبّه</button>`);
+    $('[data-nudge]', h).onclick = async () => nudge({ ...(await CTX[k](a)), v: k, a: a || null, t });
+  };
+  // ومن ملفّ المتربّي أو الشخص المفتوح في نافذة
+  M.hooks.nudgeFoot = async (x) => {
+    const f = $('#modal-root .foot'); if (!f || !M.alertsOn() || !(await people()).length || !f.isConnected) return;
+    f.insertAdjacentHTML('afterbegin', '<button type="button" class="btn-2" data-nudge>نبّه</button>');
+    $('[data-nudge]', f).onclick = () => nudge({ ...g(x.group), v: 'group', a: x.group, t: x.t });
+  };
+  M.nudge = nudge;
 })();

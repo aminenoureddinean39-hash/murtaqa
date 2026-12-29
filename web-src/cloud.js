@@ -406,9 +406,9 @@
       <div class="card"><h3 style="margin:0 0 .3rem">حسابي</h3><div class="muted" dir="ltr" style="text-align:start">${mail.replace(/[<>&"]/g, '')}</div>
         <p style="margin:.6rem 0 .3rem"><a href="about.html" target="_blank" rel="noopener">حول التطبيق</a> · <a href="about.html#show" target="_blank" rel="noopener">العرض التعريفي</a> · <a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
         <button type="button" class="btn-2" data-me-out style="width:100%">تسجيل الخروج</button></div>
-      <div data-orgs></div>
+      <div data-orgs></div><div data-phone></div>
       <div class="card mq-del"><h3 style="margin:0;color:#B3261E">حذف الحساب نهائيًّا</h3>
-        <p class="muted" style="margin:.4rem 0">يُحذف حسابك وبريدك وصلاحيّاتك واشتراكات الإشعارات وسجلّ استعمالك للمساعد، ولا يمكن التراجع.
+        <p class="muted" style="margin:.4rem 0">يُحذف حسابك وبريدك ورقمك وتنبيهاتك وصلاحيّاتك واشتراكات الإشعارات وسجلّ استعمالك للمساعد، ولا يمكن التراجع.
         وتُحذف مساحتك التجريبيّة بما فيها. أمّا السجلّات التربويّة التي أدخلتها في منظومةٍ أنت عضوٌ فيها فهي سجلّاتها وتبقى فيها.</p>
         <label>للتأكيد اكتب كلمة: <b>احذف</b><input data-confirm autocomplete="off"></label>
         <div class="msg err hidden" data-err></div>
@@ -431,6 +431,7 @@
     };
     document.body.appendChild(d);
     if (orgs.length && !(orgs.length === 1 && orgs[0].rel === 'mutarabbi')) orgCards($('[data-orgs]', d));
+    if (typeof Murtaqa !== 'undefined') Murtaqa.hooks?.phoneCard?.($('[data-phone]', d))?.catch(() => {});
     requestAnimationFrame(() => d.classList.add('on'));
   }
 
