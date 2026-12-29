@@ -292,11 +292,9 @@
   const myTeach = () => (st().admin || M.readOnly() || !['mentor', 'assistant'].some(M.has) || !M.allowedViews().includes('sessions')) ? []
     : st().groups.filter(g => (st().scope?.groups || []).includes(g.id) && g.status !== 'متوقف' && !M.clubOff(g.club_id)).slice(0, 3);
   // حال حصّة الفوج الآن: ما لم يُسجَّل، ثمّ ما ينقصه الحضور، ثمّ الموعد القادم
-  const sessionCard = (g, all, mem) => {
+  const sessionCard = (g, all, mem, sks) => {
     const ss = all.filter(x => x.group_id === g.id).sort((a, b) => String(b.date).localeCompare(String(a.date))), last = ss[0];
-    const target = M.dayIdx(g.meeting_day), time = g.meeting_time ? ' · ' + g.meeting_time : '';
-    const back = target === undefined ? null : (new Date().getDay() - target + 7) % 7, due = back === null ? null : M.daysAgo(back);
-    const rec = due && ss.some(x => x.date >= due);
+    const time = g.meeting_time ? ' · ' + g.meeting_time : '', { back, date: due, done: rec, off, miss } = M.dueNow(g.meeting_day, g.id, ss, sks);
     const bare = last && last.date >= M.daysAgo(7) && last.date <= today() && !Object.keys(last.rows || {}).length;
     const box = (cls, k, t, sub, btn) => `<div class="card next ${cls}"><div class="next-k">${icon('calendar')} ${k} <span class="muted">${esc(g.name)}</span></div>
       <b class="next-t">${t}</b>${sub ? `<p class="muted">${sub}</p>` : ''}<div class="next-b">${btn}</div></div>`;
@@ -304,26 +302,27 @@
     const grp = `<button class="btn-2" data-tg="group" data-ta="${esc(g.id)}">الفوج</button>`;
     if (mem && !last && !mem.some(m => m.group_id === g.id)) return box('warn', 'ابدأ من هنا', 'فوجك بلا متربّين بعد', M.canManageGroup(g.id) ? 'أضف متربّي الفوج أوّلًا، فيظهروا في كشف الحضور يوم الحصّة.' : 'أعطِ رئيس النادي أسماءهم ليضيفهم، فيظهروا في كشف الحضور يوم الحصّة.', M.canManageGroup(g.id) ? `<button data-tg="group" data-ta="${esc(g.id)}">${icon('plus')} إضافة المتربّين</button>` : grp);
     if (bare) return box('warn', 'حصّة ينقصها الحضور', `حصّة ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}`, 'فُتحت الحصّة ولم يُؤشَّر حضور المتربّين بعد.', `<button data-tg="session" data-ta="${esc(last.id)}">${icon('check')} أكمل الحضور</button>${grp}`);
-    if (due && !rec) return back === 0 ? box('warn', 'حصّتك اليوم', `${esc(g.meeting_day)} ${esc(M.dt(due))}${esc(time)}`, '', reg(due) + grp)
-      : box('bad', 'حصّة لم تُسجَّل', `حصّة ${esc(g.meeting_day)} ${esc(M.dt(due))}`, 'مضى موعدها ولم تُسجَّل. إن لم تنعقد فلا يلزمك شيء.', reg(due) + grp);
+    const no = `<button class="btn-2" data-skip="${esc(g.id)}" data-date="${due}">لم تنعقد</button>`;
+    if (miss) return back === 0 ? box('warn', 'حصّتك اليوم', `${esc(g.meeting_day)} ${esc(M.dt(due))}${esc(time)}`, '', reg(due) + no)
+      : box('bad', 'حصّة لم تُسجَّل', `حصّة ${esc(g.meeting_day)} ${esc(M.dt(due))}`, 'مضى موعدها ولم تُسجَّل. سجّلها، أو اختر سبب عدم انعقادها.', reg(due) + no);
     const seen = last ? `<button class="btn-2" data-tg="session" data-ta="${esc(last.id)}">آخر حصّة</button>` : '';
     if (!due) return box('', 'حصص الفوج', last ? `آخر حصّة: ${esc(M.dt(last.date))}` : 'لا حصص مسجَّلة بعد', 'حدّد موعد اللقاء من صفحة الفوج لتظهر الحصّة القادمة هنا.', reg(today()) + (seen || grp));
-    const nx = M.daysAgo(back - 7);
-    return box('ok', 'حصّتك القادمة', `${esc(g.meeting_day)} ${esc(M.dt(nx))}${esc(time)}`, back === 0 ? 'سُجّلت حصّة اليوم.' : '', `<button class="btn-2" data-reg="${esc(g.id)}" data-date="${today()}">${icon('plus')} تسجيل حصة</button>` + (seen || grp));
+    const nx = M.nextDue(g.meeting_day) || M.daysAgo(back - 7);
+    return box('ok', 'حصّتك القادمة', `${esc(g.meeting_day)} ${esc(M.dt(nx))}${esc(time)}`, rec ? (back === 0 ? 'سُجّلت حصّة اليوم.' : '') : `لم تنعقد حصّة ${esc(M.dayOf(due))} ${esc(M.dt(due))}: ${esc(off.why)}.`, `<button class="btn-2" data-reg="${esc(g.id)}" data-date="${today()}">${icon('plus')} تسجيل حصة</button>` + (seen || grp));
   };
 
   // حلقات المعلّم: جلسة اليوم، أو آخر جلسة لم تُسجَّل
   const myCircles = async () => (st().admin || M.readOnly() || !M.has('circle_teacher')) ? [] : (await M.api.get('/circles')).filter(c => (st().scope?.circles || []).includes(c.id) && c.status !== 'متوقّفة');
-  const circleState = (c, all) => { const back = M.lastDue(c.day), due = back === null ? null : M.daysAgo(back), ss = all.filter(x => x.circle_id === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    return { back, due, last: ss[0], done: !!due && ss.some(x => x.date >= due) }; };
+  const circleState = (c, all, sks) => { const { back, date: due, done, off } = M.dueNow(c.day, c.id, all, sks, true), ss = all.filter(x => x.circle_id === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return { back, due, off, last: ss[0], done: done || !!off }; };
   O.circleDue = async () => { const cs = await myCircles(); if (!cs.length) return [];
-    const all = await M.api.get('/circle_sessions'); return cs.map(c => ({ c, ...circleState(c, all) })); };
-  const circleCard = ({ c, back, due, last, done }) => {
+    const [all, sks] = await Promise.all([M.api.get('/circle_sessions'), M.rowsOf('skips').catch(() => [])]); return cs.map(c => ({ c, ...circleState(c, all, sks) })); };
+  const circleCard = ({ c, back, due, last, done, off }) => {
     const time = c.time ? ' · ' + c.time : '', open = due && !done;
     const t = !open ? (last ? `آخر جلسة: ${esc(M.dayOf(last.date))} ${esc(M.dt(last.date))}` : 'لا جلسات بعد') : `${esc(M.dayOf(due))} ${esc(M.dt(due))}${esc(time)}`;
     return `<div class="card next ${open ? (back ? 'bad' : 'warn') : due ? 'ok' : ''}"><div class="next-k">${icon('mushaf')} ${open ? (back ? 'جلسة لم تُسجَّل' : 'تسميع اليوم') : 'حلقتك'} <span class="muted">${esc(c.name)}</span></div>
-      <b class="next-t">${t}</b>${open && back ? '<p class="muted">مضى موعدها ولم تُسجَّل. إن لم تنعقد فلا يلزمك شيء.</p>' : due === null ? '<p class="muted">اطلب من إدارة النادي كتابة أيّام الحلقة، لتظهر جلستها هنا في يومها.</p>' : c.day ? `<p class="muted">موعدها: ${esc(c.day)}${esc(time)}</p>` : ''}
-      <div class="next-b"><button ${open ? '' : 'class="btn-2" '}data-zreg="${esc(c.id)}" data-date="${open ? due : today()}">${icon('plus')} ${open ? 'سجّل التسميع' : 'جلسة اليوم'}</button>${last ? `<button class="btn-2" data-tg="zad_session" data-ta="${esc(last.id)}">آخر جلسة</button>` : ''}</div></div>`;
+      <b class="next-t">${t}</b>${open && back ? '<p class="muted">مضى موعدها ولم تُسجَّل. سجّلها، أو اختر سبب عدم انعقادها.</p>' : off ? `<p class="muted">لم تنعقد جلسة ${esc(M.dayOf(due))} ${esc(M.dt(due))}: ${esc(off.why)}.</p>` : due === null ? '<p class="muted">اطلب من إدارة النادي كتابة أيّام الحلقة، لتظهر جلستها هنا في يومها.</p>' : c.day ? `<p class="muted">موعدها: ${esc(c.day)}${esc(time)}</p>` : ''}
+      <div class="next-b"><button ${open ? '' : 'class="btn-2" '}data-zreg="${esc(c.id)}" data-date="${open ? due : today()}">${icon('plus')} ${open ? 'سجّل التسميع' : 'جلسة اليوم'}</button>${open ? `<button class="btn-2" data-skip="${esc(c.id)}" data-kind="circle" data-date="${due}">لم تنعقد</button>` : last ? `<button class="btn-2" data-tg="zad_session" data-ta="${esc(last.id)}">آخر جلسة</button>` : ''}</div></div>`;
   };
 
   async function hubOffice(el, ov) {
@@ -333,8 +332,8 @@
     const teach = myTeach(), safe = (p) => Promise.resolve().then(p).catch(() => []);
     const oversees = ov && M.okModule('manhal') && M.allowedViews().includes('dashboard') && (st().admin || ['followup', 'club_manager', 'club_followup'].some(M.has));
     const inOff = M.inOffice() && !st().admin;
-    const [zc, all, alerts, sess, ps, meets, mem] = await Promise.all([safe(O.circleDue), safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
-      teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : [], teach.length ? M.rowsOf('members').catch(() => null) : null]);
+    const [zc, all, alerts, sess, ps, meets, mem, sks] = await Promise.all([safe(O.circleDue), safe(() => O.pending()), oversees ? safe(() => M.api.get('/alerts')) : [],
+      teach.length ? safe(() => M.rowsOf('sessions')) : [], inOff ? O.pledgeState().catch(() => ({ none: true })) : { none: true }, inOff ? safe(() => M.rowsOf('meetings')) : [], teach.length ? M.rowsOf('members').catch(() => null) : null, teach.length ? safe(() => M.rowsOf('skips')) : []]);
     // رئيس النادي ومتابعه: ما بقي لتجهيز النادي، ويختفي السطر باكتماله
     const rc = oversees && !st().admin && ['club_manager', 'club_followup'].some(M.has) && st().user?.club_id && M.allowedViews().includes('ready') ? st().user.club_id : null;
     const rdy = rc ? await M.readiness([rc]).then(l => l[0]).catch(() => null) : null;
@@ -345,14 +344,14 @@
     const cid = inOff ? O.curClub() : null;
     const meet = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
     const bareG = oversees ? ov.groups.filter(g => g.status === 'نشط' && !M.clubOff(g.club_id) && !g.members_count).length : 0;
-    const late = oversees ? ov.groups.filter(g => g.status === 'نشط' && g.members_count && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10))).length : 0;
+    const late = oversees ? ov.groups.filter(g => g.status === 'نشط' && g.members_count && !M.clubOff(g.club_id) && (!g.last_session || g.last_seen < M.daysAgo(10))).length : 0;
     const eye = !oversees ? '' : !ov.groups.length
       ? `<div class="card"><h2>${icon('grid')} ابدأ من هنا</h2><p class="muted">لا أفواج في نطاقك بعد. النادي أوّلًا، ثمّ أفواجه، ثمّ متربّيها.</p>${M.allowedViews().includes('clubs') ? '<button data-tg="clubs">النوادي</button>' : ''}</div>`
       : `<div class="card"><h2>${icon('chart')} يحتاج انتباهك</h2><div class="eye">
         <button data-tg="dashboard" class="${alerts.length ? 'bad' : 'ok'}"><b>${alerts.length}</b><span>${alerts.length ? 'من المتربّين يحتاجون متابعة' : 'لا أحد من المتربّين يحتاج متابعة'}</span></button>
         <button data-tg="dashboard" class="${late ? 'warn' : 'ok'}"><b>${late}</b><span>${late ? 'من الأفواج تأخّر تسجيل حصصه' : 'لا فوج تأخّر تسجيله'}</span></button></div>${bareG ? `<p class="muted" style="margin:.6rem 0 0">بلا متربّين بعد: ${bareG === 1 ? 'فوج واحد' : bareG === 2 ? 'فوجان' : M.grpUnit ? `${bareG} ${M.grpUnit(bareG)}` : bareG}. <button class="btn-link" data-tg="groups">الأفواج</button></p>` : ''}</div>`;
     el.innerHTML = hi + `<div class="today-g">
-      ${teach.map(g => sessionCard(g, sess, mem)).join('')}${zc.length <= 3 ? zc.map(circleCard).join('') : ''}
+      ${teach.map(g => sessionCard(g, sess, mem, sks)).join('')}${zc.length <= 3 ? zc.map(circleCard).join('') : ''}
       <div class="card"><h2 class="hub-inbox">${icon('bell')} مهامّي ${pend.length ? `<span class="n">${pend.length}</span>` : ''}</h2>
         ${pend.slice(0, 3).map((x, i) => `<button class="inbox-i ${x.urg || ''}" data-tp="${i}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')
           || `<p class="muted" style="margin:0">${teach.length || zc.length ? 'لا شيء آخر ينتظرك الآن.' : 'لا شيء ينتظرك الآن.'}</p>`}
@@ -362,6 +361,7 @@
       ${meet ? `<button class="ops-hub" data-tg="meeting" data-ta="${esc(meet.id)}"><span class="ops-hub-k">${icon('users')} الاجتماع القادم</span><b>${esc(meet.title || meet.kind)} · ${esc(O.dLong(meet.date))}${meet.time ? ' · ' + esc(meet.time) : ''}</b><span class="muted">${esc(meet.place || '')}</span></button>` : ''}
     </div>`;
     $$('[data-tg]', el).forEach(b => b.onclick = () => M.go(b.dataset.tg, b.dataset.ta || null));
+    $$('[data-skip]', el).forEach(b => b.onclick = () => M.skipAsk({ kind: b.dataset.kind, id: b.dataset.skip, date: b.dataset.date }));
     $$('[data-zreg]', el).forEach(b => b.onclick = () => M.newCircleSession(b.dataset.zreg, b.dataset.date).catch(e => toast(e.message, 'err')));
     $$('[data-reg]', el).forEach(b => b.onclick = async () => { b.disabled = true; b.setAttribute('aria-busy', 'true');
       try { await M.quickSession(b.dataset.reg, b.dataset.date); } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; b.removeAttribute('aria-busy'); } });
@@ -1840,12 +1840,13 @@
     const [from, to0] = qRange(q), to = to0 < today() ? to0 : today();
     const inR = (d) => d && d >= from && d <= to0;
     const groups = st().groups.filter(g => g.club_id === cid && g.status !== 'متوقف'), gids = new Set(groups.map(g => g.id));
-    const [sessions, members, visits, acc, meetings, tasks, weekly, acts, missions, reps, duty, pledges, trainees] = await Promise.all(
-      ['sessions', 'members', 'visits', 'access', 'meetings', 'tasks', 'weekly', 'activities', 'missions', 'office_reports', 'duty_log', 'pledges', 'trainees'].map(c => M.rowsOf(c).catch(() => [])));
+    const [sessions, members, visits, acc, meetings, tasks, weekly, acts, missions, reps, duty, pledges, trainees, skips] = await Promise.all(
+      ['sessions', 'members', 'visits', 'access', 'meetings', 'tasks', 'weekly', 'activities', 'missions', 'office_reports', 'duty_log', 'pledges', 'trainees', 'skips'].map(c => M.rowsOf(c).catch(() => [])));
     const ss = sessions.filter(s => gids.has(s.group_id) && inR(s.date));
-    let marks = 0, pres = 0;
-    for (const s of ss) { const v = Object.values(s.rows || {}); marks += v.length; pres += v.filter(r => ['حاضر', 'متأخر'].includes(r.state)).length; }
-    const weeks = Math.max(0, Math.round((new Date(to) - new Date(from)) / 6048e5));
+    let marks = 0, pres = 0, exc = 0;
+    for (const s of ss) { const v = Object.values(s.rows || {}); marks += v.length; pres += v.filter(r => ['حاضر', 'متأخر'].includes(r.state)).length; exc += v.filter(r => r.state === 'غائب بعذر').length; }
+    // الانتظام من أوّل حصّة لكلّ فوج، بلا العطل ولا ما عُرف سببه؛ وما لم يبدأ يُذكر وحده فلا يختفي
+    const reg = groups.map(g => M.regular(g, sessions, skips, from, to)), due = reg.reduce((n, r) => n + (r?.due || 0), 0), kept = reg.reduce((n, r) => n + (r?.held || 0), 0), skipped = reg.reduce((n, r) => n + (r?.skipped || 0), 0), idle = reg.filter(r => !r).length;
     const mem = members.filter(m => gids.has(m.group_id));
     const mentorsAcc = acc.filter(a => a.status !== 'suspended' && M.rolesOf(a).some(r => ['mentor', 'assistant'].includes(r)) && (a.club_id === cid || (a.group_ids || []).some(g => gids.has(g))));
     const vs = visits.filter(v => gids.has(v.group_id) && inR(v.date));
@@ -1868,8 +1869,9 @@
     const tr = trainees.filter(t => t.club_id === cid && t.status !== 'منقطع');
     const full = M.seesAll() || M.okClubLead(cid);   // أرقام الحصص والنزول لمن يراها؛ وغيرهم لا تُعرض لهم أصفارًا كاذبة
     return {
-      edu: !full ? [['الأفواج العاملة', groups.length], ['الحصص والحضور والمتربّون', 'أرقامها عند رئيس النادي']] : [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length + (weeks && groups.length ? ` من ${weeks * groups.length} متوقّعة` : '')],
-        ['انتظام الحصص', pcTxt(pc(Math.min(ss.length, weeks * groups.length), weeks * groups.length))], ['نسبة الحضور', pcTxt(pc(pres, marks))],
+      edu: !full ? [['الأفواج العاملة', groups.length], ['الحصص والحضور والمتربّون', 'أرقامها عند رئيس النادي']] : [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length],
+        ['انتظام الحصص', due ? `${pcTxt(pc(kept, due))} (${kept} من ${due})` : '—'], ...(skipped ? [['لم تنعقد لسبب معلوم', skipped]] : []), ...(idle ? [['أفواج لم تبدأ حصصها', idle]] : []),
+        ['نسبة الحضور دون المعذورين', pcTxt(pc(pres, marks - exc))], ...(exc ? [['الغياب بعذر', exc]] : []),
         ['المتربّون النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length]],
       mentors: [['المربّون ومساعدوهم', mentorsAcc.length], ...(full ? [['النزول الميداني', vs.length], ['متوسّط تقييم النزول', pcTxt(vAvg)]] : []), ['متكوّنو النادي في الرواحل', tr.length]],
       org: [['الاجتماعات المنعقدة', held.length], ['المحاضر المعتمدة', held.filter(m => m.status === 'معتمد').length],
@@ -2097,16 +2099,21 @@
     // متابع النادي (أو رئيسه إن لم يكن له متابع): ما فات من لقاءات النادي بلا تسجيل، ومنه الفوج أو الحلقة التي لا حساب لصاحبها فلا يذكّره أحد
     const watch = !st().admin && myC && !M.clubOff(myC) && (M.has('club_followup') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('club_followup'))));
     if (watch) {
-      const own = new Set(st().scope?.groups || []), ses = await safe(() => M.rowsOf('sessions')), miss = [];
+      const own = new Set(st().scope?.groups || []), [ses, sks] = await Promise.all([safe(() => M.rowsOf('sessions')), safe(() => M.rowsOf('skips'))]), miss = [], runs = [];
       if (ses.length) for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف' && !(own.has(x.id) && M.has('mentor')))) {
-        const back = M.lastDue(g.meeting_day); if (back && !ses.some(x => x.group_id === g.id && x.date >= M.daysAgo(back))) miss.push(`${g.name} (${M.fixDay(g.meeting_day)})`); }
+        const d = M.dueNow(g.meeting_day, g.id, ses, sks); if (d.back && d.miss) miss.push(`${g.name} (${M.fixDay(g.meeting_day)})`); }
+      for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف')) if (M.skipRun(g.id, ses, sks) > 1) runs.push(g);
       const say = (l, one, two, many) => l.length === 1 ? one : l.length === 2 ? two : `${l.length} ${many}`, list = (l) => l.slice(0, 4).join('، ') + (l.length > 4 ? '…' : '');
       if (miss.length) out.push({ g: 'ses', t: say(miss, 'فوج لم تُسجَّل حصّته', 'فوجان لم تُسجَّل حصّتاهما', 'أفواج لم تُسجَّل حصصها'), s: list(miss), urg: 'bad', view: 'sessions' });
       if (allow.includes('zad')) {
         const cs = (await safe(() => M.api.get('/circles'))).filter(c => c.club_id === myC && c.status !== 'متوقّفة'), zs = cs.length ? await safe(() => M.api.get('/circle_sessions')) : [];
-        const zm = !zs.length ? [] : cs.filter(c => { const b = M.lastDue(c.day); return b && !zs.some(x => x.circle_id === c.id && x.date >= M.daysAgo(b)); }).map(c => c.name);
+        const zm = !zs.length ? [] : cs.filter(c => { const d = M.dueNow(c.day, c.id, zs, sks, true); return d.back && d.miss; }).map(c => c.name);
+        for (const c of cs) if (M.skipRun(c.id, zs, sks, true) > 1) runs.push({ ...c, z: 1 });
         if (zm.length) out.push({ g: 'zad', t: say(zm, 'حلقة لم تُسجَّل جلستها', 'حلقتان لم تُسجَّل جلستاهما', 'حلقات لم تُسجَّل جلساتها'), s: list(zm), urg: 'bad', view: 'zad' });
       }
+      // عُذر مرّتين متتاليتين أو أكثر: ليس تقصيرًا يُسجَّل، بل انقطاع يحتاج إلى سؤال
+      for (const x of runs) { const l = sks.filter(k => k.group_id === x.id || k.circle_id === x.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2), n = M.skipRun(x.id, x.z ? await safe(() => M.api.get('/circle_sessions')) : ses, sks, x.z);
+        out.push({ g: x.z ? 'zad' : 'ses', t: `لم ${x.z ? 'تنعقد حلقة' : 'ينعقد فوج'} «${x.name}» ${n === 2 ? 'مرّتين متتاليتين' : n + ' مرّات متتالية'}`, s: `${l.map(k => `${O.dt(k.date)}: ${k.reason}`).join('، ')} · تواصل مع ${x.z ? 'معلّمها' : 'مربّيه'}`, urg: 'warn', view: x.z ? 'zad' : 'group', arg: x.z ? null : x.id }); }
     }
     // طلبة رُشّحوا من الحلقات إلى الأفواج: لرئيس ناديهم، وللإدارة إن لم يكن للنادي رئيس
     if (allow.includes('zad') && st().groups.some(g => M.canManageGroup(g.id))) {
@@ -2119,12 +2126,9 @@
     // حصص أفواجي: آخر موعد للفوج في الأيّام السبعة الماضية ولم تُسجَّل حصّته
     const mineG = new Set(st().scope?.groups || []);
     if (sessions.length || mineG.size) {
-      const now = new Date(); now.setHours(0, 0, 0, 0);
+      const sks = await safe(() => M.rowsOf('skips'));
       for (const g of st().groups.filter(x => mineG.has(x.id) && x.status !== 'متوقف' && !M.clubOff(x.club_id))) {
-        const target = M.dayIdx(g.meeting_day); if (target === undefined) continue;
-        const diff = (now.getDay() - target + 7) % 7, d = new Date(now); d.setDate(d.getDate() - diff);
-        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        if (sessions.some(x => x.group_id === g.id && x.date >= iso)) continue;
+        const { back: diff, date: iso, miss } = M.dueNow(g.meeting_day, g.id, sessions, sks); if (!miss) continue;
         out.push({ g: 'ses', t: diff ? `لم تُسجَّل حصّة ${M.fixDay(g.meeting_day)}` : 'سجّل حصّة اليوم', s: `${g.name}${g.meeting_time ? ' · ' + g.meeting_time : ''} · ${O.dt(iso)}`, urg: diff ? 'bad' : 'warn', view: 'group', arg: g.id });
       }
     }
@@ -2229,7 +2233,7 @@
     awtad: 'النشاطات الميدانية والرحلات: المشاركون وأذونات الأولياء، والمؤطّرون، والبرنامج، والتعداد. والمبيت والمخيّم يُعتمدان على مرحلتين.',
     creports: 'تقارير المكتب الشهرية: كلّ مسؤول يرفع تقريره إلى رئيس النادي، فيجمعها الرئيس في التقرير العامّ إلى المتابع المركزي.',
     creport: 'التقرير الشهريّ: أرقامه تُحسب ممّا سُجّل في مُرتقى، ويكتب صاحبه الباقي، ثمّ يرفعه.',
-    ceval: 'تقييم النادي كلّ ثلاثة أشهر في خمسة مجالات بسلّم واحد: ممتاز، جيّد، مقبول، يحتاج معالجة. يقدّر الرئيس ويعلّل، ويعتمد المتابع المركزي.',
+    ceval: 'تقييم النادي كلّ ثلاثة أشهر في خمسة مجالات بسلّم واحد: ممتاز، جيّد، مقبول، يحتاج معالجة. يقدّر الرئيس ويعلّل، ويعتمد المتابع المركزي. و«انتظام الحصص» يُحسب من أوّل حصّة لكلّ فوج، بلا العطل ولا الحصص التي عُرف سبب عدم انعقادها.',
     tg: 'سجلّ الإعلام: المنشورات من الفكرة إلى النشر في القناة، مرتبطة بالأنشطة. ولا تُنشر صور الأشخاص قبل موافقة الأولياء.',
     duty: 'المداومة: جدولها، وفتحها وإغلاقها، والزوّار، والأعطال التي تصير مهامّ.',
     guide: 'دليل النادي: مرجع الصفات والمهامّ والمعايير. تحرّره الإدارة ويُحفظ سجلّ تعديلاته.',

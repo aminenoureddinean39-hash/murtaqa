@@ -173,12 +173,17 @@ async function remind() {
   const now = new Date(Date.now() + 3600e3), day = DAYS[now.getUTCDay()], iso = now.toISOString().slice(0, 10);
   const [groups, clubs, access, done] = await Promise.all([all('col=eq.groups&select=org,path,data'), all('col=eq.clubs&select=org,path,data'),
     all('col=eq.access&select=org,path,data'), all(`col=eq.sessions&data->>date=eq.${iso}&select=org,path,data`)]);
+  // العطل العامّة، وما سبق أن قيل إنّه لن ينعقد اليوم: لا يُذكَّر به أحد
+  const [conf, skips] = await Promise.all([all('path=eq.config%2Fward&select=org,path,data'), all(`col=eq.skips&data->>date=eq.${iso}&select=org,path,data`)]);
+  type Off = { from: string; to: string; zad?: number };
+  const holiday = (org: string, zad: boolean) => conf.some(c => c.org === org && ((c.data?.off || []) as Off[]).some(h => h.from <= iso && iso <= h.to && (!zad || h.zad)));
+  const skipped = new Set(skips.map(s => s.org + '|' + (s.data?.group_id || s.data?.circle_id)));
   const off = new Set(clubs.filter(c => c.data?.status === 'متوقف').map(c => c.org + '|' + c.path.split('/')[1]));
   const has = new Set(done.map(s => s.org + '|' + s.data?.group_id));
   const to = new Map<string, { id: string; org: string; name: string; time: string }[]>();
   for (const g of groups) {
     const id = g.path.split('/')[1], d = g.data || {};
-    if (d.status === 'متوقف' || normDay(d.meeting_day) !== day || has.has(g.org + '|' + id) || off.has(g.org + '|' + d.club_id)) continue;
+    if (d.status === 'متوقف' || normDay(d.meeting_day) !== day || has.has(g.org + '|' + id) || skipped.has(g.org + '|' + id) || holiday(g.org, false) || off.has(g.org + '|' + d.club_id)) continue;
     for (const a of access) {
       const x = a.data || {}, uid = a.path.split('/')[1];
       if (a.org !== g.org || x.status === 'suspended' || !UUID.test(uid)) continue;
@@ -198,7 +203,7 @@ async function remind() {
       const x = a.data || {}, uid = a.path.split('/')[1], rs = (Array.isArray(x.roles) ? x.roles : [x.role]) as string[], ids = Array.isArray(x.circle_ids) ? x.circle_ids as string[] : [];
       if (x.status === 'suspended' || !UUID.test(uid) || !rs.includes('circle_teacher')) continue;
       const mine = circles.filter(c => { const id = c.path.split('/')[1], d = c.data || {};
-        return c.org === a.org && ids.includes(id) && d.status !== 'متوقّفة' && !off.has(c.org + '|' + d.club_id) && !had.has(c.org + '|' + id) && daysIn(d.day).includes(now7); });
+        return c.org === a.org && ids.includes(id) && d.status !== 'متوقّفة' && !off.has(c.org + '|' + d.club_id) && !had.has(c.org + '|' + id) && !skipped.has(c.org + '|' + id) && !holiday(c.org, true) && daysIn(d.day).includes(now7); });
       if (!mine.length) continue;
       teachers++;
       sent += (await sendTo([uid], { title: 'تسميع اليوم', body: mine.map(c => String(c.data?.name || 'الحلقة').slice(0, 60) + (c.data?.time ? ` — ${String(c.data.time).slice(0, 20)}` : '')).join('، ') + '. سجّل الحضور والحفظ في وقتهما.',

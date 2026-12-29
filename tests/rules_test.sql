@@ -41,9 +41,14 @@ select t_yes($q$ update docs set data = data || '{"rows":{"q":{"state":"حاضر
 select t_no($q$ delete from docs where path = 'lessons/l2' $q$, 'other club lesson: no delete');
 select t_no($q$ select 1 from docs_log $q$, 'log closed to direct reads');
 select t_no($q$ select murtaqa_log('main') $q$, 'log: admin only');
+select t_yes($q$ insert into docs (org, path, data) values ('main','skips/f1_2026-01-08','{"group_id":"f1","date":"2026-01-08","reason":"عطلة"}') $q$, 'mentor: own skipped session');
+select t_no($q$ insert into docs (org, path, data) values ('main','skips/f2_2026-01-08','{"group_id":"f2","date":"2026-01-08","reason":"عطلة"}') $q$, 'mentor: skip in another group');
+select t_no($q$ insert into docs (org, path, data) values ('main','skips/z_1','{"circle_id":"zz","date":"2026-01-08"}') $q$, 'mentor: skip of a circle not his');
+select t_ok((select count(*) from docs where col = 'skips') = 1, 'mentor reads own skip');
 select t_as(3);  -- مساعد ف1
 select t_yes($q$ update docs set data = data || '{"notes":"م"}' where path = 'sessions/s1' $q$, 'assistant: session');
 select t_no($q$ delete from docs where path = 'sessions/s1' $q$, 'assistant: no session delete');
+select t_yes($q$ delete from docs where path = 'skips/f1_2026-01-08' $q$, 'assistant: undo a skip in his group');
 select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'groups/f1' $q$, 'assistant: no group edit');
 select t_no($q$ update docs set data = data || '{"stage":"م"}' where path = 'members/x1' $q$, 'assistant: no member edit');
 select t_as(4);  -- رئيس ن1

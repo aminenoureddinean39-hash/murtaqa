@@ -487,6 +487,18 @@ img{width:34mm;height:34mm}
         <div><b>${esc(t.month_text)}</b><span>حُفظ هذا الشهر</span></div></div>` : ''}
     </div>`;
 
+  // «لم تنعقد»: سبب بضغطة واحدة، فلا تُحسب الحصّة تقصيرًا
+  M.skipAsk = ({ kind, id, date }) => { const z = kind === 'circle', what = z ? 'الجلسة' : 'الحصّة';
+    const why = z ? M.SKIP_WHY.map(x => x === 'عذر المربّي' ? 'عذر المعلّم' : x) : M.SKIP_WHY;
+    const send = async (b, reason) => { await api.post('/skips', { [z ? 'circle_id' : 'group_id']: id, date: vals(b).date, reason }); toast('سُجّل السبب، ولا تُحسب تقصيرًا'); };
+    modal({ title: `لم تنعقد ${what}`, body: field('التاريخ', 'date', { type: 'date', value: date || today(), max: today() }) + `<div class="field"><label>السبب</label><div class="skip-why">${why.map(x => `<button type="button" class="btn-2" data-why="${x}">${x}</button>`).join('')}</div></div>` + field('أو سبب آخر', 'other', { placeholder: 'مثال: مناسبة في الحيّ' }),
+      actions: [{ label: 'حفظ السبب المكتوب', cls: 'btn-2', run: async (b) => { const t = String(vals(b).other || '').trim(); if (!t) throw new Error('اختر سببًا من الأزرار، أو اكتبه'); await send(b, t); M.render(); } }],
+      onOpen: (b, close) => $$('[data-why]', b).forEach(x => x.onclick = async () => { $$('[data-why]', b).forEach(y => { y.disabled = true; });
+        try { await send(b, x.dataset.why); close(); M.render(); } catch (e) { toast(e.message, 'err'); $$('[data-why]', b).forEach(y => { y.disabled = false; }); } }) }); };
+  // قائمة ما لم ينعقد، ولمن يسجّل أن يتراجع
+  const skipList = (l, name, may) => `<ul class="skip-l">${l.map(x => `<li><span><b>${esc(M.dayOf(x.date))} ${esc(M.dt(x.date))}</b>${name ? ' · ' + esc(name(x)) : ''} · ${esc(x.reason)}${x.by ? ` <small class="muted">${esc(x.by)}</small>` : ''}</span>${may(x) ? `<button type="button" class="btn-link" data-unskip="${esc(x.id)}">تراجع</button>` : ''}</li>`).join('')}</ul>`;
+  const bindUnskip = (view) => $$('[data-unskip]', view).forEach(b => b.onclick = async () => { b.disabled = true; try { await api.del('/skips/' + b.dataset.unskip); toast('حُذف السبب'); M.render(); } catch (e) { b.disabled = false; toast(e.message, 'err'); } });
+
   // جلسة تسميع جديدة من أيّ مكان: الزاد والرئيسية و«مهامّي». وجلسة اليوم نفسه تُفتح ولا تُكرَّر
   M.newCircleSession = async (preset, date) => {
     const cs = (await api.get('/circles')).filter(c => M.zadWrite(c) && c.status !== 'متوقّفة');
@@ -633,7 +645,7 @@ img{width:34mm;height:34mm}
       $$('[data-zst]', pane).forEach(b => b.onclick = () => M.go('zad_student', b.dataset.zst));
       return;
     }
-    const list = await api.get('/circle_sessions' + qsOf({ circle_id: cid }));
+    const [list, zsk0] = await Promise.all([api.get('/circle_sessions' + qsOf({ circle_id: cid })), api.get('/skips').catch(() => [])]), zsk = zsk0.filter(x => x.circle_id && (!cid || x.circle_id === cid) && x.date >= M.daysAgo(92));
     pane.innerHTML = `<div class="toolbar">${circleSel}
         ${!circles.some(M.zadWrite) ? '' : `<button id="new">${icon('plus')} جلسة تسميع</button>`}</div>
       ${list.length ? `<div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحلقة</th><th class="num">حضروا</th><th class="num">سمّعوا حفظًا</th><th></th></tr></thead>
@@ -643,7 +655,8 @@ img{width:34mm;height:34mm}
           <td class="num">${rs.length ? `${rs.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length} من ${rs.length}` : '—'}</td>
           <td class="num">${rs.filter(r => r.hifz).length || '—'}</td>
           <td><button class="btn-link" data-open="${esc(x.id)}">فتح</button></td></tr>`; }).join('')}
-        </tbody></table></div>` : empty('لا جلسات بعد', 'الجلسة تسجّل الحفظ الجديد والمراجعة والتقدير لكلّ طالب.')}`;
+        </tbody></table></div>` : empty('لا جلسات بعد', 'الجلسة تسجّل الحفظ الجديد والمراجعة والتقدير لكلّ طالب.')}${zsk.length ? `<h4 style="margin:1rem 0 .4rem">لم تنعقد (${zsk.length})</h4>${skipList(zsk, x => refLabel(circles, x.circle_id), x => M.zadWrite(circles.find(c => c.id === x.circle_id)))}` : ''}`;
+    bindUnskip(pane);
     $('#c').onchange = (e) => { sessionStorage.setItem('zad_circle', e.target.value); M.render(); };
     $$('[data-open]').forEach(b => b.onclick = () => M.go('zad_session', b.dataset.open));
     if ($('#new')) $('#new').onclick = () => newSess();
@@ -2355,7 +2368,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     ]);
     const t = r.totals, field = M.fieldOnly();
     const canClubs = M.allowedViews().includes('clubs');
-    const late = r.groups.filter(g => g.status === 'نشط' && g.members_count && !M.clubOff(g.club_id) && (!g.last_session || g.last_session < M.daysAgo(10)))
+    const late = r.groups.filter(g => g.status === 'نشط' && g.members_count && !M.clubOff(g.club_id) && (!g.last_session || g.last_seen < M.daysAgo(10)))
       .sort((a, b) => String(a.last_session || '').localeCompare(String(b.last_session || ''))).slice(0, 6);
 
     const scopeNote = M.state.scope.all ? '' :
@@ -2665,6 +2678,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     if (!id) return M.go('groups');
     const [d, galerts] = await Promise.all([api.get('/groups/' + id), api.get('/alerts?group_id=' + encodeURIComponent(id)).catch(() => [])]);
     const g = d.group;
+    const gsk = (await api.get('/skips').catch(() => [])).filter(x => x.group_id === id), gd = M.dueNow(d.group.meeting_day, id, d.sessions, gsk);
     const tab = sessionStorage.getItem('gtab') || 'members';
     const active = d.members.filter(m => m.status === 'نشط');
     const months = [...new Set(d.sessions.map(s => s.month_label).filter(Boolean))];
@@ -2692,7 +2706,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
             <td class="muted l2 cut">${esc(nz(s.material_1, ''))}${s.material_2 ? ' • ' + esc(s.material_2) : ''}</td>
             <td class="num le">${v.length ? `${pr}/${v.length}` : '—'}</td>
             <td class="la"><button class="btn-link" data-go="session" data-arg="${s.id}">فتح</button></td></tr>`;
-        }).join('')}</tbody></table></div>` : empty('لا حصص مسجَّلة', 'سجّل أوّل حصة لهذا الفوج.'),
+        }).join('')}</tbody></table></div>${gsk.length ? `<h4 style="margin:1rem 0 .4rem">لم تنعقد (${gsk.length})</h4>${skipList(gsk, null, () => !M.readOnly())}` : ''}` : empty('لا حصص مسجَّلة', 'سجّل أوّل حصة لهذا الفوج.'),
 
       month: () => months.length ? months.map(mo => {
         const ss = d.sessions.filter(s => s.month_label === mo);
@@ -2733,6 +2747,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
          : M.canEditMeeting(g.id) ? `<button class="btn-2" id="edit-meet">موعد اللقاء ومكانه</button>` : ''}
        ${M.readOnly() || M.groupOff(g) ? '' : `<button id="new-session">${icon('plus')} تسجيل حصة</button>`}
        ${M.state.admin && M.state.writable ? '<button class="btn-link bad" id="drop-group">حذف الفوج</button>' : ''}`) + `
+      ${gd.miss && gd.back && d.sessions.length && !M.readOnly() && !M.groupOff(g) ? `<div class="msg info due-m"><span>لم تُسجَّل حصّة <b>${esc(M.dayOf(gd.date))} ${esc(M.dt(gd.date))}</b>.</span><button class="btn-link" data-dreg>سجّلها</button><button class="btn-link" data-dskip>لم تنعقد</button></div>` : ''}
 
       <div class="grid g4" style="margin-bottom:1rem">
         ${stat('المتربّون النشطون', d.stats.members)}
@@ -2755,6 +2770,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         <div id="pane">${(panes[tab] || panes.members)()}</div>
       </div>`;
 
+    bindUnskip(view);
+    if ($('[data-dskip]', view)) { $('[data-dskip]', view).onclick = () => M.skipAsk({ id: g.id, date: gd.date }); $('[data-dreg]', view).onclick = () => M.quickSession(g.id, gd.date).catch(e => toast(e.message, 'err')); }
     $$('[data-tab]').forEach(b => b.onclick = () => { sessionStorage.setItem('gtab', b.dataset.tab); M.render(); });
     $$('[data-view]').forEach(b => b.onclick = () => memberProfile(b.dataset.view));
     bindProfiles(view);
@@ -3057,7 +3074,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   };
 
   M.route('sessions', async (view) => {
-    const all = await api.get('/sessions');   // الأحدث أوّلًا، والبقيّة بزرّ
+    const [all, sks0] = await Promise.all([api.get('/sessions'), api.get('/skips').catch(() => [])]);   // الأحدث أوّلًا، والبقيّة بزرّ
     // من يرى أفواجًا كثيرة يختار فوجًا واحدًا
     const gs = [...new Map(all.map(s => [s.group_id, { v: s.group_id, t: `${s.group_name} · ${s.club_name}` }])).values()].sort((a, b) => a.t.localeCompare(b.t, 'ar', { numeric: true }));
     let gf = sessionStorage.getItem('s_group') || ''; if (gs.length < 2 || !gs.some(g => g.v === gf)) gf = '';
@@ -3080,6 +3097,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${rows.slice(0, shown).map(line).join('')}
         </tbody></table></div>${rows.length > shown ? `<div class="more-row"><button class="btn-2" id="more-ses">عرض المزيد (${rows.length - shown} أخرى)</button></div>` : ''}</div>`
         : empty('لا حصص بعد', 'الحصة هي نبض الفوج؛ سجّل أوّل واحدة.'));
+    const sks = sks0.filter(x => x.group_id && (!gf || x.group_id === gf) && x.date >= M.daysAgo(92));
+    if (sks.length) view.insertAdjacentHTML('beforeend', `<details class="card"><summary><b>حصص لم تنعقد</b> <span class="muted">${M.countAr(sks.length, 'واحدة', 'اثنتان', 'حصص', 'حصّة')} في ثلاثة أشهر</span></summary>${skipList(sks, x => M.state.groups.find(g => g.id === x.group_id)?.name || 'فوج', () => !M.readOnly())}</details>`);
+    bindUnskip(view);
     if (!M.readOnly() && !M.state.admin && !myGroupOptions().length) view.insertAdjacentHTML('afterbegin',
       `<div class="msg info" style="margin-bottom:1rem">لم يُربط حسابك بفوجٍ بعد، فلا تستطيع تسجيل الحصص وموادّها. اطلب من رئيس النادي أو الإدارة إسناد فوجك إليك من «الصلاحيات».</div>`);
     if ($('#more-ses')) $('#more-ses').onclick = (e) => {
@@ -3597,6 +3617,12 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
           ${M.readOnly() ? '' : '<button class="btn-link" id="edit-scale">تعديل الدرجات</button>'}</div>
       </div>
 
+      <div class="card" id="off-c"><header><h3>العطل</h3>
+        ${M.readOnly() ? '' : `<div class="sp"><button class="btn-2 btn-s" id="add-off">${icon('plus')} عطلة</button></div>`}</header>
+        <p class="muted" style="margin-top:0">في أيّامها لا يُذكَّر أحد بحصّة ولا تُحسب عليه، ولا تنقص من انتظام الأفواج.</p>
+        ${(M.state.off || []).length ? `<ul class="skip-l">${M.state.off.map(h => `<li><span><b>${esc(h.name)}</b> · من ${esc(M.dt(h.from, 1))} إلى ${esc(M.dt(h.to, 1))}${h.zad ? '' : ' <span class="tag">الحلقات مستمرّة</span>'}</span>${M.readOnly() ? '' : `<button type="button" class="btn-link bad" data-offdel="${esc(h.id)}">حذف</button>`}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">لا عطل محدَّدة بعد.</p>'}
+      </div>
+
       <div class="card"><header><h3>التاريخ الهجريّ</h3></header>
         <p class="muted" style="margin-top:0">يُكتب تلقائيًّا تحت كلّ خانة تاريخ فور ضبط الميلاديّ، بحساب تقويم أمّ القرى. فإن خالف الرؤية المعلنة في بلدك فاضبطه من هنا، ويسري على المنظومة كلّها.</p>
         <div class="row" style="align-items:end">${select('الضبط', 'hijri', [{ v: -2, t: 'أنقص يومين' }, { v: -1, t: 'أنقص يومًا' }, { v: 0, t: 'كما في الحساب' }, { v: 1, t: 'زد يومًا' }, { v: 2, t: 'زد يومين' }], M.state.hijri || 0)}
@@ -3666,6 +3692,14 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         await saveWard(next);
       } }] });
     });
+    const saveOff = async (off, t) => { await api.put('/config/ward', { off }); await M.loadRefs(); M.render(); toast(t); };
+    if ($('#add-off', view)) $('#add-off', view).onclick = () => modal({ title: 'عطلة جديدة', body: field('اسمها', 'name', { placeholder: 'مثال: عطلة الشتاء', required: true }) +
+        `<div class="row">${field('من', 'from', { type: 'date', value: today() })}${field('إلى', 'to', { type: 'date', value: today() })}</div>` + select('الحلقات القرآنيّة', 'zad', [{ v: '1', t: 'تتوقّف هي أيضًا' }, { v: '', t: 'مستمرّة في العطلة' }], '1'),
+      actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), n = String(v.name || '').trim(); if (!n) throw new Error('اكتب اسم العطلة'); if (!M.isDate(v.from) || !M.isDate(v.to)) throw new Error('حدّد التاريخين');
+        if (v.to < v.from) throw new Error('نهاية العطلة قبل بدايتها'); if ((new Date(v.to) - new Date(v.from)) / 864e5 > 120) throw new Error('العطلة أطول من أربعة أشهر، راجع التاريخين');
+        await saveOff([...(M.state.off || []), { name: n, from: v.from, to: v.to, zad: v.zad ? 1 : 0 }], 'حُفظت العطلة'); } }] });
+    $$('[data-offdel]', view).forEach(b => b.onclick = async () => { const h = M.state.off.find(x => x.id === b.dataset.offdel);
+      if (await M.confirmBox(`حذف «${h.name}»؟ تعود مواعيدها إلى التذكير والحساب.`, { yes: 'احذفها' })) await saveOff(M.state.off.filter(x => x !== h), 'حُذفت'); });
     const hs = $('[name=hijri]', view);
     if (hs) { hs.disabled = M.readOnly(); hs.onchange = async () => {
       try { await api.put('/config/ward', { hijri: +hs.value }); await M.loadRefs(); $('#hj-now', view).textContent = M.hijri(today()); toast('حُفظ'); }

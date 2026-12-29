@@ -696,6 +696,9 @@ const Murtaqa = (() => {
   const assistantOnly = () => !state.admin && !!state.user && !['followup', 'club_manager', 'club_followup', 'module_lead', 'mentor'].some(has);
   const okModule = (k) => seesAll() || sc().modules.includes(k);
   const isMeeting = (r) => !r.module; // لقاء حضور في مدرسة الرواحل، لا مادّة من مقرّر المكتبة
+  const skipId = (id, date) => `${id}_${date}`;
+  // سُجّلت بعد أن قيل لم تنعقد: فالسجلّ أصدق
+  const unSkip = async (id, date) => { if (await oneOf('skips', skipId(id, date)).catch(() => null)) await docOf('skips', skipId(id, date)).delete(); };
   const needWriteIn = (fn) => { needWrite(); if (!fn) throw new Error('هذا خارج نطاق صلاحيتك'); };
   // فتح الأفواج: للإدارة والمتابع المركزي، ولمتابع النادي ورئيسه في ناديهما؛ لا للمربّي ولا لغيره
   const GROUP_OPENERS = ['followup', 'club_followup', 'club_manager'];
@@ -845,20 +848,21 @@ const Murtaqa = (() => {
   }
 
   async function enrich() {
-    const [members, sessions] = await Promise.all([rowsOf('members'), rowsOf('sessions')]);
+    const [members, sessions, skips] = await Promise.all([rowsOf('members'), rowsOf('sessions'), rowsOf('skips').catch(() => [])]);
+    const rest = (state.off || []).filter(h => h.from <= today()).map(h => h.to < today() ? h.to : today());
     const groups = state.groups.map(g => {
       const ms = members.filter(m => m.group_id === g.id && m.status === 'نشط');
       const ss = sessions.filter(s => s.group_id === g.id);
       const t = tally(ss);
       return { ...g, club_name: clubName(g.club_id), members_count: ms.length, sessions_count: ss.length,
-        last_session: ss.map(s => s.date).sort().pop() || null, marks: t.marks, presents: t.presents };
+        last_session: ss.map(s => s.date).sort().pop() || null, last_seen: [...ss, ...skips.filter(x => x.group_id === g.id)].map(s => s.date).concat(ss.length ? rest : []).sort().pop() || null, marks: t.marks, presents: t.presents };
     }).sort((a, b) => (a.club_name + a.name).localeCompare(b.club_name + b.name, 'ar', { numeric: true }));
     return { members, sessions, groups };
   }
 
   // ما في النادي من أشخاص وسجلّات: يُعرض قبل حذفه، ويمنع الحذف ما دام فيه شيء
   const CLUB_RECS = { members: 'المتربّون', sessions: 'الحصص', trainees: 'المتكوّنون', meetings: 'الاجتماعات', activities: 'الأنشطة', cell_reports: 'تقارير المتابعة',
-    office_reports: 'تقارير المكتب', club_evals: 'التقييمات', visits: 'استمارات النزول', duty_log: 'سجلّات المداومة', tg_posts: 'منشورات الإعلام', missions: 'الثغور', tasks: 'المهامّ' };
+    office_reports: 'تقارير المكتب', club_evals: 'التقييمات', visits: 'استمارات النزول', duty_log: 'سجلّات المداومة', tg_posts: 'منشورات الإعلام', skips: 'حصص لم تنعقد', missions: 'الثغور', tasks: 'المهامّ' };
   async function clubUsage(cid) {
     if (!state.clubs.some(c => c.id === cid)) throw new Error('النادي غير موجود');
     // من القاعدة لا من الذاكرة: قد يكون غيري أضاف فوجًا قبل لحظات
@@ -885,7 +889,7 @@ const Murtaqa = (() => {
   }
   // ما في الفوج من متربّين وسجلّات وصلاحيات
   async function groupUsage(gid) {
-    const skip = ['clubs', 'groups', 'axes', 'staff', 'followups', 'office_cfg', 'guide', 'guide_notes'];
+    const skip = ['skips', 'clubs', 'groups', 'axes', 'staff', 'followups', 'office_cfg', 'guide', 'guide_notes'];
     const cols = BACKUP_COLS.filter(c => !skip.includes(c));
     const counts = await Promise.all(cols.map(async c => [c, (await rowsOf(c)).filter(r => r.group_id === gid).length]));
     const records = counts.filter(x => x[1]).map(([c, n]) => ({ t: CLUB_RECS[c] || 'سجلّات أخرى', n }));
@@ -903,6 +907,7 @@ const Murtaqa = (() => {
     for (const f of fus.filter(x => mids.has(x.member_id))) await docOf('followups', f.id).delete();
     for (const id of mids) await docOf('members', id).delete();
     for (const st of staff.filter(x => x.group_id === gid)) await docOf('staff', st.id).delete();
+    for (const x of (await rowsOf('skips').catch(() => [])).filter(x => x.group_id === gid)) await docOf('skips', x.id).delete();
     await docOf('groups', gid).delete();
   }
 
@@ -993,6 +998,36 @@ const Murtaqa = (() => {
   // للشهر التربويّ تقريرٌ قد يكون كُتب باسم شهره الميلاديّ
   const periodRep = (p, reps) => { const keys = p.kind === 'month' ? [p.key] : [p.key, 'm:' + p.start.slice(0, 7)]; return reps.find(x => x.period === p.key) || reps.find(x => keys.includes(x.period)) || null; };
   // تقرير المتابعة الذي حان وقته: آخر شهر انتهى ولم يُرفع تقريره
+  /* ---------- الحصّة التي لم تنعقد ----------
+     skips/<الفوج>_<التاريخ>: سببها المعلوم، فلا تُحسب تقصيرًا. والعطل العامّة (config/ward: off) تحدّدها الإدارة مرّة واحدة */
+  const SKIP_WHY = ['عطلة', 'امتحانات', 'عذر المربّي', 'تعذّر المكان'];
+  const offDay = (d, zad) => (state.off || []).find(h => h.from <= d && d <= h.to && (!zad || h.zad)) || null;
+  const cleanOff = (l) => (Array.isArray(l) ? l : []).filter(h => h && isDate(h.from) && isDate(h.to) && h.from <= h.to && S(h.name)).map(h => ({ id: S(h.id, 40) || uid(), name: S(h.name, 60), from: h.from, to: h.to, zad: h.zad ? 1 : 0 }))
+    .sort((a, b) => a.from.localeCompare(b.from)).slice(-60);
+  const skipOf = (x, id) => x.group_id === id || x.circle_id === id;
+  // آخر موعد حلّ في الأيّام السبعة: أسُجّل؟ أم عُذر بعطلة أو بسبب معلوم؟ أم فات؟
+  function dueNow(day, id, recs, skips, zad) {
+    const back = lastDue(day); if (back === null) return { back, date: null, done: false, off: null, miss: false };
+    const date = daysAgo(back), h = offDay(date, zad), sk = skips.find(x => skipOf(x, id) && x.date >= date);
+    const done = recs.some(r => skipOf(r, id) && r.date >= date), off = h ? { why: h.name, holiday: true } : sk ? { ...sk, why: sk.reason } : null;
+    return { back, date, done, off, miss: !done && !off };
+  }
+  const nextDue = (day, zad) => { const l = daysIn(day); if (!l.length) return null; for (let n = 1; n < 200; n++) { const d = daysAgo(-n); if (l.includes(new Date(d + 'T12:00:00').getDay()) && !offDay(d, zad)) return d; } return null; };
+  // كم مرّة متتالية لم تنعقد منذ آخر حصّة، في غير العطل العامّة
+  const skipRun = (id, recs, skips, zad) => { const last = recs.filter(r => skipOf(r, id)).map(r => r.date).sort().pop() || ''; return skips.filter(x => skipOf(x, id) && x.date > last && !offDay(x.date, zad)).length; };
+  /* انتظام فوج في مدّة: من أوّل حصّة له لا من أوّل المدّة، بلا العطل ولا ما عُرف سبب تعذّره. ومن لم يبدأ بعد فلا نسبة له */
+  function regular(g, recs, skips, from, to) {
+    const mine = recs.filter(s => s.group_id === g.id && s.date).map(s => s.date).sort(), t0 = today(), end = to < t0 ? to : t0;
+    if (!mine.length || mine[0] > end) return null;
+    const days = daysIn(g.meeting_day), sk = new Set(skips.filter(x => x.group_id === g.id).map(x => x.date)), inR = mine.filter(d => d >= from && d <= end), a = mine[0] > from ? mine[0] : from;
+    let due = 0, skipped = 0;
+    for (let d = a, i = 0; d <= end; d = plusDays(d, 1), i++) {
+      if (days.length ? !days.includes(new Date(d + 'T12:00:00Z').getUTCDay()) : i % 7) continue;
+      if ((d === t0 && !inR.includes(d)) || offDay(d)) continue;
+      if (days.length ? sk.has(d) : [0, 1, 2, 3, 4, 5, 6].some(n => sk.has(plusDays(d, n)))) skipped++; else due++;
+    }
+    return { due, held: Math.min(inR.length, due), skipped };
+  }
   function cellDue(cid, sessions, cells, t0 = today()) {
     if (clubOff(cid)) return null;
     const gids = new Set(state.groups.filter(g => g.club_id === cid).map(g => g.id));
@@ -1160,7 +1195,7 @@ const Murtaqa = (() => {
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
     'centers', 'center_staff', 'campers', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
     'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg', 'club_evals',
-    'preps', 'visits'];
+    'preps', 'visits', 'skips'];
 
   /* ---------- الخليّة: متابع النادي ← رئيس النادي ← المتابع المركزي ---------- */
   const CR = { DRAFT: 'مسوّدة', HEAD: 'عند رئيس النادي', CENTRAL: 'عند المتابع المركزي', RET: 'مُعاد للتعديل', OK: 'معتمد' };
@@ -1600,6 +1635,7 @@ const Murtaqa = (() => {
           if (body[k] !== undefined) doc[k] = S(body[k], 500);
         if (name === 'lessons') { doc.club_id = seesAll() ? SCHOOL : state.user?.club_id || sc().clubs[0] || SCHOOL; doc.by_id = state.myId || null; }
         await docOf(name, id).set(clean(doc));
+        if (name === 'circle_sessions') await unSkip(doc.circle_id, doc.date);
         return { ok: true, id };
       }
       if (p.length === 2 && method === 'GET') {
@@ -1660,7 +1696,7 @@ const Murtaqa = (() => {
       const RENAMED = { dawah: ['الدعوة الفردية', 'الكلمة الطيبة'], birr_walidayn: ['قبلة للوالدين', 'أثر البر'] };
       const rn = (it) => RENAMED[it.key] && it.label === RENAMED[it.key][0] ? { ...it, label: RENAMED[it.key][1] } : it;
       return { items: Array.isArray(x.items) && x.items.length ? x.items.map(rn) : WARD_DEFAULT,
-        scale: Array.isArray(x.scale) && x.scale.length >= 2 ? x.scale : SCALE_DEFAULT, hijri: hjAdj(x.hijri) };
+        scale: Array.isArray(x.scale) && x.scale.length >= 2 ? x.scale : SCALE_DEFAULT, hijri: hjAdj(x.hijri), off: cleanOff(x.off) };
     }
     if (path === '/config/ward' && method === 'PUT') {
       needWrite();
@@ -1677,7 +1713,7 @@ const Murtaqa = (() => {
       if (Array.isArray(body.items)) for (const it of items) fixTitle(it.label, (x.items || WARD_DEFAULT).find(o => o.key === it.key)?.label, 'اسم البند');
       const twice = items.find((a, i) => items.some((b, j) => j < i && nmKey(b.label) === nmKey(a.label)));
       if (Array.isArray(body.items) && twice) throw new Error(`البند «${twice.label}» مكرّر.`);
-      await db.doc('config/ward').set(clean({ items, scale, hijri: hjAdj(body.hijri ?? x.hijri) || undefined }));
+      await db.doc('config/ward').set(clean({ items, scale, hijri: hjAdj(body.hijri ?? x.hijri) || undefined, off: cleanOff(body.off ?? x.off) }));
       return { ok: true };
     }
 
@@ -1961,6 +1997,29 @@ const Murtaqa = (() => {
       if (!(await rowsOf('axes')).length) for (const a of axesOr([])) await docOf('axes', a.id).set({ name: a.name, sort_order: a.sort_order, active: 1 });
       await docOf('axes', p[1]).update({ active: 0 }); return { ok: true }; }
 
+    /* --- حصّة لم تنعقد، وسببها --- */
+    if (path === '/skips' && method === 'GET') {
+      const cs = okModule('zad') ? (await rowsOf('circles')).filter(zadOk).map(c => c.id) : [];
+      return (await rowsOf('skips')).filter(x => x.group_id ? okGroup(x.group_id) : cs.includes(x.circle_id)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    }
+    if (path === '/skips' && method === 'POST') {
+      const cid = S(body.circle_id, 60), gid = cid ? null : S(body.group_id, 60), c = cid ? await oneOf('circles', cid) : groupOf(gid), what = cid ? 'جلسة' : 'حصّة';
+      if (!c) throw new Error(cid ? 'اختر الحلقة' : 'اختر الفوج');
+      needWriteIn(cid ? zadWrite(c) : okGroup(gid)); if (cid) liveCircle(c); else needLive(gid);
+      const date = fixDone(body.date, what === 'حصّة' ? 'الحصّة' : 'الجلسة'), days = daysIn(cid ? c.day : c.meeting_day), reason = S(body.reason, 80);
+      if (!reason) throw new Error('اختر السبب أو اكتبه');
+      if (date < daysAgo(60)) throw new Error('مضى على هذا التاريخ أكثر من شهرين');
+      if (days.length && !days.includes(new Date(date + 'T12:00:00').getDay())) throw new Error(`${dayOf(date)} ليس يوم لقاء «${c.name}» (${cid ? c.day : c.meeting_day})`);
+      if ((await rowsOf(cid ? 'circle_sessions' : 'sessions')).some(s => skipOf(s, cid || gid) && s.date === date)) throw new Error(`سُجّلت ${what} في هذا اليوم، فهي منعقدة`);
+      await docOf('skips', skipId(cid || gid, date)).set(clean({ group_id: gid || undefined, circle_id: cid || undefined, club_id: c.club_id || null, date, reason, by: state.user.full_name, by_id: state.myId || null, at: today() }));
+      return { ok: true };
+    }
+    if (p[0] === 'skips' && p[1] && method === 'DELETE') {
+      const x = await oneOf('skips', p[1]); if (!x) return { ok: true };
+      needWriteIn(x.circle_id ? zadWrite(await oneOf('circles', x.circle_id)) : okGroup(x.group_id));
+      await docOf('skips', p[1]).delete(); return { ok: true };
+    }
+
     /* --- الحصص --- */
     if (path === '/sessions' && method === 'GET') {
       let rows = (await rowsOf('sessions')).filter(s => okGroup(s.group_id));
@@ -1985,6 +2044,7 @@ const Murtaqa = (() => {
         guiding_word: null, sermon: null, activity: null, duration_min: null, notes: null,
         rows: {}, recorder: state.user.full_name
       }));
+      await unSkip(body.group_id, body.date);
       return { ok: true, id };
     }
     if (p[0] === 'sessions' && p[1] && p.length === 2 && method === 'GET') {
@@ -2537,7 +2597,7 @@ const Murtaqa = (() => {
       const data = {};
       for (const c of BACKUP_COLS) data[c] = await rowsOf(c);
       const w = await db.doc('config/ward').get();
-      return { app: 'murtaqa', version: 1, exported: today(), data, config: { ward: w.exists ? w.data().items : null, scale: w.exists ? w.data().scale || null : null, hijri: w.exists ? hjAdj(w.data().hijri) : 0 } };
+      return { app: 'murtaqa', version: 1, exported: today(), data, config: { ward: w.exists ? w.data().items : null, scale: w.exists ? w.data().scale || null : null, hijri: w.exists ? hjAdj(w.data().hijri) : 0, off: w.exists ? cleanOff(w.data().off) : [] } };
     }
     if (path === '/backup' && method === 'POST') {
       if (!state.admin) throw new Error('هذه للإدارة العامة');
@@ -2553,7 +2613,7 @@ const Murtaqa = (() => {
         }
       }
       if (Array.isArray(body.config?.ward) && body.config.ward.length)
-        await db.doc('config/ward').set(clean({ items: body.config.ward, scale: Array.isArray(body.config.scale) ? body.config.scale : undefined, hijri: hjAdj(body.config.hijri) || undefined }));
+        await db.doc('config/ward').set(clean({ items: body.config.ward, scale: Array.isArray(body.config.scale) ? body.config.scale : undefined, hijri: hjAdj(body.config.hijri) || undefined, off: cleanOff(body.config.off) }));
       return { ok: true, count: n };
     }
 
@@ -2646,7 +2706,7 @@ const Murtaqa = (() => {
 
     /* --- المواعيد القادمة --- */
     if (path === '/agenda') {
-      const out = [];
+      const out = [], sks = await rowsOf('skips').catch(() => []);
       const now = new Date(); now.setHours(0, 0, 0, 0);
       const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       for (const g of state.groups.filter(x => okGroup(x.id) && x.status !== 'متوقف' && !clubOff(x.club_id))) {
@@ -2654,6 +2714,7 @@ const Murtaqa = (() => {
         if (target === undefined) continue;
         const diff = (target - now.getDay() + 7) % 7;
         const d = new Date(now); d.setDate(d.getDate() + diff);
+        if (offDay(iso(d)) || sks.some(x => x.group_id === g.id && x.date === iso(d))) continue;
         out.push({ date: iso(d), t: `حصة ${g.name}`, s: `${g.club_name || clubName(g.club_id)}${g.meeting_time ? ' · ' + g.meeting_time : ''}`,
           view: 'group', arg: g.id });
       }
@@ -2966,6 +3027,7 @@ const Murtaqa = (() => {
     state.ward = (Array.isArray(ward?.items) && ward.items.length ? ward.items : WARD_DEFAULT).map(it => ({ ...it, mode: modeOf(it) }));
     state.scale = Array.isArray(ward?.scale) && ward.scale.length >= 2 ? ward.scale : SCALE_DEFAULT;
     state.hijri = hjAdj(ward?.hijri);
+    state.off = cleanOff(ward?.off);
   }
   // قوائم الإضافة: الأفواج العاملة، ومعها فوج السجلّ المفتوح إن كان متوقّفًا
   const groupOptions = (cur) => state.groups.filter(g => !groupOff(g) || g.id === cur).map(g => ({ v: g.id, t: `${g.name} · ${g.club_name}` }));
@@ -3395,11 +3457,11 @@ const Murtaqa = (() => {
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
   // ما تقرؤه الصفحة من قوائم، ليُطلب معًا من البداية
   const NEED = {
-    hub: () => [...(allowedViews().includes('dashboard') || state.scope?.groups?.length ? ['members', 'sessions'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
+    hub: () => [...(allowedViews().includes('dashboard') || state.scope?.groups?.length ? ['members', 'sessions', 'skips'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
       ...(okModule('sabili') ? ['missions', 'media'] : []), ...(okModule('nour') ? ['centers', 'campers'] : []), ...(okModule('awtad') ? ['activities'] : []),
       ...(Murtaqa.inOffice?.() ? ['meetings', 'office_reports', 'activities'] : [])],
     zad_student: () => ['circles', 'circle_sessions', 'members'],
-    group: () => ['members', 'sessions', 'followups', 'staff'],
+    group: () => ['members', 'sessions', 'followups', 'staff', 'skips'],
     parents: () => ['members', 'sessions', 'staff', 'member_notes'],
   };
   let renderSeq = 0, doneSeq = 0, painted = null, touched = false;
@@ -3851,7 +3913,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    alertsOn, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
