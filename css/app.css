@@ -1260,19 +1260,19 @@ td,th{line-height:1.6}
 @keyframes mi-gold{0%{opacity:0;transform:translateY(-20px) scale(.55)}100%{opacity:1;transform:none}}
 @keyframes mi-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 :root[data-theme=dark] #mq-intro{background:radial-gradient(ellipse at 50% 42%,#221C3E 0%,#120F22 60%,#0C0A18 100%)}
-:root[data-theme=dark] #mq-intro .mi-ink{filter:brightness(2.3) saturate(.85)}
+:root[data-theme=dark] #mq-intro .mi-ink{filter:brightness(3.2) saturate(.5)}
 :root[data-theme=dark] #mq-intro .mi-rahl{filter:brightness(1.45)}
 :root[data-theme=dark] #mq-intro .mi-name{color:#D8D0F5}
 :root[data-theme=dark] #mq-intro .mi-sub{color:#D4A94F}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme=light]) #mq-intro{background:radial-gradient(ellipse at 50% 42%,#221C3E 0%,#120F22 60%,#0C0A18 100%)}
-  :root:not([data-theme=light]) #mq-intro .mi-ink{filter:brightness(2.3) saturate(.85)}
+  :root:not([data-theme=light]) #mq-intro .mi-ink{filter:brightness(3.2) saturate(.5)}
   :root:not([data-theme=light]) #mq-intro .mi-rahl{filter:brightness(1.45)}
   :root:not([data-theme=light]) #mq-intro .mi-name{color:#D8D0F5}
   :root:not([data-theme=light]) #mq-intro .mi-sub{color:#D4A94F}}
 :root[data-theme=dark] #mq-intro.go .mi-ink{animation-name:mi-rise-d}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) #mq-intro.go .mi-ink{animation-name:mi-rise-d}}
-@keyframes mi-rise-d{from{opacity:1;clip-path:inset(100% 0 0 0);transform:translateY(14px);filter:brightness(2.3) saturate(.85) blur(3px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none;filter:brightness(2.3) saturate(.85)}}
+@keyframes mi-rise-d{from{opacity:1;clip-path:inset(100% 0 0 0);transform:translateY(14px);filter:brightness(3.2) saturate(.5) blur(3px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none;filter:brightness(3.2) saturate(.5)}}
 @media (prefers-reduced-motion:reduce){
   #mq-intro.go .mi-stage>*,#mq-intro.go .mi-name,#mq-intro.go .mi-sub{animation:mi-fade .4s ease-out both}
   #mq-intro.go .mi-shine{animation:none;opacity:0}
