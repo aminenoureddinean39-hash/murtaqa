@@ -9,11 +9,11 @@ const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { sta
 const URL0 = Deno.env.get('SUPABASE_URL') || '', SRV = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const rest = async (p: string) => { const r = await fetch(`${URL0}/rest/v1/${p}`, { headers: { apikey: SRV, Authorization: `Bearer ${SRV}` } }); if (!r.ok) throw new Error('rest ' + r.status); return await r.json(); };
 
-// حدّ الاستعمال: رفقًا بالمصادر المجّانيّة (في ذاكرة الخادم، فهو حدّ تقريبيّ)
+// البحث مفتوح بلا حدّ يوميّ؛ وهذا حاجز ضدّ البرامج الآليّة وحدها، لا يبلغه قارئ
 const hits = new Map<string, number[]>();
 export function allowed(uid: string, now = Date.now()) {
-  const l = (hits.get(uid) || []).filter(t => now - t < 86400e3);
-  if (l.length >= 120 || l.filter(t => now - t < 60e3).length >= 10) return false;
+  const l = (hits.get(uid) || []).filter(t => now - t < 60e3);
+  if (l.length >= 60) return false;
   l.push(now); if (hits.size > 2000) hits.clear(); hits.set(uid, l); return true;
 }
 const int = (v: unknown, a: number, b: number) => { const n = Number(v); return Number.isInteger(n) && n >= a && n <= b ? n : 0; };

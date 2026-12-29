@@ -37,6 +37,7 @@ ok(!/u1|x@y|good/.test(sent.join()), 'لا اسم ولا بريد ولا معر�
 const n = (await post({ mode: 'topic', q: 'الفتور' })).j.sections.find(s => s.k === 'books').items; ok(n.length === 1 && !/الترمذي|___/.test(n[0].text), 'لا تُنسب حاشية المحقّق إلى المؤلّف');
 const t = (await post({ mode: 'tafsir', s: 2, a: 45 })).j.sections; ok(!t.length || t[0].items[0].by === 'القرطبي', 'التفسير: المالكيّة أوّلًا');
 ok((await post({ mode: 'tafsir', s: 115, a: 1 })).s === 400 && (await post({ mode: 'x' })).s === 400, 'المدخل الفاسد مرفوض');
-let last; for (let i = 0; i < 12; i++) last = await post({ mode: 'page', b: 199, p: 10 }); ok(last.s === 429, 'حدّ الاستعمال في الدقيقة');
+let last; for (let i = 0; i < 45; i++) last = await post({ mode: 'page', b: 199, p: 10 }); ok(last.s === 200, 'البحث المتتابع مفتوح'); for (let i = 0; i < 20; i++) last = await post({ mode: 'page', b: 199, p: 10 }); ok(last.s === 429, 'حاجز البرامج الآليّة');
+const I = await import('../../web-src/functions/murtaqa-texts/index.ts'); let day = true; for (let i = 0; i < 1000; i++) day = I.allowed('u9', 1e9 + i * 60e3) && day; ok(day, 'لا حدّ يوميّ');
 ok(X.keys('كيف أعالج الفتور عند المتربّين في الفوج؟').join() === 'الفتور' && X.keys('برّ الوالدين').join() === 'بر,الوالدين', 'كلمات البحث من السؤال');
 console.log(bad ? bad + ' FAIL' : 'ALL OK'); process.exit(bad ? 1 : 0);

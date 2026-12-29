@@ -859,10 +859,63 @@
   }
 
   /* --- بلا مفتاح ذكاء: يبحث المساعد في كتب أهل العلم ودروسهم ويعرض نصوصها --- */
-  const TX_MODES = [{ k: 'topic', t: 'ابحث في موضوع', ph: 'مثال: علاج الفتور، برّ الوالدين، صلاة المسافر', b: 'ابحث', w: 'أبحث في كتب أهل العلم ودروسهم…', h: 'اكتب الموضوع بكلمات قليلة.' },
+  /* فكرةٌ مبسوطة (قيلت أو كُتبت) ← موضوعاتها، فلا يُبحث بكلام المتكلّم كلّه */
+  const TOPICS = [['الصحبة', /صحب[هت]|رفق[هاة]|رفيق|رفاق|اصدقاء|صديق|اصحاب ال?سوء|شل[هت]/], ['الفتور', /فتور|فتر |كسل|تكاسل|خمول|تراخ/], ['بر الوالدين', /والدي[نه]|والديه|عقوق|(?:ابيه|امه|ابويه|والدته|والده)(?= |$)/],
+    ['غض البصر', /غض ال?بصر|اباحي|النظر الي? ?الحرام|المقاطع المحرمه|صور محرمه/], ['الصدق', /الصدق|(?:^| )صدق |يكذب|الكذب|كاذب/], ['الأمانة', /امان[هت]|خيان[هت]|يغش|الغش/], ['الإخلاص', /اخلاص|رياء|النيه|نيته/], ['التوبة', /توب[هت]|يتوب|ذنوب|الذنب|معصيه|المعاصي/],
+    ['الصبر', /الصبر|(?:^| )صبر|يصبر|ابتلاء|بلاء|مصيبه/], ['الشكر', /الشكر|شكر النعم|النعم/], ['حفظ اللسان', /اللسان|غيبه|نميم|يسب|السب|شتم|بذاء|كلام بذيء|سخر|يستهز/], ['الغضب', /غضب|عصبي|ينفعل|الحلم/], ['الكبر', /الكبر|تكبر|متكبر|غرور|مغرور|عجب بنفسه/], ['التواضع', /تواضع/], ['الحياء', /الحياء|حياء/],
+    ['الحسد', /حسد|يحسد/], ['حسن الخلق', /حسن الخلق|الاخلاق|اخلاق/], ['علو الهمة', /همه|طموح|بلا هدف|الهدف/], ['حفظ الوقت', /الوقت|اوقات|الهاتف|الالعاب|العاب|الجوال|الانترنت|مواقع التواصل/], ['مجاهدة النفس', /مجاهد|هوي النفس|الهوي|شهو/],
+    ['المحافظة على الصلاة', /صلا[هت]|يصلي|صلاته/], ['صلاة الفجر', /الفجر|صلاه الصبح/], ['صلاة الجماعة', /جماعه المسجد|صلاه الجماعه|الي المسجد/], ['قيام الليل', /قيام الليل|التهجد/], ['قراءة القرآن', /القران|الورد|المصحف|التلاوه/], ['ذكر الله', /الاذكار|ذكر الله|الذكر /], ['الدعاء', /الدعاء|يدعو الله/],
+    ['محبة الله', /محبه الله|حب الله/], ['محبة النبي', /حب النبي|محبه النبي|محبه الرسول|حب الرسول/], ['الخوف من الله', /الخوف من الله|خشيه|مراقبه الله|المراقبه/], ['الرجاء', /الرجاء|الياس|قنوط|يائس|احباط|محبط/], ['التوكل', /توكل|القلق|قلق|الرزق/], ['الموت', /الموت|الاخره|القبر/], ['طلب العلم', /طلب العلم|الدراسه|المذاكره|العلم /],
+    ['صلة الرحم', /الرحم|الاقارب|اقارب/], ['الأخوة في الله', /اخوه في الله|الاخوه|التالف|خصام|شجار|تشاجر/], ['التعاون', /تعاون|العمل الجماعي/], ['الدعوة إلى الله', /دعوه الي|الدعوه/], ['الصدقة', /صدقه|انفاق|البخل|بخيل/], ['الظلم', /ظلم|تنمر|يتنمر/], ['الثبات', /ثبات|الاستقامه|انتكاس/], ['رمضان', /رمضان|الصيام|الصوم/]];
+  const nrm = (t) => String(t || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0621-\u064A]+/g, ' ').trim() + ' ';
+  const FILL = new Set(nrm('السلام عليكم ورحمة الله وبركاته بسم الرحمن الرحيم طيب يعني هناك عندي عندنا لدي لدينا اريد أريد ابحث أبحث ابحثوا لي لنا موضوع موضوعا موضوعًا درس درسا حصة كلمة مادة نصوص من في عن على إلى مع هذا هذه ذلك الذي التي هو هي هم أن ان قد كان كيف ماذا ما هل كل بعض الفوج فوج الشباب شباب شاب المتربي المتربين الطلبة طالب بدأ أصبح يكون جدا أيضا لكن لأن بسبب حول وأريد وهو وهي أعالج نعالج أتعامل عند منه عنه فيه به له لهم لمن عنها عنهم فيها بها أحد أحدهم فماذا أفعل العبر').split(' '));
+  function gist(q) {
+    const t = nrm(q), skip = (w) => FILL.has(w) || (w[0] === 'و' && FILL.has(w.slice(1))), pick = (x) => String(x).split(/[^\u0621-\u0652\u0670]+/).filter(w => w && !skip(nrm(w).trim())), words = pick(q);
+    if (q.trim().split(/\s+/).length <= 5) return [q];
+    // ما طُلب صراحةً («أريد موضوعًا عن…») يُقدَّم على ما ذُكر عرضًا
+    const asked = [...t.matchAll(/(?:اريد|نريد|ابحث|موضوع|موضوعا|درس|درسا|حصه|كلمه|ماده|نصوص|احاديث|اتكلم|نتكلم)(?: [\u0621-\u064A]+){0,3}? (?:عن|حول|في) /g)].map(m => m.index + m[0].length), last = asked.at(-1) ?? -1;
+    // مسألة فقهيّة: تبقى بلفظها
+    const fiqh = /(?:^| )(?:حكم|يجوز|يصح|يبطل|تبطل|قضاء|السهو|المسافر|مسافر|الوضوء|وضوء|التيمم|الغسل|زكاه|الزكاه|نجاسه)(?= )/.test(t);
+    const hit = fiqh ? [] : TOPICS.map(([k, re]) => { const all = [...(' ' + t).matchAll(new RegExp(re.source, 'g'))]; return all.length ? { k, s: all.length + (asked.length && all.some(m => m.index >= last - 1 && m.index <= last + 22) ? 10 : 0), i: all[0].index } : null; }).filter(Boolean).sort((a, b) => b.s - a.s || a.i - b.i);
+    if (hit.length) return hit.slice(0, 4).map(h => h.k);
+    const tail = last >= 0 ? words.slice(-pick(t.slice(last)).length || words.length) : [];
+    return [tail.length ? tail.slice(0, 3).join(' ') : words.slice(0, words[0] === 'حكم' ? 3 : 4).join(' ')];
+  }
+
+  /* الإملاء بالصوت: يفتح الميكروفون حتى يضغط المتكلّم «تمّ»، ولا يُحفظ صوت */
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const MIC_ERR = { 'not-allowed': 'لم يُؤذن للميكروفون. اسمح به من إعدادات الموقع في المتصفّح، أو اكتب الموضوع.', 'service-not-allowed': 'التعرّف على الصوت غير مفعّل في هذا الجهاز. اكتب الموضوع.', network: 'تعذّر الاتّصال بخدمة التعرّف على الصوت. تحقّق من الإنترنت.', 'audio-capture': 'لم أجد ميكروفونًا في هذا الجهاز.' };
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  let micOff = null;
+  function dictate({ alive, onText, onEnd }) {
+    micOff?.(); let said = '', now = '', rec = null, over = false, quiet = 0, err = '', lang = 'ar-DZ', guard = 0;
+    const text = () => [said, now].filter(Boolean).join(' ').trim();
+    const close = (keep) => { if (over) return; over = true; clearTimeout(cap); clearInterval(watch); clearTimeout(guard); micOff = null; try { rec?.abort(); } catch { /* انتهى */ } if (alive()) onEnd(keep ? text() : '', keep ? err : 'cancel'); };
+    let ending = false;
+    const start = () => {
+      const r = rec = new SpeechRec(); r.lang = lang; r.interimResults = true; r.continuous = false; now = ''; let bad = '';
+      // بعض هواتف أندرويد تعيد العبارة كاملةً في كلّ نتيجة، فلا تُكرَّر
+      r.onresult = (e) => { if (rec !== r || over) return; let t = ''; for (const x of e.results) { const p = x[0].transcript.trim(); t = p.startsWith(t) ? p : t.endsWith(p) ? t : `${t} ${p}`; } now = t.trim(); if (alive()) onText(text()); };
+      r.onerror = (e) => { bad = e.error; };
+      r.onend = () => { if (rec !== r || over) return; if (!alive()) return close(false);
+        quiet = now ? 0 : quiet + 1; said = text(); now = '';
+        if (bad === 'language-not-supported' && lang === 'ar-DZ') { lang = 'ar-SA'; quiet = 0; return start(); }
+        if (MIC_ERR[bad]) { err = MIC_ERR[bad]; return close(true); }
+        // سكت بعد كلامه، أو لم يتكلّم أصلًا
+        if (ending || quiet >= (said ? 1 : 2)) return close(true);
+        setTimeout(() => { if (!over) { if (ending || !alive()) close(ending); else start(); } }, 150); };
+      try { r.start(); } catch { err = 'تعذّر فتح الميكروفون. اكتب الموضوع.'; close(true); }
+    };
+    const cap = setTimeout(() => done(), 120000), watch = setInterval(() => { if (!alive() || document.hidden) close(false); }, 400);
+    const done = () => { if (over || ending) return; ending = true; guard = setTimeout(() => close(true), 1500); try { rec.stop(); } catch { close(true); } };
+    micOff = () => close(false); start();
+    return { done, cancel: () => close(false) };
+  }
+  const TX_MODES = [{ k: 'topic', t: 'ابحث في موضوع', ph: 'مثال: علاج الفتور، برّ الوالدين، صلاة المسافر', b: 'ابحث', w: 'أبحث في كتب أهل العلم ودروسهم…', h: SpeechRec ? 'اكتب الموضوع، أو اضغط «تكلّم» واشرح فكرتك بصوتك.' : 'اكتب الموضوع، ولك أن تشرح فكرتك.' },
     { k: 'verify', t: 'تحقّق من حديث', ph: 'اكتب نصّ الحديث أو جزءًا منه بلفظه', b: 'تحقّق', w: 'أبحث عن النصّ في كتب الحديث…', h: 'أصحّ النتائج ما كُتب بلفظه.' }];
   let txMode = 'topic', lastTx = null;
   function textsPane(pane) {
+    micOff?.();
     if (askMode === 'verify') { txMode = 'verify'; askMode = 'ask'; }
     const m = TX_MODES.find(x => x.k === txMode);
     pane.innerHTML = `<div class="card lib-ask">
@@ -870,27 +923,42 @@
           <small class="muted">يجمع لك نصوص أهل العلم في الموضوع بمصادرها: كتب التزكية والأدب، وفقه المالكيّة، ودروس الشيخ أحمد السيد، والأحاديث الثابتة وشرحها.</small></div></div>
         <div class="ai-modes" role="tablist" aria-label="نوع الطلب">${TX_MODES.map(x => `<button type="button" role="tab" data-am="${x.k}" class="${x.k === m.k ? 'on' : ''}" aria-selected="${x.k === m.k}">${esc(x.t)}</button>`).join('')}</div>
         <form id="laf"><label for="la-q" class="sr-only">${esc(m.t)}</label>
-          <textarea id="la-q" name="q" rows="2" required maxlength="400" placeholder="${esc(m.ph)}">${esc(askQ)}</textarea>
-          <div class="lib-ask-f"><button id="la-go">${icon('spark')} ${m.b}</button>
+          <textarea id="la-q" name="q" rows="2" required maxlength="1500" placeholder="${esc(m.ph)}">${esc(askQ)}</textarea>
+          <div class="mic-on" id="la-rec" hidden><div class="mic-s"><span class="mic-w" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b role="status">أسمعك… تكلّم على راحتك</b></div>
+            <div class="mic-a"><button type="button" id="la-done">تمّ، ابحث</button><button type="button" class="btn-2" id="la-x">إلغاء</button></div></div>
+          <p class="msg err" id="la-err" role="alert" hidden></p>
+          <div class="lib-ask-f" id="la-foot"><button id="la-go">${icon('spark')} ${m.b}</button>${SpeechRec ? `<button type="button" class="btn-2 mic-b" id="la-mic">${MIC} تكلّم</button>` : ''}
             <small class="muted">${esc(m.h)} لا تكتب اسم متربٍّ ولا حالةً شخصية. وبيان الآيات في تبويب «آيات القرآن».</small></div></form>
-      </div><div id="lar"></div>`;
+      </div><div id="la-top"></div><div id="lar"></div>`;
     const out = $('#lar', pane), f = $('#laf', pane);
     const lib = (q) => { const ps = search(corpusNow || [], q, { mode: 'rel', forms: true }).slice(0, 4); if (!ps.length) return;
       out.insertAdjacentHTML('beforeend', `<div class="card tx-lib"><header><h3>في مكتبة المنظومة</h3></header>${ps.map((h, i) => `<article class="hit"><button class="btn-link" data-cite="${i}"><b>${esc(h.title || '—')}</b></button>
         <small class="muted">${esc(h.field)} · ${esc(h.where)}</small><p>${h.snip}</p></article>`).join('')}</div>`); bindCites(out, ps); };
     let corpusNow = null;
-    const paint = (q) => { out.innerHTML = textsHtml(lastTx.secs, txMode === 'verify' ? NO_V : NO_T); wireTexts(out, lastTx.secs); if (txMode === 'topic') lib(q); };
-    $$('[data-am]', pane).forEach(b => b.onclick = () => { askQ = $('#la-q', pane).value; txMode = b.dataset.am; textsPane(pane); });
-    f.onsubmit = async (e) => {
-      e.preventDefault(); const q = $('#la-q', pane).value.trim(); if (q.length < 3) return;
-      askQ = q; const btn = $('#la-go', pane); btn.disabled = true;
+    const tops = (g, on) => { const box = $('#la-top', pane); box.innerHTML = g.length > 1 || g[0] !== askQ ? `<div class="la-tp"><span>بحثتُ عن:</span>${g.map(k => `<button type="button" class="${k === on ? 'on' : ''}" aria-pressed="${k === on}">${esc(k)}</button>`).join('')}</div>` : '';
+      $$('button', box).forEach(b => b.onclick = () => run(b.textContent, g)); };
+    const paint = () => { tops(lastTx.g, lastTx.on); out.innerHTML = textsHtml(lastTx.secs, txMode === 'verify' ? NO_V : NO_T); wireTexts(out, lastTx.secs); if (txMode === 'topic') lib(lastTx.on); };
+    async function run(q, g) {
+      const btn = $('#la-go', pane); if (btn.disabled) return; btn.disabled = true; tops(g, q); const tp = $('#la-top', pane); if (tp.getBoundingClientRect().top > innerHeight * 0.6) tp.scrollIntoView({ block: 'start' });
       const secs = await showTexts(out, { mode: txMode, q }, m.w, txMode === 'verify' ? NO_V : NO_T);
       corpusNow = await corpus();
-      if (secs && out.isConnected) lastTx = { key: txMode + '|' + q, secs };
+      if (secs && out.isConnected) lastTx = { key: txMode + '|' + askQ, secs, g, on: q };
       if (txMode === 'topic' && out.isConnected) lib(q);
       btn.disabled = false;
-    };
-    if (lastTx && lastTx.key === txMode + '|' + askQ) corpus().then(c => { corpusNow = c; if (out.isConnected && !out.innerHTML) paint(askQ); });
+    }
+    $$('[data-am]', pane).forEach(b => b.onclick = () => { askQ = $('#la-q', pane).value; txMode = b.dataset.am; textsPane(pane); });
+    f.onsubmit = (e) => { e.preventDefault(); const q = $('#la-q', pane).value.trim(); if (q.length < 3) return;
+      askQ = q; const g = txMode === 'topic' ? gist(q) : [q]; run(g[0], g); };
+    $('#la-mic', pane)?.addEventListener('click', () => {
+      const ta = $('#la-q', pane), old = ta.value, box = $('#la-rec', pane), foot = $('#la-foot', pane), er = $('#la-err', pane);
+      box.hidden = false; foot.hidden = true; er.hidden = true; ta.readOnly = true; ta.value = '';
+      const d = dictate({ alive: () => ta.isConnected, onText: (t) => { ta.value = t.slice(0, 1500); ta.scrollTop = ta.scrollHeight; },
+        onEnd: (t, why) => { box.hidden = true; foot.hidden = false; ta.readOnly = false; ta.value = t.slice(0, 1500) || old;
+          if (t) return f.requestSubmit(); if (why === 'cancel') return;
+          er.textContent = why || 'لم أسمع شيئًا. اضغط «تكلّم» وأعد، أو اكتب الموضوع.'; er.hidden = false; } });
+      $('#la-done', pane).onclick = d.done; $('#la-x', pane).onclick = d.cancel; $('#la-done', pane).focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
+    });
+    if (lastTx && lastTx.key === txMode + '|' + askQ) corpus().then(c => { corpusNow = c; if (out.isConnected && !out.innerHTML) paint(); });
     if (askRun) { askRun = false; f.requestSubmit(); }
   }
 
@@ -1102,6 +1170,6 @@
   }
 
   // للاختبار والصيانة
-  M.lib = { AI_SOON, soonBlock, norm, stem, search, snippet, parseDraft, draftEvidence, renderAnswer, ASK_SYSTEM, PREP_SYSTEM, WEB_RULES, TASKS, systemFor, userMsg, SHAPE, TAFASIR, tafsir, TKEY,
+  M.lib = { AI_SOON, soonBlock, norm, stem, search, snippet, parseDraft, draftEvidence, renderAnswer, ASK_SYSTEM, PREP_SYSTEM, WEB_RULES, TASKS, gist, systemFor, userMsg, SHAPE, TAFASIR, tafsir, TKEY,
     askAI, aiWeb, aiOn, answerCard, wireAnswer, waitHtml, plainAnswer, verifyModal, ayahModal, AI_MODES, LEVELS };
 })();
