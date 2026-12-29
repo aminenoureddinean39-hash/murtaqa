@@ -15,7 +15,7 @@ T('الكل حضر ما عدا زكريا وأيوب وعبد الرحمان', '
 T('غاب أنس ويوسف مريض', 'أنسA يوسفE/مرض'); T('أنس ما جاش ويوسف مريض', 'أنسA يوسفE/مرض'); T('أنس ويوسف لم يحضرا', 'أنسA يوسفA'); T('أنس ويوسف ماجاوش', 'أنسA يوسفA');
 T('غاب محمد', '؟A'); T('غاب محمد بلقاسم', 'محمدبA'); T('غاب بلقاسم وتأخر ياسين', 'محمدبA ياسينL');
 T('كلهم حضروا غير إلياس غاب وإسحاق جا متأخر', 'كلP إلياسA إسحاقL'); T('حضر أنس ويوسف وأيوب فقط', 'أنسP يوسفP أيوبP فقط');
-T('غاب أحمد', '#احمد فعلA'); T('غاب اثنان', 'فعلA'); T('يوسف غائب بعذر', 'يوسفE'); T('غاب يوسف بعذر', 'يوسفE'); T('غاب يوسف بدون عذر', 'يوسفN');
+T('غاب أحمد', '#احمد فعلA'); T('حضر جميع الشباب الا خالد ويوسف هو السعيد', 'كلP يوسفA #خالد #سعيد'); T('غاب وليد', '#وليد فعلA'); T('غاب اثنان', 'فعلA'); T('يوسف غائب بعذر', 'يوسفE'); T('غاب يوسف بعذر', 'يوسفE'); T('غاب يوسف بدون عذر', 'يوسفN');
 T('حضر أنس وغاب يوسف', 'أنسP يوسفA'); T('إلياس مسافر وأيوب مريض والباقي حضروا كلهم', 'كلP إلياسE/سفر أيوبE/مرض'); T('الغائبون أنس وإسحاق', 'أنسA إسحاقA');
 T('قاع جاو الا ياسين', 'كلP ياسينA'); T('ما حضر أحد', 'كلA'); T('غاب الجميع إلا أنس', 'كلA أنسP'); T('حضر كل الطلاب باستثناء عبد الرحمن زروقي ومحمد رابحي', 'كلP محمدرA عبدالرحمنA');
 const e = { ctx: 'exc', def: 'E' };
@@ -65,6 +65,15 @@ srv.listen(8834, async () => {
     await say(p, 'غاب أحمد'); ok(/لا أجد «أحمد»/.test(await txt(p, '#chat')), 'اسم ليس في الفوج لا يُحمَل على شبيهه');
     await say(p, 'حضر أنس ويوسف وأيوب'); ok(/وهل غاب البقيّة/.test(await txt(p, '#chat')), 'ذُكر بعضهم فقط: يسأل عن البقيّة'); await say(p, 'نعم'); ok((await p.$$('.p.A')).length === 7, 'والبقيّة غائبون');
     await say(p, 'كلهم بلا عذر'); await say(p, 'التوكل'); ok(/حفظ الجميع/.test(await txt(p, '#chat')), 'ثمّ يتابع'); ok(!p.errs.length, 'بلا أخطاء ' + (p.errs[0] || '')); await p.context().close();
+
+    // من تجربة حقيقيّة: أسماء من خارج الفوج، وجواب لم يُفهم
+    p = await open(); await p.evaluate(() => { document.getElementById('auto').checked = false; }); await p.click('#start'); await say(p, 'حضر جميع الشباب الا خالد ويوسف والسعيد');
+    ok(/لا أجد «خالد» و«السعيد» في الفوج/.test(await txt(p, '#chat')), 'ومن ليس في الفوج يُذكر ولا يُسقط بصمت'); await say(p, 'بلا عذر'); await say(p, 'الصدق'); await say(p, 'لا'); ok(/من الذي لم يحفظ/.test(await txt(p, '#chat')) && await p.isVisible('#pick'), '«لا» وحدها: يسأل من، ويعرض الأسماء'); await shot(p, 'v5');
+    await p.click('#pick [data-n="3"]'); await p.click('#pick [data-ok]'); ok(/لم يحفظ محمد رابحي/.test(await txt(p, '#chat')) && !(await p.isVisible('#pick')), 'واللمس يُغني إن لم يُفهم الصوت'); ok(!p.errs.length, 'بلا أخطاء ' + (p.errs[0] || '')); await p.context().close();
+    // اختبار السمع باللغتين
+    p = await open(); await p.click('#t-start'); await shot(p, 'v4'); const L = ['حضر الجميع إلا أنس ويوسف', 'غاب إلياس وتأخر أيوب', 'كلهم حفظوا إلا ياسين', 'غاب محمد رابحي بلا عذر', 'مادة الحصة فضل الصدق مع الله', 'كان الفوج منضبطا والتفاعل جيدا'];
+    await queue(p, L.flatMap((x, i) => [x, i === 5 ? 'كان الفوج' : x])); for (let i = 0; i < 12; i++) { await p.waitForFunction(() => !document.getElementById('t-go').disabled); await p.click('#t-go'); await p.waitForTimeout(45); }
+    await p.waitForSelector('#t-res:not([hidden])'); const sm = await txt(p, '#t-sum'); ok(/100٪/.test(sm) && /9\d٪/.test(sm) && (sm.match(/وفهم 4 من 4/g) || []).length === 2, 'اختبار السمع: نسبة لكلّ لغة ' + sm.replace(/\s+/g, ' ')); await shot(p, 'v6', true); ok(!p.errs.length, 'بلا أخطاء ' + (p.errs[0] || '')); await p.context().close();
 
     p = await open(true); ok(await p.isVisible('#nosr'), 'متصفّح لا يدعم الصوت: يقول ذلك'); await p.click('#start'); ok(!(await p.isVisible('#mic')) && await p.isVisible('#txt'), 'ويبقى الحوار كتابةً'); await p.context().close();
   } catch (x) { ok(false, x.stack.split('\n').slice(0, 5).join(' ')); }

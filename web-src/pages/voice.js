@@ -56,7 +56,7 @@ const Hear = (() => {
     const flush = () => { if (run.length && last) run.forEach(n => give(n, last.k, last.why)); run = []; };
     for (let i = 0; i < tk.length;) {
       const m = /^§(.+)$/.exec(tk[i]);
-      if (!m) { const nm = nameAt(tk, i, list); if (nm) { run.push(nm); out.far += nm.sc; i += nm.n; just = null; } else { const w = tk[i].replace(/^و(?=.{3})/, ''); if (OTHER.has(w)) out.other.push(w); i++; } continue; }
+      if (!m) { const nm = nameAt(tk, i, list); if (nm) { run.push(nm); out.far += nm.sc; i += nm.n; just = null; } else { const w = [tk[i], tk[i].replace(/^ال/, ''), tk[i].replace(/^و(ال)?/, '')].find(x => OTHER.has(x)); if (w && !out.other.includes(w)) out.other.push(w); i++; } continue; }
       i++;
       let k = m[1] === 'N' ? 'Na' : m[1] === 'Y' ? 'Ea' : marks[+m[1]], why = ''; if (!k) continue;
       [k, why = ''] = k.split(':'); if (k === 'NOx') k = 'Na';
@@ -84,7 +84,10 @@ const Hear = (() => {
     if (/(^|\s)(الاول|اول|الاولي)(\s|$)/.test(norm(t))) return list[0]; if (/(^|\s)(الثاني|ثاني|الاخر|الاخير)(\s|$)/.test(norm(t))) return list[1]; return null; };
   // من احتمالات المتصفّح: ما فيه أسماء وعبارات نعرفها أكثر
   const best = (alts, people, ctx) => { let b = alts[0], s = -99; for (const a of alts) { const r = parse(a, people, { ctx, def: 'A' }), v = Object.keys(r.set).length * 2 + r.ask.length * 2 + (r.all ? 1 : 0) + (r.any ? 1 : 0) - r.far * .5; if (v > s) { s = v; b = a; } } return b; };
-  return { norm, parse, yes, no, skip, pick, best };
+  // كم كلمة من الجملة المطلوبة سُمعت بترتيبها
+  const words = (want, got) => { const a = norm(want).split(' '), b = norm(got).split(' '); let p = Array(b.length + 1).fill(0); for (const x of a) { const r = [0]; for (let j = 1; j <= b.length; j++) r[j] = x === b[j - 1] ? p[j - 1] + 1 : Math.max(p[j], r[j - 1]); p = r; } return [p[b.length], a.length]; };
+  const same = (a, b, people, ctx) => { const f = (t) => { const r = parse(t, people, { ctx, def: 'A' }); return JSON.stringify([r.all, Object.entries(r.set).sort(), r.ask.length]); }; return f(a) === f(b); };
+  return { norm, parse, yes, no, skip, pick, best, words, same };
 })();
 if (typeof module !== 'undefined') module.exports = Hear;
 
@@ -128,8 +131,17 @@ if (typeof document !== 'undefined') (() => {
   const bub = (who, t) => { const d = document.createElement('div'); d.className = 'b ' + who; d.textContent = t; $('chat').append(d); $('chat').scrollTop = $('chat').scrollHeight; };
   const Q = { att: 'كيف كان الحضور اليوم؟', mat: 'وما كانت مادّة الحصّة؟', hifz: 'وهل حفظ الجميع وردهم؟', note: 'هل عندك ملاحظة تضيفها؟' };
   const HINT = { att: 'مثال: «حضر الجميع إلا أنس ويوسف»', who: 'قل اللقب، أو «الأوّل» أو «الثاني»', exc: 'مثال: «يوسف مريض وأنس بلا عذر»', rest: 'قل «نعم» أو «لا»', mat: 'قل العنوان كما تكتبه', hifz: 'مثال: «كلّهم حفظوا إلا أيوب»', note: 'تكلّم بحرّيّة، أو قل «لا»' };
-  const ask = (t, q) => { S.q = q; $('hint').textContent = HINT[q] || ''; $('skip').hidden = q === 'att' || S.done; bub('app', t); roll(); say(t, () => { if (SR && $('auto').checked && !S.done) listen(); }); };
-  const retry = (t) => { S.miss++; ask(S.miss > 1 ? t + ' ويمكنك أن تكتبها، أو تلمس الأسماء في الأعلى.' : t, S.q); };
+  const ask = (t, q) => { S.q = q; $('hint').textContent = HINT[q] || ''; $('skip').hidden = q === 'att' || S.done; bub('app', t); roll(); say(t, () => { const n = talk; if (SR && $('auto').checked && !S.done) setTimeout(() => { if (n === talk && !mode && !S.done && !$('work').hidden) listen(); }, 350); }); };
+  const retry = (t) => { S.miss++; ask(t, S.q); choose(); };
+  // لم يُفهم الجواب: الأسماء أمامه يلمسها، فلا يعلق في سؤال واحد
+  function choose() {
+    const q = S.q, L = { att: ['المس من غاب', () => PEOPLE.map((_, i) => i)], exc: ['المس من له عذر', () => of('A').filter(i => !S.noex.has(i))], hifz: ['المس من لم يحفظ', present] }[q]; if (!L) return;
+    const on = new Set(), full = (i) => PEOPLE[i].first + ' ' + PEOPLE[i].last, box = $('pick'); box.hidden = false;
+    box.innerHTML = `<b>${L[0]}</b><div>${L[1]().map(i => `<button type="button" data-n="${i}" aria-pressed="false">${h(nm(i))}</button>`).join('')}</div><button type="button" class="go" data-ok>تمّ</button>`;
+    box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const i = +b.dataset.n; on.has(i) ? on.delete(i) : on.add(i); b.setAttribute('aria-pressed', on.has(i)); });
+    box.querySelector('[data-ok]').onclick = () => { drop(); const l = [...on].map(full).join(' و'); answer(q === 'exc' ? (l ? l + ' لهم عذر' : 'بلا عذر') : (q === 'att' ? 'حضر الجميع' : 'حفظ الجميع') + (l ? ' إلا ' + l : ''), true); };
+  }
+  const drop = () => { if (rec) { const r = rec; rec = null; r.abort(); } mode = null; paint(); $('live').textContent = ''; };
   const present = () => PEOPLE.map((_, i) => i).filter(i => S.att && 'PL'.includes(S.att[i])), of = (k) => PEOPLE.map((_, i) => i).filter(i => S.att?.[i] === k);
   const told = () => { const A = of('A'), E = of('E'), L = of('L'), n = present().length, p = [!n ? 'لم يحضر أحد' : n === 1 ? 'حضر واحد' : n === 2 ? 'حضر اثنان' : `حضر ${n}`]; if (!A.length && !E.length && !L.length) return 'سجّلتُ أنّ الجميع حاضرون.';
     if (A.length) p.push('غاب ' + names(A)); if (E.length) p.push('غاب بعذر ' + names(E)); if (L.length) p.push('تأخّر ' + names(L)); return p.join('، و') + '.'; };
@@ -146,32 +158,33 @@ if (typeof document !== 'undefined') (() => {
     S.done = true; S.q = 'end'; $('skip').hidden = true; $('hint').textContent = ''; const t = (pre + ' اكتملت الحصّة. راجعها، ثمّ أخبرني أيّ جواب أخطأتُ فهمه.').trim(); bub('app', t); roll(); result(); say(t);
   }
   function answer(t, typed) {
-    if (S.done) return; hush(); warn(''); bub('me', t); const q = S.q, one = { q, heard: t, typed, ok: true, got: '' }; S.log.push(one);
-    const fail = (m) => { one.got = 'لم يفهم'; one.ok = false; retry(m); }, good = (g, pre) => { one.got = g; next(pre); };
+    if (S.done) return; hush(); warn(''); $('pick').hidden = true; bub('me', t); const q = S.q, one = { q, heard: t, typed, ok: true, got: '' }; S.log.push(one);
+    const said = (l) => l.map(w => '«' + (t.split(/\s+/).find(x => Hear.norm(x).endsWith(w)) || w).replace(/^و(?=.{4})/, '') + '»').join(' و'), lost = (r) => r.other.length ? `لا أجد ${said(r.other)} في الفوج.` : '';
+    const fail = (m, got) => { one.got = got || 'لم يفهم'; one.ok = !!got; retry(m); }, good = (g, pre, r) => { const x = r ? lost(r) : ''; one.got = [g, x].filter(Boolean).join(' '); next([pre, x].filter(Boolean).join(' ')); };
     if (Hear.skip(t) && q !== 'att') { if (q === 'who') S.ask.shift(); else if (q === 'rest') S.rest = false; else if (q === 'exc') of('A').forEach(i => S.noex.add(i)); else if (q === 'mat') S.mat = '—'; else if (q === 'hifz') S.hifz = {}; else S.note = '—'; return good('تخطّى'); }
     if (q === 'att') {
       const r = Hear.parse(t, PEOPLE), n = Object.keys(r.set).length + r.ask.length;
-      if (!n && r.other.length) return fail(`لا أجد «${t.split(/\s+/).find(w => Hear.norm(w).endsWith(r.other[0])) || r.other[0]}» في الفوج. من تقصد؟`);
+      if (!n && r.other.length && r.all !== 'A') return fail(lost(r) + ' من تقصد؟', lost(r));
       if (!r.any) return fail(r.verb === 'A' ? 'من الذي غاب؟' : r.verb === 'P' && !n ? 'هل حضر الجميع، أم غاب أحد؟' : 'لم أفهم. من حضر ومن غاب؟');
       if (Object.values(r.set).includes('?') || r.ask.some(a => a.k === '?')) return fail('ما شأنهم، حضروا أم غابوا؟');
       const only = !r.all && !r.neg && Object.values(r.set).concat(r.ask.map(a => a.k)).every(k => k === 'P'), base = r.all || (only && r.only ? 'A' : 'P'); S.noex = new Set(); S.why = { ...r.why };
       S.att = PEOPLE.map((_, i) => { const k = r.set[i]; if (k === 'N') { S.noex.add(i); return 'A'; } return k || base; }); S.ask = r.ask; if (r.all === 'A') S.noex = new Set(of('A'));
       S.rest = only && !r.only && n < PEOPLE.length; S.named = Object.keys(r.set).map(Number); S.hifz = null;
-      const open = S.ask.map(a => `${PEOPLE[a.ids[0]].first} (يُسأل أيّهما)`).concat(S.rest ? ['والبقيّة يُسأل عنهم'] : []).join('، '); return good(told() + (open ? ' ' + open : ''), open ? '' : told()); }
+      const open = S.ask.map(a => `${PEOPLE[a.ids[0]].first} (يُسأل أيّهما)`).concat(S.rest ? ['والبقيّة يُسأل عنهم'] : []).join('، '); return good(told() + (open ? ' ' + open : ''), open ? '' : told(), r); }
     if (q === 'who') { const a = S.ask[0], id = Hear.pick(a.ids, PEOPLE, t); if (id == null) return fail(`قل اللقب: ${a.ids.map(i => PEOPLE[i].last).join(' أم ')}؟`);
       S.ask.shift(); if (a.for === 'hifz') { S.hifz[id] = a.k; return good(nm(id)); } if (a.k === 'N') { S.noex.add(id); S.att[id] = 'A'; } else S.att[id] = a.k; if (a.why) S.why[id] = a.why; S.named.push(id); return good(nm(id), S.ask.length || S.rest ? '' : told()); }
     if (q === 'rest') { if (Hear.no(t)) { S.rest = false; return good('البقيّة حاضرون', told()); } if (!Hear.yes(t)) return fail('هل غاب من لم تذكرهم؟ قل: نعم، أو: لا.'); S.rest = false; S.att = S.att.map((k, i) => S.named.includes(i) ? k : 'A'); return good('البقيّة غائبون', told()); }
     if (q === 'exc') { const A = of('A').filter(i => !S.noex.has(i)), r = Hear.parse(t, PEOPLE, { ctx: 'exc', def: 'E' }), set = {};
       for (const a of r.ask) { const l = a.ids.filter(i => A.includes(i)); if (l.length === 1) set[l[0]] = a.k; } for (const [i, k] of Object.entries(r.set)) if (A.includes(+i)) set[i] = k;
-      if (!Object.keys(set).length) { const b = r.bare || (r.all ? { k: 'E' } : null); if (!b) return fail(`لم أفهم. من له عذر من ${names(A)}؟`); if (b.k === 'E' && A.length > 1 && Hear.yes(t) && !/كلا|كلهم|جميع/.test(Hear.norm(t)) && !b.why) return fail('من منهم؟'); A.forEach(i => { set[i] = b.k; if (b.why) S.why[i] = b.why; }); }
+      if (!Object.keys(set).length) { const b = r.bare || (r.all ? { k: 'E' } : null); if (!b) return fail(`${lost(r) || 'لم أفهم.'} من له عذر من ${names(A)}؟`, lost(r)); if (b.k === 'E' && A.length > 1 && Hear.yes(t) && !/كلا|كلهم|جميع/.test(Hear.norm(t)) && !b.why) return fail('من منهم؟'); A.forEach(i => { set[i] = b.k; if (b.why) S.why[i] = b.why; }); }
       for (const i of A) if (set[i] === 'E') { S.att[i] = 'E'; if (r.why[i]) S.why[i] = r.why[i]; } else S.noex.add(i);
-      const E = A.filter(i => set[i] === 'E'); return good(E.length ? 'بعذر: ' + E.map(i => nm(i) + (S.why[i] ? ` (${S.why[i]})` : '')).join('، ') : 'بلا عذر', E.length ? `سجّلتُ العذر ل${names(E)}.` : 'سجّلتُ الغياب بلا عذر.'); }
+      const E = A.filter(i => set[i] === 'E'); return good(E.length ? 'بعذر: ' + E.map(i => nm(i) + (S.why[i] ? ` (${S.why[i]})` : '')).join('، ') : 'بلا عذر', E.length ? `سجّلتُ العذر ل${names(E)}.` : 'سجّلتُ الغياب بلا عذر.', r); }
     if (q === 'mat') { S.mat = t; return good(t, 'تمام.'); }
-    if (q === 'hifz') { const p = present(), r = Hear.parse(t, PEOPLE, { ctx: 'hifz', def: 'A' }); let all = r.all; if (!r.any) { if (Hear.yes(t) || r.verb === 'P') all = 'P'; else return fail('من الذي لم يحفظ؟'); }
+    if (q === 'hifz') { const p = present(), r = Hear.parse(t, PEOPLE, { ctx: 'hifz', def: 'A' }); let all = r.all; if (!r.any) { if (Hear.yes(t) || r.verb === 'P') all = 'P'; else return fail(`${lost(r)} من الذي لم يحفظ؟`.trim(), lost(r) || (Hear.no(t) ? 'لم يحفظ الجميع، فيسأل: من؟' : '')); }
       if (Object.values(r.set).concat(r.ask.map(a => a.k)).includes('?')) return fail('من ذكرتهم، حفظوا أم لم يحفظوا؟');
       const base = all || (Object.values(r.set).includes('A') || r.ask.some(a => a.k === 'A') ? 'P' : 'A'); S.hifz = {}; p.forEach(i => { S.hifz[i] = r.set[i] === 'A' || r.set[i] === 'P' ? r.set[i] : base; });
       S.ask = r.ask.map(a => ({ ...a, ids: a.ids.filter(i => p.includes(i)), for: 'hifz' })).filter(a => a.ids.length); S.ask = S.ask.filter(a => { if (a.ids.length > 1) return true; S.hifz[a.ids[0]] = a.k; return false; });
-      const no = p.filter(i => S.hifz[i] === 'A'), g = !no.length ? 'حفظ كلّ الحاضرين' : no.length === p.length ? 'لم يحفظ أحد' : 'لم يحفظ ' + names(no); return good(g, S.ask.length ? '' : `سجّلتُ: ${g}.`); }
+      const no = p.filter(i => S.hifz[i] === 'A'), g = !no.length ? 'حفظ كلّ الحاضرين' : no.length === p.length ? 'لم يحفظ أحد' : 'لم يحفظ ' + names(no); return good(g, S.ask.length ? '' : `سجّلتُ: ${g}.`, r); }
     if (q === 'note') { S.note = Hear.no(t) && t.split(' ').length < 4 ? '—' : t; return good(S.note === '—' ? 'لا ملاحظة' : t); }
   }
 
@@ -191,7 +204,32 @@ if (typeof document !== 'undefined') (() => {
   }
   $('copy').onclick = async () => { const t = `تجربة الصوت: ${$('score').textContent} · ${$('lang').selectedOptions[0].textContent}\n` + S.log.map(x => `${x.ok ? '✓' : '✗'} ${QN[x.q]}${x.typed ? ' (كتابةً)' : ''} | سمع: ${x.heard} | فهم: ${x.got}`).join('\n') + '\n' + navigator.userAgent;
     try { await navigator.clipboard.writeText(t); $('copy').textContent = 'نُسخت، ألصقها في المحادثة'; } catch { $('copy').textContent = 'تعذّر النسخ، أرسل صورة للشاشة'; } };
-  const begin = () => { S = fresh(); if (rec) { const r = rec; rec = null; r.abort(); } hush(); warn(''); $('intro').hidden = true; $('res').hidden = true; scrollTo(0, 0); $('work').hidden = false; $('chat').innerHTML = ''; $('copy').textContent = 'انسخ النتيجة'; paint(); next('حصّة اليوم.'); };
+  const begin = () => { S = fresh(); if (rec) { const r = rec; rec = null; r.abort(); } hush(); warn(''); $('intro').hidden = true; $('res').hidden = true; scrollTo(0, 0); $('work').hidden = false; $('chat').innerHTML = ''; $('pick').hidden = true; $('copy').textContent = 'انسخ النتيجة'; paint(); next('حصّة اليوم.'); };
+  /* --- اختبار السمع: جمل مكتوبة تُقرأ، كلّ واحدة باللغتين. لا صوت من الجهاز، فيُعرف كم يصيب المتصفّح وحده --- */
+  const LINES = [['حضر الجميع إلا أنس ويوسف', 'att'], ['غاب إلياس وتأخر أيوب', 'att'], ['كلهم حفظوا إلا ياسين', 'hifz'], ['غاب محمد رابحي بلا عذر', 'att'], ['مادة الحصة فضل الصدق مع الله'], ['كان الفوج منضبطا والتفاعل جيدا']], LG = ['ar-DZ', 'ar-SA'], LN = { 'ar-DZ': 'الجزائر', 'ar-SA': 'السعوديّة' };
+  let E = null;
+  const step = () => { const n = E.at, l = LINES[n >> 1]; return { l, lang: LG[((n >> 1) + n) % 2] }; };   // يتبدّل الأوّل بين اللغتين، فلا تُظلم إحداهما بالترتيب
+  function draw(m) { const { l, lang } = step(); $('t-n').textContent = `${E.at + 1} من ${LINES.length * 2} · لغة ${LN[lang]}`; $('t-s').textContent = l[0]; $('t-m').textContent = m || ''; $('t-go').textContent = 'اضغط واقرأ الجملة'; $('t-go').disabled = false; }
+  function hear() {
+    const { l, lang } = step(), r = new SR(); let fin = '', live = '', alts = [], conf = 0, err = '', over = false; r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5; E.rec = r;
+    r.onresult = (e) => { fin = ''; live = ''; alts = []; for (const x of e.results) { live += x[0].transcript + ' '; if (x.isFinal) { fin += x[0].transcript + ' '; conf = x[0].confidence || 0; alts.push([...x].map(a => a.transcript)); } } $('t-m').textContent = live; };
+    r.onerror = (e) => { err = e.error; };
+    r.onend = () => { if (over || !E || E.rec !== r) return; over = true; E.rec = null; const got = (fin || live).trim();
+      if (!got) { E.miss = (E.miss || 0) + 1; if (E.miss < 3 && !['language-not-supported', 'not-allowed'].includes(err)) return draw(ERR[err] || ERR['no-speech']); }
+      E.miss = 0; const best = alts.length ? alts.map(a => Hear.best(a, PEOPLE, l[1] || 'att')).join(' ') : got; E.log.push({ l, lang, got: got || `(${err || 'لا شيء'})`, w: got ? Hear.words(l[0], got) : [0, Hear.norm(l[0]).split(' ').length], u: l[1] ? !!got && Hear.same(l[0], best, PEOPLE, l[1]) : null, conf });
+      if (++E.at < LINES.length * 2) draw(got ? `سمع: «${got}»` : 'لم يسمع، فانتقلنا إلى التي بعدها'); else tell(); };
+    $('t-go').textContent = 'أسمعك…'; $('t-go').disabled = true; $('t-m').textContent = ''; try { r.start(); } catch { E.rec = null; draw('توقّف الاستماع. اضغط وأعد.'); }
+  }
+  const sum = (lang) => { const a = E.log.filter(x => x.lang === lang), u = a.filter(x => x.u !== null); return { w: Math.round(100 * a.reduce((n, x) => n + x.w[0], 0) / a.reduce((n, x) => n + x.w[1], 0)), u: u.filter(x => x.u).length, of: u.length }; };
+  function tell() { $('t-run').hidden = true; $('t-res').hidden = false; $('t-sum').innerHTML = LG.map(g => { const s = sum(g); return `<li><b>لغة ${LN[g]}</b><span>سمع ${s.w}٪ من الكلمات، وفهم ${s.u} من ${s.of}</span></li>`; }).join('');
+    $('t-rows').innerHTML = E.log.map(x => `<li><small>${LN[x.lang]}</small><p>قلتَ: ${h(x.l[0])}</p><p>سمع: <b>${h(x.got)}</b></p></li>`).join(''); }
+  $('t-start').onclick = () => { E = { at: 0, log: [] }; $('intro').hidden = true; $('test').hidden = false; $('t-run').hidden = false; $('t-res').hidden = true; $('t-copy').textContent = 'انسخ النتيجة'; scrollTo(0, 0); draw(); };
+  $('t-go').onclick = hear;
+  $('t-back').onclick = () => { if (E?.rec) { const r = E.rec; E.rec = null; r.abort(); } E = null; $('test').hidden = true; $('intro').hidden = false; };
+  $('t-copy').onclick = async () => { const t = 'اختبار السمع\n' + LG.map(g => { const s = sum(g); return `${LN[g]}: ${s.w}٪ من الكلمات، وفهم ${s.u} من ${s.of}`; }).join('\n') + '\n' + E.log.map(x => `${LN[x.lang]} | ${x.l[0]} ← ${x.got} (${x.w.join('/')}${x.conf ? '، ثقة ' + x.conf.toFixed(2) : ''})`).join('\n') + '\n' + navigator.userAgent;
+    try { await navigator.clipboard.writeText(t); $('t-copy').textContent = 'نُسخت، ألصقها في المحادثة'; } catch { $('t-copy').textContent = 'تعذّر النسخ، أرسل صورة للشاشة'; } };
+  if (!SR) $('t-box').hidden = true;
+  $('who').textContent = PEOPLE.map(x => x.first + ' ' + x.last).join('، ') + '.';
   $('start').onclick = begin; $('again').onclick = begin;
   $('mic').onclick = () => mode === 'hear' ? stop() : listen();
   $('skip').onclick = () => { if (rec) { const r = rec; rec = null; r.abort(); mode = null; paint(); } answer('التالي', true); };

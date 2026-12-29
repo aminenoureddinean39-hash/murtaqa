@@ -21,6 +21,9 @@ dl{margin:.7rem 0 0}dt{color:#6b6578;font-size:.85rem}dd{margin:0 0 .4rem;font-w
 #score{font-size:1.25rem;font-weight:700;color:var(--brand);margin:0 0 .4rem}
 select{display:block;width:100%;font:inherit;padding:.5rem .7rem;border:1px solid #cfc6b2;border-radius:10px;margin-top:.2rem;background:#fff;color:inherit}
 .ck{display:flex;align-items:center;gap:.6rem}.ck input{width:1.3rem;height:1.3rem;margin:0;flex:none}summary{cursor:pointer;color:var(--brand)}
+#t-s{text-align:center;font-size:1.45rem;font-weight:700;color:var(--brand);padding:1.6rem 1rem}#t-m{text-align:center;min-height:1.9em;margin:.4rem 0}
+.li{list-style:none;padding:0;margin:0}.li li{padding:.55rem 0;border-top:1px solid var(--line)}.li li:first-child{border-top:0}.li p{margin:0;line-height:1.6}.li small{color:#6b6578}#t-sum li{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+#pick{margin:.6rem 0}#pick div{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.4rem}#pick div button{width:auto;margin:0;padding:.45rem .9rem;border-color:#cfc6b2;color:var(--ink)}#pick [aria-pressed=true]{background:#352B5E;border-color:#352B5E;color:#fff}
 </style></head>
 <body><main>
 <header><img src="logos/murtaqa-mark.webp" alt=""><div><h1>تجربة التسجيل بالصوت</h1><div class="sub">صفحة منفصلة عن التطبيق. الأسماء وهميّة، ولا يُحفظ منها شيء.</div></div></header>
@@ -32,11 +35,19 @@ select{display:block;width:100%;font:inherit;padding:.5rem .7rem;border:1px soli
     <li>سيطلب المتصفّح إذنًا باستعمال الميكروفون، فاسمح به.</li>
     <li>قد يرسل المتصفّح صوتك إلى خدمته على الإنترنت ليحوّله إلى نصّ. <b>فلا تذكر أسماء حقيقيّة</b>.</li>
     <li>اجلس في مكان هادئ أوّل مرّة.</li></ul></div>
-  <button id="start" class="go">ابدأ الحصّة</button>
+  <div class="card" id="t-box"><b>١. اختبار السمع</b><p style="margin:.2rem 0">تقرأ ستّ جمل مكتوبة، كلّ واحدة مرّتين. يُعرف به كم يصيب متصفّحك، وأيّ اللغتين أصلح لصوتك. نحو دقيقتين.</p><button id="t-start" class="go">ابدأ اختبار السمع</button></div>
+  <div class="card"><b>٢. حصّة بالحوار</b><p style="margin:.2rem 0">أسماء الفوج، فلا تذكر غيرها: <span id="who"></span></p><button id="start" class="go">ابدأ الحصّة</button></div>
+</section>
+
+<section id="test" hidden>
+  <div id="t-run"><p id="t-n" class="sub" style="text-align:center;margin:0"></p><div class="card" id="t-s"></div><p id="t-m" role="status"></p><button id="t-go" class="go"></button></div>
+  <div id="t-res" hidden><h2>كم سمع؟</h2><ul id="t-sum" class="li"></ul><button id="t-copy" class="go">انسخ النتيجة</button><div class="card"><ul id="t-rows" class="li"></ul></div></div>
+  <button id="t-back" class="alt">رجوع</button>
 </section>
 
 <section id="work" hidden>
   <div id="chat" aria-live="polite"></div>
+  <div id="pick" class="card" hidden></div>
   <p id="warn" class="msg err" role="alert" hidden></p>
   <div class="ctl">
     <p id="live"></p><p id="hint"></p>
