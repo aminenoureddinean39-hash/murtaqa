@@ -104,3 +104,5 @@ table.wg th.now span{color:var(--brand-2);text-decoration:underline;text-underli
 
 :root[data-theme=dark] .mq-logo{background:#FBF8F1;border-radius:var(--r);padding:6px}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mq-logo{background:#FBF8F1;border-radius:var(--r);padding:6px}}
+.mq-sb{width:100%;margin-bottom:.8rem;text-align:start}
+.mq-sb span{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
