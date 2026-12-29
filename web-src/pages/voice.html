@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>تجربة التسجيل بالصوت · مُرتقى</title><link rel="stylesheet" href="page.css"><link rel="icon" href="icons/favicon-32.png">
+<style>
+[hidden]{display:none!important}
+main{padding-bottom:2rem}
+.go{background:#352B5E;border-color:#352B5E;color:#fff;font-weight:700;padding:.8rem}.alt{border-color:var(--line);color:var(--brand)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#chat{height:34vh;min-height:190px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:.5rem;padding:.8rem}
+.b{max-width:86%;padding:.5rem .85rem;border-radius:14px;line-height:1.7}.b.app{align-self:flex-start;background:#EDE9F6;color:var(--brand)}.b.me{align-self:flex-end;background:var(--bg);border:1px solid var(--line)}
+.ctl{padding:.5rem 0}
+#hint{color:#6b6578;font-size:.88rem;margin:0 0 .5rem;text-align:center;min-height:1.4em}#live{margin:0 0 .4rem;text-align:center;min-height:1.6em;color:var(--brand)}
+#mic{display:flex;align-items:center;justify-content:center;gap:.6rem;margin:0;padding:.85rem;background:#352B5E;border-color:#352B5E;color:#fff;font-weight:700}#mic svg{width:24px;height:24px}
+#mic[data-m=hear]{background:#B3261E;border-color:#B3261E}#mic[data-m=hear] svg{animation:p 1.2s ease-in-out infinite}@keyframes p{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){#mic svg{animation:none!important}}
+#form{display:grid;grid-template-columns:1fr auto auto;gap:.5rem;margin-top:.5rem}#form input,#form button{margin:0}#form button{width:auto;border-color:#cfc6b2;color:var(--brand)}
+#roll{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}.p{margin:0;text-align:start;padding:.4rem .7rem;border-color:var(--line);color:var(--ink);line-height:1.5}.p b{display:block;font-size:.95rem}.p span{font-size:.82rem;color:#6b6578}.p:disabled{opacity:1}
+.p.P{background:#EAF4EC;border-color:#CBE3D0}.p.P span{color:#1E5A2E}.p.A{background:#FDECEA;border-color:#F3CBC7}.p.A span{color:#8C1D18}.p.E,.p.L{background:#FBF3DF;border-color:#EBDcb4}.p.E span,.p.L span{color:#6E4F0C}
+dl{margin:.7rem 0 0}dt{color:#6b6578;font-size:.85rem}dd{margin:0 0 .4rem;font-weight:700}
+#rows{list-style:none;padding:0;margin:0}#rows li{display:flex;justify-content:space-between;align-items:center;gap:.8rem;padding:.6rem 0;border-top:1px solid var(--line)}#rows li:first-child{border-top:0}#rows p{margin:0;line-height:1.6}#rows small{color:#6b6578}#rows button{width:auto;flex:none;margin:0;min-width:5rem}
+#rows .y{border-color:#1E5A2E;color:#1E5A2E}#rows .n{background:#B3261E;color:#fff}
+#score{font-size:1.25rem;font-weight:700;color:var(--brand);margin:0 0 .4rem}
+select{display:block;width:100%;font:inherit;padding:.5rem .7rem;border:1px solid #cfc6b2;border-radius:10px;margin-top:.2rem;background:#fff;color:inherit}
+.ck{display:flex;align-items:center;gap:.6rem}.ck input{width:1.3rem;height:1.3rem;margin:0;flex:none}summary{cursor:pointer;color:var(--brand)}
+</style></head>
+<body><main>
+<header><img src="logos/murtaqa-mark.webp" alt=""><div><h1>تجربة التسجيل بالصوت</h1><div class="sub">صفحة منفصلة عن التطبيق. الأسماء وهميّة، ولا يُحفظ منها شيء.</div></div></header>
+
+<p id="nosr" class="msg err" hidden>متصفّحك لا يدعم التعرّف على الصوت. افتح الصفحة من Chrome، أو جرّب الحوار كتابةً.</p>
+<section id="intro">
+  <p>تخيّل أنّك أنهيت حصّة فوج من عشرة. يسألك التطبيق عن الحضور والعذر والمادّة والحفظ، فتجيبه بصوتك كما تتكلّم عادةً، ثمّ تحكم أنت: كم أصاب؟</p>
+  <div class="card"><b>قبل أن تبدأ</b><ul>
+    <li>سيطلب المتصفّح إذنًا باستعمال الميكروفون، فاسمح به.</li>
+    <li>قد يرسل المتصفّح صوتك إلى خدمته على الإنترنت ليحوّله إلى نصّ. <b>فلا تذكر أسماء حقيقيّة</b>.</li>
+    <li>اجلس في مكان هادئ أوّل مرّة.</li></ul></div>
+  <button id="start" class="go">ابدأ الحصّة</button>
+</section>
+
+<section id="work" hidden>
+  <div id="chat" aria-live="polite"></div>
+  <p id="warn" class="msg err" role="alert" hidden></p>
+  <div class="ctl">
+    <p id="live"></p><p id="hint"></p>
+    <button id="mic" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mic-t">اضغط وتكلّم</span></button>
+    <form id="form"><input id="txt" aria-label="أجب كتابةً" placeholder="أو أجب كتابةً" autocomplete="off"><button>أرسل</button><button type="button" id="skip">تخطَّ</button></form>
+  </div>
+  <h2>الاستمارة تمتلئ وحدها</h2>
+  <p class="sub" style="margin:.2rem 0 .6rem">المس اسمًا لتصحّح حالته.</p>
+  <div id="roll" aria-label="المتربّون"></div>
+  <dl><dt>مادّة الحصّة</dt><dd id="mat"></dd><dt>الملاحظة</dt><dd id="note"></dd></dl>
+</section>
+
+<section id="res" hidden>
+  <h2>كم أصاب؟</h2>
+  <p id="score"></p><p class="sub">إن أخطأ في سطر فاضغط «صحيح» ليصير «خطأ».</p>
+  <div class="card"><ul id="rows"></ul></div>
+  <button id="copy" class="go">انسخ النتيجة</button>
+  <button id="again" class="alt">أعد التجربة</button>
+</section>
+
+<details class="card"><summary>الإعدادات</summary>
+  <label>لغة الفهم<select id="lang"><option value="ar-DZ">العربيّة (الجزائر)</option><option value="ar-SA">العربيّة (السعوديّة)</option></select></label>
+  <label class="ck"><input type="checkbox" id="voice" checked> يسألني بصوت مسموع</label>
+  <label class="ck"><input type="checkbox" id="auto" checked> يفتح الميكروفون وحده بعد كلّ سؤال</label>
+</details>
+</main><script src="voice.js"></script></body></html>
