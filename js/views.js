@@ -422,7 +422,8 @@ img{width:34mm;height:34mm}
             <button class="btn-link bad" data-did="${r.id}">حذف</button>` : '<span class="muted">للاطّلاع</span>'}</td>`}</tr>`).join('')}
       </tbody></table></div>` : empty(`لا ${one} بعد`, opts.hideAdd && opts.who ? opts.who : opts.emptyHint || '')}`;
 
-    const formHtml = (r = {}) => fields.filter(f => !(f.priv && r.id && opts.noPriv?.(r))).map(f => {
+    const formHtml = (r = {}) => { const fs = fields.filter(f => !(f.priv && r.id && opts.noPriv?.(r))); return fs.filter(f => !f.x).map(f => fieldHtml(f, r)).join('') + M.more(fs.filter(f => f.x).map(f => fieldHtml(f, r)).join(''), !!r.id); };
+    const fieldHtml = (f, r) => {
       const v = r[f.k] ?? (opts.filter && opts.filter[f.k]) ?? (r.id ? '' : firstVal(f));
       if (f.type === 'area') return area(f.t, f.k, v);
       if (f.type === 'select') return select(f.t, f.k, ['', ...f.opts], v);
@@ -430,7 +431,7 @@ img{width:34mm;height:34mm}
         [{ v: '', t: '—' }, ...choices(f, v).map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
       if (f.type === 'clock') return M.timeField(f.t, f.k, v);
       return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req });
-    }).join('');
+    };
 
     const reload = async () => { delete refCache[name]; await entityPane(box, name, opts); if (opts.after) opts.after(); };
     const addBtn = box.querySelector('[data-add]');
@@ -438,7 +439,9 @@ img{width:34mm;height:34mm}
     // سجلّ لا يقوم إلا بغيره (طالب بلا حلقة، حلقة بلا نادٍ): يُفتح طريق إضافة ما ينقص
     const lack = fields.find(f => f.type === 'ref' && f.must && !choices(f).length), KIND = { clubs: 'club', circles: 'circle', centers: 'center' };
     if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'الطالب في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(),
-      actions: [{ label: 'حفظ', run: async (b) => { if (await sameAsk(() => api.post('/' + name, vals(b)), () => api.post('/' + name, { ...vals(b), same_ok: 1 }))) return true; await reload(); toast('أُضيف'); } }] });
+      actions: [{ label: 'حفظ', run: (b) => save(b) }, ...(['students', 'trainees', 'campers', 'center_staff'].includes(name) ? [{ label: 'حفظ وإضافة المزيد', cls: 'btn-2', run: (b) => save(b, true) }] : [])] });
+    const save = async (b, next) => { const v = vals(b); if (await sameAsk(() => api.post('/' + name, v), () => api.post('/' + name, { ...v, same_ok: 1 }))) return true;
+      await reload(); toast(next ? 'أُضيف: ' + (v.full_name || v.name) : 'أُضيف'); if (next) { M.again(b); return true; } };
     $$('[data-eid]', box).forEach(b => b.onclick = () => {
       const r = rows.find(x => x.id === b.dataset.eid);
       modal({ title: 'تعديل ' + label, body: formHtml(r),
@@ -2190,7 +2193,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     const open = (k) => M.okModule(k) && M.allowedViews().includes(k === 'manhal' ? 'dashboard' : k);
 
     // أهل الميدان: عمل اليوم وأبوابه، والمشاريع مطويّة تحتها. ولغيرهم اللوحة الجامعة
-    const field = M.fieldOnly(), quick = quickOf(), quickHtml = quick.length ? `<nav class="doors" aria-label="أبواب عملك">${quick.map(([, t, ic], i) => `<button type="button" data-q="${i}">${icon(ic)}<span>${esc(t)}</span></button>`).join('')}</nav>` : '';
+    const field = M.fieldOnly(), quick = quickOf(), quickHtml = quick.length ? `<nav class="doors" aria-label="أبواب عملك">${quick.map(([, t, ic], i) => `<button type="button" data-q="${i}">${icon(ic)}<span>${esc(t)}</span></button>`).join('')}${M.adds().length ? `<button type="button" class="door-add" data-addmenu>${icon('plus')}<span>إضافة جديد</span></button>` : ''}</nav>` : '';
     view.innerHTML = `
       <section class="today" id="hub-office"></section>${quickHtml}
       <section class="hub${field ? ' lite' : ''}">
@@ -2216,6 +2219,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       </section>`;
 
     $$('[data-q]', view).forEach(b => b.onclick = () => { const [v, , , arg] = quick[+b.dataset.q]; if (v === 'zad' && arg) sessionStorage.setItem('tab_zad', arg); M.go(v, v === 'zad' ? null : arg); });
+    if ($('[data-addmenu]', view)) $('[data-addmenu]', view).onclick = M.addMenu;
     $$('[data-mod]').forEach(b => b.onclick = () => M.go(b.dataset.mod === 'manhal' ? 'dashboard' : b.dataset.mod));
     opsLoad().then(P => {
       const el = $('#hub-ops', view); if (!P || !el) return;
@@ -2245,7 +2249,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     let timer = null;
     modal({
       title: 'بحث شامل',
-      body: `${field('اكتب اسمًا أو رمزًا', 'q', { placeholder: 'متربٍّ، فوج، نادٍ، حلقة، متكوّن، ثغر…' })}
+      body: `${field('اكتب اسمًا أو رمزًا', 'q', { placeholder: 'متربٍّ، فوج، حلقة، أو اسم صفحة…' })}
         <div id="sres"><p class="muted">حرفان فأكثر.</p></div>`,
       onOpen: (b) => {
         const inp = $('#f_q', b); inp.focus();
@@ -2253,7 +2257,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
           const q = inp.value.trim();
           if (q.length < 2) { $('#sres', b).innerHTML = '<p class="muted">حرفان فأكثر.</p>'; return; }
           let rows = [];
-          try { rows = await api.get('/search?q=' + encodeURIComponent(q)); }
+          try { rows = [...M.findPages(q), ...await api.get('/search?q=' + encodeURIComponent(q))]; }
           catch (e) { $('#sres', b).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
           $('#sres', b).innerHTML = rows.length ? `<div class="tw"><table><tbody>
             ${rows.map((r, i) => `<tr><td><b>${esc(r.label)}</b>
@@ -2549,10 +2553,10 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     `<div class="row">${select('المستوى', 'level', ['بنيان', 'رواسي', 'رسوخ'], g.level || 'رواسي')}
      ${select('الجنس', 'gender', ['ذكور', 'إناث'], g.gender || 'ذكور')}</div>
      <div class="row">${select('يوم اللقاء', 'meeting_day', M.dayOptions(g.meeting_day), M.fixDay(g.meeting_day))}
-     ${M.timeField('التوقيت', 'meeting_time', g.meeting_time)}</div>` +
+     ${M.timeField('التوقيت', 'meeting_time', g.meeting_time)}</div>` + M.more(
     field('المكان', 'place', { value: g.place }) +
     (g.id ? select('الحالة', 'status', ['نشط', 'متوقف'], g.status) : '') +
-    area('ملاحظات', 'notes', g.notes || '');
+    area('ملاحظات', 'notes', g.notes || ''), !!g.id);
 
   /* حذف ما أُدخل خطأً: الفارغ يُحذف، وما عليه سجلّات يُوقف أو تُغيَّر حالته، فلا يضيع عمل قائم */
   const usageTable = (rows) => `<div class="tw"><table><tbody>${rows.map(r => `<tr><td>${esc(r.t)}</td><td><b>${r.n}</b></td></tr>`).join('')}</tbody></table></div>`;
@@ -2733,19 +2737,19 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     title: m ? 'تعديل بيانات متربٍّ' : 'إضافة متربٍّ',
     body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
       `<div class="row">${select('الفوج', 'group_id', M.groupOptions(m?.group_id), m?.group_id || presetGroup || '')}
-       ${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', min: M.yearsAgo(99), max: M.yearsAgo(3), value: m?.birth_date }) : ''}</div>
-       <div class="row">${see ? field('هاتف المتربّي', 'phone', { type: 'tel', value: m?.phone }) : ''}
-       ${field('المستوى الدراسي', 'school_level', { value: m?.school_level })}</div>
+       ${see ? field('هاتف الوليّ', 'guardian_phone', { type: 'tel', value: m?.guardian_phone }) : ''}</div>` + M.more(`
+       <div class="row">${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', min: M.yearsAgo(99), max: M.yearsAgo(3), value: m?.birth_date }) : ''}
+       ${see ? field('هاتف المتربّي', 'phone', { type: 'tel', value: m?.phone }) : ''}</div>
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
-       ${see ? field('هاتف الوليّ', 'guardian_phone', { type: 'tel', value: m?.guardian_phone }) : ''}</div>
+       ${field('المستوى الدراسي', 'school_level', { value: m?.school_level })}</div>
        ${see ? field('العنوان', 'address', { value: m?.address }) : privHint}
        <div class="row">${select('المرحلة في خطة العوالم الثلاثة', 'world_stage',
           ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'], m?.world_stage)}
        ${field('التكليف', 'assignment', { value: m?.assignment, placeholder: 'مساعد مربٍّ، مسؤول نشاطات…' })}</div>
        <div class="row">${field('تاريخ الانتساب', 'join_date', { type: 'date', value: m?.join_date || today() })}
        ${m ? select('الحالة', 'status', ['نشط', 'منقطع', 'منتقل'], m.status) : ''}</div>` +
-      area('ملاحظات', 'notes', m?.notes || ''),
-    actions: [{ label: 'حفظ', run: async (b) => {
+      area('ملاحظات', 'notes', m?.notes || ''), !!m),
+    actions: [['حفظ'], ...(m ? [] : [['حفظ وإضافة المزيد', 1]])].map(([label, next]) => ({ label, cls: next ? 'btn-2' : '', run: async (b) => { const name = vals(b).full_name;
       if (m) { if (await sameAsk(() => api.put('/members/' + m.id, vals(b)), () => api.put('/members/' + m.id, { ...vals(b), same_ok: 1 }))) return true; }
       else try { await api.post('/members', vals(b)); } catch (e) {
         if (e.code !== 'same_name') throw e;
@@ -2753,8 +2757,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         if (!(await M.confirmBox(e.off ? `في هذا الفوج متربٍّ بهذا الاسم، وحالته «${e.off}». إن كان هو نفسه فغيّر حالته إلى «نشط» بدل إضافته.` : 'في هذا الفوج متربٍّ بهذا الاسم. أهو شخص آخر؟', { title: 'الاسم موجود', yes: 'شخص آخر، أضفه', no: 'تراجع' }))) return true;
         await api.post('/members', { ...vals(b), same_ok: 1 });
       }
-      M.render(); toast(m ? 'حُفظ' : 'أُضيف');
-    } }, ...(m && M.canManageGroup(m.group_id) ? [{ label: 'حذف', cls: 'btn-danger', run: async () => { await dropMemberAsk(m); return true; } }] : [])]
+      M.render(); toast(m ? 'حُفظ' : next ? 'أُضيف: ' + name : 'أُضيف'); if (next) { M.again(b); return true; }
+    } })).concat(...(m && M.canManageGroup(m.group_id) ? [{ label: 'حذف', cls: 'btn-danger', run: async () => { await dropMemberAsk(m); return true; } }] : []))
   }); };
 
   M.route('members', async (view, gid) => {
@@ -2768,13 +2772,15 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       <div class="toolbar">
         <div class="field" style="min-width:190px"><label for="q">بحث</label>
           <input id="q" placeholder="اسم أو رمز"></div>
+      </div>
+      <details class="flt"${M.isPhone() ? '' : ' open'}${few ? ' hidden' : ''}><summary>تصفية بالنادي والمستوى والمرحلة <span id="flt-n"></span></summary><div class="toolbar">
         <div class="field"${few ? ' hidden' : ''}><label for="club">النادي</label><select id="club">
           <option value="">الكلّ</option>${M.state.clubs.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></div>
         <div class="field"${few ? ' hidden' : ''}><label for="level">المستوى</label><select id="level">
           <option value="">الكلّ</option>${['بنيان', 'رواسي', 'رسوخ'].map(x => `<option>${x}</option>`).join('')}</select></div>
         <div class="field"${few ? ' hidden' : ''}><label for="stage">المرحلة</label><select id="stage"><option value="">الكلّ</option>
           ${['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'].map(x => `<option>${x}</option>`).join('')}</select></div>
-      </div>
+      </div></details>
       <div id="list"></div>`;
 
     const filtered = () => { const find = M.finder(f.q); return members.filter(m =>
@@ -2785,7 +2791,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     const PAGE = M.isPhone() ? 30 : 120; let shown = PAGE;
     const draw = (keep) => {
       if (!keep) shown = PAGE;
-      const all = filtered(), rows = all.slice(0, shown);
+      const all = filtered(), rows = all.slice(0, shown), fn = [f.club, f.level, f.stage].filter(Boolean).length;
+      $('#flt-n').innerHTML = fn ? `<span class="tag">${fn}</span>` : '';
       $('#list').innerHTML = rows.length ? `<div class="tw"><table class="lite"><thead><tr>
         <th>الاسم</th><th>الرمز</th><th>الفوج</th><th>المستوى</th><th>المرحلة</th><th>الهاتف</th><th>الحالة</th><th></th>
       </tr></thead><tbody>${rows.map(m => `<tr>

@@ -1861,3 +1861,22 @@ details.club-sec>.grid{padding:.7rem}
 :root[data-theme=dark]{color-scheme:dark}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark}}
 @media print{:root,:root[data-theme=dark],:root:not([data-theme=light]){color-scheme:only light}}
+
+/* التيسير: خانات اختياريّة مطويّة، وموضع واحد للإضافة، وما يكثر فتحه أوّلًا */
+.opt{margin:.3rem 0 .2rem}
+.opt>summary,.flt>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:600;color:var(--brand-2);list-style:none}
+.opt>summary::-webkit-details-marker,.flt>summary::-webkit-details-marker{display:none}
+.opt>summary::before,.flt>summary::before{content:"";width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(135deg);margin-inline:.2rem .1rem;transition:transform .15s}
+.opt[open]>summary::before,.flt[open]>summary::before{transform:rotate(45deg)}
+.opt>summary small{font-weight:400;color:var(--ink-3)}
+@media (min-width:721px){.flt>summary{display:none}}
+.add-h{margin:1rem 0 .5rem;font-size:var(--t2);color:var(--ink-2)}.add-h:first-child{margin-top:0}
+.add-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.4rem,1fr));gap:.5rem}
+.add-g button{display:flex;align-items:center;gap:.6rem;min-height:52px;padding:.6rem .8rem;text-align:start;background:var(--brand-soft);color:var(--ink);border:1px solid transparent;box-shadow:none}
+.add-g button:hover{background:color-mix(in srgb,var(--brand-3) 26%,var(--brand-soft));color:var(--ink)}
+.add-g svg{width:20px;height:20px;flex:none;color:var(--brand-2)}
+.doors .door-add{grid-column:1/-1;justify-content:center;min-height:3rem;background:transparent;border:1px dashed var(--brand-3)}
+.more-add{width:100%;min-height:48px;margin-top:.8rem;justify-content:center}
+/* زرّ الشريط السفليّ لا يبقى ملوّنًا بعد رفع الإصبع، و«الأكثر فتحًا» مفصول عن القائمة الكاملة */
+.tabbar button:hover{background:none}
+.more-fav{padding-bottom:.9rem;margin-bottom:.5rem;border-bottom:1px solid var(--line-2)}

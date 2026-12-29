@@ -278,7 +278,7 @@
     <div class="a-status">${steps.map((s, i) => `<span class="${i <= idx ? 'on' : ''}${i === idx ? ' cur' : ''}">${esc(s)}</span>`).join('<i aria-hidden="true">‹</i>')}${extra}</div>
     ${next ? `<p class="flow-next ${mine ? 'me' : done ? 'done' : ''}">${mine ? '<b>مطلوب منك:</b> ' : done ? '' : '<b>الخطوة التالية:</b> '}${next}</p>` : ''}</div>`;
 
-  M.office = { flow, POSTS, POST_KEYS, myPosts, curClub, clubsMine, clubPicker, bindClubPicker, officeOf, peopleOf, postsTxt, addTask, guideLoad, postItems, pledgeState, signCharter,
+  M.office = { canMeet, flow, POSTS, POST_KEYS, myPosts, curClub, clubsMine, clubPicker, bindClubPicker, officeOf, peopleOf, postsTxt, addTask, guideLoad, postItems, pledgeState, signCharter,
     isHead, leads, leadsOf, centralOnly, canMeet, canTg, canDutyRead, canDutyWrite, live, S, D, T, lines, nowHM, ym, dLong, dFull, paintState, dayName, head, empty, stat, card, chip, copyText, openPrint, numList, isoWeek, WEEKLY, me, myId, isTop, mine, dt };
 })();
 
@@ -1307,7 +1307,7 @@
     }
     return out;
   };
-  Object.assign(M.office, { PROJ, AW_KINDS, awCentral, attention, actPending });
+  Object.assign(M.office, { PROJ, AW_KINDS, awCentral, attention, actPending, canPropose });
 })();
 
 /* ===================== تقارير المكتب: تقرير كلّ صفة، ثمّ التقرير العامّ ===================== */

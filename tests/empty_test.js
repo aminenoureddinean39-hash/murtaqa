@@ -67,7 +67,8 @@ async function chain(br) {
   ok(await until('إضافة متربٍّ'), 'متربٍّ بلا فوج: يُضاف الفوج ثمّ يعود إلى نموذج المتربّي'); await ctx.close();
   // من لا يملك الإضافة يُقال له من يملكها، ولا زرّ يخدعه
   const t = await open(br, 'mentor', { 'clubs/c1': { name: 'نادي الأمل' } }); await t.go('zad');
-  ok(await t.pg.evaluate(() => /تُضيف الحلقاتِ/.test(document.querySelector('#pane').textContent) && !document.querySelector('[data-goadd]')), 'المربّي: يُقال له من يضيف الحلقات'); await t.ctx.close();
+  await t.pg.waitForFunction(() => /تُضيف الحلقاتِ/.test(document.querySelector('#pane')?.textContent || '')).catch(() => {});
+  ok(await t.pg.evaluate(() => /تُضيف الحلقاتِ/.test(document.querySelector('#pane')?.textContent || '') && !document.querySelector('[data-goadd]')), 'المربّي: يُقال له من يضيف الحلقات'); await t.ctx.close();
 }
 
 (async () => {

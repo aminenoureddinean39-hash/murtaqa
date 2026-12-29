@@ -428,29 +428,29 @@ const Murtaqa = (() => {
       { k: 'name', t: 'اسم الحلقة', type: 'text', req: 1, col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'teacher', t: 'المعلّم', type: 'text', col: 1 },
-      { k: 'inside', t: 'المعلّم من المشروع', type: 'select', opts: ['نعم', 'لا'] },
+      { k: 'inside', t: 'المعلّم من المشروع', type: 'select', opts: ['نعم', 'لا'], x: 1 },
       { k: 'riwaya', t: 'الرواية', type: 'select', opts: ['ورش', 'حفص'], col: 1, def: 'ورش' },
-      { k: 'place', t: 'المكان', type: 'text' },
+      { k: 'place', t: 'المكان', type: 'text', x: 1 },
       { k: 'day', t: 'الأيام', type: 'days', ph: 'الأحد والأربعاء', col: 1 },
       { k: 'time', t: 'التوقيت', type: 'clock', ph: '16:00 أو بعد العصر' },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشطة', 'متوقّفة'], col: 1, def: 'نشطة' },
-      { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشطة', 'متوقّفة'], col: 1, def: 'نشطة', x: 1 },
+      { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     students: { module: 'zad', label: 'الطالب', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
       { k: 'circle_id', t: 'الحلقة', type: 'ref', ref: 'circles', col: 1, must: 1 },
-      { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date', priv: 1 },
+      { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date', priv: 1, x: 1 },
       { k: 'guardian_phone', t: 'هاتف الوليّ', type: 'tel', col: 1, priv: 1 },
-      { k: 'memorized', t: 'المحفوظ عند الالتحاق (وصف)', type: 'text' },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط' },
-      { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
+      { k: 'memorized', t: 'المحفوظ عند الالتحاق (وصف)', type: 'text', x: 1 },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط', x: 1 },
+      { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     // ----- مدرسة الرواحل -----
     trainees: { module: 'rawahil', label: 'المتكوّن', fields: [
       { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'cohort', t: 'الفوج', type: 'select', opts: ['فوج الخميس', 'فوج السبت'], col: 1, must: 1 },
       { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 },
-      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط' },
-      { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
+      { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط', x: 1 },
+      { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     // ----- هذه سبيلي -----
     missions: { module: 'sabili', label: 'الثغر', fields: [
       { k: 'title', t: 'الثغر / المهمّة', type: 'text', req: 1, col: 1 },
@@ -473,10 +473,10 @@ const Murtaqa = (() => {
       { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1 },
       { k: 'kind', t: 'نوع المحضن', type: 'select', col: 1, opts: ['صيفي', 'ربيعي', 'شتوي', 'على مدار العام', 'مناسبة خاصّة'] },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
-      { k: 'director', t: 'المدير', type: 'text', col: 1 },
+      { k: 'director', t: 'المدير', type: 'text', col: 1, x: 1 },
       { k: 'start', t: 'البداية', type: 'date', col: 1 },
-      { k: 'end', t: 'النهاية', type: 'date' },
-      { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
+      { k: 'end', t: 'النهاية', type: 'date', x: 1 },
+      { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     center_staff: { module: 'nour', label: 'العضو', fields: [
       { k: 'name', t: 'الاسم', type: 'text', req: 1, col: 1 },
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers', must: 1 },
@@ -657,12 +657,26 @@ const Murtaqa = (() => {
     trainee: { t: 'إضافة متكوّن', v: 'rawahil', tab: ['tab_rawahil', 'trainees'], may: () => !readOnly(), no: 'لا متكوّنين بعد', who: 'يُضيف المتكوّنين مسؤولُ التكوين أو رئيسُ النادي.' },
     center: { t: 'إضافة مركز', v: 'nour', tab: ['tab_nour', 'centers'], may: () => !readOnly(), no: 'لا مركز بعد', who: 'يُضيف المراكزَ مسؤولُ المشروع أو رئيسُ النادي.' }
   };
+  Object.assign(ADD, {
+    session: { t: 'حصّة تربويّة', i: 'calendar', v: 'sessions', may: () => !readOnly(), sel: '#view #new' },
+    activity: { t: 'نشاط', i: 'flag', v: 'activities', may: () => !!Murtaqa.office?.canPropose?.(), sel: '#view [data-anew]' },
+    meeting: { t: 'اجتماع', i: 'users', v: 'meetings', may: () => !!Murtaqa.office?.canMeet?.(Murtaqa.office.curClub()), sel: '#view [data-mnew]' },
+    visit: { t: 'نزول ميداني', i: 'clip', v: 'visits', may: () => !state.suspended, sel: '#vnew' },
+    mission: { t: 'ثغر', i: 'path', v: 'sabili', may: () => !readOnly() }
+  });
+  // «ماذا تضيف؟»: ما يحقّ لصاحب الحساب وحده، الأكثر تكرارًا أوّلًا ثمّ ما يُنشأ مرّة
+  const ADDS = [['العمل اليوميّ', [['session', 'حصّة تربويّة', 'calendar'], ['activity', 'نشاط', 'flag'], ['meeting', 'اجتماع', 'users'], ['visit', 'نزول ميداني', 'clip'], ['mission', 'ثغر', 'path']]],
+    ['الأشخاص', [['member', 'متربٍّ', 'users'], ['student', 'طالب في حلقة', 'mushaf'], ['trainee', 'متكوّن', 'users']]],
+    ['البناء', [['group', 'فوج', 'layers'], ['circle', 'حلقة قرآن', 'mushaf'], ['club', 'نادٍ', 'building'], ['center', 'مركز', 'home']]]];
+  const adds = () => state.suspended ? [] : ADDS.map(([s, l]) => [s, l.filter(([k]) => mayAdd(k))]).filter(([, l]) => l.length);
+  const addMenu = () => modal({ title: 'ماذا تضيف؟', body: adds().map(([s, l]) => `<h4 class="add-h">${s}</h4><div class="add-g">${l.map(([k, t, i]) => `<button type="button" data-newof="${k}">${icon(i)}<span>${t}</span></button>`).join('')}</div>`).join(''),
+    onOpen: (b, close) => $$('[data-newof]', b).forEach(x => x.onclick = () => { close(); goAdd(x.dataset.newof); }) });
   const mayAdd = (k) => ADD[k].may() && allowedViews().includes(ADD[k].v);
   const addBtn = (k, said = '') => mayAdd(k) ? `<div class="empty-a"><button data-goadd="${k}">${icon('plus')} ${ADD[k].t}</button></div>` : said === ADD[k].who ? '' : `<div>${ADD[k].who}</div>`;
   // الزرّ يُضغط بعد أن تُرسم صفحته هو، لا والصفحة السابقة ما زالت على الشاشة
   const press = async (sel) => { const v = state.view;
     for (let i = 0; i < 60 && state.view === v; i++) { if (renderSeq === doneSeq && String(painted).startsWith(v) && $(sel)) return $(sel).click(); await new Promise(r => setTimeout(r, 50)); } };
-  const goAdd = async (k) => { const a = ADD[k]; if (a.tab) sessionStorage.setItem(...a.tab); await go(a.v); await press('#view #add, #pane [data-add]'); };
+  const goAdd = async (k) => { const a = ADD[k]; if (a.tab) sessionStorage.setItem(...a.tab); await go(a.v); await press(a.sel || '#view #add, #pane [data-add]'); };
   // ينقص شيء قبل هذا: يُقال ما هو ولماذا، ومعه زرّه لمن يملكه، واسم من يملكه لغيره
   const howMany = async (k) => k === 'club' ? state.clubs.length : k === 'group' ? state.groups.length : (await api.get(`/${k}s`)).length;
   // أضاف ما كان ينقص: يعود من نفسه إلى النموذج الذي بدأ به
@@ -2774,7 +2788,7 @@ const Murtaqa = (() => {
       btn.onclick = async () => {
         btn.disabled = true; btn.setAttribute('aria-busy', 'true');
         try { const keep = await a.run($('.modal .body', root), close); if (!keep) close(); else btn.disabled = false; }
-        catch (e) { toast(errAr(e), 'err'); btn.disabled = false;
+        catch (e) { toast(errAr(e), 'err'); btn.disabled = false; $$('details.opt', box).forEach(d => { d.open = true; });
           const miss = $$(':required', box).find(x => !x.value.trim() && x.offsetParent); if (miss) { miss.scrollIntoView({ block: 'center' }); miss.focus({ preventScroll: true }); } }
         finally { btn.removeAttribute('aria-busy'); }
       };
@@ -2822,6 +2836,12 @@ const Murtaqa = (() => {
       const v = typeof o === 'object' ? o.v : o, t = typeof o === 'object' ? o.t : o;
       return `<option value="${esc(v)}" ${String(v) === String(value ?? '') ? 'selected' : ''}>${esc(t)}</option>`;
     }).join('')}</select></div>`;
+  /* ما لا يلزم للحفظ يُطوى تحت سطر واحد: النموذج قصير لمن يستعجل، وخاناته كلّها باقية لمن يريد. وعند التعديل يُفتح */
+  const more = (html, open) => html.trim() ? `<details class="opt"${open ? ' open' : ''}><summary>تفاصيل أخرى <small>اختياريّة</small></summary>${html}</details>` : '';
+  // «حفظ وإضافة المزيد»: يفرغ النموذج ويبقى الفوج أو الحلقة أو النادي كما اختير
+  const again = (box) => { $$('input,textarea,select', box).forEach(i => { if (i.tagName === 'SELECT') { if (!/_id$|^cohort$/.test(i.name)) i.value = ([...i.options].find(o => o.defaultSelected) || i.options[0])?.value; } else if (i.type !== 'checkbox') i.value = i.defaultValue; });
+    const n = $('input[required]', box); if (n) { n.value = ''; n.focus(); } box.scrollTop = 0;
+    if (win?.body === box) { win.touched.clear(); win.first.clear(); $$('select', box).forEach(x => win.first.set(x, x.value)); } };
   const vals = (root) => {
     const o = {};
     $$('input,select,textarea', root).forEach(i => { if (i.name) o[i.name] = i.type === 'checkbox' ? i.checked : i.value; });
@@ -3129,7 +3149,7 @@ const Murtaqa = (() => {
     const hold = !!history.state?.mqHold, same = samePage({ v: view, a: arg ?? null });
     if (!hold && !same && !rep) try { history.replaceState(mark(), ''); } catch { /* لا شيء */ }
     state.view = view; state.arg = arg ?? null;
-    if (!same) { if (hold && !rep) depth++; step(hold || rep); }
+    if (!same) { if (hold && !rep) depth++; step(hold || rep); used(state.view); }
     if (same) window.scrollTo({ top: 0 });   // والصفحة الجديدة تبدأ من أعلاها حين تُعرض
     return render();
   }
@@ -3247,6 +3267,17 @@ const Murtaqa = (() => {
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', paintTheme);
 
+  /* ما يفتحه صاحب الجهاز كثيرًا، يُعرض في أوّل «المزيد». يُحفظ في جهازه وحده */
+  const useKey = () => 'mq-use-' + (state.myId || '');
+  const useOf = () => { try { return JSON.parse(localStorage.getItem(useKey()) || '{}') || {}; } catch { return {}; } };
+  const used = (v) => { const k = PARENT[v] || v; if (!NAV.some(n => n.k === k)) return; const u = useOf(); u[k] = (u[k] || 0) + 1;
+    if (u[k] > 60) for (const x in u) u[x] = Math.round(u[x] / 2);   // فيغلب الجديد القديم
+    try { localStorage.setItem(useKey(), JSON.stringify(u)); } catch { /* لا تخزين */ } };
+  const favs = () => { const u = useOf(), on = $$('#tabbar [data-k]').map(b => b.dataset.k), ok = allowedViews();
+    const l = NAV.filter(n => u[n.k] >= 3 && !on.includes(n.k) && ok.includes(n.k) && (n.only?.() ?? true)).sort((a, b) => u[b.k] - u[a.k]).slice(0, 4); return l.length > 1 && ok.length > 14 ? l : []; };
+  // البحث يجد الصفحات بأسمائها أيضًا
+  const findPages = (q) => { const hit = finder(q), ok = allowedViews(), P = [...NAV.map(n => [n.k, n.t]), ...Object.entries(MODULE_KEYS).filter(([k]) => k !== 'manhal' && okModule(k))];
+    return [...new Map(P.filter(([k, t]) => ok.includes(k) && hit(t)).map(([k, t]) => [k, { kind: 'صفحة', label: t, sub: '', view: k }])).values()].slice(0, 6); };
   function openMore() {
     closeMore();
     const d = document.createElement('div');
@@ -3254,11 +3285,14 @@ const Murtaqa = (() => {
     d.innerHTML = `<div class="more-in"><div class="more-grip" aria-hidden="true"></div>
       <div class="more-who"><span><b>${esc(state.user.full_name)}</b><small>${esc(state.user.role_label)}</small></span><button type="button" class="th-btn" data-theme-btn></button></div>
       ${window.MurtaqaCloud?.moreLine?.() || ''}
+      ${adds().length ? `<button type="button" class="more-add" data-addmenu>${icon('plus')} إضافة جديد</button>` : ''}
+      ${((l) => l.length ? `<nav class="more-nav more-fav" aria-label="الأكثر فتحًا"><div class="nav-sec">الأكثر فتحًا</div>${l.map(n => `<button data-k="${n.k}">${icon(n.i)}<span>${n.t}</span></button>`).join('')}</nav>` : '')(favs())}
       <nav class="more-nav">${$('#nav').innerHTML}</nav>
       <button type="button" class="more-about" data-about>حول مُرتقى · الفيديو التعريفي</button></div>`;
     $$('.more-nav button', d).forEach(b => b.onclick = () => { closeMore(); go(b.dataset.k); });
     $('[data-theme-btn]', d).onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
     $('[data-about]', d).onclick = () => { closeMore(); go('about'); };
+    if ($('[data-addmenu]', d)) $('[data-addmenu]', d).onclick = () => { closeMore(); addMenu(); };
     $('[data-mq-org]', d)?.addEventListener('click', () => { closeMore(); window.MurtaqaCloud?.accountSheet?.(); });
     d.onclick = (e) => { if (e.target === d) closeMore(); };
     document.body.appendChild(d); guard();
@@ -3777,7 +3811,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
 
   return { MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
