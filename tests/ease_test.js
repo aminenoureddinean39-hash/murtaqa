@@ -47,7 +47,7 @@ async function forms(br) {
   ok(await pg.$$eval('.modal .body [name]', l => l.filter(x => x.checkVisibility()).length) === 3, 'ولا يظهر أوّلًا إلا ثلاث');
   const gid = await pg.$eval('.modal [name=group_id]', x => [...x.options].filter(o => o.value).pop().value), before = col(store, 'members').length;
   for (const nm of ['سالم التجريبي الأوّل', 'نادر التجريبي الثاني']) {
-    await pg.fill('.modal [name=full_name]', nm); await pg.selectOption('.modal [name=group_id]', gid);
+    ok(await pg.$eval('.modal [name=world_stage]', x => x.value) === 'الاستقامة الراشدة', 'المرحلة المبدئيّة كما في الإدخال الجماعيّ');await pg.fill('.modal [name=full_name]', nm); await pg.selectOption('.modal [name=group_id]', gid);
     if (nm.startsWith('سالم')) await pg.fill('.modal [name=guardian_phone]', '0661234567');
     await pg.click('.modal .foot button:text-is("حفظ وإضافة المزيد")');
     await pg.waitForFunction(() => document.querySelector('.modal [name=full_name]')?.value === '' && !document.querySelector('.modal .foot [aria-busy]')); }

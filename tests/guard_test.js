@@ -86,6 +86,7 @@ srv.listen(8840, async () => {
       const saveC = async () => { await q.click(F + '.foot [data-i="0"]'); await q.waitForFunction(() => !document.querySelector('.modal')); };
       await edit(); ok(!(await q.$(F + '[data-sv]')), 'بلا أيّام لا يُسأل عن التوقيت');
       ok(store['circles/' + cid].status === 'نشطة' && Object.entries(store).filter(([k, v]) => k.startsWith('students/') && v.circle_id === cid).every(([, v]) => v.status === 'نشط'), 'السجلّ الجديد نشط بلا سؤال');
+      { const f = await q.evaluate(async () => { const M = Murtaqa, el = document.createElement('div'); el.innerHTML = '<label><input type="checkbox" name="a"></label><div class="field"><input name="b"></div>'; document.body.append(el); M.when(el, v => v.a, 'b'); const x = el.querySelector('.field'), r = [x.hidden]; const c = el.querySelector('[name=a]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); r.push(x.hidden); el.remove(); return r; }); ok(f[0] && !f[1], 'الخانة التابعة تظهر بعد الجواب وحده'); }
       const D = (n) => q.click(F + `[data-dy="${n}"]`);
       await D(0); ok(!(await q.$(F + '[data-sv]')), 'ولا مع يوم واحد'); await D(3); await D(5); ok(await q.getAttribute(F + '[data-sv=one]', 'aria-pressed') === 'true', 'ومع الأيّام يبدأ بتوقيت موحّد'); await shot(q, 'g6'); await q.fill(F + '[name=time]', '05:00');
       await q.click(F + '.clk button'); ok(await q.inputValue(F + '[name=time]') === '17:00' && !(await q.$(F + '.clk button')), '«05:00» تُقرأ صباحًا وتُصحَّح بلمسة');

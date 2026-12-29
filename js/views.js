@@ -74,7 +74,7 @@
     modal({ title: 'إغلاق المهمّة · ' + t.member_name,
       body: `${t.reason ? `<div class="msg info" style="margin-top:0"><b>السبب:</b> ${esc(t.reason)}${t.note ? `<br><b>التوجيه:</b> ${esc(t.note)}` : ''}</div>` : ''}
         <div class="row">${field('تاريخ المتابعة', 'date', { type: 'date', value: today(), max: today() })}
-        ${select('نوعها', 'kind', ['لقاء فردي', 'اتصال', 'زيارة', 'اتصال بالوليّ', 'ملاحظة'], 'لقاء فردي')}</div>
+        ${select('نوعها', 'kind', M.FOLLOW, 'لقاء فردي')}</div>
         ${area('ما الذي جرى؟', 'content', '', 'ماذا قال، وما سبب غيابه، وكيف تفاعل…')}
         ${field('الخطوة التالية', 'next_step', { placeholder: 'اختياري' })}
         <p class="muted" style="margin:0;font-size:var(--t1)">تُحفظ هذه في ملفّ المتربّي متابعةً فرديّة، وتُغلَق المهمّة.</p>`,
@@ -431,7 +431,7 @@ img{width:34mm;height:34mm}
         [{ v: '', t: '—' }, ...choices(f, v).map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
       if (f.type === 'clock') return M.timeField(f.t, f.k, v);
       if (f.type === 'days') return M.daysField(f.t, f.k, v);
-      return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req });
+      return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req, list: f.list });
     };
 
     // موعد الحلقة: الأيّام أوّلًا، ثمّ أموحّد توقيتها أم يختلف، ثمّ خانة واحدة أو خانة لكلّ يوم باسمه
@@ -1035,11 +1035,15 @@ img{width:34mm;height:34mm}
             <td>${attOf(l)}</td>
             <td><button class="btn-link" data-open="lessons:${l.id}">فتح</button></td></tr>`).join('')}</tbody></table></div>` : empty('لا لقاءات بعد', 'اللقاء كلّ خميس: مادّة من مسار، وواجبٌ كتابٌ ومادّة مسموعة.')}`;
     $$('[data-open]').forEach(b => b.onclick = () => M.go('rowdoc', b.dataset.open));
+    // يوم اللقاء يدلّ على فوجه
+    const cohortOf = (d) => ({ 4: 'فوج الخميس', 6: 'فوج السبت' })[new Date(d + 'T12:00:00').getDay()];
     if ($('#new')) $('#new').onclick = () => modal({ title: 'لقاء جديد',
+      onOpen: (b) => { $('[name=date]', b).addEventListener('change', (e) => { const c = M.isDate(e.target.value) && cohortOf(e.target.value); if (c) $('[name=cohort]', b).value = c; });
+        M.rowsOf('lessons').then(l => { if (b.isConnected) M.suggest(b, 'presenter', l.map(x => x.presenter)); }).catch(() => {}); },
       body: field('التاريخ', 'date', { type: 'date', value: today(), required: true }) +
-        select('المسار', 'track', ['البناء التزكوي', 'البناء العلمي الشرعي', 'البناء الفكري', 'البناء المهاري', 'التدريب على العطاء'], '') +
+        select('الفوج', 'cohort', ['فوج الخميس', 'فوج السبت'], cohortOf(today()) || 'فوج الخميس') +
+        select('المسار', 'track', [{ v: '', t: 'اختر المسار' }, 'البناء التزكوي', 'البناء العلمي الشرعي', 'البناء الفكري', 'البناء المهاري', 'التدريب على العطاء'], '') +
         field('عنوان المادّة', 'title') + field('المقدّم', 'presenter') +
-        select('الفوج', 'cohort', ['فوج الخميس', 'فوج السبت'], 'فوج الخميس') +
         `<div class="row">${field('الكتاب المقرَّر', 'reading')}${field('المادّة المسموعة', 'listening')}</div>`,
       actions: [{ label: 'إنشاء وفتح', run: async (b) => {
         const r = await api.post('/lessons', vals(b)); if (r.existed) toast('هذا اللقاء مفتوح من قبل'); M.go('rowdoc', 'lessons:' + r.id);
@@ -2098,9 +2102,10 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       body: (decision === 'return'
           ? area('ما الذي ينبغي تعديله؟', 'note', '', 'كن محدّدًا: أيّ قسم، وما الناقص…')
           : area('ملاحظة مع الاعتماد', 'note', '', 'اختياري: كلمة تشجيع أو تنبيه')) +
-        area('توجيهات للمتابع', 'directives', '', 'كلّ سطر توجيه مستقلّ يصير مهمّة عند المتابع بموعد. مثال:\nزيارة فوج الفتح قبل نهاية الشهر') +
+        area('توجيهات للمتابع (اختياريّ)', 'directives', '', 'كلّ سطر توجيه مستقلّ يصير مهمّة عند المتابع بموعد. مثال:\nزيارة فوج الفتح قبل نهاية الشهر') +
         field('موعد التوجيهات', 'due', { type: 'date', value: M.daysAgo(-7) }) +
         `<p class="muted" style="margin:0;font-size:var(--t1)">تظهر التوجيهات في «متابعة المتربّين» عند ${esc(r.author_name || 'المتابع')}، وفي تقرير الشهر القادم تحت «ما وُجِّه في التقرير السابق».</p>`,
+      onOpen: (b) => M.when(b, v => v.directives.trim(), 'due'),
       actions: [{ label: decision === 'return' ? 'إعادة' : 'اعتماد', run: async (bx) => {
         const v = vals(bx);
         if (decision === 'return' && !v.note.trim()) throw new Error('اكتب ملاحظة الإعادة');
@@ -2905,17 +2910,24 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
       `<div class="row">${select('الفوج', 'group_id', M.groupOptions(m?.group_id), m?.group_id || presetGroup || '')}
        ${see ? field('هاتف الوليّ', 'guardian_phone', { type: 'tel', value: m?.guardian_phone }) : ''}</div>` + M.more(`
-       <div class="row">${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', min: M.yearsAgo(99), max: M.yearsAgo(3), value: m?.birth_date }) : ''}
-       ${see ? field('هاتف المتربّي', 'phone', { type: 'tel', value: m?.phone }) : ''}</div>
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
-       ${field('المستوى الدراسي', 'school_level', { value: m?.school_level, placeholder: 'اختر أو اكتب', list: SCHOOL })}</div>
+       ${see ? field('هاتف المتربّي نفسه', 'phone', { type: 'tel', value: m?.phone }) : ''}</div>
+       <div class="row">${see ? field('تاريخ الميلاد', 'birth_date', { type: 'date', min: M.yearsAgo(99), max: M.yearsAgo(3), value: m?.birth_date }) : ''}
+       ${field('المستوى الدراسي', 'school_level', { value: m?.school_level, placeholder: 'اختر أو اكتب' })}</div>
        ${see ? field('العنوان', 'address', { value: m?.address }) : privHint}
        <div class="row">${select('المرحلة في خطة العوالم الثلاثة', 'world_stage',
-          ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'], m?.world_stage)}
+          ['الخروج من التفاهة', 'الاستقامة الراشدة', 'العطاء والثغرية'], m?.world_stage || 'الاستقامة الراشدة')}
        ${field('التكليف', 'assignment', { value: m?.assignment, placeholder: 'اختر أو اكتب', list: ['مساعد مربٍّ', 'مسؤول نشاطات', 'مسؤول الحضور', 'مسؤول الإعلام'] })}</div>
        <div class="row">${field('تاريخ الانتساب', 'join_date', { type: 'date', value: m?.join_date || today() })}
-       ${m ? select('الحالة', 'status', ['نشط', 'منقطع', 'منتقل'], m.status) : ''}</div>` +
+       ${m ? select('الحالة', 'status', ['نشط', 'منقطع', 'منتقل'], m.status) : ''}</div>
+       ${m ? '<p class="muted" data-mv hidden style="font-size:var(--t1);margin:-.2rem 0 .6rem">«منتقل» لمن غادر المنظومة. ومن انتقل إلى فوج آخر عندنا فغيّر فوجه أعلاه وأبقه نشطًا.</p>' : ''}` +
       area('ملاحظات', 'notes', m?.notes || ''), !!m),
+    onOpen: (b) => {
+      // المستوى الدراسيّ بحسب مستوى الفوج، فلا يُبحث في قائمة طويلة
+      const g = $('[name=group_id]', b), lv = () => { const x = M.state.groups.find(y => y.id === g?.value)?.level; M.suggest(b, 'school_level', SCHOOL.filter(s => x === 'بنيان' ? /ابتدائي|متوسّط/.test(s) : x === 'رواسي' ? /ثانوي|مهنيّ/.test(s) : x === 'رسوخ' ? /جامعيّ|مهنيّ/.test(s) : 1)); };
+      lv(); g?.addEventListener('change', lv);
+      const st = $('[name=status]', b); if (st) { const f = () => { $('[data-mv]', b).hidden = st.value !== 'منتقل'; }; st.addEventListener('change', f); f(); }
+    },
     actions: [['حفظ'], ...(m ? [] : [['حفظ وإضافة المزيد', 1]])].map(([label, next]) => ({ label, cls: next ? 'btn-2' : '', run: async (b) => { const name = vals(b).full_name;
       if (m) { if (await sameAsk(() => api.put('/members/' + m.id, vals(b)), () => api.put('/members/' + m.id, { ...vals(b), same_ok: 1 }))) return true; }
       else try { await api.post('/members', vals(b)); } catch (e) {
@@ -3059,7 +3071,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
             ${f.next_step ? `<div class="muted">الخطوة التالية: ${esc(f.next_step)}</div>` : ''}
           </div>`).join('') : '<p class="muted">لا متابعات مسجَّلة.</p>'}</div>
         ${M.readOnly() ? '' : `<div class="row">${field('التاريخ', 'date', { type: 'date', value: today(), max: today() })}
-        ${select('النوع', 'kind', ['لقاء فردي', 'اتصال', 'زيارة', 'ملاحظة', 'تكليف'], 'لقاء فردي')}</div>
+        ${select('النوع', 'kind', M.FOLLOW, 'لقاء فردي')}</div>
         ${area('مضمون المتابعة', 'content')}${field('الخطوة التالية', 'next_step')}`}
       </fieldset>
       <fieldset><legend>سجلّ الحضور</legend>
@@ -3530,6 +3542,11 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     const [r, per] = await Promise.all([api.get('/reports/overview' + (qs ? '?' + qs : '')), api.get('/reports/periods')]);
     const t = r.totals;
     const allP = [...per.labels, ...per.months];
+    // المدّة تُختار باسمها، ولا يظهر التاريخان إلّا لمن أراد مدّة أخرى
+    const mStart = (n) => { const d = new Date(today() + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
+    const dayBefore = (x) => { const d = new Date(x + 'T12:00:00'); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const RNG = { m0: ['هذا الشهر', mStart(0), today()], m1: ['الشهر الماضي', mStart(1), dayBefore(mStart(0))], m3: ['آخر ثلاثة أشهر', mStart(2), today()] };
+    const rng = !from && !to ? 'all' : Object.keys(RNG).find(k => RNG[k][1] === from && RNG[k][2] === to) || 'own';
     let mkey = sessionStorage.getItem('mr_all');
     if (!allP.some(x => x.key === mkey)) mkey = latestPeriod(per);
     const monthly = mkey ? await api.get('/reports/monthly?period=' + encodeURIComponent(mkey)) : [];
@@ -3537,9 +3554,10 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     view.innerHTML = head('التقارير', r.range.from || r.range.to ? [r.range.from && `من ${M.dt(r.range.from, 1)}`, r.range.to && `إلى ${M.dt(r.range.to, 1)}`].filter(Boolean).join(' ') : 'المدّة كلّها',
       `<button class="btn-2" id="csv">${icon('download')} تصدير</button>`) + `
       <div class="card"><div class="toolbar" style="margin:0">
-        <div class="field"><label for="from">من</label><input type="date" id="from" min="2000-01-01" max="2099-12-31" value="${esc(from)}"></div>
-        <div class="field"><label for="to">إلى</label><input type="date" id="to" min="2000-01-01" max="2099-12-31" value="${esc(to)}"></div>
-        <button id="apply">تطبيق</button><button class="btn-2" id="clear">كلّ المدّة</button>
+        ${select('المدّة', 'rng', [{ v: 'all', t: 'كلّ المدّة' }, ...Object.entries(RNG).map(([v, x]) => ({ v, t: x[0] })), { v: 'own', t: 'مدّة أخرى' }], rng)}
+        <div class="field" data-own ${rng === 'own' ? '' : 'hidden'}><label for="from">من</label><input type="date" id="from" min="2000-01-01" max="2099-12-31" value="${esc(from)}"></div>
+        <div class="field" data-own ${rng === 'own' ? '' : 'hidden'}><label for="to">إلى</label><input type="date" id="to" min="2000-01-01" max="2099-12-31" value="${esc(to)}"></div>
+        <button id="apply" data-own ${rng === 'own' ? '' : 'hidden'}>تطبيق</button>
       </div></div>
 
       <div class="grid g4" style="margin-bottom:1rem">
@@ -3610,7 +3628,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       sessionStorage.setItem('r_from', $('#from').value);
       sessionStorage.setItem('r_to', $('#to').value); M.render();
     };
-    $('#clear').onclick = () => { sessionStorage.removeItem('r_from'); sessionStorage.removeItem('r_to'); M.render(); };
+    $('[name=rng]', view).onchange = (e) => { const k = e.target.value, x = RNG[k];
+      if (k === 'own') return $$('[data-own]', view).forEach(y => { y.hidden = false; });
+      sessionStorage.setItem('r_from', x ? x[1] : ''); sessionStorage.setItem('r_to', x ? x[2] : ''); M.render(); };
     capRows(view);
     $('#csv').onclick = () => M.saveCsv('تقرير-الأفواج.csv', r.groups.map(g => ({
       'النادي': g.club_name, 'الفوج': g.name, 'المستوى': g.level, 'الجنس': g.gender,

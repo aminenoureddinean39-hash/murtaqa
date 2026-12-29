@@ -1635,10 +1635,10 @@ td .hj{white-space:nowrap;min-height:0}
 .saved-i svg{width:28px;height:28px}
 .field[hidden]{display:none}
 /* فترات المداومة: كلّ فترة في إطارها، فلا تختلط على الهاتف */
-.d-slot{border:1px solid var(--line);border-radius:var(--r-s);padding:.7rem .8rem .3rem;margin-bottom:.7rem;align-items:end}
-.d-slot .field{margin-bottom:.5rem}
-.d-slot .d-del{justify-self:start;margin-bottom:.5rem}
-@media(max-width:600px){.modal .d-slot{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem}.d-slot .field:first-child,.d-slot .field:nth-child(4){grid-column:1/-1}.d-slot input{min-width:0}}
+.d-slot{border:1px solid var(--line);border-radius:var(--r-s);padding:.7rem .8rem .3rem;margin-bottom:.7rem}
+.d-slot .field{margin-bottom:.6rem} .d-slot .d-del{margin-bottom:.3rem}
+.d-hm{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem} .d-hm input{min-width:0}
+label.chip[hidden],.toolbar button[hidden]{display:none}
 
 /* وضوح الألوان: الذهبيّ والأصفر والفيروزيّ حين تُكتب بها كلمة على أرضيّة فاتحة أو داكنة (4.5 إلى 1 على الأقلّ) */
 .a-status .a-ready,.flow-next.me b,.cs-step:not(.done) em,.og-list li b,.cr-st.cur i,.cr-st.cur b,.m-n{color:color-mix(in srgb,var(--gold) 70%,var(--ink))}

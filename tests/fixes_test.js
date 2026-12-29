@@ -154,7 +154,7 @@ async function as(br, access, fn) {
     ok(ov.totals.groups === ov0.totals.groups - 1 && ov.totals.off === 1 && ov.totals.members === ov0.totals.members - 1 && ov.totals.marks === ov0.totals.marks, 'الفوج المتوقّف خارج العدد، وحضوره القديم محفوظ');
     await pg.evaluate(() => { document.querySelector('#modal-root').innerHTML = ''; Murtaqa.go('dashboard'); }); await pg.waitForTimeout(500); ok(/وفوج متوقّف/.test(await pg.innerText('#view')), 'ويُذكر بجانب العدد');
     await pg.evaluate(() => Murtaqa.go('group', 'g2')); await pg.waitForTimeout(500); ok(!!(await pg.$('#drop-group')), 'زرّ حذف الفوج ظاهر في صفحته');
-    await pg.evaluate(() => Murtaqa.go('reports')); await pg.waitForTimeout(500); await pg.fill('#from', '2026-12-20'); await pg.fill('#to', '2026-12-01'); await pg.click('#apply'); await pg.waitForTimeout(200);
+    await pg.evaluate(() => Murtaqa.go('reports')); await pg.waitForTimeout(500); ok(!(await pg.isVisible('#from')), 'التاريخان لا يظهران إلّا لمدّة أخرى'); await pg.selectOption('[name=rng]', 'own'); await pg.fill('#from', '2026-12-20'); await pg.fill('#to', '2026-12-01'); await pg.click('#apply'); await pg.waitForTimeout(200);
     ok(/بعد تاريخ/.test(await pg.innerText('body')), 'مدّة مقلوبة تُنبَّه');
     await pg.setViewportSize({ width: 390, height: 844 }); await pg.click('#tabbar [data-k=inbox]'); await pg.waitForTimeout(400);
     ok(await pg.evaluate(() => [...document.querySelectorAll('#tabbar [aria-current=page]')].map(b => b.dataset.k).join() === 'inbox' && document.querySelectorAll('#tabbar .active').length === 1), 'التحديد السفليّ على «مهامّي»');
@@ -258,7 +258,11 @@ async function as(br, access, fn) {
     // المداومة
     await go('duty'); await pg.click('[data-dsched]'); await pg.waitForTimeout(150); const sv = async () => { await pg.click('.modal .foot button >> nth=0'); await pg.waitForTimeout(250); return pg.innerText('body'); };
     await pg.fill('[name=sf_0]', '17:00'); ok(/ونهايتها/.test(await sv()), 'فترة بلا نهاية'); await pg.fill('[name=st_0]', '09:00'); ok(/قبل بدايتها/.test(await sv()), 'فترة مقلوبة'); await pg.fill('[name=st_0]', '19:00');
-    await pg.click('[data-dsadd]'); await pg.fill('[name=sf_1]', '20:00'); await pg.fill('[name=st_1]', '00:00'); await pg.click('[data-dsdel="0"]'); ok(await pg.inputValue('[name=sf_0]') === '20:00' && !(await pg.$('[name=sf_1]')), 'وحذف فترة بزرّ'); await sv();
+    await pg.click('[data-dsadd]'); await pg.fill('[name=sf_1]', '20:00'); await pg.fill('[name=st_1]', '00:00'); await pg.click('[data-dsdel="0"]'); ok(await pg.inputValue('[name=sf_0]') === '20:00' && !(await pg.$('[name=sf_1]')), 'وحذف فترة بزرّ');
+    ok(/اختر أيّام الفترة/.test(await sv()), 'وفترة بلا أيّام لا تُحفظ'); await pg.click('.modal [data-dy="0"]'); ok(!(await pg.$('.modal [data-sv]')) && await pg.isVisible('[name=sw_0]'), 'يوم واحد: مداوم واحد بلا سؤال');
+    await pg.click('.modal [data-dy="2"]'); await pg.click('.modal [data-sv=each]'); ok((await pg.$$('.modal .dtm select')).length === 2 && !(await pg.$('[name=sw_0]')) && await pg.inputValue('[name=sf_0]') === '20:00', 'ولكلّ يوم مداومه باسم يومه'); process.env.SHOT && await pg.screenshot({ path: process.env.SHOT + '/duty.png' });
+    await sv(); ok((await T(`return (await M.oneOf('office_cfg', 'c1')).duty.map(s => s.day + s.from + s.to).join()`)).v === 'الأحد20:0000:00,الثلاثاء20:0000:00', 'وتُحفظ الفترة لكلّ يوم'); await pg.click('[data-dsched]'); await pg.waitForTimeout(150);
+    ok((await pg.$$('.modal [data-ds]')).length === 1 && (await pg.$$('.modal [data-dy].on')).length === 2, 'وتعود فترة واحدة بيومين'); await pg.click('.modal [data-dy="2"]'); await sv();
     ok((await T(`return (await M.oneOf('office_cfg', 'c1')).duty.length`)).v === 1, 'وحُفظ الجدول');
     await pg.setViewportSize({ width: 320, height: 700 }); for (const r of ['zad', 'reports', 'dashboard', 'members']) { await go(r); ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'لا تجاوز في الشاشة الضيّقة: ' + r); }
   });

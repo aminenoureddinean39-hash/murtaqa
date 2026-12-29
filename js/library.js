@@ -1094,8 +1094,8 @@
           <div class="field"><label for="pp-mod">المشروع</label><select id="pp-mod" name="module" ${ro}>${MODS().map(k => `<option value="${k}" ${k === p.module ? 'selected' : ''}>${esc(modName(k))}</option>`).join('')}</select></div>
           <div class="field"><label for="pp-date">تاريخ اللقاء</label><input id="pp-date" name="date" type="date" value="${esc(p.date || '')}" ${ro}></div>
           <div class="field"><label for="pp-grp">الفوج</label><select id="pp-grp" name="group_id" ${ro}><option value="">—</option>${groups.map(g => `<option value="${esc(g.id)}" ${g.id === p.group_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>
-          <div class="field"><label for="pp-aud">الفئة</label><input id="pp-aud" name="audience" value="${esc(p.audience || '')}" placeholder="مثلًا: فتيان 13–15 سنة" ${ro}></div>
-          <div class="field"><label for="pp-dur">المدّة</label><input id="pp-dur" name="duration" value="${esc(p.duration || '')}" placeholder="مثلًا: 45 دقيقة" ${ro}></div>
+          <div class="field"><label for="pp-aud">الفئة</label><input id="pp-aud" name="audience" list="pp-auds" value="${esc(p.audience || '')}" placeholder="اختر أو اكتب" ${ro}><datalist id="pp-auds">${['بنيان', 'رواسي', 'رسوخ', 'الأولياء'].map(x => `<option value="${x}">`).join('')}</datalist></div>
+          <div class="field"><label for="pp-dur">المدّة</label><input id="pp-dur" name="duration" list="pp-durs" value="${esc(p.duration || '')}" placeholder="اختر أو اكتب" ${ro}><datalist id="pp-durs">${['30 دقيقة', '45 دقيقة', '60 دقيقة', '90 دقيقة'].map(x => `<option value="${x}">`).join('')}</datalist></div>
           <div class="field"><label class="chk" style="margin-top:1.7rem"><input type="checkbox" name="shared" ${p.shared ? 'checked' : ''} ${ro}> مشاركة مع المشروع</label></div>
         </div>
         ${editable ? `<div class="prep-ai"><div><b>ساعدني في التحضير</b><small class="muted">مسودّةٌ على هذا المنهج من المكتبة، تملأ الخانات الفارغة وحدها؛ فراجعها وعدّلها قبل اعتمادها.</small></div>
@@ -1109,6 +1109,8 @@
         ${editable ? `<div class="prep-save"><span class="muted" id="pp-meter"></span><button id="pp-save">${icon('check')} حفظ التحضير</button></div>` : ''}
       </form>`;
     const form = $('#ppf', view);
+    // الفوج يُعرف مستواه، فلا يُسأل عن الفئة إلّا من أراد تفصيلًا
+    if (editable) form.elements.group_id.addEventListener('change', (e) => { const l = M.state.groups.find(g => g.id === e.target.value)?.level, a = form.elements.audience; if (l && (!a.value.trim() || LEVELS.includes(a.value))) a.value = l; });
     if (!editable) $$('#pp-ev input, #pp-ev select, #pp-ev textarea, #pp-ev [data-evx]', view).forEach(x => x.disabled = true);
     $$('[data-ev]', view).forEach(wireEv);
     const meter = () => {
