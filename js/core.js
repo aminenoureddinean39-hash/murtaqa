@@ -470,6 +470,17 @@ const Murtaqa = (() => {
       { k: 'date', t: 'التاريخ', type: 'date', col: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['فكرة', 'قيد الإعداد', 'جاهزة', 'نُشرت'], col: 1, def: 'فكرة' },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] },
+    sab_places: { module: 'sabili', label: 'المكان', fields: [
+      { k: 'name', t: 'اسم المكان', type: 'text', req: 1, col: 1, ph: 'مدرسة الفرقان القرآنيّة' },
+      { k: 'kind', t: 'نوعه', type: 'select', opts: ['مدرسة قرآنيّة', 'مسجد', 'فوج كشفيّ', 'فوج قرآنيّ', 'مؤسّسة تعليميّة', 'جمعيّة', 'مشروع تربويّ آخر'], col: 1, def: 'مدرسة قرآنيّة' },
+      { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', must: 1, def: 'club' },
+      { k: 'contact', t: 'من يستقبلنا؟', type: 'text', col: 1, ph: 'المعلّم أو المدير' },
+      { k: 'phone', t: 'هاتف الإدارة', type: 'tel', col: 1 },
+      { k: 'every', t: 'كم نزورهم؟', type: 'select', opts: ['كلّ شهر', 'كلّ شهرين', 'حسب الظرف'], col: 1, def: 'كلّ شهر' },
+      { k: 'deal', t: 'الاتّفاق', type: 'select', opts: ['اتّفقنا معهم', 'نتواصل معهم', 'توقّفت الزيارة'], col: 1, def: 'اتّفقنا معهم' },
+      { k: 'area', t: 'العنوان', type: 'text', x: 1 },
+      { k: 'level', t: 'أعمارهم', type: 'select', opts: ['ابتدائيّ', 'متوسّط', 'ثانويّ', 'جامعيّ', 'مختلطة'], x: 1 },
+      { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     // ----- مركز النور -----
     centers: { module: 'nour', label: 'المركز', fields: [
       { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1, ph: 'صيف 2027' },
@@ -683,12 +694,13 @@ const Murtaqa = (() => {
     activity: { t: 'نشاط', i: 'flag', v: 'activities', may: () => !!Murtaqa.office?.canPropose?.(), sel: '#view [data-anew]' },
     meeting: { t: 'اجتماع', i: 'users', v: 'meetings', may: () => !!Murtaqa.office?.canMeet?.(Murtaqa.office.curClub()), sel: '#view [data-mnew]' },
     visit: { t: 'نزول ميداني', i: 'clip', v: 'visits', may: () => !state.suspended, sel: '#vnew' },
-    mission: { t: 'ثغر', i: 'path', v: 'sabili', may: () => !readOnly() }
+    place: { t: 'مكان نزوره', i: 'building', v: 'sabili', tab: ['tab_sabili', 'sab_places'], may: () => !readOnly() },
+    mission: { t: 'ثغر', i: 'path', v: 'sabili', tab: ['tab_sabili', 'missions'], may: () => !readOnly() }
   });
   // «ماذا تضيف؟»: ما يحقّ لصاحب الحساب وحده، الأكثر تكرارًا أوّلًا ثمّ ما يُنشأ مرّة
   const ADDS = [['العمل اليوميّ', [['session', 'حصّة تربويّة', 'calendar'], ['activity', 'نشاط', 'flag'], ['meeting', 'اجتماع', 'users'], ['visit', 'نزول ميداني', 'clip'], ['mission', 'ثغر', 'path']]],
     ['الأشخاص', [['member', 'متربٍّ', 'users'], ['student', 'طالب في حلقة', 'mushaf'], ['trainee', 'متكوّن', 'users']]],
-    ['البناء', [['group', 'فوج', 'layers'], ['circle', 'حلقة قرآن', 'mushaf'], ['club', 'نادٍ', 'building'], ['center', 'مركز', 'home']]]];
+    ['البناء', [['group', 'فوج', 'layers'], ['circle', 'حلقة قرآن', 'mushaf'], ['club', 'نادٍ', 'building'], ['center', 'مركز', 'home'], ['place', 'مكان لـ«هذه سبيلي»', 'flag']]]];
   const adds = () => state.suspended ? [] : ADDS.map(([s, l]) => [s, l.filter(([k]) => mayAdd(k))]).filter(([, l]) => l.length);
   const addMenu = () => modal({ title: 'ماذا تضيف؟', body: adds().map(([s, l]) => `<h4 class="add-h">${s}</h4><div class="add-g">${l.map(([k, t, i]) => `<button type="button" data-newof="${k}">${icon(i)}<span>${t}</span></button>`).join('')}</div>`).join(''),
     onOpen: (b, close) => $$('[data-newof]', b).forEach(x => x.onclick = () => { close(); goAdd(x.dataset.newof); }) });
@@ -1214,7 +1226,7 @@ const Murtaqa = (() => {
   /* ---------- النسخ الاحتياطي ---------- */
   const BACKUP_COLS = ['clubs', 'groups', 'members', 'sessions', 'staff', 'followups', 'axes',
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
-    'centers', 'center_staff', 'campers', 'nour_meets', 'nour_marks', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
+    'centers', 'center_staff', 'campers', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_weeks', 'sab_team', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
     'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg', 'club_evals',
     'preps', 'visits', 'skips'];
 
@@ -1625,6 +1637,7 @@ const Murtaqa = (() => {
           if (name === 'centers' && (ms.some(x => x.center_id === p[1]) || (await rowsOf('campers')).some(x => x.center_id === p[1]))) throw new Error('في المركز متربّون أو أيّام مسجّلة، فلا يُحذف. اجعل له تاريخ نهاية، ويبقى سجلّه');
           if (name === 'campers' && (ms.some(x => x.rows?.[p[1]]?.state) || await oneOf('nour_marks', p[1]))) throw new Error('له حضور أو صورة مسجّلة، فلا يُحذف. غيّر حالته إلى «منقطع» ويبقى سجلّه');
         }
+        if (name === 'sab_places' && (await rowsOf('sab_visits')).some(x => x.place_id === p[1])) throw new Error('لهذا المكان زيارات مسجّلة، فلا يُحذف. اجعل الاتّفاق «توقّفت الزيارة»، ويبقى سجلّه');
         await docOf(name, p[1]).delete(); return { ok: true };
       }
     }
@@ -2423,7 +2436,7 @@ const Murtaqa = (() => {
       if (okModule('zad')) { const cs = await zadCircles(), vis = new Set(cs.map(c => c.id));
         out.zad = [[cs.filter(c => c.status !== 'متوقّفة').length, 'حلقة'], [await cnt('students', r => r.status !== 'منقطع' && (seesAll() || vis.has(r.circle_id))), 'طالب']]; }
       if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
-      if (okModule('sabili')) out.sabili = [[await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], ...(MEDIA_TRACK ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
+      if (okModule('sabili')) out.sabili = [[await cnt('sab_visits', r => r.state === 'تمّت' && String(r.date).startsWith(today().slice(0, 7))), 'زيارة هذا الشهر'], [await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], ...(MEDIA_TRACK ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
       if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers', r => r.status !== 'منقطع'), 'متربٍّ']];
       if (okModule('awtad')) {
         const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && (okClub(a.club_id) || Murtaqa.office?.awCentral?.()));
@@ -2798,6 +2811,7 @@ const Murtaqa = (() => {
       if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
         if (m.due && m.due >= iso(now) && ['مسنَد', 'جارٍ'].includes(m.status))
           out.push({ date: m.due, t: `ثغر: ${m.title}`, s: m.owner || 'هذه سبيلي', view: 'sabili' });
+      if (okModule('sabili')) out.push(...await Murtaqa.sabil.agenda());
       if (okModule('awtad')) for (const a of (await rowsOf('activities')).filter(x => x.project === 'awtad' && x.status !== 'ملغى' && okClub(x.club_id)))
         if (a.start && a.start >= iso(now)) out.push({ date: a.start, t: `${a.kind || 'نشاط'}: ${a.title}`, s: a.place || 'أوتاد', view: 'activity', arg: a.id });
       // أنشطة النادي غير الميدانية، والاجتماعات المبرمجة لأعضاء المكتب ومن دُعي إليها
@@ -2836,6 +2850,7 @@ const Murtaqa = (() => {
         if (hit(t.full_name)) push('متكوّن', t.full_name, 'مدرسة الرواحل', 'rawahil');
       if (okModule('sabili')) for (const m of (await rowsOf('missions')).filter(x => okClub(x.club_id)))
         if (hit(m.title) || hit(m.owner)) push('ثغر', m.title, m.owner || 'هذه سبيلي', 'sabili');
+      if (okModule('sabili')) for (const x of (await rowsOf('sab_places')).filter(x => okClub(x.club_id))) if (hit(x.name) || hit(x.contact)) push('مكان', x.name, 'هذه سبيلي', 'sabili');
       if (okModule('awtad')) for (const a of (await rowsOf('activities')).filter(x => x.project === 'awtad' && okClub(x.club_id))) if (hit(a.title)) push('نشاط', a.title, 'أوتاد', 'activity', a.id);
       if (okModule('nour')) for (const c of await rowsOf('campers')) if (hit(c.full_name)) push('متربٍّ في النور', c.full_name, 'مركز النور', 'nour');
       return res;
@@ -3165,7 +3180,7 @@ const Murtaqa = (() => {
     awtad: ['أوتاد', 'للنشاطات والرحلات'] };
   const VIEW_MOD = { dashboard: 'manhal', sessions: 'manhal', members: 'manhal', groups: 'manhal', reports: 'manhal', session: 'manhal',
     group: 'manhal', monthly: 'manhal', parents: 'manhal', club_monthly: 'manhal', ready: 'manhal', cell: 'manhal', cell_report: 'manhal',
-    zad: 'zad', zad_session: 'zad', zad_student: 'zad', rawahil: 'rawahil', sabili: 'sabili', nour: 'nour', nour_meet: 'nour', awtad: 'awtad' };
+    zad: 'zad', zad_session: 'zad', zad_student: 'zad', rawahil: 'rawahil', sabili: 'sabili', nour: 'nour', nour_meet: 'nour', sab_visit: 'sabili', awtad: 'awtad' };
   const modOf = (view, arg) => view === 'rowdoc' ? (String(arg || '').startsWith('circle_sessions:') ? 'zad' : 'rawahil') : (VIEW_MOD[view] || 'murtaqa');
   const modLogo = (k, cls = 'logo') => `<img class="${cls}" src="logos/${k}-mark.webp" alt="" onerror="this.remove()">`;
   function paintMod(view, arg) {
@@ -3399,6 +3414,7 @@ const Murtaqa = (() => {
     for (const k of ['zad', 'rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
     if (okModule('zad')) v.push('zad_session', 'zad_student');
     if (okModule('nour')) v.push('nour_meet');
+    if (okModule('sabili')) v.push('sab_visit');
     v.push('rowdoc', 'library', 'lesson', 'prep', 'roles', 'about', 'ops');
     return v;
   }
@@ -3579,7 +3595,7 @@ const Murtaqa = (() => {
   // ما تقرؤه الصفحة من قوائم، ليُطلب معًا من البداية
   const NEED = {
     hub: () => [...(allowedViews().includes('dashboard') || state.scope?.groups?.length ? ['members', 'sessions', 'skips'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
-      ...(okModule('sabili') ? ['missions', 'media'] : []), ...(okModule('nour') ? ['centers', 'campers'] : []), ...(okModule('awtad') ? ['activities'] : []),
+      ...(okModule('sabili') ? ['missions', 'media', 'sab_visits'] : []), ...(okModule('nour') ? ['centers', 'campers'] : []), ...(okModule('awtad') ? ['activities'] : []),
       ...(Murtaqa.inOffice?.() ? ['meetings', 'office_reports', 'activities'] : [])],
     zad_student: () => ['circles', 'circle_sessions', 'members'],
     group: () => ['members', 'sessions', 'followups', 'staff', 'skips'],
@@ -3638,7 +3654,7 @@ const Murtaqa = (() => {
 
   /* لمسات الإخراج: عنوان القسم فوق عنوان الصفحة */
   const PARENT = { meeting: 'meetings', activity: 'activities', creport: 'creports', group: 'groups', session: 'sessions', visit: 'visits', cell_report: 'cell', monthly: 'reports',
-    club_monthly: 'clubs', ready: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', nour_meet: 'nour', rowdoc: 'hub', lesson: 'library', prep: 'library' };
+    club_monthly: 'clubs', ready: 'clubs', parents: 'members', zad_session: 'zad', zad_student: 'zad', nour_meet: 'nour', sab_visit: 'sabili', rowdoc: 'hub', lesson: 'library', prep: 'library' };
   function sectionOf(k) {
     const key = PARENT[k] || k; let sec = 'مُرتقى';
     for (const n of NAV) { if (n.sec) sec = n.sec; if (n.k === key) return ['hub', 'dashboard', 'tasks', 'alerts'].includes(key) ? 'مُرتقى' : sec; }

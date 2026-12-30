@@ -24,7 +24,7 @@ async function open(br, role, store, theme) {
 }
 
 srv.listen(8842, async () => {
-  const br = await chromium.launch(), D = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const br = await chromium.launch(), D = (n) => new Date(Date.now() + 36e5 + n * 864e5).toISOString().slice(0, 10);
   const shot = async (pg, n) => { if (process.env.SHOT) { await pg.waitForTimeout(450); await pg.screenshot({ path: `${process.env.SHOT}/${n}.png`, fullPage: true }); } };
   try {
     const store = Object.fromEntries(seed.map(x => [x.p, JSON.parse(JSON.stringify(x.d))]));

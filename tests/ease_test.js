@@ -80,7 +80,7 @@ async function forms(br) {
 srv.listen(8794, async () => {
   const br = await chromium.launch();
   const safe = (p) => p.catch(e => ok(false, e.message.split('\n')[0]));
-  await Promise.all([safe(forms(br)), safe(menu(br, 'mentor', 'session,activity,visit')), safe(menu(br, 'club_manager', 'session,activity,meeting,visit,mission,member,student,trainee,group,circle,center'))]);
-  await safe(menu(br, 'admin', 'session,activity,meeting,visit,mission,member,student,trainee,group,circle,club,center'));
+  await Promise.all([safe(forms(br)), safe(menu(br, 'mentor', 'session,activity,visit')), safe(menu(br, 'club_manager', 'session,activity,meeting,visit,mission,member,student,trainee,group,circle,center,place'))]);
+  await safe(menu(br, 'admin', 'session,activity,meeting,visit,mission,member,student,trainee,group,circle,club,center,place'));
   await br.close(); srv.close(); console.log(bad ? `FAIL ${bad}` : 'ALL OK'); process.exit(bad ? 1 : 0);
 });

@@ -168,6 +168,17 @@ set role authenticated;
 select t_as(9); select t_ok(t_sees('nour_meets/q2') and t_sees('nour_marks/q2'), 'read: head sees the center records of his club');
 select t_as(6); select t_ok(not t_sees('nour_meets/q2') and not t_sees('nour_marks/q2'), 'read: another club does not');
 select t_no($q$ update docs set data = data || '{"note":"x"}' where path = 'nour_marks/q2' $q$, 'nor writes them');
+reset role;
+insert into public.docs (path, data) values ('sab_places/q2', '{"club_id":"n2","name":"مدرسة","phone":"021000000"}'), ('sab_visits/q2', '{"club_id":"n2","date":"2026-12-01"}'), ('sab_weeks/2026-12-26', '{"topic":"f1"}');
+set role authenticated;
+select t_as(9); select t_ok(t_sees('sab_places/q2') and t_sees('sab_visits/q2') and t_sees('sab_weeks/2026-12-26'), 'read: head sees the visits of his club and the weekly topic');
+select t_no($q$ insert into docs (path, data) values ('sab_weeks/2027-01-02', '{"topic":"f2"}') $q$, 'a club head does not choose the weekly topic');
+select t_no($q$ insert into docs (path, data) values ('sab_visits/nc', '{"date":"2026-12-01"}') $q$, 'nor writes a visit without a club');
+insert into docs (path, data) values ('sab_visits/w2', '{"club_id":"n2","date":"2026-12-02"}'), ('sab_team/n2', '{"club_id":"n2","speak":"س"}');
+select t_ok(t_sees('sab_visits/w2') and t_sees('sab_team/n2'), 'but he writes those of his club');
+select t_as(6); select t_ok(not t_sees('sab_places/q2') and not t_sees('sab_visits/q2') and not t_sees('sab_team/n2') and t_sees('sab_weeks/2026-12-26'), 'read: another club sees the weekly topic only');
+select t_no($q$ insert into docs (path, data) values ('sab_visits/x2', '{"club_id":"n2","date":"2026-12-01"}') $q$, 'nor writes visits there');
+select t_as(5); insert into docs (path, data) values ('sab_weeks/2027-01-02', '{"topic":"f2"}'); select t_ok(t_sees('sab_weeks/2027-01-02') and t_sees('sab_visits/q2'), 'central followup chooses the topic and sees all');
 select set_config('request.uid', '', false) \gset x_
 select t_ok((select count(*) from docs) = 0, 'read: signed out sees nothing');
 reset role;

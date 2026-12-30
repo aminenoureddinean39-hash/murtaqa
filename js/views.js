@@ -454,7 +454,7 @@ img{width:34mm;height:34mm}
     if (opts.wire) opts.wire(box);
     // سجلّ لا يقوم إلا بغيره (طالب بلا حلقة، حلقة بلا نادٍ): يُفتح طريق إضافة ما ينقص
     const lack = fields.find(f => f.type === 'ref' && f.must && !choices(f).length), KIND = { clubs: 'club', circles: 'circle', centers: 'center' };
-    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'المتربّي في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => formOpen(b),
+    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', sab_places: 'المكان يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'المتربّي في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => formOpen(b),
       actions: [{ label: 'حفظ', run: (b) => save(b) }, ...(['students', 'trainees', 'campers', 'center_staff'].includes(name) ? [{ label: 'حفظ وإضافة المزيد', cls: 'btn-2', run: (b) => save(b, true) }] : [])] });
     const save = async (b, next) => { const v = vals(b); if (await sameAsk(() => api.post('/' + name, v), () => api.post('/' + name, { ...v, same_ok: 1 }))) return true;
       await reload(); toast(next ? 'أُضيف: ' + (v.full_name || v.name) : 'أُضيف'); if (next) { M.again(b); return true; } };
@@ -1053,9 +1053,12 @@ img{width:34mm;height:34mm}
 
   /* ===================== هذه سبيلي ===================== */
   M.route('sabili', async (view) => {
-    const { tab, pane } = modulePage(view, { key: 'sabili', title: 'هذه سبيلي',
-      sub: M.MEDIA_TRACK ? 'العمل العام: ثغورٌ تُسنَد، ومادّةٌ تُنتَج مرّة وتُبثّ مرّتين' : 'العمل العام: ثغورٌ تُسنَد بموعد وحالة',
-      tabs: [{ k: 'missions', t: 'الثغور' }, ...(M.MEDIA_TRACK ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
+    const { tab, pane } = modulePage(view, { key: 'sabili', title: 'هذه سبيلي', sub: 'كلمة طيّبة نحملها إلى الناشئة حيث هم',
+      tabs: [{ k: 'week', t: 'الأسبوع' }, { k: 'sab_places', t: 'الأماكن' }, { k: 'topics', t: 'الموادّ' }, { k: 'team', t: 'الرواحل' }, { k: 'sum', t: 'الأثر' }, { k: 'missions', t: 'الثغور' }, ...(M.MEDIA_TRACK ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
+    if (tab.k === 'week') { const top = document.createElement('div'); $('.phead', view).after(top); top.outerHTML = await M.sabil.hero(); }
+    if (M.sabil[tab.k]) return M.sabil[tab.k](pane);
+    if (tab.k === 'sab_places') return entityPane(pane, 'sab_places', { sort: (a, b) => (a.deal === 'توقّفت الزيارة') - (b.deal === 'توقّفت الزيارة') || a.name.localeCompare(b.name, 'ar'),
+      emptyHint: 'أضف كلّ مكان وافق أن يستضيفكم: مدرسة قرآنيّة، أو مسجد، أو فوج كشفيّ. ومنه تُحدَّد مواعيد الزيارات.' });
     const rank = (m) => M.missionLate(m) ? 0 : m.status === 'أُنجز' ? 2 : 1;
     const send = M.hooks.sabiliCan?.();
     if (tab.k === 'missions') return entityPane(pane, 'missions',
@@ -1069,8 +1072,8 @@ img{width:34mm;height:34mm}
   /* ===================== مركز النور ===================== */
   M.route('nour', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'nour', title: 'مركز النور التربوي',
-      sub: 'نشاط محفّز في العطل، نتعرّف فيه على الجادّين وننقلهم إلى الأفواج',
-      tabs: [{ k: 'prog', t: 'البرنامج' }, { k: 'campers', t: 'المتربّون' }, { k: 'cross', t: 'التعرّف والعبور' }, { k: 'path', t: 'الموادّ والنشاطات' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'centers', t: 'المراكز' }] });
+      sub: 'نشاط محفّز في العطل: قرآن وترفيه وموادّ تربويّة',
+      tabs: [{ k: 'prog', t: 'البرنامج' }, { k: 'campers', t: 'المتربّون' }, { k: 'cross', t: 'المتابعة' }, { k: 'path', t: 'الموادّ والنشاطات' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'centers', t: 'المراكز' }] });
     if (M.nour[tab.k]) return M.nour[tab.k](pane);
     if (tab.k === 'centers') return entityPane(pane, 'centers',
       { emptyHint: 'المركز في العطل: يومان إلى أربعة في القصيرة، وشهر إلى أربعين يومًا في الصيف، كلّ يوم أو أيّامًا من الأسبوع.' });
@@ -2175,7 +2178,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     { k: 'manhal', nm: 'مَنهل', ds: 'الأفواج التربوية', ic: 'drop', g: '#183F66,#3570A8', glow: 'rgba(53,112,168,.5)', on: true },
     { k: 'zad', nm: 'الزاد', ds: 'تحفيظ القرآن', ic: 'mushaf', g: '#14605F,#33A3A1', glow: 'rgba(51,163,161,.5)', on: true },
     { k: 'rawahil', nm: 'مدرسة الرواحل', ds: 'تكوين المربّين', ic: 'compass', g: '#5E2A2C,#93504F', glow: 'rgba(147,80,79,.5)', on: true },
-    { k: 'sabili', nm: 'هذه سبيلي', ds: 'العمل العام', ic: 'path', g: '#7E5E12,#B98A22', glow: 'rgba(185,138,34,.5)', on: true },
+    { k: 'sabili', nm: 'هذه سبيلي', ds: 'زيارات وموادّ للناشئة', ic: 'path', g: '#7E5E12,#B98A22', glow: 'rgba(185,138,34,.5)', on: true },
     { k: 'nour', nm: 'مركز النور التربوي', ds: 'المحاضن والمواسم التربوية', ic: 'lamp', g: '#1F564D,#3E8F81', glow: 'rgba(62,143,129,.5)', on: true },
     { k: 'awtad', nm: 'أوتاد', ds: 'للنشاطات والرحلات', ic: 'tent', g: '#5A3E34,#92695A', glow: 'rgba(146,105,90,.5)', on: true }
   ].map(m => ({ ...m, logo: LOGOS[m.k] || null }));

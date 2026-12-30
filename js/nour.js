@@ -1,6 +1,6 @@
 /* مُرتقى — مركز النور التربوي
-   نشاط محفّز في العطل (أيّام قليلة في القصيرة، وشهر إلى أربعين يومًا في الصيف)، ومحطّة عبور إلى الأفواج التربويّة:
-   - متربّوه من الأفواج، أو من الحلقات القرآنيّة، أو من خارج نشاطنا. ويُنتقى منهم الجادّون فيُضمّون إلى منهل.
+   نشاط محفّز في العطل (أيّام قليلة في القصيرة، وشهر إلى أربعين يومًا في الصيف):
+   - متربّوه من الأفواج، أو من الحلقات القرآنيّة، أو من خارج نشاطنا.
    - اليوم ساعتان إلى أربع، صباحًا أو مساءً: القرآن، ثمّ الترفيه، ثمّ الموادّ، ثمّ الانصراف. ولكلّ فقرة صاحبها.
    - لكلّ مركز موادّه. والموادّ الستّ والعشرون هنا مقترحة، وما لم يُقدَّم في يومه يبقى أوّل القائمة.
    - لكلّ يوم عمل واحد يُسأل عنه غدًا، وصورة المتربّي سلوك يُرى لا علامة تُعطى. */
@@ -302,7 +302,7 @@
       if (meets.length >= 2 && !meets.slice(-2).some(m => m.kind === 'act' || m.games?.length || (m.means || []).includes('sport'))) say.push(['يومان بلا نشاط ولا ترفيه', 'هو ركن في المركز، به يحبّه المتربّون ويعودون إليه. اختر لعبة لليوم القادم.', '', '']);
       if (works.length >= 2 && !works.slice(-2).some(m => m.hifz || (m.means || []).includes('quran'))) say.push(['يومان بلا حفظ', 'اليوم يبدأ بالقرآن. اكتب مقرّرًا يسيرًا ولو آيات قليلة.', '', '']);
     }
-    if (ed && over && free.length) say.push([`انتهى المركز، وبقي ${M.countAr(free.length, 'متربٍّ واحد لم يُنظر', 'متربّيان لم يُنظر', 'متربّين لم يُنظر', 'متربّيًا لم يُنظر')} في أمرهم`, 'المركز باب إلى الأفواج. انظر من تضمّه إلى فوج، ومن تدعوه إلى النشاط القادم، قبل أن يبعد العهد.', 'cross', 'التعرّف والعبور']);
+    if (ed && over && free.length) say.push([`انتهى المركز، وبقي ${M.countAr(free.length, 'متربٍّ واحد لم يُنظر', 'متربّيان لم يُنظر', 'متربّين لم يُنظر', 'متربّيًا لم يُنظر')} في أمرهم`, 'انظر من تضمّه إلى فوج، ومن تدعوه إلى النشاط القادم، قبل أن يبعد العهد.', 'cross', 'المتابعة']);
     pane.innerHTML = `${chooser(l, c)}
       <section class="nr-next"><div>
         <small>${over ? `انتهى ${esc(M.dt(c.end))}` : soon ? `يبدأ ${esc(wday(c.start))}${all ? ` · ${cnt(all)}` : ''}` : all ? `${open || !off ? 'اليوم' : next ? 'اليوم القادم: ' + esc(wday(next)) : 'آخر أيّامه'} · سُجّل ${meets.length} من ${all}` : esc(c.season)}${c.level ? ' · ' + esc(c.level) : ''}</small>
@@ -426,7 +426,7 @@
           <td><div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((s, i) => `<input type="radio" id="s_${esc(p.id)}_${i}" name="s_${esc(p.id)}" value="${s}" ${r.state === s ? 'checked' : ''} ${dis}><label for="s_${esc(p.id)}_${i}">${s}</label>`).join('')}</div></td>
           <td><div class="ward">${tick(r, 'hz', 'سمّع')}${task ? tick(r, 'did', 'عمل به') : ''}${tick(r, 'star', 'برز')}</div></td>
           <td><input data-note aria-label="ملاحظة عن ${esc(p.full_name)}" maxlength="300" value="${esc(r.note || '')}" placeholder="ملاحظة" ${dis}></td></tr>`; }).join('')}</tbody></table></div>
-          <p class="muted" style="font-size:var(--t1);margin-bottom:0">«برز» لمن بادر أو قاد أو أعان غيره. بها تعرف الجادّين الذين يُنتقون للأفواج.</p>`
+          <p class="muted" style="font-size:var(--t1);margin-bottom:0">«برز» لمن بادر أو قاد أو أعان غيره. وتُحسب له في لسان «المتابعة».</p>`
           : empty('لا متربّين في المركز بعد', 'أضفهم من لسان «المتربّون»، ثمّ سجّل حضورهم.')}</div>
       <div class="card">
         ${area('عمل يخرجون به إلى المرّة القادمة', 'task', m.task || '')}
@@ -499,7 +499,7 @@
         await M.setTogether(l.map(([path, data]) => ({ path, data }))); sessionStorage.setItem('nour_c', cid); toast(`أُضيف ${l.length} إلى المركز`); M.render(); } }] });
   }
 
-  /* ===================== التعرّف والعبور إلى الأفواج ===================== */
+  /* ===================== المتابعة ===================== */
   async function crossPane(pane) {
     const l = await centers(); if (!l.length) return noCenter(pane);
     const c = current(l), ed = may(c), meets = await meetsOf(c.id), camp = (await campersOf(c.id)).filter(x => x.status !== 'منقطع'), marks = Object.fromEntries((await M.rowsOf('nour_marks')).filter(x => x.center_id === c.id).map(x => [x.id, x]));
@@ -517,9 +517,9 @@
         ${up(x) ? `<div class="muted" style="font-size:var(--t1)">تحسّن في ${M.countAr(up(x), 'صفة واحدة', 'صفتين', 'صفات', 'صفة')}</div>` : ''}
         <div class="zo-a">${free && ed ? (gs.length ? `<button class="btn-s" data-join>${icon('users')} ضمّه إلى فوج</button>` : p.nom ? '<button class="btn-2 btn-s" data-nom>سحب الترشيح</button>' : `<button class="btn-s" data-nom>${icon('flag')} رشّحه للفوج</button>`) + (p.later ? '' : '<button class="btn-2 btn-s" data-later>للنشاط القادم</button>') : ''}
           ${short ? '' : `<button class="btn-2 btn-s" data-w="s">صفاته أوّلًا${n(x?.s) ? ` (${n(x.s)})` : ''}</button>`}<button class="btn-2 btn-s" data-w="e">${short ? 'صفاته' : 'صفاته آخرًا'}${n(x?.e) ? ` (${n(x.e)})` : ''}</button></div></div>`; };
-    pane.innerHTML = `${chooser(l, c)}<p class="zo-h">المركز محطّة عبور: نعرف فيه الجادّين من طلبة الحلقات ومن خارج نشاطنا، ثمّ ننقلهم إلى الأفواج التربويّة في منهل.</p>
+    pane.innerHTML = `${chooser(l, c)}<p class="zo-h">حال كلّ متربٍّ في المركز، وماذا بعده. ومن رغب في فوج تربويّ ضُمّ إليه بإذن وليّه.</p>
       ${camp.length ? `<div class="chips zo-f">${Object.entries(F).filter(([k, x]) => k === 'out' || x[1].length).map(([k, x]) => `<button class="chip ${f === k ? 'on' : ''}" data-f="${k}">${x[0]} ${x[1].length}</button>`).join('')}</div>
-        ${list.length ? `<div class="zs-grid">${list.map(card).join('')}</div>` : empty(won.length ? 'انتقلوا كلّهم إلى الأفواج' : 'كلّ متربّي المركز من الأفواج', won.length ? '' : 'أضف من طلبة الحلقات أو من خارج نشاطنا، ليكون المركز بابًا لهم إلى الأفواج.')}
+        ${list.length ? `<div class="zs-grid">${list.map(card).join('')}</div>` : empty(won.length ? 'انتقلوا كلّهم إلى الأفواج' : 'كلّ متربّي المركز من الأفواج', won.length ? '' : 'أضف من طلبة الحلقات أو من خارج نشاطنا.')}
         <details class="zo-w"><summary>كيف تُحسب العلامات؟</summary><p>من أيّام المركز المسجّلة، ولا يُنظر فيها قبل يومين. <b>مواظب</b>: حضر 80٪ فأكثر. <b>حافظ</b>: سمّع في 60٪ من أيّام الحفظ التي حضرها. <b>عامل</b>: عمل بالمتّفق عليه في 60٪. <b>مبادر</b>: أُشّر له «برز» مرّتين فأكثر، في ربع أيّامه على الأقلّ. ومن اجتمعت له ثلاث فهو «رقم صعب». وهذه قرائن، والقرار لأهله.</p></details>` : empty('لا متربّين في المركز بعد', 'أضفهم من لسان «المتربّون».')}`;
     wireChooser(pane); $$('[data-f]', pane).forEach(b => b.onclick = () => { sessionStorage.setItem('nour_f', b.dataset.f); M.render(); });
     const put = async (id, v, t) => { const cur = await M.oneOf('campers', id), d = { ...cur, ...v }; delete d.id; await M.docOf('campers', id).set(M.clean(d)); toast(t); M.render(); }, me = () => ({ by: M.state.user.full_name, at: today() });
@@ -553,7 +553,7 @@
 
   /* ===================== الموادّ المقترحة ===================== */
   const pathPane = (pane) => {
-    pane.innerHTML = `<div class="nr-vis"><p><b>ما مركز النور؟</b>نشاط محفّز يقام في العطل: يومان إلى أربعة في عطل الخريف والشتاء والربيع، وشهر إلى أربعين يومًا في الصيف، كلّ يوم أو أيّامًا من الأسبوع على حسب المتاح. يجتمع فيه متربّو الأفواج وطلبة الحلقات ومن هم خارج نشاطنا، فنتعرّف على الجادّين وننقلهم إلى الأفواج التربويّة.</p>
+    pane.innerHTML = `<div class="nr-vis"><p><b>ما مركز النور؟</b>نشاط محفّز يقام في العطل: يومان إلى أربعة في عطل الخريف والشتاء والربيع، وشهر إلى أربعين يومًا في الصيف، كلّ يوم أو أيّامًا من الأسبوع على حسب المتاح. يجتمع فيه متربّو الأفواج وطلبة الحلقات ومن هم خارج نشاطنا، على القرآن والترفيه والموادّ التربويّة. ومن رغب بعده وجد فوجًا يستمرّ فيه.</p>
         <p><b>الرؤية</b>${esc(VISION)}</p><p><b>الرسالة</b>${esc(MISSION)}</p></div>
       <div class="nr-h"><h3>موادّ مقترحة</h3><span class="muted">${ALL.length} مادّة في خمسة محاور</span></div><p class="muted" style="margin:0">لكلّ مركز موادّه، وهذه عيّنة تأخذ منها ما يناسبك.</p>
       ${AXES.map(a => `<details class="opt"><summary>${esc(a.t)} <small class="muted">${cntT(a.topics.length)}</small></summary><div><p style="margin-top:0">${esc(a.idea)}</p>${path(a.path)}

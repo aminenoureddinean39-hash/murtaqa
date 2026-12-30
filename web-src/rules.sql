@@ -69,6 +69,10 @@ begin
     return a->'roles' ?| array['club_manager', 'club_followup'] and public.murtaqa_ok_club(o, a, d->>'club_id');
   elsif c = 'activities' and a->'roles' ? 'awtad_lead' then return true;
   elsif c = 'office_cfg' then return public.murtaqa_ok_club(o, a, k);
+  elsif c = 'sab_weeks' then   -- مادّة الأسبوع لكلّ النوادي: للإدارة والمتابع المركزي (أعلاه)، ومسؤول المشروع الذي لا يتبع ناديًا
+    return coalesce(a->'roles' ? 'module_lead' and coalesce(a->>'club_id', '') = '' and a->'modules' ? 'sabili', false);
+  elsif c in ('sab_places', 'sab_visits', 'sab_team') then   -- لا تُكتب بلا نادٍ
+    return coalesce(d->>'club_id', '') <> '' and public.murtaqa_ok_club(o, a, d->>'club_id') and (c <> 'sab_team' or k = d->>'club_id');
   end if;
   return public.murtaqa_ok_club(o, a, d->>'club_id') or coalesce(d->>'by_id' = me, false);
 end $$;
@@ -147,7 +151,7 @@ drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated using (
   case when col in ('followups', 'member_notes') then public.murtaqa_sees_note(org, path, data)
   when col in ('members', 'sessions', 'students', 'circle_sessions', 'visits', 'tasks', 'monthly_notes', 'cell_reports', 'club_evals',
-      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'nour_meets', 'nour_marks') then
+      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_team') then
     org = any ((select public.murtaqa_reach('all'))::text[])
     or case
       when col = 'members' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('people'))::text[])
@@ -200,7 +204,7 @@ create trigger docs_z_audit_all after insert or update on public.docs for each r
   when (new.col in ('access', 'clubs', 'groups', 'config', 'guide', 'staff', 'circles')) execute function public.murtaqa_audit();
 drop trigger if exists docs_z_audit_del on public.docs;
 create trigger docs_z_audit_del after delete on public.docs for each row
-  when (old.col in ('access', 'access_requests', 'clubs', 'groups', 'circles', 'students', 'circle_sessions', 'staff', 'members', 'sessions', 'axes', 'visits', 'activities', 'meetings', 'lessons')) execute function public.murtaqa_audit();
+  when (old.col in ('access', 'access_requests', 'clubs', 'groups', 'circles', 'students', 'circle_sessions', 'staff', 'members', 'sessions', 'axes', 'visits', 'activities', 'meetings', 'lessons', 'sab_places', 'sab_visits')) execute function public.murtaqa_audit();
 
 create or replace function public.murtaqa_log(o text, n int default 100) returns jsonb
 language plpgsql stable security definer set search_path = public, auth as $$
