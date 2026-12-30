@@ -473,6 +473,7 @@ const Murtaqa = (() => {
     // ----- مركز النور -----
     centers: { module: 'nour', label: 'المركز', fields: [
       { k: 'season', t: 'الموسم', type: 'text', req: 1, col: 1, ph: 'صيف 2027' },
+      { k: 'level', t: 'الفئة المستهدفة', type: 'select', col: 1, opts: ['بنيان', 'رواسي', 'بنيان ورواسي'], def: 'بنيان' },
       { k: 'kind', t: 'نوع المحضن', type: 'select', col: 1, opts: ['صيفي', 'خريفي', 'شتوي', 'ربيعي', 'على مدار العام', 'مناسبة خاصّة'] },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'director', t: 'المدير', type: 'text', col: 1, x: 1, sug: 1 },
@@ -490,6 +491,7 @@ const Murtaqa = (() => {
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers', must: 1 },
       { k: 'src', t: 'من أين؟', type: 'select', opts: ['من خارج نشاطنا', 'من حلقة قرآنيّة', 'من فوج تربويّ'], col: 1, def: 'من خارج نشاطنا' },
       { k: 'age', t: 'السنّ', type: 'number', min: 3, max: 99, col: 1 },
+      { k: 'level', t: 'فئته', type: 'select', opts: ['بنيان', 'رواسي'], col: 1, x: 1 },
       { k: 'phone', t: 'هاتف الوليّ', type: 'tel', col: 1, priv: 1 },
       { k: 'status', t: 'الحالة', type: 'select', opts: ['نشط', 'منقطع'], col: 1, def: 'نشط', x: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area' } ] }

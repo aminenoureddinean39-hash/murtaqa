@@ -1070,7 +1070,7 @@ img{width:34mm;height:34mm}
   M.route('nour', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'nour', title: 'مركز النور التربوي',
       sub: 'نشاط محفّز في العطل، نتعرّف فيه على الجادّين وننقلهم إلى الأفواج',
-      tabs: [{ k: 'prog', t: 'البرنامج' }, { k: 'campers', t: 'المتربّون' }, { k: 'cross', t: 'التعرّف والعبور' }, { k: 'path', t: 'الموادّ' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'centers', t: 'المراكز' }] });
+      tabs: [{ k: 'prog', t: 'البرنامج' }, { k: 'campers', t: 'المتربّون' }, { k: 'cross', t: 'التعرّف والعبور' }, { k: 'path', t: 'الموادّ والنشاطات' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'centers', t: 'المراكز' }] });
     if (M.nour[tab.k]) return M.nour[tab.k](pane);
     if (tab.k === 'centers') return entityPane(pane, 'centers',
       { emptyHint: 'المركز في العطل: يومان إلى أربعة في القصيرة، وشهر إلى أربعين يومًا في الصيف، كلّ يوم أو أيّامًا من الأسبوع.' });

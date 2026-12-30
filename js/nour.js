@@ -22,7 +22,7 @@
     ['بناء الهويّة الإسلاميّة والوعي الحضاريّ', 'الاعتزاز بالإسلام والانتماء للأمّة، والوعي بتاريخها وما يواجهها.'],
     ['إعداد الشخصيّة الرساليّة', 'من صلاح الفرد إلى شابّ يحمل همّ الإصلاح والخدمة والعطاء.']];
   const MEANS = { live: ['المعايشة', 'وقت غير رسميّ مع المتربّين: طعام أو طريق أو سؤال عن الحال'], quran: ['حلقة القرآن', 'تلاوة ومراجعة وتحسين أداء، ولو ربع ساعة'],
-    iman: ['مجلس إيمانيّ', 'تذكير وذكر ودعاء، قصير وصادق'], sport: ['رياضة وترفيه', 'نشاط بدنيّ هادف يفرّغ الطاقة ويقوّي التعاون'],
+    iman: ['مجلس إيمانيّ', 'تذكير وذكر ودعاء، قصير وصادق'], sport: ['النشاطات والترفيه', 'ألعاب ومسابقات ورياضة، تفرح المتربّي وتجمع الفريق يفرّغ الطاقة ويقوّي التعاون'],
     team: ['مشروع جماعيّ', 'عمل يخطّطون له وينفّذونه معًا، وله أثر يُرى'], guest: ['استضافة', 'عالم أو داعية أو مربٍّ أو صاحب تجربة'] };
   // r: رتبة الموضوع في محوره حين تضيق اللقاءات (اقتراح، ويُغيَّر عند بناء الخطّة)
   const AXES = [
@@ -149,6 +149,8 @@
   const own = (k) => typeof k === 'string' && k.startsWith('x:');
   const T = (k) => TOPIC[k] || (own(k) ? { k, t: k.slice(2), ax: { t: 'من موادّ المركز' }, own: 1 } : null);
   const topicsIn = (m) => [m.topic, m.topic2].filter(k => T(k)), doneOf = (meets) => new Set(meets.flatMap(topicsIn));
+  // ما كان في اليوم كلّه: الحفظ، ثمّ النشاطات، ثمّ الموادّ
+  const sumT = (m) => [m.kind ? [KIND[m.kind], m.what].filter(Boolean).join(': ') : '', m.hifz ? 'القرآن: ' + m.hifz : '', m.games?.length ? 'النشاطات: ' + gamesT(m) : '', topicsIn(m).length ? 'الموادّ: ' + topicsIn(m).map(k => T(k).t).join('، و') : ''].filter(Boolean).join(' · ') || 'لم يُكتب ما كان فيه';
   const topicName = (m) => [m.kind ? [KIND[m.kind], m.what].filter(Boolean).join(': ') : '', topicsIn(m).map(k => T(k).t).join('، و')].filter(Boolean).join('. ') || 'بلا مادّة';
   const before = (meets, m) => meets.filter(x => x.date < m.date).pop() || null;
   const att = (m) => { const r = Object.values(m.rows || {}).filter(x => x.state); return [r.filter(x => HERE(x.state)).length, r.length]; };
@@ -176,25 +178,54 @@
     <h4>عمل يخرجون به</h4><p>${esc(t.act)}</p>`;
   const topicCard = (k, mins = 45) => { const t = TOPIC[k], p = (x) => M.countAr(Math.max(5, Math.round(mins * x / 5) * 5), 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة'); modal({ title: t.t, body: `<div class="nr-card"><p class="muted" style="margin-top:0">${esc(t.ax.t)} · ${esc(t.v)}</p>${cardBody(t)}
       <details class="opt"><summary>كيف أدير المادّة في ${mins} دقيقة؟</summary><div><ol><li>${p(.1)}: من عمل بما اتّفقنا عليه؟ دون إحراج لمن لم يعمل.</li><li>${p(.22)}: النصّ أو القصّة، تُقرأ وتُحكى باختصار.</li>
-        <li>${p(.46)}: الأسئلة الثلاثة. هم يتكلّمون أكثر منك.</li><li>${p(.22)}: الاتّفاق على العمل، ودعاء الختام.</li></ol></div></details>
+        <li>${p(.46)}: الأسئلة. هم يتكلّمون أكثر منك. ومع بنيان يكفي سؤال واحد وقصّة، ومع رواسي الثلاثة.</li><li>${p(.22)}: الاتّفاق على العمل، ودعاء الختام.</li></ol></div></details>
       <p class="muted" style="font-size:var(--t1);margin-bottom:0">راجع النصّ في مصدره قبل إلقاء المادّة.</p></div>`,
     actions: M.allowedViews().includes('prep') ? [{ label: 'حضّر هذه المادّة', run: () => { M.go('prep', 'new:nour-' + k); } }] : [] }); };
   // تحضير مادّة من المقترح في بطاقة التحضير المعتادة
   M.hooks.nourLesson = (id) => { const t = TOPIC[String(id).replace(/^nour-/, '')]; return t ? { module: 'nour', title: t.t, goals: [t.idea, t.v, t.act].join('\n'), outline: t.q.join('\n'), refs: t.ref, activities: t.act } : null; };
   const noCenter = (pane) => { pane.innerHTML = empty('لا مركز بعد', 'أضف المركز بعطلته وتاريخي بدايته ونهايته، ثمّ تُبنى موادّه وبرنامج يومه.', M.addBtn('center', '')); };
 
-  /* برنامج اليوم: القرآن، ثمّ الترفيه، ثمّ الموادّ، ثمّ الانصراف. من ساعتين إلى أربع، صباحًا أو مساءً على حسب المركز.
+  /* النشاطات والترفيه: ركن اليوم لا حاشيته. أنواعها خمسة، وتُسجَّل بأسمائها، ولكلّ مركز ألعابه. lv: لمن تصلح */
+  const GAMES = { move: 'ألعاب حركيّة', sport: 'رياضة', mind: 'مسابقات', team: 'ألعاب تعاون', art: 'تمثيل وإنشاد وأعمال يدويّة' };
+  const GAME = Object.fromEntries([
+    ['relay', 'move', 'سباق التتابع', 'br', 'كلّ فريق في صفّ. يجري الأوّل إلى العلامة ويعود فيسلّم العصا لمن بعده. يفوز من أتمّ أوّلًا دون أن تسقط العصا.', 'عصوان وعلامتان'],
+    ['rope', 'move', 'شدّ الحبل', 'br', 'فريقان متقاربان في السنّ والوزن، وبينهما خطّ. يفوز من جذب خصمه إلى جهته. ويُمنع لفّ الحبل على اليد.', 'حبل غليظ'],
+    ['chase', 'move', 'المطاردة بالكرة', 'b', 'مطارد واحد يلمس اللاعبين بكرة ليّنة، ومن لُمس صار معه. آخر من يبقى هو الفائز. ولا يُرمى نحو الوجه.', 'كرة ليّنة'],
+    ['flag', 'move', 'خطف الراية', 'br', 'لكلّ فريق راية في أرضه. تحاول أن تأتي براية خصمك دون أن تُلمس. من لُمس خرج دقيقة ثمّ عاد.', 'رايتان وساحة واسعة'],
+    ['foot', 'sport', 'كرة القدم بفرق صغيرة', 'br', 'خمسة لخمسة، والمباراة عشر دقائق، ثمّ يدخل غيرهم، فلا يبقى أحد متفرّجًا.', 'كرة ومرميان'],
+    ['ball', 'sport', 'كرة اليد أو السلّة', 'r', 'فرق صغيرة، ولا يُسجَّل الهدف إلّا بعد أن تمرّ الكرة على ثلاثة لاعبين، فيلعب الجميع.', 'كرة وملعب'],
+    ['fit', 'sport', 'دورة التمارين', 'r', 'ستّ محطّات، في كلّ منها تمرين دقيقة: ضغط، وقفز، وتوازن. يتنقّلون بينها بالصفّارة.', 'ساعة وصفّارة'],
+    ['quiz', 'mind', 'سؤال وجواب بين الفرق', 'br', 'أسئلة ممّا حفظوا وسمعوا في المركز. يتشاور الفريق نصف دقيقة ثمّ يجيب واحد، ولا يتكرّر المجيب.', 'أسئلة مكتوبة'],
+    ['who', 'mind', 'من أنا؟', 'br', 'يُوصف عَلَم من أعلام المسلمين وصفًا بعد وصف، من الأصعب إلى الأسهل. من عرفه مبكّرًا نال أكثر.', 'بطاقات أوصاف'],
+    ['sort', 'mind', 'رتّب الأحداث', 'br', 'بطاقات بأحداث من السيرة أو التاريخ، يرتّبها الفريق في دقيقتين، ثمّ يحكي قصّتها.', 'بطاقات أحداث'],
+    ['taboo', 'mind', 'الكلمة الممنوعة', 'r', 'يشرح لفريقه كلمة دون أن ينطق بثلاث كلمات مكتوبة تحتها. لكلّ فريق دقيقة.', 'بطاقات كلمات'],
+    ['tower', 'team', 'بناء البرج', 'br', 'لكلّ فريق الأوراق والشريط نفسه، ويبني أعلى برج يثبت عشر ثوانٍ. ثمّ يُسألون: كيف قسمتم العمل؟', 'ورق وشريط لاصق'],
+    ['guide', 'team', 'المعصوب ودليله', 'br', 'يقود واحد صاحبه المعصوب بالكلام وحده بين عوائق آمنة، ثمّ يتبادلان. وفيها حديث عن الثقة والأمانة.', 'عصابة وعوائق خفيفة'],
+    ['water', 'team', 'نقل الماء', 'b', 'ينقل الفريق الماء بأكواب صغيرة من دلو إلى دلو. يفوز من ملأ أكثر وأراق أقلّ. ثمّ يُسقى به الشجر.', 'دلوان وأكواب'],
+    ['play', 'art', 'مشهد قصير', 'br', 'يحضّر كلّ فريق في ربع ساعة مشهدًا من خمس دقائق عن خُلق أو قصّة سمعوها. ولا يُمثَّل الأنبياء ولا الصحابة.', 'لا شيء'],
+    ['nashid', 'art', 'إنشاد جماعيّ', 'b', 'نشيد قصير يُحفظ معًا، ثمّ يؤدّيه كلّ فريق بطريقته.', 'كلمات النشيد'],
+    ['craft', 'art', 'عمل يدويّ', 'b', 'يصنع كلّ واحد شيئًا يعود به إلى أهله: بطاقة للوالدين، أو لوحة آية.', 'ورق وألوان ومقصّات'],
+    ['radio', 'art', 'إذاعة المركز', 'r', 'فريق يُعدّ عشر دقائق: آية، وخبر، ولقاء مع زميل، وطرفة. ويقدّمها في ختام اليوم.', 'مكبّر صوت إن تيسّر']].map(([k, ty, t, lv, how, tool]) => [k, { k, ty, t, lv, how, tool }]));
+  const G = (k) => GAME[k] || (own(k) ? { k, t: k.slice(2), own: 1 } : null), gamesIn = (m) => (m.games || []).filter(G), gamesT = (m) => gamesIn(m).map(k => G(k).t).join('، و');
+  const LV = { b: 'بنيان', r: 'رواسي' }, fits = (c, g) => !c.level || (c.level.includes(LV.b) && g.lv.includes('b')) || (c.level.includes(LV.r) && g.lv.includes('r'));
+  // ما يُقترح للمرّة القادمة: الأقلّ تكرارًا ممّا يناسب الفئة، ومن نوع غير الذي قبله
+  function nextGame(c, meets) { const n = {}, last = G(gamesIn(meets.filter(m => m.games?.length).pop() || {}).pop())?.ty; meets.forEach(m => gamesIn(m).forEach(k => { n[k] = (n[k] || 0) + 1; }));
+    const seen = {}; meets.forEach(m => gamesIn(m).forEach(k => { const y = GAME[k]?.ty; if (y) seen[y] = (seen[y] || 0) + 1; }));
+    return Object.values(GAME).filter(g => fits(c, g)).sort((a, b) => (n[a.k] || 0) - (n[b.k] || 0) || (a.ty === last) - (b.ty === last) || (seen[a.ty] || 0) - (seen[b.ty] || 0))[0]; }
+  const gameCard = (k) => { const g = GAME[k]; modal({ title: g.t, body: `<div class="nr-card"><p class="muted" style="margin-top:0">${esc(GAMES[g.ty])} · ${[...g.lv].map(x => LV[x]).join(' و')}</p><p>${esc(g.how)}</p><p><b>الأدوات:</b> ${esc(g.tool)}</p>
+      <p class="muted" style="font-size:var(--t1);margin-bottom:0">اخلط الفرق كلّ مرّة ليتعارفوا، واجعل الجائزة من المركز لا من مال اللاعبين.</p></div>`, actions: [] }); };
+  /* برنامج اليوم: القرآن، ثمّ النشاطات والترفيه، ثمّ الموادّ، ثمّ الانصراف. من ساعتين إلى أربع، صباحًا أو مساءً على حسب المركز.
      الدقائق هي الأصل، والساعات تُحسب من وقت البداية، فلا تُكتب كلّ ساعة بيد */
   const DUR = { 120: 'ساعتان', 150: 'ساعتان ونصف', 180: '3 ساعات', 210: '3 ساعات ونصف', 240: '4 ساعات' }, MAT = 'مشرف مادّة';
   const SPLIT = { 120: [45, 30, 0, 40, 5], 150: [50, 40, 0, 50, 10], 180: [55, 45, 15, 50, 15], 210: [65, 50, 20, 60, 15], 240: [70, 60, 20, 75, 15] };
-  const dayFor = (d) => [['حفظ القرآن وتسميعه', 'معلّم القرآن'], ['ترفيه ورياضة', 'مسؤول النشاطات'], ['استراحة وإطعام', 'مسؤول الخدمات'], ['الموادّ التربويّة', MAT], ['ختام وانصراف', 'مدير']].map(([t, who], i) => ({ t, who, min: SPLIT[d][i] })).filter(x => x.min);
+  const dayFor = (d) => [['حفظ القرآن وتسميعه', 'معلّم القرآن'], ['النشاطات والترفيه', 'مسؤول النشاطات'], ['استراحة وإطعام', 'مسؤول الخدمات'], ['الموادّ التربويّة', MAT], ['ختام وانصراف', 'مدير']].map(([t, who], i) => ({ t, who, min: SPLIT[d][i] })).filter(x => x.min);
   const progOf = (c) => c.prog?.length ? c.prog : dayFor(SPLIT[c.dur] ? c.dur : 180), sumMin = (l) => l.reduce((a, x) => a + (Number(x.min) || 0), 0);
   const startMin = (v) => { const m = /^(\d{1,2}):(\d\d)$/.exec(v || ''); return m ? m[1] * 60 + +m[2] : null; }, hm = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   const timed = (l, at) => { let n = startMin(at); return l.map(x => { const r = { ...x, at: n == null ? '' : hm(n) }; if (n != null) n += Number(x.min) || 0; return r; }); };
   const durT = (n) => DUR[n] || `${Math.floor(n / 60) ? M.countAr(Math.floor(n / 60), 'ساعة', 'ساعتان', 'ساعات', 'ساعة') : ''}${n % 60 ? `${n >= 60 ? ' و' : ''}${n % 60} دقيقة` : ''}`;
   const whenT = (c) => { const n = sumMin(progOf(c)), a = startMin(c.time); return a == null ? durT(n) : `من ${hm(a)} إلى ${hm(a + n)} (${durT(n)})`; };
-  // كم مادّة يتّسع لها اليوم؟ المادّة بالحوار لا تقلّ عن 35 دقيقة
-  const matMin = (c) => sumMin(progOf(c).filter(x => x.who === MAT)), perDay = (c) => matMin(c) >= 70 ? 2 : 1;
+  // مادّة أو مادّتان؟ يختارها أهل المركز. وإن تركوها فعلى قدر الوقت: مادّة بنيان أقصر من مادّة رواسي
+  const matMin = (c) => sumMin(progOf(c).filter(x => x.who === MAT)), perDay = (c) => c.per === 1 || c.per === 2 ? c.per : matMin(c) >= (c.level === LV.b ? 50 : 70) ? 2 : 1;
   const ROLES = () => M.entFields('center_staff').find(f => f.k === 'role').opts;
   const roleT = (r) => r === 'مسؤول الخدمات' ? 'مسؤول الخدمات والإطعام' : r;
   const DUTY = { 'مدير': 'يقود المركز، ويوزّع المهامّ، ويراجع اليوم مع فريقه في آخره', 'نائب المدير': 'ينوب عن المدير، ويتابع الحضور والانضباط', 'معلّم القرآن': 'يفتح اليوم بالحفظ والتسميع، ويضبط مقرّر كلّ يوم',
@@ -268,16 +299,16 @@
       if (!c.sys && c.start && c.end && gap(c.start, c.end) > 7) say.push(['ما أيّام المركز في الأسبوع؟', 'نحسبها الآن كلّ يوم. اضبطها على حالكم: ثلاثة أيّام، أو خمسة وفي السادس نشاط، أو يومًا بعد يوم.', 'week', 'ضبط الأيّام']);
       if (missed && camp.length) say.push([`${wday(missed)} لم يُسجَّل`, 'سجّله إن انعقد. وإن لم ينعقد فقل ذلك، فلا يُحسب.', 'miss', 'تسجيله أو إسقاطه']);
       if (!camp.length) say.push(['لا متربّين في المركز بعد', 'اختر من الأفواج والحلقات، أو أضف من خارج نشاطنا.', 'campers', 'إضافة المتربّين']);
-      if (meets.length >= 2 && !meets.slice(-2).some(m => m.kind === 'act' || (m.means || []).includes('sport'))) say.push(['يومان بلا ترفيه', 'الترفيه ركن في المركز، به يحبّه المتربّون ويعودون إليه. اجعل له وقتًا في اليوم القادم.', '', '']);
+      if (meets.length >= 2 && !meets.slice(-2).some(m => m.kind === 'act' || m.games?.length || (m.means || []).includes('sport'))) say.push(['يومان بلا نشاط ولا ترفيه', 'هو ركن في المركز، به يحبّه المتربّون ويعودون إليه. اختر لعبة لليوم القادم.', '', '']);
       if (works.length >= 2 && !works.slice(-2).some(m => m.hifz || (m.means || []).includes('quran'))) say.push(['يومان بلا حفظ', 'اليوم يبدأ بالقرآن. اكتب مقرّرًا يسيرًا ولو آيات قليلة.', '', '']);
     }
     if (ed && over && free.length) say.push([`انتهى المركز، وبقي ${M.countAr(free.length, 'متربٍّ واحد لم يُنظر', 'متربّيان لم يُنظر', 'متربّين لم يُنظر', 'متربّيًا لم يُنظر')} في أمرهم`, 'المركز باب إلى الأفواج. انظر من تضمّه إلى فوج، ومن تدعوه إلى النشاط القادم، قبل أن يبعد العهد.', 'cross', 'التعرّف والعبور']);
     pane.innerHTML = `${chooser(l, c)}
       <section class="nr-next"><div>
-        <small>${over ? `انتهى ${esc(M.dt(c.end))}` : soon ? `يبدأ ${esc(wday(c.start))}${all ? ` · ${cnt(all)}` : ''}` : all ? `${open || !off ? 'اليوم' : next ? 'اليوم القادم: ' + esc(wday(next)) : 'آخر أيّامه'} · سُجّل ${meets.length} من ${all}` : esc(c.season)}</small>
-        <h2>${over ? esc(c.season) : open ? esc(topicName(open)) : other ? esc(nx.t) : n ? esc(n.t) : plan.length ? 'اكتملت الموادّ' : 'اختر موادّ المركز'}</h2>
-        <p>${over ? `${cnt(meets.length)} سُجّلت${joined ? `، وانتقل إلى الأفواج ${joined}` : ''}` : open ? n ? 'التالية: ' + esc(n.t) : 'سُجّل اليوم' : other ? `${nx.at ? `الساعة ${esc(nx.at)}. ` : ''}لا يُحسب من أيّام الموادّ.` : n ? esc(n.ax.t) : plan.length ? 'أضف مادّة أخرى، أو اجعل ما بقي للمراجعة والنشاط.' : 'لكلّ مركز موادّه. اكتب موادّك، أو خذ من 26 مادّة مقترحة في خمسة محاور.'}</p></div>
-        <div class="sp">${ed && !soon ? `<button data-rec>${icon('check')} ${open ? 'افتح سجلّ اليوم' : over ? 'سجّل يومًا فات' : off ? 'سجّل يومًا' : 'سجّل اليوم'}</button>` : ''}${ed && !plan.length && !over ? `<button class="${soon ? '' : 'btn-2'}" data-plan>${icon('path')} اختيار الموادّ</button>` : ''}${n && !n.own && !over && !open && !other ? `<button class="btn-2" data-card="${n.k}">بطاقة المادّة</button>` : ''}</div></section>
+        <small>${over ? `انتهى ${esc(M.dt(c.end))}` : soon ? `يبدأ ${esc(wday(c.start))}${all ? ` · ${cnt(all)}` : ''}` : all ? `${open || !off ? 'اليوم' : next ? 'اليوم القادم: ' + esc(wday(next)) : 'آخر أيّامه'} · سُجّل ${meets.length} من ${all}` : esc(c.season)}${c.level ? ' · ' + esc(c.level) : ''}</small>
+        <h2>${over ? esc(c.season) : open ? 'ما سُجّل اليوم' : other ? esc(nx.t) : 'برنامج متكامل'}</h2>
+        <p>${over ? `${cnt(meets.length)} سُجّلت${joined ? `، وانتقل إلى الأفواج ${joined}` : ''}` : open ? '' : other ? `${nx.at ? `الساعة ${esc(nx.at)}. ` : ''}لا يُحسب من أيّام الموادّ.` : ''}</p>${over || (other && !open) ? '' : parts()}</div>
+        <div class="sp">${ed && !soon ? `<button data-rec>${icon('check')} ${open ? 'افتح سجلّ اليوم' : over ? 'سجّل يومًا فات' : off ? 'سجّل يومًا' : 'سجّل اليوم'}</button>` : ''}${ed && !plan.length && !over ? `<button class="${soon ? '' : 'btn-2'}" data-plan>${icon('path')} اختيار الموادّ</button>` : ''}</div></section>
       ${last?.task && !over && !open ? `<p class="nr-ask"><b>اسألهم أوّلًا عن عمل المرّة الماضية:</b> ${esc(last.task)}</p>` : ''}
       ${say.map(([t, s, go, b]) => `<div class="msg info nr-say"><div><b>${esc(t)}</b><br>${esc(s)}</div>${b ? `<button class="btn-2 btn-s" data-say="${go}">${esc(b)}</button>` : ''}</div>`).join('')}
       ${over ? '' : `<div class="nr-h"><h3>أيّام المركز</h3><span class="muted">${esc(sysT(c))}</span>${ed ? '<button class="btn-2 btn-s" data-week>ضبط الأيّام</button>' : ''}</div>${cal()}`}
@@ -289,14 +320,21 @@
       ${meets.length ? `<div class="nr-h"><h3>الأيّام المسجّلة</h3><span class="muted">${cnt(meets.length)}${pt ? ` · الحضور ${M.pct(ph, pt)}٪` : ''}</span><button class="btn-2 btn-s" data-rep>${icon('print')} تقرير المركز</button></div>
         <ul class="nr-list">${[...meets].reverse().slice(0, 7).map(mrow).join('')}</ul>${meets.length > 7 ? `<details class="opt"><summary>ما قبلها (${meets.length - 7})</summary><div><ul class="nr-list">${[...meets].reverse().slice(7).map(mrow).join('')}</ul></div></details>` : ''}
         <div class="nr-means">${Object.entries(MEANS).map(([k, x]) => `<span class="${used[k] ? '' : 'no'}">${esc(x[0])} <b>${used[k] || 0}</b></span>`).join('')}</div>` : ''}`;
+    // أركان اليوم الثلاثة متساوية: ما كان إن سُجّل، وإلّا فما يُقترح
+    function parts() { const g = nextGame(c, meets), hz = meets.filter(m => m.hifz).pop()?.hifz, link = (a, k, t) => `<button type="button" class="btn-link" data-${a}="${esc(k)}">${esc(t)}</button>`, no = '<span class="muted">لم يُكتب بعد</span>';
+      const tl = (l) => l.map(k => T(k).own ? esc(T(k).t) : link('card', k, T(k).t)).join('، و'), gl = (l) => l.map(k => GAME[k] ? link('game', k, GAME[k].t) : esc(G(k).t)).join('، و');
+      return `<dl class="nr-3"><div><dt>القرآن الكريم</dt><dd>${open ? open.hifz ? esc(open.hifz) : no : hz ? `<span class="muted">آخر مقرّر:</span> ${esc(hz)}` : 'اختر مقرّرًا يسيرًا للحفظ'}</dd></div>
+        <div><dt>النشاطات والترفيه</dt><dd>${open ? open.games?.length ? gl(gamesIn(open)) : no : g ? `<span class="muted">مقترح:</span> ${gl([g.k])}` : ''}</dd></div>
+        <div><dt>الموادّ التربويّة</dt><dd>${open ? topicsIn(open).length ? tl(topicsIn(open)) : no : left.length ? tl(left.slice(0, perDay(c))) : plan.length ? 'قُدّمت كلّها. اجعل الوقت للمراجعة' : 'من عندكم، أو من المقترح'}</dd></div></dl>`; }
     // الأسبوع القادم يومًا يومًا، ويُضغط اليوم ليُغيَّر وحده
     function cal() { if (!c.end) return ''; const l = [], had = new Map(meets.map(m => [m.date, m])); let d = soon ? c.start : today(); for (let i = 0; d <= c.end && i < 60; i++, d = plusDay(d)) l.push(d);
       const one = (d) => { const x = dayT(c, d), m = had.get(d), in_ = `<b>${esc(M.dayOf(d))}</b><small>${esc(M.dt(d))}</small><span>${m ? 'سُجّل' : esc(x.t)}${!m && x.k !== 'rest' && c.ex?.[d]?.at ? ' · ' + esc(x.at) : ''}</span>`; return `<li class="k-${x.k}">${ed && !m ? `<button type="button" data-dt="${d}">${in_}</button>` : `<div>${in_}</div>`}</li>`; };
       return `<ul class="nr-wk">${l.slice(0, 7).map(one).join('')}</ul>${l.length > 7 ? `<details class="opt"><summary>ما بعدها (${l.length - 7})</summary><div><ul class="nr-wk">${l.slice(7).map(one).join('')}</ul></div></details>` : ''}`; }
     function row(k) { const t = T(k); return `<li>${t.own ? `<b>${esc(t.t)}</b>` : `<button class="btn-link" data-card="${k}"><b>${esc(t.t)}</b></button>`}<small>${esc(t.ax.t)}</small></li>`; }
-    function mrow(m) { const [h, t] = att(m); return `<li><button class="btn-link" data-meet="${esc(m.id)}"><b>${esc(wday(m.date))}</b></button><small>${esc(topicName(m))} · ${t ? `حضر ${h} من ${t}` : 'لم يُسجَّل الحضور'}</small></li>`; }
+    function mrow(m) { const [h, t] = att(m); return `<li><button class="btn-link" data-meet="${esc(m.id)}"><b>${esc(wday(m.date))}</b></button><small>${esc(sumT(m))} · ${t ? `حضر ${h} من ${t}` : 'لم يُسجَّل الحضور'}</small></li>`; }
     wireChooser(pane);
     $$('[data-card]', pane).forEach(b => b.onclick = () => topicCard(b.dataset.card, Math.round(matMin(c) / perDay(c)) || 45));
+    $$('[data-game]', pane).forEach(b => b.onclick = () => gameCard(b.dataset.game));
     $$('[data-plan]', pane).forEach(b => b.onclick = () => planForm(c, meets));
     $$('[data-day]', pane).forEach(b => b.onclick = () => dayForm(c));
     $$('[data-week]', pane).forEach(b => b.onclick = () => weekForm(c, meets)); $$('[data-dt]', pane).forEach(b => b.onclick = () => oneDay(c, b.dataset.dt));
@@ -309,10 +347,10 @@
   /* الموادّ: كم؟ ثمّ أيّها، من عندك أو من المقترح؟ ثمّ على أيّ ترتيب؟ */
   function planForm(c, meets) {
     const done = doneOf(meets), days = workLeft(c, meets), had = (c.plan || []).filter(k => T(k)), room = Math.min(ALL.length, days ? days.length * perDay(c) : 4);
-    let mix = c.plan_by !== 'axis', mine = had.filter(own); const on = new Set(had.filter(k => !done.has(k)));
-    modal({ title: 'موادّ المركز', wide: true, body: `<div class="field"><label for="np-n">كم مادّة تستطيع أن تقدّم؟</label>
+    let per = c.per || 0, mix = c.plan_by !== 'axis', mine = had.filter(own); const on = new Set(had.filter(k => !done.has(k)));
+    modal({ title: 'موادّ المركز', wide: true, body: `<div data-perq></div><div class="field"><label for="np-n">كم مادّة في المركز كلّه؟</label>
         <div class="nr-n"><input id="np-n" type="number" min="1" max="80" inputmode="numeric" value="${room || ''}"><button type="button" class="btn-2" data-sug>اقترح بهذا العدد</button></div>
-        <small class="muted">${days ? `بقي للموادّ ${cnt(days.length)}. ووقت الموادّ في اليوم ${matMin(c)} دقيقة، فيتّسع لـ${perDay(c) === 2 ? 'مادّتين' : 'مادّة واحدة'}.` : 'لم تُكتب نهاية المركز، فاكتب تقديرك.'}</small></div>
+        <small class="muted" data-why></small></div>
       <p class="nr-c" data-c aria-live="polite"></p>
       <fieldset class="nr-ax"><legend>موادّ من عندك</legend><div data-own></div></fieldset>
       <div class="nr-n nr-own"><input id="np-x" maxlength="120" placeholder="عنوان المادّة" aria-label="عنوان مادّة من عندك"><button type="button" class="btn-2" data-addx>${icon('plus')} أضفها</button></div>
@@ -323,16 +361,19 @@
         const paint = () => { $('[data-own]', b).innerHTML = mine.map(box).join('') || '<p class="muted" style="margin:0">لا شيء بعد.</p>';
           $$('.nr-ax input', b).forEach(i => { i.checked = on.has(i.value); i.onchange = () => { i.checked ? on.add(i.value) : on.delete(i.value); say(); }; }); say(); };
         const ord = () => { $('[data-ord]', b).innerHTML = M.seg('الترتيب', [['mix', 'التنويع بين المحاور'], ['axis', 'محور بعد محور']], mix ? 'mix' : 'axis'); $$('[data-sv]', b).forEach(x => x.onclick = () => { mix = x.dataset.sv === 'mix'; ord(); }); };
+        const perQ = (set) => { const q = { ...c, per }, k = perDay(q); $('[data-perq]', b).innerHTML = M.seg('كم مادّة في اليوم؟', [[0, 'على قدر الوقت'], [1, 'مادّة'], [2, 'مادّتان']], per); $$('[data-perq] [data-sv]', b).forEach(x => x.onclick = () => { per = +x.dataset.sv; perQ(1); });
+          $('[data-why]', b).textContent = days ? `بقي للموادّ ${cnt(days.length)}، في كلّ منها ${k === 2 ? 'مادّتان' : 'مادّة'}، ووقتها ${matMin(c)} دقيقة. ويحسن أن تُترك أيّام للمراجعة.` : 'لم تُكتب نهاية المركز، فاكتب تقديرك.';
+          if (set && days) { $('#np-n', b).value = Math.min(ALL.length, days.length * k); say(); } };
         const add = () => { const v = S($('#np-x', b).value, 120); if (!v) return; const k = 'x:' + v; if (!mine.includes(k)) mine.push(k); if (!done.has(k)) on.add(k); $('#np-x', b).value = ''; paint(); };
         $('[data-addx]', b).onclick = add; $('#np-x', b).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
         $('#np-n', b).oninput = say;
         // ما كتبه بنفسه يبقى، ويُكمل المقترح ما نقص
         $('[data-sug]', b).onclick = () => { const m = Number($('#np-n', b).value) || 0; if (!m) return toast('اكتب العدد', 'err'); const keep = [...on].filter(own); on.clear(); keep.forEach(k => on.add(k)); pick(Math.max(0, m - keep.length), done).forEach(k => on.add(k)); paint(); };
-        ord(); paint(); b._add = add;
+        ord(); paint(); perQ(); b._add = add;
       },
       actions: [{ label: 'حفظ الموادّ', run: async (b) => { b._add?.();
         if (!on.size) throw new Error('اختر مادّة واحدة على الأقلّ');
-        await saveCenter(c.id, { plan: [...had.filter(k => done.has(k)), ...order([...on], mix)], plan_by: mix ? 'mix' : 'axis' }); toast('حُفظت الموادّ'); M.render();
+        await saveCenter(c.id, { plan: [...had.filter(k => done.has(k)), ...order([...on], mix)], plan_by: mix ? 'mix' : 'axis', per: per || 0 }); toast('حُفظت الموادّ'); M.render();
       } }] });
     function box(k) { return `<label><input type="checkbox" value="${esc(k)}" ${done.has(k) ? 'disabled' : ''}><span>${esc(T(k).t)}${done.has(k) ? ' <small class="muted">قُدّمت</small>' : ''}</span></label>`; }
   }
@@ -345,22 +386,22 @@
   const readTopic = (v, name = 'topic') => { if (v[name] !== 'x') return v[name] || undefined; const t = S(v[name + '_x'], 120); if (!t) throw new Error('اكتب عنوان المادّة'); return 'x:' + t; };
   const checkDay = (c, d) => { if (!M.isDate(d)) throw new Error('التاريخ مطلوب'); if (d > today()) throw new Error('هذا اليوم لم يأتِ بعد. يُسجَّل اليوم في يومه أو بعده.');
     if (c.start && d < c.start) throw new Error('التاريخ قبل بداية المركز (' + M.dt(c.start) + ').'); if (c.end && d > c.end) throw new Error('التاريخ بعد نهاية المركز (' + M.dt(c.end) + ').'); };
-  async function openDay(c, date, top) {
-    const kind = kindOf(c, date), work = kind === 'work' || kind === 'rest', topic = work ? top : undefined;
+  async function openDay(c, date, left) {
+    const kind = kindOf(c, date), work = kind === 'work' || kind === 'rest', topic = work ? left[0] : undefined, topic2 = work && perDay(c) === 2 ? left[1] : undefined;
     const same = (await meetsOf(c.id)).find(m => m.date === date); if (same) { toast('هذا اليوم مسجَّل من قبل'); return void M.go('nour_meet', same.id); }
     const id = M.uid();
-    await M.docOf('nour_meets', id).set(M.clean({ center_id: c.id, club_id: c.club_id, date, topic, task: TOPIC[topic]?.act, kind: work ? undefined : kind, what: work ? undefined : c.ex?.[date]?.t, means: kind === 'host' ? ['guest'] : [], rows: {}, by_id: M.state.myId || undefined, by: M.state.user.full_name }));
+    await M.docOf('nour_meets', id).set(M.clean({ center_id: c.id, club_id: c.club_id, date, topic, topic2, task: TOPIC[topic]?.act, kind: work ? undefined : kind, what: work ? undefined : c.ex?.[date]?.t, means: kind === 'host' ? ['guest'] : [], rows: {}, by_id: M.state.myId || undefined, by: M.state.user.full_name }));
     M.go('nour_meet', id);
   }
   // اليوم يُفتح بضغطة. ويوم فات يُسأل عن تاريخه
   function newMeet(c, left, missed) {
     const t = today(), in_ = (!c.start || c.start <= t) && (!c.end || c.end >= t);
-    if (in_ && kindOf(c, t) !== 'rest') return openDay(c, t, left[0]).catch(e => toast(e.message, 'err'));
+    if (in_ && kindOf(c, t) !== 'rest') return openDay(c, t, left).catch(e => toast(e.message, 'err'));
     pastDay(c, left, missed || (in_ ? t : c.end), in_ ? 'اليوم راحة في نظام المركز. إن انعقد مع ذلك فاكتب تاريخه.' : '');
   }
   function pastDay(c, left, d, why = '') {
     modal({ title: 'تسجيل يوم', body: (why ? `<p class="muted">${esc(why)}</p>` : '') + field('التاريخ', 'date', { type: 'date', value: d, required: true }),
-      actions: [{ label: 'متابعة إلى الحضور', run: async (b) => { const v = vals(b); checkDay(c, v.date); await openDay(c, v.date, left[0]); } },
+      actions: [{ label: 'متابعة إلى الحضور', run: async (b) => { const v = vals(b); checkDay(c, v.date); await openDay(c, v.date, left); } },
         { label: 'لم ينعقد', cls: 'btn-2', run: async (b) => { const v = vals(b); checkDay(c, v.date); if ((await meetsOf(c.id)).some(m => m.date === v.date)) throw new Error('هذا اليوم مسجَّل بحضوره. احذف سجلّه أوّلًا.');
           await setDay(c, v.date, { k: 'rest' }); toast('لن يُحسب هذا اليوم'); M.render(); } }] });
   }
@@ -371,12 +412,14 @@
     const people = (await campersOf(c.id)).filter(x => x.status !== 'منقطع' || m.rows?.[x.id]?.state);
     const done = doneOf(meets.filter(x => x.id !== id)), left = (c.plan || []).filter(k => T(k) && !done.has(k));
     const tick = (r, k, t) => `<label><input type="checkbox" data-k="${k}" ${r[k] ? 'checked' : ''} ${dis}>${t}</label>`;
-    view.innerHTML = `<div class="phead"><div><h1>${esc(wday(m.date))}</h1><div class="sub">${esc(c.season)} · ${esc(topicName(m))}</div></div>
+    view.innerHTML = `<div class="phead"><div><h1>${esc(wday(m.date))}</h1><div class="sub">${esc([c.season, c.level, m.kind && topicName(m)].filter(Boolean).join(' · '))}</div></div>
         <div class="sp"><button class="btn-2" data-back>${icon('back')} رجوع</button>${ed ? `<button id="save">${icon('check')} حفظ</button><span class="tag ok" id="ls-state">حُفظ</span><button class="btn-danger" id="del">حذف</button>` : ''}</div></div>
       <form id="meta"><fieldset ${dis} class="nr-f"><div class="card">
         <div class="nr-tm"><div class="field"><label for="nm-k">نوع اليوم</label><select id="nm-k" name="kind">${['work', 'act', 'host'].map(k => `<option value="${k}" ${(m.kind || 'work') === k ? 'selected' : ''}>${KIND[k]}</option>`).join('')}</select></div><div data-what ${m.kind ? '' : 'hidden'}>${field('ما النشاط؟ أو من الضيف؟', 'what', { value: m.what || '', placeholder: 'مثل: خرجة إلى البستان' })}</div></div>
         ${field('مقرّر الحفظ اليوم', 'hifz', { value: m.hifz || '', placeholder: 'مثل: سورة الملك، 1 إلى 5' })}
-        <div class="nr-mh"><span class="lb">ما الذي كان في اليوم؟</span><div class="chips">${Object.entries(MEANS).map(([k, x]) => `<label class="chip" title="${esc(x[1])}"><input type="checkbox" data-mean="${k}" ${(m.means || []).includes(k) ? 'checked' : ''}>${esc(x[0])}</label>`).join('')}</div></div></div>
+        <div class="nr-mh"><span class="lb">النشاطات والترفيه</span><div data-games></div></div>
+        <div class="nr-tm nr-tp">${topicSel(left, T(m.topic) ? m.topic : '', 'topic', 'المادّة التربويّة')}${topicSel(left, T(m.topic2) ? m.topic2 : '', 'topic2', 'مادّة ثانية (إن كانت)')}</div>
+        <div class="nr-mh"><span class="lb">وماذا كان في اليوم أيضًا؟</span><div class="chips">${Object.entries(MEANS).filter(([k]) => k !== 'sport' && k !== 'quran').map(([k, x]) => `<label class="chip" title="${esc(x[1])}"><input type="checkbox" data-mean="${k}" ${(m.means || []).includes(k) ? 'checked' : ''}>${esc(x[0])}</label>`).join('')}</div></div></div>
       <div class="card"><header><h3>المتربّون</h3><div class="sp"><span class="tag mut" id="count"></span>${ed && people.length ? `<button type="button" class="btn-2 btn-s" id="all">${icon('check')} الباقون حاضرون</button>` : ''}</div></header>
         ${task ? `<p class="nr-ask"><b>عمل المرّة الماضية:</b> ${esc(task)}</p>` : ''}
         ${people.length ? `<div class="tw"><table id="rt" class="stack st1"><thead><tr><th>الاسم</th><th>الحضور</th><th>اليوم</th><th>ملاحظة</th></tr></thead><tbody>${people.map(p => { const r = m.rows?.[p.id] || {}; return `<tr data-p="${esc(p.id)}"><td><b>${esc(p.full_name)}</b></td>
@@ -385,17 +428,29 @@
           <td><input data-note aria-label="ملاحظة عن ${esc(p.full_name)}" maxlength="300" value="${esc(r.note || '')}" placeholder="ملاحظة" ${dis}></td></tr>`; }).join('')}</tbody></table></div>
           <p class="muted" style="font-size:var(--t1);margin-bottom:0">«برز» لمن بادر أو قاد أو أعان غيره. بها تعرف الجادّين الذين يُنتقون للأفواج.</p>`
           : empty('لا متربّين في المركز بعد', 'أضفهم من لسان «المتربّون»، ثمّ سجّل حضورهم.')}</div>
-      <div class="card">${topicSel(left, T(m.topic) ? m.topic : '')}<details class="opt" ${m.topic2 ? 'open' : ''}><summary>مادّة ثانية في اليوم نفسه</summary><div>${topicSel(left, T(m.topic2) ? m.topic2 : '', 'topic2', 'المادّة الثانية')}</div></details>
+      <div class="card">
         ${area('عمل يخرجون به إلى المرّة القادمة', 'task', m.task || '')}
         ${area('ما الذي نجح؟ وما الذي نغيّره؟', 'note', m.note || '')}
         <details class="opt"><summary>تاريخ اليوم</summary><div>${field('التاريخ', 'date', { type: 'date', value: m.date })}</div></details></div></fieldset></form>
       ${topicsIn(m).filter(k => TOPIC[k]).map(k => `<details class="card opt nr-card"><summary>بطاقة المادّة: ${esc(TOPIC[k].t)}</summary><div>${cardBody(TOPIC[k])}</div></details>`).join('')}`;
     $('[data-back]', view).onclick = () => { sessionStorage.setItem('tab_nour', 'prog'); M.go('nour'); };
     $('#nm-k').onchange = (e) => { $('[data-what]', view).hidden = e.target.value === 'work'; }; wireTopic(view); wireTopic(view, 'topic2'); $('#meta').onsubmit = (e) => e.preventDefault();
+    // الألعاب والنشاطات بأسمائها: من المقترح للفئة، أو ممّا كتبه المركز من قبل، أو جديد يُكتب
+    const games = [...gamesIn(m)], mineG = [...new Set(meets.flatMap(x => gamesIn(x)).filter(own))];
+    const drawG = () => { const box = $('[data-games]', view), opt = (k) => games.includes(k) ? '' : `<option value="${esc(k)}">${esc(G(k).t)}</option>`, sug = nextGame(c, meets.filter(x => x.id !== id));
+      box.innerHTML = `${games.length ? `<div class="chips nr-gs">${games.map((k, i) => `<span class="chip on">${GAME[k] ? `<button type="button" class="btn-link" data-game="${k}">${esc(GAME[k].t)}</button>` : esc(G(k).t)}${ed ? `<button type="button" class="btn-link" data-gx="${i}" aria-label="إزالة ${esc(G(k).t)}">×</button>` : ''}</span>`).join('')}</div>` : ed ? '' : '<p class="muted" style="margin:0">لم تُكتب.</p>'}
+        ${ed ? `<div class="nr-n nr-own"><select data-gs aria-label="أضف نشاطًا أو لعبة"><option value="">${games.length ? 'أضف غيره' : 'أضف نشاطًا أو لعبة'}</option><option value="x">أكتبه بنفسي</option>${mineG.length ? `<optgroup label="من ألعاب المركز">${mineG.map(opt).join('')}</optgroup>` : ''}${Object.entries(GAMES).map(([y, t]) => `<optgroup label="${esc(t)}">${Object.values(GAME).filter(g => g.ty === y && fits(c, g)).map(g => opt(g.k)).join('')}</optgroup>`).join('')}</select></div>
+        <div class="nr-n nr-own" data-gw hidden><input data-gi maxlength="80" placeholder="مثل: لعبة الكراسي" aria-label="اسم النشاط أو اللعبة"><button type="button" class="btn-2" data-ga>${icon('plus')} أضفه</button></div>${!games.length && sug ? `<button type="button" class="btn-link" data-gq="${sug.k}">المقترح اليوم: ${esc(sug.t)}</button>` : ''}` : ''}`;
+      const put = (k) => { if (k && !games.includes(k) && games.length < 8) games.push(k); drawG(); keep?.touch(); };
+      $$('[data-game]', box).forEach(b => b.onclick = () => gameCard(b.dataset.game)); $$('[data-gx]', box).forEach(b => b.onclick = () => { games.splice(+b.dataset.gx, 1); drawG(); keep?.touch(); });
+      const s = $('[data-gs]', box); if (!s) return; s.onchange = () => { if (s.value === 'x') { $('[data-gw]', box).hidden = false; $('[data-gi]', box).focus(); } else put(s.value); };
+      const w = $('[data-gi]', box), add = () => { const v = S(w.value, 80); if (v) put(Object.values(GAME).find(g => g.t === v)?.k || 'x:' + v); }; $('[data-ga]', box).onclick = add; w.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+      if ($('[data-gq]', box)) $('[data-gq]', box).onclick = (e) => put(e.currentTarget.dataset.gq); box._add = add; };
+    let keep = null; drawG();
     const read = () => $$('#rt tbody tr').map(tr => ({ id: tr.dataset.p, name: $('b', tr).textContent, state: $('input[type=radio]:checked', tr)?.value || null, ...Object.fromEntries($$('[data-k]', tr).map(i => [i.dataset.k, i.checked])), note: S($('[data-note]', tr).value, 300) }));
     const recount = () => { const r = read(), no = r.filter(x => !x.state).length; $('#count').textContent = r.length ? `${r.filter(x => HERE(x.state)).length} حاضر من ${r.length}${no ? ` · بقي ${no} بلا تسجيل` : ''}` : ''; if ($('#all')) $('#all').hidden = !no; };
     recount(); if (!ed) return;
-    const save = async () => { const rs = read(), seen = keep.count(), some = (x) => x.did || x.hz || x.star, lost = rs.find(x => !x.state && (some(x) || x.note)), off = rs.find(x => x.state && !HERE(x.state) && some(x));
+    const save = async () => { $('[data-games]', view)._add?.(); const rs = read(), seen = keep.count(), some = (x) => x.did || x.hz || x.star, lost = rs.find(x => !x.state && (some(x) || x.note)), off = rs.find(x => x.state && !HERE(x.state) && some(x));
       if (lost) { toast(`سجّل حضور ${lost.name} أوّلًا، فقد كتبت له شيئًا`, 'err'); return false; }
       if (off) { toast(`${off.name} غائب، وأُشّر له «سمّع» أو «برز». راجعه`, 'err'); return false; }
       try {
@@ -406,14 +461,14 @@
         for (const r of rs) { if (!r.state) delete rows[r.id]; else rows[r.id] = M.clean({ state: r.state, hz: r.hz || undefined, did: (task ? r.did : now.rows?.[r.id]?.did) || undefined, star: r.star || undefined, note: r.note || undefined }); }
         // غيّر المادّة ولم يلمس العمل المقترح: يتبع العمل مادّته
         const task2 = t1 !== now.topic && (S(v.task) === (TOPIC[now.topic]?.act || null)) ? TOPIC[t1]?.act : S(v.task, 400), means = $$('[data-mean]:checked', view).map(i => i.dataset.mean), hifz = S(v.hifz, 160);
-        if (hifz && !means.includes('quran')) means.unshift('quran');
-        const kind = v.kind === 'work' ? undefined : v.kind; const doc = M.clean({ ...now, date: v.date, kind, what: (kind && S(v.what, 120)) || undefined, topic: t1, topic2: t2, hifz: hifz || undefined, task: task2 || undefined, note: S(v.note, 1500) || undefined, means, rows }); for (const k of ['id', ...(t1 ? [] : ['topic']), ...(t2 ? [] : ['topic2']), ...(kind ? [] : ['kind', 'what'])]) delete doc[k];
+        if (hifz) means.unshift('quran'); if (games.length) means.push('sport');
+        const kind = v.kind === 'work' ? undefined : v.kind; const doc = M.clean({ ...now, date: v.date, kind, what: (kind && S(v.what, 120)) || undefined, topic: t1, topic2: t2, games: [...games], hifz: hifz || undefined, task: task2 || undefined, note: S(v.note, 1500) || undefined, means, rows }); for (const k of ['id', ...(t1 ? [] : ['topic']), ...(t2 ? [] : ['topic2']), ...(kind ? [] : ['kind', 'what'])]) delete doc[k];
         await M.docOf('nour_meets', id).set(doc);
         const add = [t1, t2].filter(k => own(k) && !(c.plan || []).includes(k)); if (add.length) { c.plan = [...(c.plan || []), ...add]; await saveCenter(c.id, { plan: c.plan }); }   // ما كُتب هنا يصير من موادّ المركز
         const no = rs.filter(x => !x.state).length; toast(no ? `حُفظ، وبقي ${no} بلا تسجيل` : 'حُفظ'); keep.clean(seen);
         if (doc.date !== m.date || doc.kind !== m.kind || doc.what !== m.what || doc.topic !== m.topic || doc.topic2 !== m.topic2) M.render(); return true;
       } catch (e) { toast(e.message, 'err'); return false; } };
-    const keep = M.hold({ save, back: 'nour', paint: (x) => { const t = $('#ls-state'); if (t) { t.textContent = x ? 'لم يُحفظ بعد' : 'حُفظ'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
+    keep = M.hold({ save, back: 'nour', paint: (x) => { const t = $('#ls-state'); if (t) { t.textContent = x ? 'لم يُحفظ بعد' : 'حُفظ'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
     ['input', 'change'].forEach(e => $('#meta').addEventListener(e, () => { keep.touch(); recount(); }));
     if ($('#all')) $('#all').onclick = () => { $$('#rt tbody tr').forEach(tr => { if (!$('input[type=radio]:checked', tr)) $('input[value="حاضر"]', tr).checked = true; }); keep.touch(); recount(); };
     $('#save').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; await save(); b.disabled = false; };
@@ -439,8 +494,8 @@
       $('[name=src]', b).onchange = draw; if ($('[name=cid]', b)) $('[name=cid]', b).onchange = () => { on.clear(); draw(); }; draw(); },
       actions: [{ label: 'إضافة إلى المركز', run: async (b) => { if (!on.size) throw new Error('اختر متربّيًا واحدًا على الأقلّ'); const cid = $('[name=cid]', b)?.value || c.id, seen = new Set(), l = [];
         // طالب الحلقة الذي هو في فوج: يُعدّ من الأفواج. ولا يُضاف الاسم مرّتين إن اختير من الفوج والحلقة معًا
-        for (const { p, circ } of on.values()) { const k = M.nmKey(p.full_name); if (seen.has(k)) continue; seen.add(k); const mid = circ ? p.member_id : p.id;
-          l.push([ 'campers/' + M.uid(), M.clean({ full_name: p.full_name, center_id: cid, src: mid ? SRC.group : SRC.circle, member_id: mid || undefined, student_id: circ ? p.id : undefined, status: 'نشط' })]); }
+        for (const { p, circ } of on.values()) { const k = M.nmKey(p.full_name); if (seen.has(k)) continue; seen.add(k); const mid = circ ? p.member_id : p.id, lvOf = (i) => { const lv = M.state.groups.find(g => g.id === members.find(m => m.id === i)?.group_id)?.level; return Object.values(LV).includes(lv) ? lv : undefined; };
+          l.push([ 'campers/' + M.uid(), M.clean({ full_name: p.full_name, center_id: cid, src: mid ? SRC.group : SRC.circle, member_id: mid || undefined, student_id: circ ? p.id : undefined, level: mid ? lvOf(mid) : undefined, status: 'نشط' })]); }
         await M.setTogether(l.map(([path, data]) => ({ path, data }))); sessionStorage.setItem('nour_c', cid); toast(`أُضيف ${l.length} إلى المركز`); M.render(); } }] });
   }
 
@@ -475,8 +530,8 @@
       $$('[data-w]', el).forEach(b => b.onclick = () => portForm(p, c, b.dataset.w, marks[p.id] || {}, ed, short)); });
   }
   function joinForm(p, c, gs) {
-    const mine = [...gs].sort((a, b) => (b.club_id === c.club_id) - (a.club_id === c.club_id));
-    modal({ title: 'ضمّ ' + p.full_name + ' إلى فوج', body: M.select('الفوج', 'group_id', [{ v: '', t: 'اختر' }, ...mine.map(g => ({ v: g.id, t: `${g.name} · ${g.club_name}` }))], '')
+    const lv = p.level || (Object.values(LV).includes(c.level) ? c.level : ''), mine = [...gs].sort((a, b) => (b.club_id === c.club_id) - (a.club_id === c.club_id) || (b.level === lv) - (a.level === lv));
+    modal({ title: 'ضمّ ' + p.full_name + ' إلى فوج', body: M.select('الفوج', 'group_id', [{ v: '', t: 'اختر' }, ...mine.map(g => ({ v: g.id, t: [g.name, g.level, g.club_name].filter(Boolean).join(' · ') }))], '')
         + `<p class="muted" style="margin:0;font-size:var(--t2)">تُفتح له بطاقة متربٍّ في الفوج${p.student_id ? '، ويبقى في حلقته كما هو' : ''}. واستأذن وليّه قبل الضمّ.</p>`,
       actions: [{ label: 'ضمّه', run: async (b) => { const gid = vals(b).group_id; if (!gid) throw new Error('اختر الفوج'); const r = await M.api.post('/nour/promote', { camper_id: p.id, group_id: gid }); M.render(); M.joined(r, gid); return true; } }] });
   }
@@ -504,10 +559,12 @@
       ${AXES.map(a => `<details class="opt"><summary>${esc(a.t)} <small class="muted">${cntT(a.topics.length)}</small></summary><div><p style="margin-top:0">${esc(a.idea)}</p>${path(a.path)}
         <ul class="nr-list">${a.topics.map(t => `<li><button class="btn-link" data-card="${t.k}"><b>${esc(t.t)}</b></button><small>${esc(t.v)}</small></li>`).join('')}</ul>
         <p class="muted" style="margin-bottom:0"><b>الأثر المتوقّع:</b> ${a.out.map(esc).join('، ')}.</p></div></details>`).join('')}
+      <div class="nr-h"><h3>نشاطات وألعاب مقترحة</h3><span class="muted">${Object.keys(GAME).length} نشاطًا في خمسة أنواع</span></div><p class="muted" style="margin:0">لكلّ مركز ألعابه. وما تكتبه في سجلّ اليوم يبقى في قائمتك.</p>
+      ${Object.entries(GAMES).map(([y, t]) => `<details class="opt"><summary>${esc(t)}</summary><div><ul class="nr-list">${Object.values(GAME).filter(g => g.ty === y).map(g => `<li><button class="btn-link" data-game="${g.k}"><b>${esc(g.t)}</b></button><small>${[...g.lv].map(x => LV[x]).join(' و')} · ${esc(g.tool)}</small></li>`).join('')}</ul></div></details>`).join('')}
       <div class="nr-h"><h3>الأهداف</h3></div><ol class="nr-g">${GOALS.map(([t, s]) => `<li><b>${esc(t)}</b><small>${esc(s)}</small></li>`).join('')}</ol>
       <div class="nr-h"><h3>الوسائل</h3></div><ul class="nr-g">${Object.values(MEANS).map(([t, s]) => `<li><b>${esc(t)}</b><small>${esc(s)}</small></li>`).join('')}</ul>
       <div class="nr-h"><h3>صورة المتربّي في نهاية البرنامج</h3></div><ul class="nr-g">${PORT.map(([, t, s]) => `<li><b>${esc(t)}</b><small>${esc(s)}</small></li>`).join('')}</ul>`;
-    $$('[data-card]', pane).forEach(b => b.onclick = () => topicCard(b.dataset.card));
+    $$('[data-card]', pane).forEach(b => b.onclick = () => topicCard(b.dataset.card)); $$('[data-game]', pane).forEach(b => b.onclick = () => gameCard(b.dataset.game));
   };
 
   /* تقرير المركز: صفحة واحدة بالأعداد، بلا أسماء متربّين */
@@ -516,9 +573,10 @@
     const [h, t] = meets.reduce((a, m) => { const x = att(m); return [a[0] + x[0], a[1] + x[1]]; }, [0, 0]), S2 = camp.map(p => signs(p, meets)), sum = (k) => S2.reduce((a, x) => a + x[k], 0), rate = (a, b, x) => b ? `${M.pct(a, b)}٪` : x;
     const both = marks.filter(x => PORT.some(([k]) => x.s?.[k] && x.e?.[k])), name = 'تقرير ' + c.season, mine = [...done].filter(own);
     const body = `<p>${esc(M.clubName(c.club_id))} · ${esc([c.start && 'من ' + M.dt(c.start), c.end && 'إلى ' + M.dt(c.end)].filter(Boolean).join(' '))}</p>
-      <h3>المتربّون</h3><p><b>عددهم:</b> ${camp.length} · ${Object.entries(SRC).map(([k, x]) => `${x}: ${by(k)}`).join(' · ')}</p><p><b>انتقلوا إلى الأفواج:</b> ${won} من ${free.length} · <b>يُدعون إلى النشاط القادم:</b> ${camp.filter(p => p.later && !p.joined).length}</p>
+      <h3>المتربّون</h3><p>${c.level ? `<b>الفئة:</b> ${esc(c.level)} · ` : ''}<b>عددهم:</b> ${camp.length} · ${Object.entries(SRC).map(([k, x]) => `${x}: ${by(k)}`).join(' · ')}</p><p><b>انتقلوا إلى الأفواج:</b> ${won} من ${free.length} · <b>يُدعون إلى النشاط القادم:</b> ${camp.filter(p => p.later && !p.joined).length}</p>
       <h3>الأيّام</h3><p><b>نظامها:</b> ${esc(sysT(c))} · <b>وقت اليوم:</b> ${esc(whenT(c))} · <b>المسجّلة:</b> ${meets.length}${total(c, meets) ? ' من ' + total(c, meets) : ''} · <b>الحضور:</b> ${rate(h, t, 'لم يُسجَّل')} · <b>التسميع:</b> ${rate(sum('hz'), sum('hzN'), 'لا مقرّر')} · <b>العمل بالمتّفق عليه:</b> ${rate(sum('did'), sum('didN'), 'لا يُحسب')}</p>
       <h3>الموادّ</h3>${AXES.map(a => { const l = a.topics.filter(x => done.has(x.k)); return l.length ? `<p><b>${esc(a.t)}:</b> ${l.map(x => esc(x.t)).join('؛ ')}</p>` : ''; }).join('')}${mine.length ? `<p><b>موادّ المركز:</b> ${mine.map(k => esc(T(k).t)).join('؛ ')}</p>` : ''}
+      ${meets.some(m => m.games?.length) ? `<h3>النشاطات والترفيه</h3><p>${Object.entries(meets.flatMap(gamesIn).reduce((a, k) => { a[k] = (a[k] || 0) + 1; return a; }, {})).map(([k, n]) => esc(G(k).t) + (n > 1 ? ` (${n})` : '')).join('؛ ')}</p>` : ''}
       <h3>الوسائل</h3><p>${Object.entries(MEANS).map(([k, x]) => `${esc(x[0])}: ${meets.filter(m => (m.means || []).includes(k)).length}`).join(' · ')}</p>
       ${both.length ? `<h3>صورة المتربّي</h3><p>قورن أوّل المركز بآخره في ${both.length} من ${camp.length}.</p>${PORT.map(([k, n]) => { const p = both.filter(x => x.s?.[k] && x.e?.[k]); return p.length ? `<p><b>${esc(n)}:</b> تحسّن ${p.filter(x => RANK[x.e[k]] > RANK[x.s[k]]).length} من ${p.length}</p>` : ''; }).join('')}` : ''}
       ${meets.some(m => m.note) ? `<h3>ما نجح وما يُغيَّر</h3>${meets.filter(m => m.note).map(m => `<p><b>${esc(wday(m.date))}:</b> ${esc(m.note)}</p>`).join('')}` : ''}`;
@@ -526,5 +584,5 @@
     w.document.write(M.printable(name, body)); w.document.close(); setTimeout(() => w.print(), 300);
   }
 
-  M.nour = { prog: progPane, cross: crossPane, path: pathPane, staffTop, pickForm, AXES, TOPIC, PORT, MEANS, pick, order, daysLeft, workLeft, nextDay, kindOf, dayT, sysT, signs, dayFor, timed, perDay };
+  M.nour = { prog: progPane, cross: crossPane, path: pathPane, staffTop, pickForm, AXES, TOPIC, PORT, MEANS, pick, order, daysLeft, workLeft, nextDay, kindOf, dayT, sysT, signs, dayFor, timed, perDay, GAME, nextGame };
 })();
