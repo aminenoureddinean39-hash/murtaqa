@@ -690,7 +690,10 @@ img{width:34mm;height:34mm}
       : `<button type="button" class="zr-t ${rw === 'حفص' ? 'hafs' : ''}" data-t="${n}" aria-expanded="false">أو اكتب طرف الآية</button>
         <div class="zr-f" data-f="${n}" hidden><input type="search" data-q autocomplete="off" enterkeyhint="search" aria-label="طرف الآية أو رقمها" placeholder="كلمات من الآية، أو رقمها">
           <div class="zr-hits" aria-live="polite"></div></div>`;
-    const next1 = ro || joint ? null : d.rows.find(r => !r.state) || null;   // على الهاتف تُفتح بطاقة أوّل من لم يُسجَّل
+    // اللمسة الواحدة: مقدار اليوم من حيث وقف الطالب إلى نهاية مألوفة. ونهاية السورة البعيدة لا تُعرض، فقد تُلمس خطأً
+    const quick = (r) => ro || joint || !r.suggest ? [] : M.zadEnds(rw, r.suggest[0], r.suggest[1], r.last_n).filter(x => x.t !== 'آخر السورة' || x.a - r.suggest[1] < 30);
+    const quickRow = (r) => { const l = quick(r); return !l.length ? '' : `<div class="zq" role="group" aria-label="تسجيل سريع: ${esc(r.full_name)}"><span>${esc(QN().names[r.suggest[0] - 1])} من ${r.suggest[1]}</span>${l.map(x => `<button type="button" data-q1="${[...r.suggest, r.suggest[0], x.a].join()}">إلى ${x.a} <small>${x.t === 'قدر المرّة الماضية' ? 'كالماضية' : x.t}</small></button>`).join('')}<button type="button" data-q1="redo">يُعيد</button></div>`; };
+    const next1 = ro || joint ? null : ((r) => r && !quick(r).length ? r : null)(d.rows.find(r => !r.state));   // على الهاتف تُفتح بطاقة أوّل من لم يُسجَّل، إلّا إن كفته لمسة
     const rangeBox = (key, r, sug, label, gkey, grade) => {
       const v = r || (sug ? [sug[0], sug[1], sug[0], ''] : null);
       return `<div class="zr" data-r="${key}"${sug && !r ? ` data-sug="${sug[0]},${sug[1]}"` : ''}>
@@ -712,7 +715,7 @@ img{width:34mm;height:34mm}
       <div class="card flat"><div class="toolbar" style="margin:0"><span class="tag mut" id="cnt">—</span>${ro ? '' : '<span class="tag ok" id="z-state">حُفظت</span>'}
         ${ro || joint ? '' : `<button class="btn-2 btn-s" id="allp">${icon('check')} الجميع حاضرون</button>`}
         ${ro || !d.rows.length ? '' : `<div class="zmode" role="group" aria-label="طريقة الحفظ">${[[1, 'لوح واحد للجميع'], [0, 'لكلّ طالب لوحه']].map(([v, t]) => `<button type="button" data-joint="${v}" aria-pressed="${!!v === joint}" class="${!!v === joint ? 'on' : ''}">${t}</button>`).join('')}</div>`}
-        <span class="muted" style="font-size:var(--t1)">${joint ? 'حدّد لوح اليوم مرّة، ثمّ «الجميع حفظوا»، وغيّر من خالفهم وحده. ومن لم تؤشّر له يبقى بلا تسجيل.' : `يُقترح «من» تلقائيًّا: الآية التالية لآخر ما حفظه الطالب. والتقدير «يُعاد» لا يُحسب في خريطته. ومن لم تؤشّر حضوره يبقى بلا تسجيل.`}</span></div></div>
+        <span class="muted" style="font-size:var(--t1)">${joint ? 'حدّد لوح اليوم مرّة، ثمّ «الجميع حفظوا»، وغيّر من خالفهم وحده. ومن لم تؤشّر له يبقى بلا تسجيل.' : `من سمّع فالمس نهاية ما حفظه، فيُسجَّل حاضرًا مع مقداره. وللتقدير أو المراجعة أو مقدار آخر افتح بطاقته. و«يُعيد» لا يُحسب في خريطته، ومن لم تؤشّر حضوره يبقى بلا تسجيل.`}</span></div></div>
       ${joint ? `<div class="card zb"><h3>لوح اليوم</h3>${rangeBox('board', d.board.v, d.board.v ? null : d.board.suggest, 'المقدار الجديد')}
         <details class="opt"${d.board.rev ? ' open' : ''}><summary>مراجعة مشتركة <small>اختياريّة</small></summary>${rangeBox('brev', d.board.rev, null, 'مراجعة الجميع')}</details>
         <button type="button" id="allok">${icon('check')} الجميع حفظوا</button></div>` : ''}
@@ -731,7 +734,7 @@ img{width:34mm;height:34mm}
         : d.rows.length ? `<div class="zss">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}" data-fold="${esc(r.student_id)}" ${r === next1 ? 'data-open' : ''}>
           <header class="fh"><div><b>${esc(r.full_name)}</b><button type="button" class="fh-b" aria-label="تسميع ${esc(r.full_name)}"></button>${r.moved ? ' <span class="tag mut">نُقل إلى حلقة أخرى</span>' : ''}<small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small><small class="fh-s"></small></div>
             <div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `<input type="radio" id="z_${r.student_id}_${i}" name="z_${r.student_id}" value="${st}"
-              ${r.state === st ? 'checked' : ''} ${dis}><label for="z_${r.student_id}_${i}">${st}</label>`).join('')}</div></header>
+              ${r.state === st ? 'checked' : ''} ${dis}><label for="z_${r.student_id}_${i}">${st}</label>`).join('')}</div>${quickRow(r)}</header>
           <div class="zsc-b">
             ${rangeBox('hifz', r.hifz, r.hifz ? null : r.suggest, 'الحفظ الجديد', 'grade', r.grade)}
             ${rangeBox('rev', r.rev, null, 'المراجعة', 'rgrade', r.rgrade)}
@@ -835,6 +838,17 @@ img{width:34mm;height:34mm}
     const setSt = (c, v) => { $$('input[type=radio]', c).forEach(x => { x.checked = x.value === v; }); };
     const stOf = (c) => $('input[type=radio]:checked', c)?.value || '';
     const setG = (c, k, v) => { grades[c.dataset.st][k] = v; $$(`.zg[data-g="${k}"]`, c).forEach(x => x.classList.toggle('on', x.dataset.v === v)); };
+    /* اللمسة الواحدة لكلّ طالب: تكتب في الخانات نفسها، ولمسة ثانية تتراجع */
+    const paintQ = (c) => { const q = $('.zq', c); if (!q) return; const v = getR(boxOf(c, 'hifz')), re = grades[c.dataset.st].grade === 'يُعاد' && !!v;
+      $$('[data-q1]', q).forEach(b => { const on = b.dataset.q1 === 'redo' ? re : b.dataset.q1 === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
+    $$('.zq [data-q1]', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc'), box = boxOf(c, 'hifz'), redo = b.dataset.q1 === 'redo', on = b.classList.contains('on'), sug = (box.dataset.sug || '').split(',');
+      if (on && redo) setG(c, 'grade', '');
+      else if (on) { putR(box, sug[1] ? [sug[0], sug[1], sug[0], ''].join() : ''); setG(c, 'grade', ''); if (c.dataset.q) setSt(c, ''); delete c.dataset.q; }
+      else { if (!['حاضر', 'متأخر'].includes(stOf(c))) { setSt(c, 'حاضر'); c.dataset.q = 1; }
+        if (!redo || !getR(box)) putR(box, redo ? $('[data-q1]', c).dataset.q1 : b.dataset.q1);
+        if (redo) setG(c, 'grade', 'يُعاد'); }
+      keep.touch(); recount(); nameNext(); if (M.isPhone()) fold.set(c, false); });
+    if (!joint) { const all = () => cards.forEach(paintQ); ['input', 'change', 'click'].forEach(ev => view.addEventListener(ev, all)); all(); }
     const bBox = joint ? $('[data-r="board"]', view) : null, vBox = joint ? $('[data-r="brev"]', view) : null;
     let bWas = joint ? getR(bBox) : '', vWas = joint ? getR(vBox) : '';
     const actOf = (c) => { const s = stOf(c); return !s ? '' : s.startsWith('غائب') ? 'abs' : !getR(boxOf(c, 'hifz')) ? 'came' : grades[c.dataset.st].grade === 'يُعاد' ? 'redo' : 'ok'; };

@@ -19,7 +19,7 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   const circle = first('circles', c => c.club_id === club), kids = Object.keys(st).filter(k => k.startsWith('students/') && st[k].circle_id === circle).length;
   const sid = await p.evaluate(async (c) => { for (let i = 0; i < 40; i++) { const d = Murtaqa.daysAgo(i); if (!(await Murtaqa.rowsOf('circle_sessions')).some(x => x.circle_id === c && x.date === d)) return (await Murtaqa.api.post('/circle_sessions', { circle_id: c, date: d })).id; } }, circle);
   await go(p, 'zad_session', sid);
-  let s = await shut(p, '.zsc'); ok(kids > 3 && s.length === kids && !s[0] && s.slice(1).every(Boolean), 'new session: the first student open, the rest folded');
+  let s = await shut(p, '.zsc'); ok(kids > 3 && s.length === kids && s.every(Boolean) && (await p.$$('.zq')).length > 0, 'new session: all folded, one tap records each'); await p.click('.zsc:nth-child(1) .fh-b');
   const N = (i) => `.zsc:nth-child(${i}) `;
   await p.click(N(1) + 'label >> nth=0'); await p.selectOption(N(1) + '[data-r=hifz] [data-s1]', '78'); await p.fill(N(1) + '[data-r=hifz] [data-a1]', '1'); await p.fill(N(1) + '[data-r=hifz] [data-a2]', '5'); await p.click(N(1) + '.zg >> nth=0');
   await p.click(N(1) + '[data-next]'); s = await shut(p, '.zsc');

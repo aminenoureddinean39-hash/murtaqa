@@ -1900,6 +1900,10 @@ details.club-sec>.grid{padding:.7rem}
 .zact .on[data-act=abs],.zact .on[data-act=abs]:hover{background:var(--bad);border-color:var(--bad);color:var(--bg)}
 .zmiss{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:var(--t1);color:var(--ink-2)}
 .zmiss .btn-link{flex:none;min-height:40px}
+.zq{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}.zq>span{flex:1 0 100%;font-size:var(--t1);color:var(--ink-2)}
+.zq button{flex:1 1 auto;min-height:44px;padding:.3rem .7rem;justify-content:center;gap:.35rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:none;font-size:var(--t2);font-weight:600}
+.zsc>header .zq button small{display:inline;color:inherit;font-weight:400}.zq button:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
+.zq .on,.zq .on:hover{background:var(--z2);border-color:var(--z2);color:#fff}.zq .on[data-q1=redo],.zq .on[data-q1=redo]:hover{background:var(--warn);border-color:var(--warn);color:var(--bg)}
 .ze{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.2rem .75rem;min-height:36px;font-size:var(--t1);font-weight:500;box-shadow:none}
 .ze:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
 .ze.on,.ze.on:hover{background:var(--z2);border-color:var(--z2);color:#fff}

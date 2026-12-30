@@ -262,7 +262,8 @@
   }
 
   /* ===================== صفحة «هذه سبيلي» في مواقع التواصل ===================== */
-  const links = (cfg) => (cfg?.links || []).filter(x => /^https:\/\//.test(x.u || ''));
+  const PAGES = [{ t: 'فيسبوك', u: 'https://www.facebook.com/share/1A6JtxCRJm/' }, { t: 'إنستغرام', u: 'https://www.instagram.com/hadhih_sabili/' }];   // ما لم تكتب الإدارة غيرها
+  const links = (cfg) => (cfg?.links || PAGES).filter(x => /^https:\/\//.test(x.u || ''));
   const pageBox = (cfg) => { const l = links(cfg); return !l.length && !M.state.admin ? '' : `<div class="nr-h"><h3>صفحة «هذه سبيلي»</h3>${M.state.admin ? `<button class="btn-2 btn-s" data-pg>${l.length ? 'تعديل الروابط' : 'إضافة الروابط'}</button>` : ''}</div>${l.length ? `<div class="sb-pg"><p>أخبر بها من استضافوكم في ختام الزيارة، فيتابع الناشئة ما يُنشر.</p><div class="sb-a">${l.map(x => `<a class="btn btn-2 btn-s" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}${window.QRCode ? '<button class="btn-2 btn-s" data-qr>رمز يصوّرونه بهواتفهم</button>' : ''}</div></div>` : '<p class="muted" style="margin:0">أضف روابطها، فتظهر لكلّ النوادي ليعرّفوا بها.</p>'}`; };
   function wirePage(b, cfg) {
     const q = $('[data-qr]', b), e = $('[data-pg]', b), l = links(cfg), SITES = ['فيسبوك', 'إنستغرام', 'يوتيوب', 'تيك توك', 'تلغرام'];

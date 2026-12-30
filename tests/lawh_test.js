@@ -77,8 +77,16 @@ srv.listen(8795, async () => {
     ok(S(b).joint === false && String(S(b).rows[ids['أنس']].hifz) === '2,13,2,20' && await pg.inputValue(`.zsc[data-st="${ids['أنس']}"] [data-r=hifz] [data-a2]`) === '20', 'والرجوع إلى الفرديّ لا يُضيع شيئًا');
     const c = await start(1); await shot('l4');
     const A = `.zsc[data-st="${ids['أنس']}"] `; ok(await pg.inputValue(A + '[data-r=hifz] [data-a1]') === '21', 'الفرديّ: يقترح لكلّ طالب بدايته');
-    await pg.click(A + '.zr-q button'); await pg.click(A + '.zg[data-g=grade] >> nth=1'); await pg.click(A + 'label >> nth=0'); await save();
+    await pg.click(A + '.fh-b'); await pg.click(A + '.zr-q button'); await pg.click(A + '.zg[data-g=grade] >> nth=1'); await pg.click(A + 'label >> nth=0'); await save();
     ok(String(S(c).rows[ids['أنس']].hifz) === '2,21,2,28', 'ونهايته بلمسة بلا كتابة رقم ' + S(c).rows[ids['أنس']].hifz);
+    // لمسة واحدة لكلّ طالب: الحضور والمقدار معًا
+    const Q = (n, i) => `.zsc[data-st="${ids[n]}"] .zq button >> nth=${i}`, st = (n) => pg.$eval(`.zsc[data-st="${ids[n]}"] input[type=radio]:checked`, x => x.value).catch(() => ''), row = (n) => S(c).rows[ids[n]];
+    ok(/^إلى 28 كالماضية$/.test((await pg.textContent(Q('بدر', 0))).trim()) && !(await pg.$$eval('.zq button', l => l.some(b => /285/.test(b.textContent)))), 'النهاية المألوفة أوّلًا، ولا تُعرض نهاية سورة بعيدة');
+    await pg.click(Q('بدر', 0)); ok(await st('بدر') === 'حاضر' && await pg.$eval(Q('بدر', 0).split(' >>')[0], b => b.classList.contains('on')) && /الحفظ: البقرة 21 إلى 28/.test(await pg.innerText(`.zsc[data-st="${ids['بدر']}"]`)), 'لمسة واحدة: حاضر، ومقداره مكتوب، والبطاقة مطويّة');
+    await pg.click(Q('بدر', 0)); ok(await st('بدر') === '' && await pg.inputValue(`.zsc[data-st="${ids['بدر']}"] [data-r=hifz] [data-a2]`) === '', 'ولمسة ثانية تتراجع'); await pg.click(Q('بدر', 0));
+    const last = await pg.$$eval(`.zsc[data-st="${ids['جابر']}"] .zq button`, l => l.length - 1); await pg.click(Q('جابر', last)); await pg.click(`.zsc[data-st="${ids['حسن']}"] label >> nth=1`); await pg.click(Q('حسن', 0)); await pg.click(`.zsc[data-st="${ids['تميم']}"] label >> nth=3`); await shot('l5'); await save();
+    ok(String(row('بدر').hifz) === '2,21,2,28' && row('بدر').state === 'حاضر' && !row('بدر').grade, 'ويُحفظ كما لو كُتب'); ok(row('جابر').grade === 'يُعاد' && row('جابر').state === 'حاضر', '«يُعيد» لا يُحسب في خريطته'); ok(row('حسن').state === 'متأخر' && !!row('حسن').hifz && row('تميم').state === 'غائب' && !row('تميم').hifz, 'والمتأخّر يبقى متأخّرًا، والغائب بلا حفظ');
+    await pg.setViewportSize({ width: 360, height: 780 }); await w(200); ok(await M(() => document.documentElement.scrollWidth) <= 361, 'بلا تمرير أفقيّ'); await shot('l6'); await pg.setViewportSize({ width: 1180, height: 820 }); await w(200); await shot('l7'); await pg.emulateMedia({ colorScheme: 'dark' }); await w(200); await shot('l8');
     ok(!errs.length, 'بلا أخطاء ' + (errs[0] || '')); await ctx.close();
   } catch (e) { ok(false, e.message.split('\n').slice(0, 3).join(' ')); }
   await br.close(); srv.close(); console.log(bad ? `FAIL ${bad}` : 'ALL OK'); process.exit(bad ? 1 : 0);
