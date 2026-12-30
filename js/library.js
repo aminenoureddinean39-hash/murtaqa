@@ -1071,7 +1071,7 @@
       if (!p || !seesPrep(p)) { view.innerHTML = `<div class="card"><div class="empty"><b>التحضير غير موجود</b>أو هو خارج نطاقك.</div></div>`; return; }
       if (p.lesson_id) lesson = await M.oneOf('lessons', p.lesson_id);
     } else if (String(arg).startsWith('new:')) {
-      lesson = await M.oneOf('lessons', String(arg).slice(4));
+      lesson = M.hooks.nourLesson?.(String(arg).slice(4)) || await M.oneOf('lessons', String(arg).slice(4));
     }
     const editable = !st().suspended && (!p || mine(p) || st().admin);
     if (!p) {

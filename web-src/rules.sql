@@ -147,7 +147,7 @@ drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated using (
   case when col in ('followups', 'member_notes') then public.murtaqa_sees_note(org, path, data)
   when col in ('members', 'sessions', 'students', 'circle_sessions', 'visits', 'tasks', 'monthly_notes', 'cell_reports', 'club_evals',
-      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips') then
+      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'nour_meets', 'nour_marks') then
     org = any ((select public.murtaqa_reach('all'))::text[])
     or case
       when col = 'members' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('people'))::text[])

@@ -162,6 +162,12 @@ select t_as(9); select t_ok(t_sees('sessions/y2') and not t_sees('sessions/y1') 
 select t_as(8); select t_ok(not t_sees('sessions/y1') and not t_sees('members/zu1') and not t_sees('tasks/y1'), 'read: suspended sees nothing');
 select t_as(5); select t_ok(t_sees('sessions/y1') and t_sees('sessions/y2') and t_sees('members/m2') and t_sees('meetings/y2'), 'read: central followup sees all');
 select t_as(1); select t_ok(t_sees('sessions/y1') and t_sees('sessions/y2') and t_sees('cell_reports/y1'), 'read: owner sees all');
+reset role;
+insert into public.docs (path, data) values ('nour_meets/q2', '{"club_id":"n2","date":"2026-12-01"}'), ('nour_marks/q2', '{"club_id":"n2"}');
+set role authenticated;
+select t_as(9); select t_ok(t_sees('nour_meets/q2') and t_sees('nour_marks/q2'), 'read: head sees the center records of his club');
+select t_as(6); select t_ok(not t_sees('nour_meets/q2') and not t_sees('nour_marks/q2'), 'read: another club does not');
+select t_no($q$ update docs set data = data || '{"note":"x"}' where path = 'nour_marks/q2' $q$, 'nor writes them');
 select set_config('request.uid', '', false) \gset x_
 select t_ok((select count(*) from docs) = 0, 'read: signed out sees nothing');
 reset role;

@@ -454,7 +454,7 @@ img{width:34mm;height:34mm}
     if (opts.wire) opts.wire(box);
     // سجلّ لا يقوم إلا بغيره (طالب بلا حلقة، حلقة بلا نادٍ): يُفتح طريق إضافة ما ينقص
     const lack = fields.find(f => f.type === 'ref' && f.must && !choices(f).length), KIND = { clubs: 'club', circles: 'circle', centers: 'center' };
-    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'الطالب في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => formOpen(b),
+    if (addBtn) addBtn.onclick = () => lack ? M.needFirst(KIND[lack.ref], { circles: 'الحلقة تتبع ناديًا.', students: 'الطالب في حلقة.', trainees: 'المتكوّن من نادٍ.', missions: 'الثغر يتبع ناديًا.', centers: 'المركز يتبع ناديًا.', center_staff: 'العضو في مركز.', campers: 'المتربّي في مركز.' }[name] || '') : modal({ title: 'إضافة ' + one, body: formHtml(), onOpen: (b) => formOpen(b),
       actions: [{ label: 'حفظ', run: (b) => save(b) }, ...(['students', 'trainees', 'campers', 'center_staff'].includes(name) ? [{ label: 'حفظ وإضافة المزيد', cls: 'btn-2', run: (b) => save(b, true) }] : [])] });
     const save = async (b, next) => { const v = vals(b); if (await sameAsk(() => api.post('/' + name, v), () => api.post('/' + name, { ...v, same_ok: 1 }))) return true;
       await reload(); toast(next ? 'أُضيف: ' + (v.full_name || v.name) : 'أُضيف'); if (next) { M.again(b); return true; } };
@@ -582,6 +582,7 @@ img{width:34mm;height:34mm}
   }
 
   // تأكيدٌ لا يفوت: من ضُمّ، وإلى أين، وفي أيّ منظومة، وبابٌ يُرى منه
+  M.joined = joined;
   function joined(r, gid) {
     const o = M.orgNow();
     modal({ title: 'تمّ الحفظ', body: `<div class="saved"><span class="saved-i">${icon('check')}</span>
@@ -1068,14 +1069,16 @@ img{width:34mm;height:34mm}
   /* ===================== مركز النور ===================== */
   M.route('nour', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'nour', title: 'مركز النور التربوي',
-      sub: 'محضنٌ تربويّ موسميّ يمتدّ أسابيع بطلبة وإدارة ثابتين، ولكلّ نادٍ مركزه؛ أمّا النشاط الميداني لأيّام (خرجة، مبيت، مخيّم) فمكانه أوتاد',
-      tabs: [{ k: 'centers', t: 'المراكز' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'campers', t: 'الطلبة' }] });
+      sub: 'نشاط محفّز في العطل، نتعرّف فيه على الجادّين وننقلهم إلى الأفواج',
+      tabs: [{ k: 'prog', t: 'البرنامج' }, { k: 'campers', t: 'المتربّون' }, { k: 'cross', t: 'التعرّف والعبور' }, { k: 'path', t: 'الموادّ' }, { k: 'center_staff', t: 'الإدارة' }, { k: 'centers', t: 'المراكز' }] });
+    if (M.nour[tab.k]) return M.nour[tab.k](pane);
     if (tab.k === 'centers') return entityPane(pane, 'centers',
-      { emptyHint: 'مركزٌ في كلّ نادٍ، ولو كان فيه فوج واحد.' });
+      { emptyHint: 'المركز في العطل: يومان إلى أربعة في القصيرة، وشهر إلى أربعين يومًا في الصيف، كلّ يوم أو أيّامًا من الأسبوع.' });
     const cens = await api.get('/centers'), pOpt = (k) => phoneOpt(k, cens.map(c => ({ id: c.club_id })), (r) => cens.find(c => c.id === r.center_id)?.club_id);
-    if (tab.k === 'center_staff') return entityPane(pane, 'center_staff',
-      { ...pOpt('center_staff'), emptyHint: 'الإدارة الكاملة فرصةُ تعوّدٍ على العطاء: مدير ونائبه ومسؤولو الخدمات والنشاطات والمواد.' });
-    return entityPane(pane, 'campers', { ...pOpt('campers'), emptyHint: 'الفئة من ثلاث عشرة إلى تسع عشرة سنة.' });
+    if (tab.k === 'center_staff') { const top = document.createElement('div'), box = document.createElement('div'); pane.innerHTML = ''; pane.append(top, box); await M.nour.staffTop(top); return entityPane(box, 'center_staff',
+      { ...pOpt('center_staff'), emptyHint: 'الإدارة الكاملة فرصةُ تعوّدٍ على العطاء: مدير ونائبه ومسؤولو الخدمات والنشاطات والمواد.' }); }
+    return entityPane(pane, 'campers', { ...pOpt('campers'), extra: M.readOnly() ? '' : `<button class="btn-2 btn-s" data-pick>${icon('users')} من الأفواج والحلقات</button>`, wire: (b) => { const t = $('[data-pick]', b); if (t) t.onclick = () => M.nour.pickForm(); },
+      emptyHint: 'اختر من الأفواج والحلقات دفعة واحدة، أو أضف من هو خارج نشاطنا.' });
   });
 
   /* ===================== أوتاد ===================== */
