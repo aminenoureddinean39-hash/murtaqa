@@ -692,7 +692,9 @@ img{width:34mm;height:34mm}
           <div class="zr-hits" aria-live="polite"></div></div>`;
     // اللمسة الواحدة: مقدار اليوم من حيث وقف الطالب إلى نهاية مألوفة. ونهاية السورة البعيدة لا تُعرض، فقد تُلمس خطأً
     const quick = (r) => ro || joint || !r.suggest ? [] : M.zadEnds(rw, r.suggest[0], r.suggest[1], r.last_n).filter(x => x.t !== 'آخر السورة' || x.a - r.suggest[1] < 30);
-    const quickRow = (r) => { const l = quick(r); return !l.length ? '' : `<div class="zq" role="group" aria-label="تسجيل سريع: ${esc(r.full_name)}"><span>${esc(QN().names[r.suggest[0] - 1])} من ${r.suggest[1]}</span>${l.map(x => `<button type="button" data-q1="${[...r.suggest, r.suggest[0], x.a].join()}">إلى ${x.a} <small>${x.t === 'قدر المرّة الماضية' ? 'كالماضية' : x.t}</small></button>`).join('')}<button type="button" data-q1="redo">يُعيد</button></div>`; };
+    const revBtns = (l) => (l || []).map(x => `<button type="button" data-q2="${x.v.join()}">${esc(M.rangeText(x.v, rw))} <small>${x.t}</small></button>`).join('');
+    const quickRow = (r) => { const l = quick(r), rv = ro ? '' : revBtns(r.revs); return (!l.length ? '' : `<div class="zq" role="group" aria-label="الحفظ: ${esc(r.full_name)}"><span>الحفظ: ${esc(QN().names[r.suggest[0] - 1])} من ${r.suggest[1]}</span>${l.map(x => `<button type="button" data-q1="${[...r.suggest, r.suggest[0], x.a].join()}">إلى ${x.a} <small>${x.t === 'قدر المرّة الماضية' ? 'كالماضية' : x.t}</small></button>`).join('')}<button type="button" data-q1="redo">يُعيد</button></div>`)
+      + (rv ? `<div class="zq" role="group" aria-label="المراجعة: ${esc(r.full_name)}"><span>المراجعة</span>${rv}</div>` : ''); };
     const next1 = ro || joint ? null : ((r) => r && !quick(r).length ? r : null)(d.rows.find(r => !r.state));   // على الهاتف تُفتح بطاقة أوّل من لم يُسجَّل، إلّا إن كفته لمسة
     const rangeBox = (key, r, sug, label, gkey, grade) => {
       const v = r || (sug ? [sug[0], sug[1], sug[0], ''] : null);
@@ -715,8 +717,9 @@ img{width:34mm;height:34mm}
       <div class="card flat"><div class="toolbar" style="margin:0"><span class="tag mut" id="cnt">—</span>${ro ? '' : '<span class="tag ok" id="z-state">حُفظت</span>'}
         ${ro || joint ? '' : `<button class="btn-2 btn-s" id="allp">${icon('check')} الجميع حاضرون</button>`}
         ${ro || !d.rows.length ? '' : `<div class="zmode" role="group" aria-label="طريقة الحفظ">${[[1, 'لوح واحد للجميع'], [0, 'لكلّ طالب لوحه']].map(([v, t]) => `<button type="button" data-joint="${v}" aria-pressed="${!!v === joint}" class="${!!v === joint ? 'on' : ''}">${t}</button>`).join('')}</div>`}
-        <span class="muted" style="font-size:var(--t1)">${joint ? 'حدّد لوح اليوم مرّة، ثمّ «الجميع حفظوا»، وغيّر من خالفهم وحده. ومن لم تؤشّر له يبقى بلا تسجيل.' : `من سمّع فالمس نهاية ما حفظه، فيُسجَّل حاضرًا مع مقداره. وللتقدير أو المراجعة أو مقدار آخر افتح بطاقته. و«يُعيد» لا يُحسب في خريطته، ومن لم تؤشّر حضوره يبقى بلا تسجيل.`}</span></div></div>
+        <span class="muted" style="font-size:var(--t1)">${joint ? 'حدّد لوح اليوم مرّة، ثمّ «الجميع حفظوا»، وغيّر من خالفهم وحده. ومن لم تؤشّر له يبقى بلا تسجيل.' : `لمسة للحفظ ولمسة للمراجعة، والحضور يُسجَّل معهما. وللتقدير أو مقدار آخر افتح بطاقته. و«يُعيد» لا يُحسب في خريطته، ومن لم تؤشّر حضوره يبقى بلا تسجيل.`}</span></div></div>
       ${joint ? `<div class="card zb"><h3>لوح اليوم</h3>${rangeBox('board', d.board.v, d.board.v ? null : d.board.suggest, 'المقدار الجديد')}
+        ${d.board.revs?.length ? `<div class="zq" role="group" aria-label="مراجعة الجميع"><span>مراجعة الجميع</span>${revBtns(d.board.revs)}</div>` : ''}
         <details class="opt"${d.board.rev ? ' open' : ''}><summary>مراجعة مشتركة <small>اختياريّة</small></summary>${rangeBox('brev', d.board.rev, null, 'مراجعة الجميع')}</details>
         <button type="button" id="allok">${icon('check')} الجميع حفظوا</button></div>` : ''}
       ${joint ? `<div class="zss zj1">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}">
@@ -839,13 +842,14 @@ img{width:34mm;height:34mm}
     const stOf = (c) => $('input[type=radio]:checked', c)?.value || '';
     const setG = (c, k, v) => { grades[c.dataset.st][k] = v; $$(`.zg[data-g="${k}"]`, c).forEach(x => x.classList.toggle('on', x.dataset.v === v)); };
     /* اللمسة الواحدة لكلّ طالب: تكتب في الخانات نفسها، ولمسة ثانية تتراجع */
-    const paintQ = (c) => { const q = $('.zq', c); if (!q) return; const v = getR(boxOf(c, 'hifz')), re = grades[c.dataset.st].grade === 'يُعاد' && !!v;
-      $$('[data-q1]', q).forEach(b => { const on = b.dataset.q1 === 'redo' ? re : b.dataset.q1 === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
-    $$('.zq [data-q1]', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc'), box = boxOf(c, 'hifz'), redo = b.dataset.q1 === 'redo', on = b.classList.contains('on'), sug = (box.dataset.sug || '').split(',');
-      if (on && redo) setG(c, 'grade', '');
-      else if (on) { putR(box, sug[1] ? [sug[0], sug[1], sug[0], ''].join() : ''); setG(c, 'grade', ''); if (c.dataset.q) setSt(c, ''); delete c.dataset.q; }
-      else { if (!['حاضر', 'متأخر'].includes(stOf(c))) { setSt(c, 'حاضر'); c.dataset.q = 1; }
-        if (!redo || !getR(box)) putR(box, redo ? $('[data-q1]', c).dataset.q1 : b.dataset.q1);
+    const paintQ = (c) => { const v = getR(boxOf(c, 'hifz')), w = getR(boxOf(c, 'rev')), re = grades[c.dataset.st].grade === 'يُعاد' && !!v;
+      $$('.zq button', c).forEach(b => { const on = b.dataset.q2 ? b.dataset.q2 === w : b.dataset.q1 === 'redo' ? re : b.dataset.q1 === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
+    $$('.zsc .zq button', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc'), box = boxOf(c, 'hifz'), rbox = boxOf(c, 'rev'), redo = b.dataset.q1 === 'redo', on = b.classList.contains('on'), sug = (box.dataset.sug || '').split(',');
+      const here = () => { if (!['حاضر', 'متأخر'].includes(stOf(c))) { setSt(c, 'حاضر'); c.dataset.q = 1; } }, gone = (other) => { if (c.dataset.q && !getR(other)) { setSt(c, ''); delete c.dataset.q; } };
+      if (b.dataset.q2) { if (on) { putR(rbox, ''); setG(c, 'rgrade', ''); gone(box); } else { here(); putR(rbox, b.dataset.q2); } }
+      else if (on && redo) setG(c, 'grade', '');
+      else if (on) { putR(box, sug[1] ? [sug[0], sug[1], sug[0], ''].join() : ''); setG(c, 'grade', ''); gone(rbox); }
+      else { here(); if (!redo || !getR(box)) putR(box, redo ? $('[data-q1]', c).dataset.q1 : b.dataset.q1);
         if (redo) setG(c, 'grade', 'يُعاد'); }
       keep.touch(); recount(); nameNext(); if (M.isPhone()) fold.set(c, false); });
     if (!joint) { const all = () => cards.forEach(paintQ); ['input', 'change', 'click'].forEach(ev => view.addEventListener(ev, all)); all(); }
@@ -874,11 +878,13 @@ img{width:34mm;height:34mm}
       const follow = () => { const b = getR(bBox), v = getR(vBox); if (!M.restoring) $$('.zsc').forEach(c => { const p = ['ok', 'redo', 'came'].includes(actOf(c));
           if (b && bWas && b !== bWas && getR(boxOf(c, 'hifz')) === bWas) putR(boxOf(c, 'hifz'), b);
           if (p && v !== vWas && (v || !four(vBox).some(x => x.value)) && getR(boxOf(c, 'rev')) === vWas) putR(boxOf(c, 'rev'), v); });
+        $$('.zb [data-q2]', view).forEach(x => { x.classList.toggle('on', x.dataset.q2 === v); x.setAttribute('aria-pressed', x.dataset.q2 === v); });
         if (b) bWas = b; if (v || !four(vBox).some(x => x.value)) vWas = v; paintActs(); };
       ['input', 'change'].forEach(ev => $('.zb', view).addEventListener(ev, () => { keep.touch(); follow(); }));
       $('.zb', view).addEventListener('click', (e) => { if (e.target.closest('[data-clear]')) { keep.touch(); follow(); } });
       $('.zj1', view).addEventListener('input', paintActs); $('.zj1', view).addEventListener('change', paintActs); $('.zj1', view).addEventListener('click', (e) => { if (e.target.closest('.zg,[data-clear]')) paintActs(); });
-      setTimeout(paintActs);
+      $$('.zb [data-q2]', view).forEach(x => x.onclick = () => { putR(vBox, x.classList.contains('on') ? '' : x.dataset.q2); keep.touch(); follow(); });
+      setTimeout(follow);
     }
     $$('[data-joint]', view).forEach(b => b.onclick = async () => { if (b.classList.contains('on')) return;
       if (keep.count() && !(await save())) return;
@@ -1068,7 +1074,7 @@ img{width:34mm;height:34mm}
   /* ===================== هذه سبيلي ===================== */
   M.route('sabili', async (view) => {
     const { tab, pane } = modulePage(view, { key: 'sabili', title: 'هذه سبيلي', sub: 'كلمة طيّبة نحملها إلى الناشئة حيث هم',
-      tabs: [{ k: 'week', t: 'الأسبوع' }, { k: 'sab_places', t: 'الأماكن' }, { k: 'topics', t: 'الموادّ' }, { k: 'team', t: 'الرواحل' }, { k: 'sum', t: 'الأثر' }, { k: 'missions', t: 'الثغور' }, ...(M.MEDIA_TRACK ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
+      tabs: [{ k: 'week', t: 'الزيارات' }, { k: 'sab_places', t: 'الأماكن' }, { k: 'topics', t: 'الموادّ' }, { k: 'team', t: 'الرواحل' }, { k: 'sum', t: 'الأثر' }, { k: 'missions', t: 'الثغور' }, ...(M.MEDIA_TRACK ? [{ k: 'media', t: 'المادّة الإعلامية' }] : [])] });
     if (tab.k === 'week') { const top = document.createElement('div'); $('.phead', view).after(top); top.outerHTML = await M.sabil.hero(); }
     if (M.sabil[tab.k]) return M.sabil[tab.k](pane);
     if (tab.k === 'sab_places') return entityPane(pane, 'sab_places', { sort: (a, b) => (a.deal === 'توقّفت الزيارة') - (b.deal === 'توقّفت الزيارة') || a.name.localeCompare(b.name, 'ar'),

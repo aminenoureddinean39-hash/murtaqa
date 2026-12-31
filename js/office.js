@@ -1362,7 +1362,7 @@
           list: [...vs.list, ...inits.map(x => `مبادرة: ${x.title} (${x.status})`), ...done.map(x => `ثغر أُنجز: ${x.title}`), ...xs.filter(x => x.status !== 'أُنجز' && inMonth(x.due, mo)).map(x => `ثغر: ${x.title} (${x.status || 'بلا حالة'})`)] }; } },
     duty: { t: 'تقرير المداومة', f: [['summary', 'حصيلة المداومة', ''], ['needs', 'الاحتياجات والأعطال', '']],
       auto: async (cid, mo) => { const xs = (await M.rowsOf('duty_log')).filter(x => x.club_id === cid && inMonth(x.date, mo));
-        return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, `مداومات سُجّل فيها عطل: ${xs.filter(x => x.faults).length}، أُبلغ بها المسؤول: ${xs.filter(x => x.faults && x.reported).length}`, ...(xs.some(x => x.unclosed) ? [`مداومات لم يُغلقها أصحابها: ${xs.filter(x => x.unclosed).length}`] : [])], list: [] }; } }
+        return { lines: [`المداومات: ${xs.length}`, `الزوّار: ${xs.reduce((n, x) => n + (x.visitors || []).length, 0)}`, ...((g) => g.length ? [`كشوف الحضور المستلمة: ${g.filter(x => x.att).length}، والتقارير: ${g.filter(x => x.rep).length}`] : [])(xs.flatMap(x => Object.values(x.got || {}))), `مداومات سُجّل فيها عطل: ${xs.filter(x => x.faults).length}، أُبلغ بها المسؤول: ${xs.filter(x => x.faults && x.reported).length}`, ...(xs.some(x => x.unclosed) ? [`مداومات لم يُغلقها أصحابها: ${xs.filter(x => x.unclosed).length}`] : [])], list: [] }; } }
   };
   if (!M.MEDIA_TRACK) delete FORMS.media;
   const ORDER = ['club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(k => M.MEDIA_TRACK || k !== 'media');
@@ -1680,6 +1680,26 @@
   /* مداومة لم يغلقها صاحبها ومضى يومها. وما امتدّ بعد منتصف الليل فليس منها حتى الخامسة صباحًا */
   O.dutyStale = (l) => l.status === 'مفتوح' && l.date < today() && !(l.date === M.daysAgo(1) && O.nowHM() < '05:00');
 
+  /* المداومة الإداريّة: من كلّفه رئيس النادي أو مسؤول الإدارة يستلم في المقرّ كشوف الحضور والتقارير.
+     يُكتب العدد وحده بلا أسماء، ولا يفتح التكليف صفحات الأفواج والمتربّين. ومن لم يُكلَّف لا يرى شيئًا من هذا */
+  const deskUnits = async (cid, date) => {
+    const [gs, cs, ns] = await Promise.all(['groups', 'circles', 'centers'].map(c => M.rowsOf(c).catch(() => []))), wd = new Date(date + 'T12:00:00').getDay(), on = (d) => M.daysIn(d).includes(wd), my = (x) => x.club_id === cid;
+    return [...gs.filter(g => my(g) && !M.groupOff(g)).map(g => ({ k: 'g_' + g.id, t: g.name, s: 'فوج تربويّ', h: g.meeting_time || '', now: on(g.meeting_day) })),
+      ...cs.filter(c => my(c) && c.status !== 'متوقّفة').map(c => ({ k: 'c_' + c.id, t: c.name, s: 'حلقة قرآنيّة', h: M.circleTime(c, date), now: on(c.day) })),
+      ...ns.filter(c => my(c) && c.start <= date && (!c.end || c.end >= date)).map(c => ({ k: 'n_' + c.id, t: 'مركز النور: ' + (c.season || ''), s: 'مركز', h: '', now: !['rest', null, undefined].includes(M.nour.kindOf(c, date)) }))]
+      .sort((a, b) => String(a.h || '99').localeCompare(String(b.h || '99')) || a.t.localeCompare(b.t, 'ar'));
+  };
+  const gotTxt = (g) => [g.att ? 'الحضور' + (g.n != null ? ` ${g.n}${g.of ? ' من ' + g.of : ''}` : '') : '', g.rep ? 'التقرير' : ''].filter(Boolean).join('، ');
+  const deskRow = (u, g = {}, dis = '') => `<li data-u="${esc(u.k)}" data-t="${esc(u.t)}"><div><b>${esc(u.t)}</b><small>${esc([u.s, u.h].filter(Boolean).join(' · '))}</small></div>
+    <div class="chips"><label class="chip"><input type="checkbox" data-att ${g.att ? 'checked' : ''} ${dis}>كشف الحضور</label><label class="chip"><input type="checkbox" data-rep ${g.rep ? 'checked' : ''} ${dis}>التقرير</label></div>
+    <div class="dk-n" ${g.att ? '' : 'hidden'}><label>حضر <input type="number" inputmode="numeric" min="0" max="999" data-n value="${g.n ?? ''}" ${dis}></label><label>من <input type="number" inputmode="numeric" min="0" max="999" data-of value="${g.of ?? ''}" ${dis}></label></div></li>`;
+  const deskHtml = (l, units, can) => {
+    const g = l.got || {}, has = (u) => u.now || g[u.k], rest = units.filter(u => !has(u)), gone = Object.entries(g).filter(([k]) => !units.some(u => u.k === k)).map(([k, x]) => ({ k, t: x.t, s: '', h: '' })), dis = can ? '' : 'disabled';
+    return `<h3 class="a-h3">الحضور والتقارير المستلمة</h3><p class="muted" style="margin:0">أشّر على ما وصلك، واكتب العدد دون أسماء.</p>
+      <ul class="nr-list dk" id="desk">${[...units.filter(has), ...gone].map(u => deskRow(u, g[u.k], dis)).join('')}</ul>
+      ${units.some(has) ? '' : '<p class="muted" style="margin:.4rem 0">لا لقاء مبرمج اليوم.</p>'}
+      ${can && rest.length ? `<div class="field"><label for="dk-add">وصلني من غيرهم</label><select id="dk-add"><option value="">اختر</option>${rest.map(u => `<option value="${esc(u.k)}">${esc(u.t)} (${esc(u.s)})</option>`).join('')}</select></div>` : ''}`; };
+
   M.route('duty', async (view) => {
     const cid = O.curClub();
     if (!cid || !O.canDutyRead(cid)) { view.innerHTML = O.head('المداومة', '') + `<div class="card">${cid ? O.empty('المداومة خارج نطاقك', '') : O.empty('لا نادي بعد', 'المداومة لمقرّ كلّ نادٍ.', 'club')}</div>`; return; }
@@ -1692,13 +1712,14 @@
     const open = now || stale.find(mayEdit), closed = logs.filter(l => l.status === 'مُغلق');
     const span = (l) => `${nz(l.open)} ← ${l.unclosed ? '؟' : nz(l.close)}${!l.unclosed && l.close_date && l.close_date !== l.date ? ` (${O.dt(l.close_date)})` : ''}`;
     let keep = null;
+    const desk = cfg.desk || [], units = open && (desk.includes(open.by_id) || open.got) ? await deskUnits(cid, open.date) : null, helpers = [...off.duty, ...off.secretary].filter((p, i, l) => p.id && l.findIndex(x => x.id === p.id) === i);
     const last = logs.find(l => l.status === 'مُغلق');
     const slots = cfg.duty || [];
     view.innerHTML = O.head('المداومة', 'فتح المقرّ واستقباله، والسجلّ، وتسليم المستجدّات إلى المداوم الموالي',
-      `${can && !now ? `<button data-dopen>${icon('key')} فتح المقرّ</button>` : ''}${sched ? '<button class="btn-2" data-dsched>جدول المداومة</button>' : ''}`) + O.clubPicker() + `
+      `${can && !now ? `<button data-dopen>${icon('key')} فتح المقرّ</button>` : ''}${sched ? '<button class="btn-2" data-dsched>جدول المداومة</button>' : ''}${sched && helpers.length ? '<button class="btn-2" data-desk>من يستلم الحضور؟</button>' : ''}`) + O.clubPicker() + `
       ${stale.filter(l => l !== open).map(l => `<div class="msg info">بقيت مداومة ${esc(l.by)} (${esc(O.dLong(l.date))}) مفتوحة ولم يغلقها.${can && !now ? ' وتُغلق حين تضغط «فتح المقرّ».' : ''}</div>`).join('')}
       ${last?.handover && !open ? `<div class="msg info"><b>من المداوم السابق (${esc(last.by)}، ${esc(O.dt(last.date))}):</b> ${esc(last.handover)}</div>` : ''}
-      ${open ? dutyCard(open, mayEdit(open), last) : ''}
+      ${open ? dutyCard(open, mayEdit(open), last, units) : ''}
       ${O.card('جدول المداومة', slots.length ? `<ul class="d-days">${[...slots].sort((x, y) => DAYS.indexOf(M.fixDay(x.day)) - DAYS.indexOf(M.fixDay(y.day)) || String(x.from || '').localeCompare(String(y.from || ''))).map(s => `<li><b>${esc(s.day)}</b><span>${esc(nz(s.from))} – ${esc(nz(s.to))}</span><span>${esc(nz(s.who, 'لم يُعيَّن مداوم'))}</span></li>`).join('')}</ul>`
         : `<p class="muted">لم يُضبط جدول المداومة. ${off.duty.length ? 'المداومون: ' + esc(off.duty.map(x => x.name).join('، ')) : 'لا مداوم مسنَد بعد؛ تُسنَد صفة «المداوم» من «الصلاحيات».'}</p>`, { ic: 'calendar' })}
       ${O.card('سجلّ المداومة', closed.length ? `<div class="tw"><table class="stack st1 d-log"><thead><tr><th>اليوم</th><th>المداوم</th><th>الوقت</th><th>الزوّار</th><th>أعطال واحتياجات</th><th>التسليم</th><th></th></tr></thead><tbody>
@@ -1706,12 +1727,16 @@
             <td>${(l.visitors || []).length || '—'}</td><td>${esc(nz([l.faults, l.needs].filter(Boolean).join(' · '), '—'))}</td><td class="muted">${esc(nz(l.handover, '—'))}</td><td>${maySee(l) ? `<button class="btn-link" data-dsee="${esc(l.id)}">تفاصيل</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">لا مداومات مسجّلة بعد.</p>', { ic: 'clip' })}`;
     O.bindClubPicker(view);
+    const kb = $('[data-desk]', view);
+    if (kb) kb.onclick = () => modal({ title: 'من يستلم الحضور والتقارير؟', body: `<p style="margin-top:0">من كلّفته يظهر له في مداومته ما ينتظر استلامه يومها من الأفواج والحلقات ومركز النور. يكتب العدد وحده، ولا يفتح له ذلك بيانات المتربّين.</p><div class="chips">${helpers.map((p, i) => `<label class="chip"><input type="checkbox" name="dk_${i}" ${desk.includes(p.id) ? 'checked' : ''}>${esc(p.name)}</label>`).join('')}</div>`,
+      actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), ids = helpers.filter((p, i) => v['dk_' + i]).map(p => p.id), cur = { ...(await M.oneOf('office_cfg', cid) || {}) }; delete cur.id; await M.docOf('office_cfg', cid).set(M.clean({ ...cur, desk: ids })); toast(ids.length ? 'حُفظ التكليف' : 'لا أحد مكلّف بالاستلام الآن'); M.render(); } }] });
     const ob = $('[data-dopen]', view);
     $$('[data-dsee]', view).forEach(b => b.onclick = () => {
       const l = logs.find(x => x.id === b.dataset.dsee), p = (t, v) => `<h3 class="a-h3">${t}</h3><p style="margin-top:0;white-space:pre-wrap">${esc(nz(v, '—'))}</p>`;
       modal({ title: `مداومة ${l.by} · ${O.dLong(l.date)}`, body: `<p style="margin-top:0">${esc(span(l))} · ${l.unclosed ? `لم يُغلقها صاحبها، فلا وقت إغلاق ولا تأكيد للسلامة${l.closed_by ? '. أُغلقت حين فتح المقرّ ' + esc(l.closed_by) : ''}` : l.closed_safe ? 'أُكّدت سلامة المقرّ عند الإغلاق' : 'لم يُسجَّل تأكيد السلامة'}</p>
         <h3 class="a-h3">تفقّد المقرّ</h3><ul style="margin-top:0">${CHECKS.map(([k, t]) => `<li>${esc(t)}: ${l.checks?.[k] ? 'حسن' : '<b>لم يُؤشَّر</b>'}</li>`).join('')}</ul>
         <h3 class="a-h3">الأعضاء والزوّار</h3>${(l.visitors || []).length ? `<ul style="margin-top:0">${l.visitors.map(v => `<li>${esc([v.n, v.p, v.t].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : '<p style="margin-top:0">—</p>'}
+        ${l.got ? `<h3 class="a-h3">الحضور والتقارير المستلمة</h3><ul style="margin-top:0">${Object.values(l.got).map(g => `<li>${esc(g.t)}: ${esc(gotTxt(g))}</li>`).join('') || '<li>لا شيء</li>'}</ul>${l.miss?.length ? `<p class="muted" style="margin-top:0">لم يصل شيء من: ${esc(l.miss.join('، '))}</p>` : ''}` : ''}
         ${p('الاتّصالات والمراسلات', l.calls)}${p('الملاحظات والاحتياجات', l.needs)}${p('الأعطال والحالات الطارئة' + (l.reported ? ` <span class="tag gold">أُبلغ ${esc(l.reported)}</span>` : l.faults ? ' <span class="tag warn">لم يُبلَّغ بها أحد</span>' : ''), l.faults)}${p('التسليم إلى المداوم الموالي', l.handover)}` });
     });
     if (ob) ob.onclick = async () => {
@@ -1758,14 +1783,15 @@
       function read(b) { xs = state(b); return xs.flatMap(s => (s.days.length ? s.days : [null]).map(d => M.clean({ day: d == null ? null : M.WEEK[d], from: O.T(s.from), to: O.T(s.to), who: O.S(d == null ? s.who.x : s.who[d], 120) })))
         .sort((p, q) => DAYS.indexOf(p.day) - DAYS.indexOf(q.day) || String(p.from).localeCompare(String(q.from))); }
     };
-    if (open) keep = bindDuty(view, open, cid, off);
+    if (open) keep = bindDuty(view, open, cid, off, units);
   });
 
-  function dutyCard(l, can, last) {
+  function dutyCard(l, can, last, units) {
     const dis = can ? '' : 'disabled';
     return `<div class="card d-open" id="dcard"><header><h2>${icon('key')}${O.dutyStale(l) ? 'مداومة لم تُغلق' : 'المداومة الجارية'} · ${esc(l.by)}</h2><div class="sp"><span class="tag ${O.dutyStale(l) ? 'bad' : 'ok'}">مفتوح منذ ${l.date !== today() ? esc(O.dLong(l.date)) + ' ' : ''}${esc(O.dt(l.open))}</span>${can ? '<span class="tag ok" id="m-state">حُفظ</span>' : ''}</div></header>
       ${last?.handover ? `<div class="msg info" style="margin-top:0"><b>مستجدّات من المداوم السابق (${esc(last.by)}):</b> ${esc(last.handover)}</div>` : ''}
       <div class="chips" style="margin-bottom:.6rem">${CHECKS.map(([k, t]) => `<label class="chip ${l.checks?.[k] ? 'on' : ''}"><input type="checkbox" name="ck_${k}" ${l.checks?.[k] ? 'checked' : ''} ${dis} style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}</div>
+      ${units ? deskHtml(l, units, can) : ''}
       <h3 class="a-h3">الأعضاء والزوّار</h3>
       <div class="tw"><table class="stack st1"><thead><tr><th>الاسم</th><th>الغرض</th><th>الوقت</th></tr></thead><tbody>
         ${(l.visitors || []).map(v => `<tr><td>${esc(v.n)}</td><td>${esc(nz(v.p))}</td><td>${esc(nz(v.t))}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">لا أحد بعد.</td></tr>'}</tbody></table></div>
@@ -1780,9 +1806,27 @@
       ${can ? `<label class="chip"><input type="checkbox" name="safe" style="width:auto;margin-inline-end:.3rem">تأكّدتُ من سلامة المقرّ (الأبواب، الكهرباء، الماء)</label>
         <div class="m-actions"><button class="btn-2" data-dsave>حفظ</button><button data-dclose>${icon('lock')} إغلاق المقرّ</button></div>` : ''}</div>`;
   }
-  function bindDuty(view, l, cid, off) {
+  function bindDuty(view, l, cid, off, units) {
     const c = $('#dcard', view); if (!c || !$('[data-dsave]', c)) return;
-    const read = () => { const v = vals(c); return { checks: Object.fromEntries(CHECKS.map(([k]) => [k, v['ck_' + k] ? 1 : 0])), calls: O.S(v.calls, 2000), needs: O.S(v.needs, 2000), faults: O.S(v.faults, 2000), handover: O.S(v.handover, 2000), safe: !!v.safe }; };
+    const box = $('#desk', c), num = (x) => x.value === '' ? undefined : Math.min(999, Math.max(0, Math.round(+x.value) || 0));
+    const readDesk = () => {
+      if (!box) return {};
+      const got = {}, miss = [];
+      $$('[data-u]', box).forEach(li => {
+        const att = $('[data-att]', li).checked, rep = $('[data-rep]', li).checked, t = li.dataset.t;
+        if (!att && !rep) { miss.push(t); return; }
+        const n = att ? num($('[data-n]', li)) : undefined, of = att ? num($('[data-of]', li)) : undefined;
+        if (n != null && of != null && n > of) throw new Error(`${t}: الحاضرون (${n}) أكثر من العدد كلّه (${of}).`);
+        got[li.dataset.u] = M.clean({ t, att: att ? 1 : undefined, rep: rep ? 1 : undefined, n, of });
+      });
+      return { got, miss };
+    };
+    if (box) c.addEventListener('change', (e) => {
+      const li = e.target.closest('[data-u]');
+      if (li && e.target.matches('[data-att]')) { $('.dk-n', li).hidden = !e.target.checked; if (e.target.checked) $('[data-n]', li).focus(); }
+      if (e.target.id === 'dk-add' && e.target.value) { box.insertAdjacentHTML('beforeend', deskRow(units.find(x => x.k === e.target.value))); e.target.selectedOptions[0].hidden = true; e.target.selectedOptions[0].disabled = true; e.target.value = ''; }
+    });
+    const read = () => { const v = vals(c); return { ...readDesk(), checks: Object.fromEntries(CHECKS.map(([k]) => [k, v['ck_' + k] ? 1 : 0])), calls: O.S(v.calls, 2000), needs: O.S(v.needs, 2000), faults: O.S(v.faults, 2000), handover: O.S(v.handover, 2000), safe: !!v.safe }; };
     const err = (t) => { toast(t, 'err'); return false; };
     // يُكتب فوق أحدث نسخة، ولا تُفتح مداومة أغلقها غيرك
     const put = async (patch = {}) => {
@@ -1830,7 +1874,7 @@
     };
     const shut = async () => { await put({ status: 'مُغلق', close: O.nowHM(), close_date: today(), closed_safe: 1 }); keep.clean(); toast('أُغلق المقرّ وسُجّلت المداومة'); M.render(); };
     $('[data-dclose]', c).onclick = async (e) => {
-      const r = read(); if (!r.safe) return err('أكّد سلامة المقرّ قبل الإغلاق');
+      let r; try { r = read(); } catch (x) { return err(x.message); } if (!r.safe) return err('أكّد سلامة المقرّ قبل الإغلاق');
       if (!$('#f_vn', c).value.trim() && $('#f_vp', c).value.trim()) return err('اكتب اسم الزائر');
       const btn = e.currentTarget; btn.disabled = true;
       try {
@@ -2222,7 +2266,7 @@
       month: M.MEDIA_TRACK ? ['يكتب الحصيلة الإعلامية ويرفعها'] : [], from: M.MEDIA_TRACK ? 'بطاقات الأنشطة وموادّ هذه سبيلي' : 'بطاقات الأنشطة', to: 'رئيس النادي' },
     { k: 'sabili_lead', sees: M.MEDIA_TRACK ? 'مشروع هذه سبيلي: الثغور والموادّ.' : 'مشروع هذه سبيلي: الزيارات والثغور.', week: ['يثبّت مواعيد الزيارات مع الأماكن قبلها بأسبوع، ويسجّل ما كان فيها', 'يتابع الثغور المسندة ومواعيدها، وما فات موعده يظهر في «مهامّي»'], month: ['يكتب تقرير هذه سبيلي ويرفعه'], from: 'أصحاب الثغور', to: 'رئيس النادي' },
     { k: 'training', sees: 'مدرسة الرواحل.', week: ['يسجّل لقاءات التكوين وحضور المتكوّنين وواجباتهم'], month: ['يكتب تقرير التكوين ويرفعه'], from: 'المكوّنين', to: 'رئيس النادي' },
-    { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار؛ وموعده يظهر في «مهامّي» يومه', 'يبلّغ عن الأعطال فتصير مهامّ'], month: ['يكتب تقرير المداومة ويرفعه'], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
+    { k: 'duty', sees: 'المداومة في ناديه.', week: ['يفتح المداومة ويغلقها، ويسجّل الزوّار؛ وموعده يظهر في «مهامّي» يومه', 'إن كُلّف: يستلم في المقرّ كشوف الحضور والتقارير من الأفواج والحلقات والمراكز', 'يبلّغ عن الأعطال فتصير مهامّ'], month: ['يكتب تقرير المداومة ويرفعه'], from: 'جدول المداومة من مسؤول الإدارة', to: 'مسؤول الإدارة ورئيس النادي' },
     { k: 'awtad_lead', sees: 'نشاطات الأندية الميدانية كلّها في أوتاد.', week: ['يعتمد ما فيه مبيت في مرحلته الثانية', 'ينظّم الأنشطة المركزية ويتابع جاهزية الأنشطة القريبة'],
       month: [], from: 'رؤساء الأندية ومسؤولي الأنشطة', to: 'الإدارة العامة' },
     { k: 'followup', sees: 'النوادي كلّها.', week: ['يتابع ما ينتظر اعتماده في «مهامّي»'],
@@ -2270,14 +2314,14 @@
     activities: 'رزنامة أنشطة النادي كلّها، بما فيها الميدانية (أوتاد). منها يعتمد الرئيس ما اقتُرح، ويرى ما يحتاج انتباهه.',
     activity: 'بطاقة النشاط: طريقة واحدة لكلّ المشاريع. تمرّ بمراحلها (مقترح، معتمد، منفّذ، مقيَّم)، وسطر «الخطوة التالية» يقول ما بقي ومن صاحبه.',
     awtad: 'النشاطات الميدانية والرحلات: المشاركون وأذونات الأولياء، والمؤطّرون، والبرنامج، والتعداد. والمبيت والمخيّم يُعتمدان على مرحلتين.',
-    sabili: 'أضف الأماكن التي تستضيفكم، ثمّ حدّد لكلّ مكان موعدًا. قبل الموعد بأسبوع يذكّرك التطبيق بالتواصل مع الإدارة، وبعده تسجّل كم حضر وكيف كانت الزيارة. ومادّة الأسبوع واحدة لكلّ النوادي، وتبقى أسبوعين.',
+    sabili: 'أضف الأماكن التي تستضيفكم، ثمّ حدّد لكلّ مكان موعدًا. قبل الموعد بأسبوع يذكّرك التطبيق بالتواصل مع الإدارة، وبعده تسجّل كم حضر وكيف كانت الزيارة. والزيارات بلا وقت مشروط: إن توقّفت لظرف فأوقفها من أسفل الصفحة، ثمّ استأنفها متى تيسّر.',
     sab_visit: 'قبل الزيارة: الموعد والمادّة والفريق. وبعدها: كم حضر، وكيف كان الاستقبال والمكان والجلسة، وما انطباعكم. ولا تُكتب أسماء الحاضرين.',
     nour: 'أضف المركز بتاريخيه، واضبط أيّامه في الأسبوع، ثمّ متربّيه من الأفواج والحلقات أو من خارجها، ثمّ موادّه. وسجّل كلّ يوم: الحضور والتسميع ومن برز. و«المتابعة» تريك حال كلّ متربٍّ، وتضمّ منها إلى فوج من رغب بإذن وليّه.',
     creports: 'تقارير المكتب الشهرية: كلّ مسؤول يرفع تقريره إلى رئيس النادي، فيجمعها الرئيس في التقرير العامّ إلى المتابع المركزي.',
     creport: 'التقرير الشهريّ: أرقامه تُحسب ممّا سُجّل في مُرتقى، ويكتب صاحبه الباقي، ثمّ يرفعه.',
     ceval: 'تقييم النادي كلّ ثلاثة أشهر في خمسة مجالات بسلّم واحد: ممتاز، جيّد، مقبول، يحتاج معالجة. يقدّر الرئيس ويعلّل، ويعتمد المتابع المركزي. و«انتظام الحصص» يُحسب من أوّل حصّة لكلّ فوج، بلا العطل ولا الحصص التي عُرف سبب عدم انعقادها.',
     tg: 'سجلّ الإعلام: المنشورات من الفكرة إلى النشر في القناة، مرتبطة بالأنشطة. ولا تُنشر صور الأشخاص قبل موافقة الأولياء.',
-    duty: 'المداومة: جدولها، وفتحها وإغلاقها، والزوّار، والأعطال التي تصير مهامّ.',
+    duty: 'المداومة: جدولها، وفتحها وإغلاقها، والزوّار، والأعطال التي تصير مهامّ. ومن كلّفه رئيس النادي أو مسؤول الإدارة يستلم فيها الحضور والتقارير، بالعدد دون أسماء.',
     guide: 'دليل النادي: مرجع الصفات والمهامّ والمعايير. تحرّره الإدارة ويُحفظ سجلّ تعديلاته.',
     alerts: 'ملاحظة يرسلها المسؤول إلى من دونه بزرّ «نبّه» في أعلى صفحة الفوج والحصّة والحلقة والنشاط. لا يراها غيرهما، وتبقى في «مهامّي» عند صاحبها حتّى يعالجها.',
     tasks: 'المهامّ المسندة: متابعة المتربّين، وقرارات الاجتماعات، وتوجيهات الخليّة، وخطط التحسين. تُغلق بنتيجتها.',

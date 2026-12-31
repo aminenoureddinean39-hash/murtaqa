@@ -217,6 +217,22 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('duty closed', dl.status === 'مُغلق' && dl.visitors.length === 1 && dl.handover && dl.close);
   await go('duty'); check('handover shown next time', (await pg.$eval('.msg.info', e => e.textContent).catch(() => '')).includes('المفتاح الاحتياطي'));
   await shot('office-duty');
+  // المداوم الإداريّ: يُكلَّف فيستلم الحضور والتقارير بالعدد، ومن لم يُكلَّف لا يرى شيئًا
+  check('duty: no desk unless entrusted', !(await pg.$('#desk')) && !(await pg.$('[data-desk]')));
+  await M(async () => { const g = Murtaqa.state.groups.find(x => x.name === 'فوج الأنصار') || (await Murtaqa.rowsOf('groups')).find(x => x.name === 'فوج الأنصار'), n = { ...g }; delete n.id; await Murtaqa.docOf('groups', g.id).set({ ...n, meeting_day: Murtaqa.WEEK[new Date(Murtaqa.today() + 'T12:00:00').getDay()], meeting_time: '15:00' });
+    await Murtaqa.docOf('circles', 'dkc').set({ name: 'حلقة الفجر', club_id: g.club_id, day: Murtaqa.WEEK[(new Date(Murtaqa.today() + 'T12:00:00').getDay() + 2) % 7], riwaya: 'ورش' }); });
+  await as('head'); await go('duty'); await pg.click('[data-desk]'); await pg.waitForSelector('.modal [name=dk_0]'); await pg.click('.modal .chip:has-text("المداوم نبيل")'); await shot('office-desk-who'); await pg.click('.modal .foot [data-i="0"]'); await pg.waitForTimeout(400);
+  await as('duty'); await go('duty'); await pg.click('[data-dopen]'); await pg.waitForSelector('#desk');
+  check('desk: today group listed, other-day circle not', await pg.$$eval('#desk [data-t]', l => l.map(x => x.dataset.t).join()) === 'فوج الأنصار' && !(await pg.isVisible('#desk [data-n]')));
+  await pg.click('#desk .chip:has([data-att])'); await pg.fill('#desk [data-n]', '9'); await pg.fill('#desk [data-of]', '7'); await pg.click('[data-dsave]'); await pg.waitForTimeout(250);
+  check('desk: present cannot exceed total', !(await M(async () => (await Murtaqa.rowsOf('duty_log')).some(l => l.got))));
+  await pg.fill('#desk [data-of]', '12'); await pg.selectOption('#dk-add', { index: 1 }); await pg.click('#desk li:nth-child(2) .chip:has([data-rep])'); await pg.click('[data-dsave]'); await pg.waitForTimeout(400);
+  const dg = await M(async () => (await Murtaqa.rowsOf('duty_log')).find(l => l.got));
+  check('desk: saved by numbers', JSON.stringify(Object.values(dg.got)) === JSON.stringify([{ t: 'فوج الأنصار', att: 1, n: 9, of: 12 }, { t: 'حلقة الفجر', rep: 1 }]), JSON.stringify(dg.got)); await shot('office-desk');
+  await pg.setViewportSize({ width: 360, height: 780 }); await pg.waitForTimeout(200); check('desk: phone fits', await M(() => document.documentElement.scrollWidth) <= 361); await shot('office-desk-m'); await pg.setViewportSize({ width: 1180, height: 820 });
+  check('desk: opens no member pages', !(await M(() => Murtaqa.allowedViews().includes('members'))));
+  await pg.check('[name=safe]'); await pg.click('[data-dclose]'); await pg.waitForTimeout(400); await as('head'); await go('duty'); await pg.click(`[data-dsee="${dg.id}"]`); await pg.waitForSelector('.modal'); check('desk: head reads it', (await pg.textContent('.modal')).includes('الحضور 9 من 12')); await M(() => { document.querySelector('#modal-root').innerHTML = ''; });
+  await M(async (id) => { delete window.__store['duty_log/' + id]; delete window.__store['circles/dkc']; localStorage.setItem('st', JSON.stringify(window.__store)); }, dg.id); await as('duty'); await go('duty');
 
   // ---------- 9) التقارير ----------
   await as('act'); await go('creports');

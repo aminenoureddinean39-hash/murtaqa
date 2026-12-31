@@ -476,7 +476,7 @@ const Murtaqa = (() => {
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', must: 1, def: 'club' },
       { k: 'contact', t: 'من يستقبلنا؟', type: 'text', col: 1, ph: 'المعلّم أو المدير' },
       { k: 'phone', t: 'هاتف الإدارة', type: 'tel', col: 1 },
-      { k: 'every', t: 'كم نزورهم؟', type: 'select', opts: ['كلّ شهر', 'كلّ شهرين', 'حسب الظرف'], col: 1, def: 'كلّ شهر' },
+      { k: 'every', t: 'كم نزورهم؟', type: 'select', opts: ['حسب الظرف', 'كلّ شهر', 'كلّ شهرين'], col: 1, def: 'حسب الظرف' },
       { k: 'deal', t: 'الاتّفاق', type: 'select', opts: ['اتّفقنا معهم', 'نتواصل معهم', 'توقّفت الزيارة'], col: 1, def: 'اتّفقنا معهم' },
       { k: 'area', t: 'العنوان', type: 'text', x: 1 },
       { k: 'level', t: 'أعمارهم', type: 'select', opts: ['ابتدائيّ', 'متوسّط', 'ثانويّ', 'جامعيّ', 'مختلطة'], x: 1 },
@@ -1498,12 +1498,30 @@ const Murtaqa = (() => {
     add('الربع', upto(R.quarters)); add('آخر السورة', n);
     return out;
   }
+  /* المراجعة المقترحة: ما بعد آخر مراجعة بقدرها من محفوظه، ثمّ الدرس الماضي. ومن أُعيدت له مراجعته تُعرض هي نفسها */
+  function zadRevs(rw, st, hist) {
+    const R = QR(rw), on = zadHeld(rw, st, hist), out = [], add = (t, v) => { if (v && !out.some(x => String(x.v) === String(v))) out.push({ t, v }); };
+    const at = (g) => { const i = R.surahs.findIndex(([b, n]) => g >= b && g < b + n); return [i + 1, g - R.surahs[i][0] + 1]; }, G = (s, a) => gAyah(rw, s, a);
+    const last = hist.filter(r => PRESENT(r.state) && Array.isArray(r.rev)).at(-1), less = hist.filter(accepted).at(-1)?.hifz;
+    if (last?.rgrade === 'يُعاد') add('أُعيدت', last.rev);
+    else if (last) { const [s1, a1, s2, a2] = last.rev;
+      if (s1 > s2) { const k = s1 - s2, a = s2 - 1, b = Math.max(1, a - k); if (a >= 1 && on.has(G(a, 1)) && on.has(G(b, 1))) add('التالية', [a, 1, b, R.surahs[b - 1][1]]); }   // من قصار السور صاعدًا
+      else { const lo = G(s1, a1), hi = G(s2, a2), known = on.has(hi); let g = hi + 1;
+        if (known) { while (g <= R.ayahs && !on.has(g)) g++; if (g > R.ayahs) for (g = 1; !on.has(g); g++); }
+        if (g <= R.ayahs) { let e = g; while (e < g + hi - lo && e < R.ayahs && (!known || on.has(e + 1))) e++; add('التالية', [...at(g), ...at(e)]); } } }
+    if (less) add('الدرس الماضي', less);
+    if (!last && on.size) { const g = Math.min(...on), end = R.quarters.find(q => q > g) || R.ayahs + 1; let e = g; while (e + 1 < end && on.has(e + 1)) e++; add('أوّل محفوظه', [...at(g), ...at(e)]); }
+    return out.slice(0, 2);
+  }
   const rangeN = (v) => Array.isArray(v) && v[0] === v[2] ? v[3] - v[1] + 1 : 0;
   // ألواح الحلقة التي سُجّل فيها الطالب ولم يحفظها (غاب، أو يُعيد)، والمتّصل منها لوح واحد
-  function zadMissed(rw, st, hist, boards) {
+  function zadHeld(rw, st, hist) {
     const on = new Set(); for (const r of hist.filter(accepted)) for (const [x, y] of zadSpans(rw, r.hifz)) for (let g = x; g <= y; g++) on.add(g);
     const R = QR(rw); for (const h of st.prior || []) for (let g = R.quarters[(h - 1) * 4]; g < (h < 60 ? R.quarters[h * 4] : R.ayahs + 1); g++) on.add(g);
-    const out = [];
+    return on;
+  }
+  function zadMissed(rw, st, hist, boards) {
+    const on = zadHeld(rw, st, hist), out = [];
     for (const b of boards) { if (!b.rows?.[st.id]?.state) continue;
       if (zadSpans(rw, b.board).every(([x, y]) => { for (let g = x; g <= y; g++) if (!on.has(g)) return false; return true; })) continue;
       const p = out.at(-1), v = b.board; if (p && String(p) === String(v)) continue;
@@ -2574,14 +2592,14 @@ const Murtaqa = (() => {
         const mine = before.filter(r => r.circle_id === circle.id).sort((a, b) => String(a.date).localeCompare(String(b.date)));
         const joint = sess.joint ?? [...mine].reverse().find(r => r.joint !== undefined)?.joint ?? false, boards = mine.filter(r => r.joint && Array.isArray(r.board));
         const common = (l) => { const n = {}; l.filter(Boolean).forEach(x => { n[x] = (n[x] || 0) + 1; }); const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return k ? k.split(',').map(Number) : null; };
-        const boardOf = () => ({ v: sess.board || null, rev: sess.brev || null, n: rangeN(boards.at(-1)?.board),
+        const boardOf = () => ({ v: sess.board || null, rev: sess.brev || null, n: rangeN(boards.at(-1)?.board), revs: zadRevs(rw, {}, boards.map(r => ({ state: 'حاضر', hifz: r.board, rev: r.brev }))),
           suggest: zadSuggest(rw, boards.map(r => ({ hifz: r.board }))) || common(people.map(st => zadSuggest(rw, zadRowsOf(st, circle, before, circles)))) });
         return { may: zadWrite(circle), joint, ...(joint ? { board: boardOf() } : {}), session: { id: sess.id, date: sess.date, notes: sess.notes || '', recorder: sess.recorder || '' },
           circle: { id: circle.id, name: circle.name, riwaya: rw, teacher: circle.teacher || null }, grades: ZAD_GRADES,
           rows: people.map(st => { const hist = zadRowsOf(st, circle, before, circles);
             const sm = zadSummary(st, circle, hist);
             return { student_id: st.id, full_name: st.full_name, moved: st.circle_id !== sess.circle_id || undefined, ...(sess.rows?.[st.id] || {}),
-              suggest: zadSuggest(rw, hist), last_n: rangeN(hist.filter(r => Array.isArray(r.hifz)).at(-1)?.hifz), ...(joint ? { missed: zadMissed(rw, st, hist, boards) } : {}), so_far: sm.text, last_hifz: sm.last_hifz }; }) };
+              suggest: zadSuggest(rw, hist), last_n: rangeN(hist.filter(r => Array.isArray(r.hifz)).at(-1)?.hifz), ...(joint ? { missed: zadMissed(rw, st, hist, boards) } : { revs: zadRevs(rw, st, hist) }), so_far: sm.text, last_hifz: sm.last_hifz }; }) };
       }
       if (method === 'PUT') {
         needWrite(); if (!zadWrite(circle)) throw new Error('هذه الحلقة خارج نطاقك');

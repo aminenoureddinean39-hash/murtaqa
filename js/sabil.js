@@ -1,7 +1,7 @@
 /* مُرتقى — هذه سبيلي
    عمل عامّ: يخرج شباب النادي إلى مدرسة قرآنيّة أو مسجد أو فوج كشفيّ اتُّفق معه، فيقدّمون مادّة ميسّرة، وأغلبها من سير الصحابة.
    - المكان أوّلًا (من هم، ومن يستقبلنا، وكم مرّة)، ثمّ الموعد (يُثبَّت قبله بأسبوع)، ثمّ الزيارة، ثمّ ما كان فيها.
-   - مادّة الأسبوع واحدة لكلّ النوادي، وتبقى أسبوعين.
+   - المادّة المشتركة اختياريّة، وتبقى حتّى تُغيَّر. والزيارات بلا وقت مشروط: قد تتوقّف لظرف ثمّ تعود، ولا يُعدّ ذلك تأخّرًا.
    - الحضور يُعدّ ولا يُسمّى: لا أسماء لمن استضافونا. */
 (() => {
   const M = Murtaqa;
@@ -82,8 +82,8 @@
   const FLOW = [['5 د', 'سلام وتعارف خفيف'], ['15 د', 'القصّة أو الفكرة'], ['15 د', 'حوار بالأسئلة الثلاثة'], ['5 د', 'العمل الذي يخرجون به، والدعاء']];
   const WHY = ['تعريف الناشئة بقدوات من سير الصحابة رضي الله عنهم', 'نشر الخلق الحسن والكلمة الطيّبة', 'إعانة المدارس القرآنيّة والمساجد والجمعيّات بمادّة نافعة ميسّرة', 'تدريب شبابنا على الإلقاء والخدمة وتحمّل المسؤوليّة'];
   const IDEA = 'عمل عامّ يخرج فيه رواحل النادي إلى المدارس القرآنيّة والمساجد والأفواج الكشفيّة والجمعيّات، فيقدّمون لناشئتها مادّة ميسّرة، وأغلبها من سير الصحابة ومكارم الأخلاق.';
-  const STEPS = ['نتّفق مع المكان: من يستقبلنا، وكم مرّة نزوره.', 'نحدّد الموعد، ونتواصل مع الإدارة قبله بأسبوع لتثبيته.', 'نحضّر مادّة الأسبوع، ونقسم الأدوار بين من يقدّم ومن يرافق.', 'نقدّم المادّة ونحاور الناشئة، ونعرّفهم بصفحة «هذه سبيلي».', 'نسجّل في يومه كم حضر، وكيف كان الاستقبال والمكان والجلسة.', 'نجتمع كلّ شهر، فننظر في الأثر ونحسّن ما بعده.'];
-  const TEAM = { content: ['إعداد المحتوى', 'يختار المادّة ويتحقّق من مصادرها'], speak: ['الإلقاء والتواصل', 'يدرّب من يقدّم، ويتواصل مع الأماكن'], media: ['الإعلام والأرشفة', 'يوثّق بإذن أهل المكان، وينشر في الصفحة'], follow: ['المتابعة والتقييم', 'يتأكّد أنّ كلّ زيارة سُجّلت، ويجمع أثرها كلّ شهر'] };
+  const STEPS = ['نتّفق مع المكان: من يستقبلنا، ومتى يناسبهم.', 'نحدّد الموعد، ونتواصل مع الإدارة قبله بأسبوع لتثبيته.', 'نحضّر المادّة، ونقسم الأدوار بين من يقدّم ومن يرافق.', 'نقدّم المادّة ونحاور الناشئة، ونعرّفهم بصفحة «هذه سبيلي».', 'نسجّل في يومه كم حضر، وكيف كان الاستقبال والمكان والجلسة.', 'ننظر في الأثر ونحسّن ما بعده. وإن توقّفت الزيارات لظرف استأنفناها حين يتيسّر.'];
+  const TEAM = { content: ['إعداد المحتوى', 'يختار المادّة ويتحقّق من مصادرها'], speak: ['الإلقاء والتواصل', 'يدرّب من يقدّم، ويتواصل مع الأماكن'], media: ['الإعلام والأرشفة', 'يوثّق بإذن أهل المكان، وينشر في الصفحة'], follow: ['المتابعة والتقييم', 'يتأكّد أنّ كلّ زيارة سُجّلت، ويجمع أثرها'] };
   const RATE = { recv: 'الاستقبال', order: 'ترتيب المكان', sit: 'نظام الجلسة', act: 'تفاعل الحاضرين' }, NAT = ['متفاعلون', 'هادئون', 'كثيرو الأسئلة', 'أعمارهم متفاوتة', 'يحتاجون لغة أبسط', 'يحبّون القصص', 'يحبّون المسابقات'];
   const PREP = { src: 'راجعتُ المصدر', plan: 'رتّبتُ ما سأقوله', team: 'اتّفقنا على من يفعل ماذا' }, WHYNOT = ['اعتذر أهل المكان', 'اعتذرنا نحن', 'عطلة أو امتحانات', 'لم نثبّت الموعد', 'سبب آخر'];
   const DONE = 'تمّت', NOT = 'لم تتمّ', EVERY = { 'كلّ شهر': 30, 'كلّ شهرين': 60 };
@@ -96,9 +96,9 @@
   const inClub = (cid) => (x) => cid ? x.club_id === cid : M.okClub(x.club_id) && !!x.club_id;
   const placesOf = async (cid) => (await M.rowsOf('sab_places')).filter(inClub(cid)), visitsOf = async (cid) => (await M.rowsOf('sab_visits')).filter(inClub(cid)).sort((a, b) => a.date.localeCompare(b.date));
   const active = (p) => p.deal !== 'توقّفت الزيارة', open = (v) => !v.state, sum = (l) => l.reduce((n, v) => n + (+v.n || 0), 0);
-  // مادّة الأسبوع: أسبوعها والذي بعده. فقد تكون اثنتان، والأحدث أوّلًا
-  const weekly = async () => { const w = weekOf(today()), l = (await M.rowsOf('sab_weeks')).filter(x => T(x.topic)).sort((a, b) => b.id.localeCompare(a.id)); return { now: l.find(x => x.id === w), late: l.find(x => x.id === add(w, -7)), next: l.find(x => x.id === add(w, 7)), w }; };
-  const gave = (v, w) => v.state === DONE && v.topic === w.topic && v.date >= w.id && v.date <= add(w.id, 13);
+  // المادّة المشتركة: آخر ما اختير، حتّى يُغيَّر أو يُرفع
+  const weekly = async () => { const x = (await M.rowsOf('sab_weeks')).filter(x => x.id <= today()).sort((a, b) => b.id.localeCompare(a.id))[0]; return x && T(x.topic) ? x : null; };
+  const gave = (v, w) => v.state === DONE && v.topic === w.topic;
   // متى يحين الموعد القادم لكلّ مكان؟ من آخر زيارة تمّت، على ما اتُّفق عليه
   const dueOf = (p, vs) => { if (p.deal === 'نتواصل معهم' || !active(p)) return null; const mine = vs.filter(v => v.place_id === p.id); if (mine.some(open)) return null; const last = mine.filter(v => v.state === DONE).pop(); if (!last) return { d: today(), first: true }; const n = EVERY[p.every]; return n ? { d: add(last.date, n), last: last.date } : null; };
   // الخطوة التالية في الزيارة: اتّصال قبل أسبوع، ثمّ تحضير، ثمّ تسجيل ما كان
@@ -115,46 +115,54 @@
       ${ps.length ? `<div class="zh-figs"><div><b>${ps.length}</b><span>مكان يستضيفنا</span></div><div><b>${vs.length}</b><span>زيارة هذا الشهر</span></div><div><b>${sum(vs)}</b><span>من حضروا</span></div></div>` : ''}</div>`;
   }
 
-  /* ===================== الأسبوع ===================== */
+  /* ===================== الزيارات ===================== */
   async function weekPane(pane) {
-    const cid = curClub(), [ps, vs, wk, cfg] = await Promise.all([placesOf(cid), visitsOf(cid), weekly(), M.oneOf('config', 'sabili').catch(() => null)]), ed = may(cid), act = ps.filter(active);
-    const P = (id) => ps.find(p => p.id === id), ups = vs.filter(open), w = wk.now || wk.late, told = w && vs.some(v => gave(v, w)), t = w && T(w.topic);
-    const due = act.map(p => ({ p, x: dueOf(p, vs) })).filter(o => o.x && o.x.d <= add(today(), 10)).sort((a, b) => a.x.d.localeCompare(b.x.d));
+    const cid = curClub(), [ps, vs, wk, cfg] = await Promise.all([placesOf(cid), visitsOf(cid), weekly(), M.oneOf('config', 'sabili').catch(() => null)]), off = cid ? (await M.oneOf('sab_team', cid).catch(() => null))?.off : null, ed = may(cid), act = ps.filter(active);
+    const P = (id) => ps.find(p => p.id === id), ups = vs.filter(open), w = wk, told = w && vs.some(v => gave(v, w)), t = w && T(w.topic);
+    const due = off ? [] : act.map(p => ({ p, x: dueOf(p, vs) })).filter(o => o.x && o.x.d <= add(today(), 10)).sort((a, b) => a.x.d.localeCompare(b.x.d));
     const last = vs.filter(v => v.state === DONE).slice(-3).reverse(), many = !cid && clubs().length > 1;
     pane.innerHTML = `${chooser(cid)}
-      <section class="nr-next"><div><small>${w ? `مادّة الأسبوع لكلّ النوادي · إلى ${esc(wday(add(w.id, 13)))}` : 'مادّة الأسبوع'}</small>
-          <h2>${t ? esc(t.t) : 'لم تُختر بعد'}</h2><p>${t ? esc([t.ax && `${t.ax.t}: ${t.v}`, w.note].filter(Boolean).join('. ')) + (cid && told ? '. <b>قدّمها ناديكم.</b>' : '') : mayWeek() ? 'اخترها، فتظهر لكلّ النوادي أسبوعين.' : 'تختارها الإدارة أو المتابع المركزيّ. وإلى ذلك الحين قدّم ما يناسب المكان.'}</p></div>
-        <div class="sp">${t && TOPIC[t.k] ? `<button ${ed ? 'class="btn-2"' : ''} data-card="${t.k}">${icon('book')} بطاقة المادّة</button>` : ''}${mayWeek() ? `<button class="btn-2" data-week>${w ? 'مادّة الأسبوع القادم' : 'اختيار المادّة'}</button>` : ''}${ed && act.length ? `<button data-new>${icon('plus')} زيارة جديدة</button>` : ''}</div></section>
+      <section class="nr-next"><div><small>المادّة المشتركة بين النوادي</small>
+          <h2>${t ? esc(t.t) : 'كلّ نادٍ يختار ما يناسبه'}</h2><p>${t ? esc([t.ax && `${t.ax.t}: ${t.v}`, w.note].filter(Boolean).join('. ')) + (cid && told ? '. <b>قدّمها ناديكم.</b>' : '') : mayWeek() ? 'وإن أردتم مادّة واحدة للجميع فاخترها، وتبقى حتّى تغيّرها.' : 'في لسان «الموادّ» بطاقات جاهزة. اختر منها ما يناسب المكان.'}</p></div>
+        <div class="sp">${t && TOPIC[t.k] ? `<button ${ed ? 'class="btn-2"' : ''} data-card="${t.k}">${icon('book')} بطاقة المادّة</button>` : ''}${mayWeek() ? `<button class="btn-2" data-week>${w ? 'تغييرها' : 'اختيار مادّة'}</button>` : ''}${ed && act.length ? `<button data-new>${icon('plus')} زيارة جديدة</button>` : ''}</div></section>
       ${many ? await clubTable(vs, w) : `
       ${ed && !act.length ? empty('ابدأ بمكان واحد', 'مدرسة قرآنيّة أو مسجد أو جمعيّة تعرفها وتوافق أن تستضيفكم. تكتب اسمه وهاتف إدارته، ثمّ تحدّد أوّل موعد.', `<div class="empty-a"><button data-place>${icon('plus')} إضافة مكان</button></div>`) : ''}
-      ${ups.length ? `<div class="nr-h"><h3>الزيارات القادمة</h3></div><ul class="nr-list">${ups.map(v => { const s = stepOf(v), p = P(v.place_id); return `<li class="sb-v"><div><button class="btn-link" data-v="${esc(v.id)}"><b>${esc(p?.name || 'مكان محذوف')}</b></button><small>${esc([wday(v.date), v.time, topicT(v.topic), v.who].filter(Boolean).join(' · '))}</small><small class="${s.bad ? 'bad' : ''}">${esc(s.t)}</small></div><div class="sb-a">${s.k === 'call' ? tel(p?.phone) + (ed ? `<button class="btn-s" data-sure="${esc(v.id)}">${icon('check')} ثبت الموعد</button>` : '') : `<button class="btn-2 btn-s" data-v="${esc(v.id)}">${s.go}</button>`}</div></li>`; }).join('')}</ul>` : act.length && !due.length ? empty('لا زيارة مبرمجة', ed ? 'حدّد موعدًا مع أحد الأماكن.' : '') : ''}
-      ${due.length ? `<div class="nr-h"><h3>أماكن حان موعدها</h3></div><ul class="nr-list">${due.map(({ p, x }) => `<li class="sb-v"><div><b>${esc(p.name)}</b><small>${x.first ? 'لم نزرهم بعد' : `آخر زيارة ${esc(M.dt(x.last))}، والاتّفاق ${esc(p.every)}`}</small></div>${ed ? `<div class="sb-a"><button class="btn-2 btn-s" data-new="${esc(p.id)}">حدّد موعدًا</button></div>` : ''}</li>`).join('')}</ul>` : ''}
-      ${last.length ? `<div class="nr-h"><h3>آخر ما تمّ</h3></div><ul class="nr-list">${last.map(v => `<li><button class="btn-link" data-v="${esc(v.id)}"><b>${esc(P(v.place_id)?.name || 'مكان محذوف')}</b></button><small>${esc([wday(v.date), topicT(v.topic), v.n ? 'حضر ' + cntY(v.n) : ''].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : ''}`}
+      ${off ? `<div class="sb-off"><div><b>الزيارات متوقّفة الآن</b><small>${esc([`منذ ${M.dt(off.d)}`, off.why].filter(Boolean).join(' · '))}</small></div>${ed ? '<button class="btn-2 btn-s" data-on>استئنافها</button>' : ''}</div>` : ''}
+      ${ups.length ? `<div class="nr-h"><h3>الزيارات القادمة</h3></div><ul class="nr-list">${ups.map(v => { const s = stepOf(v), p = P(v.place_id); return `<li class="sb-v"><div><button class="btn-link" data-v="${esc(v.id)}"><b>${esc(p?.name || 'مكان محذوف')}</b></button><small>${esc([wday(v.date), v.time, topicT(v.topic), v.who].filter(Boolean).join(' · '))}</small><small class="${s.bad ? 'bad' : ''}">${esc(s.t)}</small></div><div class="sb-a">${s.k === 'call' ? tel(p?.phone) + (ed ? `<button class="btn-s" data-sure="${esc(v.id)}">${icon('check')} ثبت الموعد</button>` : '') : `<button class="btn-2 btn-s" data-v="${esc(v.id)}">${s.go}</button>`}</div></li>`; }).join('')}</ul>` : act.length && !due.length && !off ? empty('لا زيارة مبرمجة', ed ? 'حدّد موعدًا متى تيسّر.' : '') : ''}
+      ${due.length ? `<div class="nr-h"><h3>أماكن بلا موعد</h3></div><ul class="nr-list">${due.map(({ p, x }) => `<li class="sb-v"><div><b>${esc(p.name)}</b><small>${x.first ? 'لم نزرهم بعد' : `آخر زيارة ${esc(M.dt(x.last))}، والاتّفاق ${esc(p.every)}`}</small></div>${ed ? `<div class="sb-a"><button class="btn-2 btn-s" data-new="${esc(p.id)}">حدّد موعدًا</button></div>` : ''}</li>`).join('')}</ul>` : ''}
+      ${last.length ? `<div class="nr-h"><h3>آخر ما تمّ</h3></div><ul class="nr-list">${last.map(v => `<li><button class="btn-link" data-v="${esc(v.id)}"><b>${esc(P(v.place_id)?.name || 'مكان محذوف')}</b></button><small>${esc([wday(v.date), topicT(v.topic), v.n ? 'حضر ' + cntY(v.n) : ''].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : ''}
+      ${ed && act.length && !off ? '<p style="margin:1.2rem 0 0"><button class="btn-link" data-off>إيقاف الزيارات مؤقّتًا</button></p>' : ''}`}
       ${pageBox(cfg)}
       <details class="opt sb-why"><summary>الفكرة والأهداف</summary><div><h4>الفكرة</h4><p>${IDEA}</p><h4>التنفيذ</h4><ol>${STEPS.map(x => `<li>${x}</li>`).join('')}</ol><h4>الأهداف</h4><ul>${WHY.map(x => `<li>${x}</li>`).join('')}</ul></div></details>`;
     wireChooser(pane); wireCards(pane); wirePage(pane, cfg);
     $$('[data-v]', pane).forEach(b => b.onclick = () => M.go('sab_visit', b.dataset.v)); $$('[data-new]', pane).forEach(b => b.onclick = () => newVisit(cid, b.dataset.new));
     $$('[data-sure]', pane).forEach(b => b.onclick = async () => { b.disabled = true; try { await patch(b.dataset.sure, { sure: today() }); toast('ثُبّت الموعد'); M.render(); } catch (e) { toast(e.message, 'err'); b.disabled = false; } });
     $$('[data-club]', pane).forEach(b => b.onclick = () => { sessionStorage.setItem('sab_c', b.dataset.club); M.render(); });
+    const setOff = async (o) => { const t = await M.oneOf('sab_team', cid).catch(() => null) || {}; delete t.id; await M.docOf('sab_team', cid).set(M.clean({ ...t, club_id: cid, off: o })); };
+    const fb = $('[data-off]', pane), nb = $('[data-on]', pane);
+    if (nb) nb.onclick = async () => { nb.disabled = true; try { await setOff(undefined); toast('استؤنفت الزيارات'); M.render(); } catch (e) { toast(e.message, 'err'); nb.disabled = false; } };
+    if (fb) fb.onclick = () => modal({ title: 'إيقاف الزيارات مؤقّتًا', body: `<p style="margin-top:0">يبقى كلّ شيء محفوظًا، ولا يُعدّ النادي متأخّرًا. وتستأنفها بلمسة.${ups.length ? ` ولا تنسَ الاعتذار ممّن حُدّد معهم موعد (${ups.length}).` : ''}</p>${field('السبب', 'why', { placeholder: 'امتحانات، عطلة، ظرف في المدارس. اختياريّ' })}`,
+      actions: [{ label: 'إيقافها', run: async (b) => { await setOff({ d: today(), why: S(vals(b).why, 120) || undefined }); toast('توقّفت الزيارات مؤقّتًا'); M.render(); } }] });
     const wb = $('[data-week]', pane); if (wb) wb.onclick = () => weekForm(wk); const pb = $('[data-place]', pane); if (pb) pb.onclick = () => { go('sab_places'); setTimeout(() => $('#pane [data-add]')?.click(), 400); };
   }
   const patch = async (id, v) => { const d = await M.oneOf('sab_visits', id); if (!d) throw new Error('حُذفت هذه الزيارة.'); const x = M.clean({ ...d, ...v }); delete x.id; await M.docOf('sab_visits', id).set(x); };
-  // لمن يتابع النوادي: من خرج هذا الأسبوع، وكم حضر، ومن قدّم مادّة الأسبوع
+  // لمن يتابع النوادي: من خرج هذا الشهر، وكم حضر، ومن توقّف لظرف
   async function clubTable(vs, w) {
-    const a = weekOf(today()), b = add(a, 6), rows = clubs().map(c => { const l = vs.filter(v => v.club_id === c.id), d = l.filter(v => v.state === DONE && v.date >= a && v.date <= b); return { c, d, up: l.filter(v => open(v) && v.date >= today()).length, late: l.filter(v => open(v) && v.date < today()).length, told: w && l.some(v => gave(v, w)), last: l.filter(v => v.state === DONE).pop()?.date }; }), d = rows.flatMap(r => r.d);
-    return `<div class="nr-h"><h3>النوادي هذا الأسبوع</h3><span class="muted">${d.length ? `${cntV(d.length)}، وحضرها ${cntY(sum(d))}` : 'لم تُسجَّل زيارة بعد'}</span></div>
-      <div class="tw"><table class="stack st1 tight"><thead><tr><th>النادي</th><th>الزيارات</th><th>من حضروا</th>${w ? '<th>مادّة الأسبوع</th>' : ''}<th>المبرمجة</th><th>آخر زيارة</th></tr></thead><tbody>${rows.map(r => `<tr><td><button class="btn-link" data-club="${esc(r.c.id)}"><b>${esc(r.c.name)}</b></button></td><td>${r.d.length}</td><td>${sum(r.d)}</td>${w ? `<td><span class="tag ${r.told ? 'ok' : 'mut'}">${r.told ? 'قُدّمت' : 'لم تُقدَّم بعد'}</span></td>` : ''}<td>${r.up}${r.late ? ` <span class="tag warn">${r.late} لم تُسجَّل</span>` : ''}</td><td>${r.last ? esc(M.dt(r.last)) : 'لا زيارة'}</td></tr>`).join('')}</tbody></table></div>`;
+    const tm = await M.rowsOf('sab_team').catch(() => []), a = today().slice(0, 7) + '-01', b = a.slice(0, 8) + '31', rows = clubs().map(c => { const l = vs.filter(v => v.club_id === c.id), d = l.filter(v => v.state === DONE && v.date >= a && v.date <= b); return { c, d, off: tm.find(x => x.id === c.id)?.off, up: l.filter(v => open(v) && v.date >= today()).length, late: l.filter(v => open(v) && v.date < today()).length, told: w && l.some(v => gave(v, w)), last: l.filter(v => v.state === DONE).pop()?.date }; }), d = rows.flatMap(r => r.d);
+    return `<div class="nr-h"><h3>النوادي هذا الشهر</h3><span class="muted">${d.length ? `${cntV(d.length)}، وحضرها ${cntY(sum(d))}` : 'لم تُسجَّل زيارة بعد'}</span></div>
+      <div class="tw"><table class="stack st1 tight"><thead><tr><th>النادي</th><th>الزيارات</th><th>من حضروا</th>${w ? '<th>المادّة المشتركة</th>' : ''}<th>المبرمجة</th><th>آخر زيارة</th></tr></thead><tbody>${rows.map(r => `<tr><td><button class="btn-link" data-club="${esc(r.c.id)}"><b>${esc(r.c.name)}</b></button>${r.off ? ' <span class="tag mut">متوقّف مؤقّتًا</span>' : ''}</td><td>${r.d.length}</td><td>${sum(r.d)}</td>${w ? `<td><span class="tag ${r.told ? 'ok' : 'mut'}">${r.told ? 'قُدّمت' : 'لم تُقدَّم'}</span></td>` : ''}<td>${r.up}${r.late ? ` <span class="tag warn">${r.late} لم تُسجَّل</span>` : ''}</td><td>${r.last ? esc(M.dt(r.last)) : 'لا زيارة'}</td></tr>`).join('')}</tbody></table></div>`;
   }
   const topicSel = (v, used = new Set(), label = 'المادّة') => `<div class="field"><label for="sb-t">${label}</label><select id="sb-t" name="topic"><option value="">تُحدَّد لاحقًا</option>${AXES.map(a => `<optgroup label="${esc(a.t)}">${a.topics.map(t => `<option value="${t.k}" ${t.k === v ? 'selected' : ''}>${esc(t.t)}${used.has(t.k) ? ' (سمعوها)' : ''}</option>`).join('')}</optgroup>`).join('')}<option value="x" ${own(v) ? 'selected' : ''}>مادّة أخرى أكتبها</option></select></div><div data-tx ${own(v) ? '' : 'hidden'}>${field('عنوان المادّة', 'topic_x', { value: own(v) ? v.slice(2) : '' })}</div>`;
   const wireTopic = (b) => { const s = $('#sb-t', b); if (s) s.addEventListener('change', () => { $('[data-tx]', b).hidden = s.value !== 'x'; }); }, readTopic = (v) => v.topic === 'x' ? (S(v.topic_x, 120) ? 'x:' + S(v.topic_x, 120) : undefined) : TOPIC[v.topic] ? v.topic : undefined;
-  function weekForm(wk) {
-    const w = wk.now ? add(wk.w, 7) : wk.w, cur = wk.now ? wk.next : null;
-    modal({ title: wk.now ? 'مادّة الأسبوع القادم' : 'مادّة هذا الأسبوع', body: `<p class="muted" style="margin-top:0">من ${esc(wday(w))}. وتبقى مفتوحة أسبوعين، لمن لم يتيسّر له في الأوّل.</p>${topicSel(cur?.topic)}${field('توجيه قصير للنوادي', 'note', { value: cur?.note || '', placeholder: 'اختياريّ' })}`, onOpen: wireTopic,
-      actions: [{ label: 'اعتمادها لكلّ النوادي', run: async (b) => { const v = vals(b), t = readTopic(v); if (!t) throw new Error('اختر المادّة'); await M.docOf('sab_weeks', w).set(M.clean({ topic: t, note: S(v.note, 200) || undefined, by: M.state.user.full_name })); toast('ظهرت لكلّ النوادي'); M.render(); } }] });
+  function weekForm(cur) {
+    const put = async (d) => { await M.docOf('sab_weeks', today()).set(M.clean({ ...d, by: M.state.user.full_name })); M.render(); };
+    modal({ title: 'المادّة المشتركة', body: `<p class="muted" style="margin-top:0">تظهر لكلّ النوادي، وتبقى حتّى تغيّرها.</p>${topicSel(cur?.topic)}${field('توجيه قصير للنوادي', 'note', { value: cur?.note || '', placeholder: 'اختياريّ' })}`, onOpen: wireTopic,
+      actions: [{ label: 'اعتمادها لكلّ النوادي', run: async (b) => { const v = vals(b), t = readTopic(v); if (!t) throw new Error('اختر المادّة'); await put({ topic: t, note: S(v.note, 200) || undefined }); toast('ظهرت لكلّ النوادي'); } },
+        ...(cur ? [{ label: 'رفعها', cls: 'btn-2', run: async () => { await put({ topic: '' }); toast('رُفعت، ويختار كلّ نادٍ ما يناسبه'); } }] : [])] });
   }
   const inDates = (d) => { if (!M.isDate(d)) throw new Error('التاريخ مطلوب'); if (gap(today(), d) > 400 || gap(d, today()) > 400) throw new Error('راجع التاريخ، فهو بعيد.'); };
   async function newVisit(cid, pid) {
-    const ps = (await placesOf(cid)).filter(active), vs = await visitsOf(cid), wk = await weekly(), names = await people(cid), w = wk.now || wk.late; if (!ps.length) return go('sab_places');
+    const ps = (await placesOf(cid)).filter(active), vs = await visitsOf(cid), wk = await weekly(), names = await people(cid), w = wk; if (!ps.length) return go('sab_places');
     const heard = (id) => new Set(vs.filter(v => v.place_id === id && v.state === DONE).map(v => v.topic)), p0 = pid || (ps.length === 1 ? ps[0].id : '');
     modal({ title: 'زيارة جديدة', body: `${select('المكان', 'place_id', [{ v: '', t: 'اختر' }, ...ps.map(p => ({ v: p.id, t: p.name }))], p0)}<div class="row">${field('اليوم', 'date', { type: 'date', required: true })}${M.timeField('الساعة', 'time', '')}</div><p class="muted" data-tip style="margin:0 0 .8rem"></p><div data-top>${topicSel(w && !heard(p0).has(w.topic) ? w.topic : '', heard(p0))}</div>${field('من يقدّم؟', 'who', { placeholder: 'اسم الراحلة' })}`,
       onOpen: (b) => { M.suggest(b, 'who', names); wireTopic(b); const d = $('[name=date]', b), tip = () => { const g = M.isDate(d.value) ? gap(today(), d.value) : null; $('[data-tip]', b).textContent = g === null ? 'اترك أسبوعًا على الأقلّ لتثبيت الموعد مع الإدارة.' : g < 0 ? 'تاريخ مضى: ستسجّل ما كان فيها.' : g < 7 ? 'الموعد قريب: تواصل معهم اليوم.' : `سنذكّرك بالتواصل معهم ${wday(add(d.value, -7))}.`; };
@@ -241,7 +249,7 @@
       ${only.length ? `<p class="msg info">رافق مرّتين فأكثر ولم يقدّم بعد: ${only.map(x => esc(x.n)).join('، ')}. لعلّ دوره في التقديم قد حان.</p>` : ''}
       ${not.length ? `<div class="nr-h"><h3>لم يخرجوا بعد</h3><span class="muted">من مدرسة الرواحل</span></div><p style="line-height:2;margin:0">${not.map(x => esc(x.n)).join('، ')}</p>` : ''}`;
     wireChooser(pane); const b = $('[data-tm]', pane); if (b) b.onclick = () => modal({ title: 'فريق النادي', body: Object.entries(TEAM).map(([k, [t]]) => field(t, k, { value: tm?.[k] || '' })).join(''), onOpen: (x) => Object.keys(TEAM).forEach(k => M.suggest(x, k, all)),
-      actions: [{ label: 'حفظ', run: async (x) => { const v = vals(x); await M.docOf('sab_team', cid).set(M.clean({ club_id: cid, ...Object.fromEntries(Object.keys(TEAM).map(k => [k, S(v[k], 80) || undefined])) })); toast('حُفظ'); M.render(); } }] });
+      actions: [{ label: 'حفظ', run: async (x) => { const v = vals(x); await M.docOf('sab_team', cid).set(M.clean({ club_id: cid, off: tm?.off, ...Object.fromEntries(Object.keys(TEAM).map(k => [k, S(v[k], 80) || undefined])) })); toast('حُفظ'); M.render(); } }] });
   }
 
   /* ===================== الأثر ===================== */
@@ -261,19 +269,21 @@
     const pr = $('[data-pr]', pane); if (pr) pr.onclick = () => print(`هذه سبيلي، ${name}`, `<p>${esc(cid ? M.clubName(cid) : 'كلّ النوادي')}</p>${body}`);
   }
 
-  /* ===================== صفحة «هذه سبيلي» في مواقع التواصل ===================== */
-  const PAGES = [{ t: 'فيسبوك', u: 'https://www.facebook.com/share/1A6JtxCRJm/' }, { t: 'إنستغرام', u: 'https://www.instagram.com/hadhih_sabili/' }];   // ما لم تكتب الإدارة غيرها
-  const links = (cfg) => (cfg?.links || PAGES).filter(x => /^https:\/\//.test(x.u || ''));
-  const pageBox = (cfg) => { const l = links(cfg); return !l.length && !M.state.admin ? '' : `<div class="nr-h"><h3>صفحة «هذه سبيلي»</h3>${M.state.admin ? `<button class="btn-2 btn-s" data-pg>${l.length ? 'تعديل الروابط' : 'إضافة الروابط'}</button>` : ''}</div>${l.length ? `<div class="sb-pg"><p>أخبر بها من استضافوكم في ختام الزيارة، فيتابع الناشئة ما يُنشر.</p><div class="sb-a">${l.map(x => `<a class="btn btn-2 btn-s" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}${window.QRCode ? '<button class="btn-2 btn-s" data-qr>رمز يصوّرونه بهواتفهم</button>' : ''}</div></div>` : '<p class="muted" style="margin:0">أضف روابطها، فتظهر لكلّ النوادي ليعرّفوا بها.</p>'}`; };
-  function wirePage(b, cfg) {
-    const q = $('[data-qr]', b), e = $('[data-pg]', b), l = links(cfg), SITES = ['فيسبوك', 'إنستغرام', 'يوتيوب', 'تيك توك', 'تلغرام'];
-    if (q) q.onclick = () => modal({ title: 'صفحة «هذه سبيلي»', body: l.map((x, i) => `<div class="sb-qr"><b>${esc(x.t)}</b><div id="sbq${i}"></div></div>`).join(''), onOpen: () => l.forEach((x, i) => new window.QRCode($('#sbq' + i), { text: x.u, width: 210, height: 210 })) });
-    if (e) e.onclick = () => modal({ title: 'روابط الصفحة', body: SITES.map((t, i) => field(t, 'u' + i, { value: l.find(x => x.t === t)?.u || '', placeholder: 'https://' })).join(''), actions: [{ label: 'حفظ', run: async (x) => { const v = vals(x), o = SITES.map((t, i) => ({ t, u: S(v['u' + i], 300) })).filter(y => y.u); const bad = o.find(y => !/^https:\/\/[^\s"'<>]+\.[^\s"'<>]+$/.test(y.u)); if (bad) throw new Error(`رابط ${bad.t} غير صحيح. انسخه كاملًا، ويبدأ بـ https://`); await M.docOf('config', 'sabili').set({ links: o }); toast('حُفظت الروابط'); M.render(); } }] });
+  /* ===================== صفحتا المشروعين في مواقع التواصل ===================== */
+  const PG = {   // الروابط ما لم تكتب الإدارة غيرها
+    sabili: { t: 'صفحة «هذه سبيلي»', s: 'أخبر بها من استضافوكم في ختام الزيارة، فيتابع الناشئة ما يُنشر.', l: [{ t: 'فيسبوك', u: 'https://www.facebook.com/share/1A6JtxCRJm/' }, { t: 'إنستغرام', u: 'https://www.instagram.com/hadhih_sabili/' }] },
+    nour: { t: 'صفحة مركز النور التربوي', s: 'أخبر بها المتربّين وأولياءهم، فيتابعون ما يُنشر.', l: [{ t: 'فيسبوك', u: 'https://www.facebook.com/share/1Fmmp62KmC/' }, { t: 'إنستغرام', u: 'https://www.instagram.com/al_no__or/' }] } };
+  const links = (cfg, k = 'sabili') => (cfg?.links || PG[k].l).filter(x => /^https:\/\//.test(x.u || ''));
+  const pageBox = (cfg, k = 'sabili') => { const l = links(cfg, k); return !l.length && !M.state.admin ? '' : `<div class="nr-h"><h3>${PG[k].t}</h3>${M.state.admin ? `<button class="btn-2 btn-s" data-pg>${l.length ? 'تعديل الروابط' : 'إضافة الروابط'}</button>` : ''}</div>${l.length ? `<div class="sb-pg"><p>${PG[k].s}</p><div class="sb-a">${l.map(x => `<a class="btn btn-2 btn-s" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}${window.QRCode ? '<button class="btn-2 btn-s" data-qr>رمز يصوّرونه بهواتفهم</button>' : ''}</div></div>` : '<p class="muted" style="margin:0">أضف روابطها، فتظهر لكلّ النوادي ليعرّفوا بها.</p>'}`; };
+  function wirePage(b, cfg, k = 'sabili') {
+    const q = $('[data-qr]', b), e = $('[data-pg]', b), l = links(cfg, k), SITES = ['فيسبوك', 'إنستغرام', 'يوتيوب', 'تيك توك', 'تلغرام'];
+    if (q) q.onclick = () => modal({ title: PG[k].t, body: l.map((x, i) => `<div class="sb-qr"><b>${esc(x.t)}</b><div id="sbq${i}"></div></div>`).join(''), onOpen: () => l.forEach((x, i) => new window.QRCode($('#sbq' + i), { text: x.u, width: 210, height: 210 })) });
+    if (e) e.onclick = () => modal({ title: 'روابط الصفحة', body: SITES.map((t, i) => field(t, 'u' + i, { value: l.find(x => x.t === t)?.u || '', placeholder: 'https://' })).join(''), actions: [{ label: 'حفظ', run: async (x) => { const v = vals(x), o = SITES.map((t, i) => ({ t, u: S(v['u' + i], 300) })).filter(y => y.u); const bad = o.find(y => !/^https:\/\/[^\s"'<>]+\.[^\s"'<>]+$/.test(y.u)); if (bad) throw new Error(`رابط ${bad.t} غير صحيح. انسخه كاملًا، ويبدأ بـ https://`); await M.docOf('config', k).set({ links: o }); toast('حُفظت الروابط'); M.render(); } }] });
   }
 
   /* ===================== ما ينتظر: للرزنامة و«مهامّي» والتقرير ===================== */
-  const pending = async (cid) => { const ps = await M.rowsOf('sab_places'), P = (v) => ps.find(p => p.id === v.place_id)?.name || 'مكان'; return (await visitsOf(cid)).filter(open).map(v => ({ v, s: stepOf(v), name: P(v) })).filter(x => ['after', 'call'].includes(x.s.k)); };
+  const pending = async (cid) => { const tm = await M.rowsOf('sab_team').catch(() => []), off = (c) => !!tm.find(x => x.id === c)?.off, ps = await M.rowsOf('sab_places'), P = (v) => ps.find(p => p.id === v.place_id)?.name || 'مكان'; return (await visitsOf(cid)).filter(open).map(v => ({ v, s: stepOf(v), name: P(v) })).filter(x => x.s.k === 'after' || (x.s.k === 'call' && !off(x.v.club_id))); };   // من أوقف زياراته لا يُذكَّر بتثبيت موعد
   const agenda = async () => { const ps = await M.rowsOf('sab_places'); return (await visitsOf('')).filter(v => open(v) && v.date >= today()).map(v => ({ date: v.date, t: `هذه سبيلي: ${ps.find(p => p.id === v.place_id)?.name || 'زيارة'}`, s: [M.clubName(v.club_id), v.time, v.sure ? '' : 'لم يُثبَّت الموعد'].filter(Boolean).join(' · '), view: 'sab_visit', arg: v.id })); };
   const month = async (cid, mo) => { const ps = await M.rowsOf('sab_places'), l = (await visitsOf(cid)).filter(v => v.date.startsWith(mo)), d = l.filter(v => v.state === DONE); return { n: d.length, youth: sum(d), not: l.filter(v => v.state === NOT).length, list: d.map(v => `زيارة: ${ps.find(p => p.id === v.place_id)?.name || 'مكان'} (${M.dt(v.date)})، حضر ${v.n || 0}`) }; };
-  M.sabil = { hero, week: weekPane, topics: topicsPane, team: teamPane, sum: sumPane, newVisit, curClub, pending, agenda, month, AXES, TOPIC, weekOf, stepOf, dueOf };
+  M.sabil = { pageBox, wirePage, hero, week: weekPane, topics: topicsPane, team: teamPane, sum: sumPane, newVisit, curClub, pending, agenda, month, AXES, TOPIC, weekOf, stepOf, dueOf };
 })();

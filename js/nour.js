@@ -555,6 +555,7 @@
   const pathPane = (pane) => {
     pane.innerHTML = `<div class="nr-vis"><p><b>ما مركز النور؟</b>نشاط محفّز يقام في العطل: يومان إلى أربعة في عطل الخريف والشتاء والربيع، وشهر إلى أربعين يومًا في الصيف، كلّ يوم أو أيّامًا من الأسبوع على حسب المتاح. يجتمع فيه متربّو الأفواج وطلبة الحلقات ومن هم خارج نشاطنا، على القرآن والترفيه والموادّ التربويّة. ومن رغب بعده وجد فوجًا يستمرّ فيه.</p>
         <p><b>الرؤية</b>${esc(VISION)}</p><p><b>الرسالة</b>${esc(MISSION)}</p></div>
+      <div data-page></div>
       <div class="nr-h"><h3>موادّ مقترحة</h3><span class="muted">${ALL.length} مادّة في خمسة محاور</span></div><p class="muted" style="margin:0">لكلّ مركز موادّه، وهذه عيّنة تأخذ منها ما يناسبك.</p>
       ${AXES.map(a => `<details class="opt"><summary>${esc(a.t)} <small class="muted">${cntT(a.topics.length)}</small></summary><div><p style="margin-top:0">${esc(a.idea)}</p>${path(a.path)}
         <ul class="nr-list">${a.topics.map(t => `<li><button class="btn-link" data-card="${t.k}"><b>${esc(t.t)}</b></button><small>${esc(t.v)}</small></li>`).join('')}</ul>
@@ -565,6 +566,7 @@
       <div class="nr-h"><h3>الوسائل</h3></div><ul class="nr-g">${Object.values(MEANS).map(([t, s]) => `<li><b>${esc(t)}</b><small>${esc(s)}</small></li>`).join('')}</ul>
       <div class="nr-h"><h3>صورة المتربّي في نهاية البرنامج</h3></div><ul class="nr-g">${PORT.map(([, t, s]) => `<li><b>${esc(t)}</b><small>${esc(s)}</small></li>`).join('')}</ul>`;
     $$('[data-card]', pane).forEach(b => b.onclick = () => topicCard(b.dataset.card)); $$('[data-game]', pane).forEach(b => b.onclick = () => gameCard(b.dataset.game));
+    const pb = $('[data-page]', pane); M.oneOf('config', 'nour').catch(() => null).then(cfg => { pb.innerHTML = M.sabil.pageBox(cfg, 'nour'); M.sabil.wirePage(pb, cfg, 'nour'); });
   };
 
   /* تقرير المركز: صفحة واحدة بالأعداد، بلا أسماء متربّين */
