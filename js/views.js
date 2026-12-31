@@ -1934,7 +1934,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${step(3, 'المتابع المركزي', 'يعتمد نهائيًّا، أو يعيد بملاحظة', `${cnt['عند المتابع المركزي'] || 0} بانتظاره`)}
         <span class="cs-arrow" aria-hidden="true"></span>
         <div class="cs-step done"><span class="cs-n">${icon('check')}</span><div><b>معتمد</b><small>يُبنى عليه الشهر القادم</small></div>
-          <em>${cnt['معتمد'] || 0} تقرير</em></div>
+          <em>${M.countAr(cnt['معتمد'] || 0, 'تقرير واحد', 'تقريران', 'تقارير', cnt['معتمد'] ? 'تقريرًا' : 'تقارير')}</em></div>
       </div>
 
       ${b.inbox.review.length ? `<div class="card cs-inbox"><header><h3>${icon('check')} بانتظار اعتمادك</h3><span class="tag warn">${b.inbox.review.length}</span></header>
