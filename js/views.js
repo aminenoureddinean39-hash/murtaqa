@@ -3120,6 +3120,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       (!f.club || m.club_id === f.club) && (!f.level || m.level === f.level) && (!f.stage || m.world_stage === f.stage)); };
 
     // يُعرض المتربّون دفعاتٍ؛ فالقائمة الطويلة تُثقل الهاتف
+    const clubs1 = members.every(x => x.club_id === members[0].club_id);   // اسم النادي يُكتب لمن يرى أكثر من نادٍ
     const PAGE = M.isPhone() ? 30 : 120; let shown = PAGE;
     const draw = (keep) => {
       if (!keep) shown = PAGE;
@@ -3128,11 +3129,12 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       const all = hide ? on : [...on, ...every.filter(m => !on.includes(m))], rows = all.slice(0, shown), fn = [f.club, f.level, f.stage].filter(Boolean).length;
       $('#flt-n').innerHTML = fn ? `<span class="tag">${fn}</span>` : '';
       $('#list').innerHTML = rows.length ? `<div class="tw"><table class="lite"><thead><tr>
-        <th>الاسم</th><th>الرمز</th><th>الفوج</th><th>المستوى</th><th>المرحلة</th><th>الهاتف</th><th>الحالة</th><th></th>
+        <th>الاسم</th><th>الرمز</th><th>الفوج</th>${clubs1 ? '' : '<th>النادي</th>'}<th>المستوى</th><th>المرحلة</th><th>الهاتف</th><th>الحالة</th><th></th>
       </tr></thead><tbody>${rows.map(m => `<tr>
         <td class="l1"><b>${esc(m.full_name)}</b></td>
         <td class="muted lx" style="font-family:monospace;font-size:var(--t1)">${esc(m.code)}</td>
         <td class="muted ${members.every(x => x.group_id === m.group_id) ? 'lx' : 'l2'}">${esc(nz(m.group_name))}</td>
+        ${clubs1 ? '' : `<td class="muted l2">${esc(nz(m.club_name))}</td>`}
         <td class="lx">${m.level ? `<span class="tag">${esc(m.level)}</span>` : '—'}</td>
         <td class="muted l2">${esc(m.world_stage)}</td>
         <td class="muted lx">${esc(nz(m.phone, ''))}</td>

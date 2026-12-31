@@ -42,7 +42,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await ctx.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ body: fs.readFileSync(QR), contentType: 'text/javascript' }));
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await ctx.addInitScript('window.MQ_MEDIA_TRACK = true;' + MOCK);
-  const pg = await ctx.newPage();
+  const pg = await ctx.newPage(); await pg.clock.setFixedTime('2026-12-31T10:00:00Z');
   pg.on('pageerror', e => errors.push('PAGEERR ' + e.message));
   pg.on('console', m => m.type() === 'error' && errors.push('CONSOLE ' + m.text()));
   const M = (fn, ...a) => pg.evaluate(fn, ...a);
@@ -236,7 +236,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
 
   // ---------- 9) التقارير ----------
   await as('act'); await go('creports');
-  const mo = await M(() => new Date().toISOString().slice(0, 7));
+  const mo = await M(() => Murtaqa.today().slice(0, 7));
   await go('creport', `${ids.club}|${mo}|activities`);
   check('activities report editable', !!(await pg.$('[name=programs]')));
   await pg.fill('[name=programs]', 'خرجة إلى الواحة'); await pg.click('[data-crup]'); await pg.waitForTimeout(400);

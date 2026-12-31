@@ -19,6 +19,7 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   await go(a, 'members'); ok(await rows(a, '#list tbody tr') === 30 && /عرض المزيد/.test(await txt(a, '#list')), 'members: thirty at a time on a phone');
   const last = await a.evaluate(async () => { const m = await Murtaqa.api.get('/members'); return m.at(-1).full_name; });
   await a.fill('#q', last); ok(/./.test(last) && (await txt(a, '#list')).includes(last), '... and search covers those not shown');
+  await go(a, 'members'); if (process.env.SHOT) await a.screenshot({ path: process.env.SHOT + '/mclub.png' }); ok(await a.evaluate(() => [...document.querySelectorAll('#list tbody tr')].every(r => Murtaqa.state.clubs.some(c => r.innerText.includes(c.name)))), 'members: each one shows his club');
   await go(a, 'access'); await a.$$eval('#acl .ac-sec', l => l.forEach(x => { x.open = true; })); await a.waitForTimeout(200); const n = await rows(a, '#acl .acr'); ok(n > 8 && (await H(a)) / n < 190, 'accounts: compact rows');
   await a.fill('#acq', 'رئيس النادي'); const n2 = await rows(a, '#acl .acr'); ok(n2 && n2 < n, `accounts: search narrows ${n} to ${n2}`);
   await a.fill('#acq', 'جابر المشرقي'); ok(await rows(a, '#acl .acr') === 1, '... down to one person');
