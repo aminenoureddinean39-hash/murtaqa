@@ -1028,6 +1028,9 @@
     $('[data-evx]', ev).onclick = () => { const f = ev.closest('form'); ev.remove(); f?.dispatchEvent(new Event('input')); };
     paint();
   }
+  // زمن الحصّة وقسمته على أركانها الخمسة في كلّ مستوى
+  const SPLIT_T = ['الافتتاح', 'المحور الأوّل', 'المحور الثاني', 'الموعظة أو النشاط', 'المحاسبة والختام'];
+  const SPLIT = { 'بنيان': { dur: '45 دقيقة', parts: [7, 12, 12, 8, 6] }, 'رواسي': { dur: '60 دقيقة', parts: [10, 18, 18, 8, 6] }, 'رسوخ': { dur: '90 دقيقة', parts: [15, 25, 25, 15, 10] } };
   const SEC = [
     ['goals', 'الأهداف', [['goals_k', 'الهدف المعرفي', 'ماذا يعرف المتربّي بعد اللقاء؟'], ['goals_w', 'الهدف الوجداني', 'ماذا يحبّ أو يكره، وبمَ يتأثّر؟'], ['goals_b', 'الهدف السلوكي', 'ماذا يفعل بعده؟']]],
     ['hook', 'المدخل', [['hook', '', 'قصّة قصيرة أو سؤال أو موقف يشدّ الفئة إلى الموضوع']]],
@@ -1077,6 +1080,8 @@
     if (!p) {
       const own = st().groups.filter(g => M.okGroup(g.id));   // فوج واحد: هو المقصود
       p = { group_id: own.length === 1 ? own[0].id : undefined, module: lesson?.module || MODS()[0] || 'manhal', lesson_id: lesson?.id, title: lesson?.title || '', date: today(), evidence: [] };
+      const lv = own.length === 1 && p.module !== 'nour' && own[0].level;   // ومستواه وزمنه معروفان
+      if (SPLIT[lv]) Object.assign(p, { audience: lv, duration: SPLIT[lv].dur });
       if (lesson) { const g = String(lesson.goals || '').split('\n').map(x => x.trim()).filter(Boolean);
         Object.assign(p, { goals_k: g[0] || '', goals_w: g[1] || '', goals_b: g.slice(2).join('\n'), points: lesson.outline || '', assess: lesson.assess || '', refs: lesson.refs || '', apply: lesson.activities || '' }); }
     }
@@ -1098,6 +1103,7 @@
           <div class="field"><label for="pp-dur">المدّة</label><input id="pp-dur" name="duration" list="pp-durs" value="${esc(p.duration || '')}" placeholder="اختر أو اكتب" ${ro}><datalist id="pp-durs">${['30 دقيقة', '45 دقيقة', '60 دقيقة', '90 دقيقة'].map(x => `<option value="${x}">`).join('')}</datalist></div>
           <div class="field"><label class="chk" style="margin-top:1.7rem"><input type="checkbox" name="shared" ${p.shared ? 'checked' : ''} ${ro}> مشاركة مع المشروع</label></div>
         </div>
+        <p class="muted" id="pp-split" style="margin:.2rem 0 0"></p>
         ${editable ? `<div class="prep-ai"><div><b>ساعدني في التحضير</b><small class="muted">مسودّةٌ على هذا المنهج من المكتبة، تملأ الخانات الفارغة وحدها؛ فراجعها وعدّلها قبل اعتمادها.</small></div>
           <button type="button" class="btn-2" id="pp-ai">اكتب المسودّة</button></div>` : ''}</div>
         ${SEC.map(([k, t, fs], n) => `<div class="card prep-sec"><header><h3><span class="prep-n">${n + 1}</span>${esc(t)}</h3>
@@ -1109,8 +1115,10 @@
         ${editable ? `<div class="prep-save"><span class="muted" id="pp-meter"></span><button id="pp-save">${icon('check')} حفظ التحضير</button></div>` : ''}
       </form>`;
     const form = $('#ppf', view);
-    // الفوج يُعرف مستواه، فلا يُسأل عن الفئة إلّا من أراد تفصيلًا
-    if (editable) form.elements.group_id.addEventListener('change', (e) => { const l = M.state.groups.find(g => g.id === e.target.value)?.level, a = form.elements.audience; if (l && (!a.value.trim() || LEVELS.includes(a.value))) a.value = l; });
+    // الفوج يُعرف مستواه وزمنه، فلا يُسأل عنهما إلّا من أراد تفصيلًا
+    const split = () => { const x = $('#pp-split', view), l = form.elements.audience.value.trim(), t = SPLIT[l]; if (x) x.innerHTML = t && t.dur === form.elements.duration.value.trim() ? `<b>قسمة الوقت:</b> ${t.parts.map((n, i) => `${esc(i === 3 && l === 'بنيان' ? 'النشاط' : SPLIT_T[i])} ${n} د`).join('، ')}.` : ''; };
+    if (editable) form.elements.group_id.addEventListener('change', (e) => { const l = M.state.groups.find(g => g.id === e.target.value)?.level, a = form.elements.audience, u = form.elements.duration, own = Object.values(SPLIT).map(x => x.dur);
+      if (l && (!a.value.trim() || LEVELS.includes(a.value))) a.value = l; if (SPLIT[l] && (!u.value.trim() || own.includes(u.value))) u.value = SPLIT[l].dur; });
     if (!editable) $$('#pp-ev input, #pp-ev select, #pp-ev textarea, #pp-ev [data-evx]', view).forEach(x => x.disabled = true);
     $$('[data-ev]', view).forEach(wireEv);
     const meter = () => {
@@ -1119,7 +1127,7 @@
       const evs = $$('[data-ev]', view), ok = evs.filter(e => $('[name=eok]', e).checked).length;
       m.textContent = `اكتمل ${filled} من 6 أركان · ${ok}/${evs.length} دليل موثَّق`;
     };
-    form.oninput = meter; form.onchange = meter; meter();
+    form.oninput = () => { meter(); split(); }; form.onchange = form.oninput; form.oninput();
     const keep = editable ? M.hold({ back: 'library', extra: { get: () => $$('[data-ev]', view).length,
       set: (n) => { const box = $('#pp-ev', view); while (box.children.length > n) box.lastElementChild.remove(); while (box.children.length < n) { box.insertAdjacentHTML('beforeend', evRow({ k: 'q' })); wireEv(box.lastElementChild); } } }, paint: (d) => $('#pp-save', view)?.classList.toggle('need', d), save: () => savePrep() }) : null;
     if (keep) ['input', 'change'].forEach(ev => form.addEventListener(ev, keep.touch));

@@ -55,6 +55,11 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   await c.click('.m-inv summary'); await c.fill('#f_invname', 'ضيف'); await c.click('[data-invadd]'); await c.waitForTimeout(500); ok(await c.isVisible('#f_invname'), 'adding a guest: the box stays open for the next');
   // مربٍّ له فوج واحد
   const m = await open(who('mentor')); await go(m, 'prep', 'new'); ok(await m.inputValue('#pp-grp') === st['access/' + who('mentor')].group_ids[0], 'preparation: his only group is chosen');
+  { const lv = await m.inputValue('#pp-aud'), T = { 'بنيان': 45, 'رواسي': 60, 'رسوخ': 90 }, sp = () => m.textContent('#pp-split');
+    ok(T[lv] && await m.inputValue('#pp-dur') === T[lv] + ' دقيقة', 'preparation: level and length follow the group: ' + lv);
+    const n = ((await sp()).match(/(\d+) د/g) || []).map(x => parseInt(x)); ok(n.length === 5 && n.reduce((a, b) => a + b) === T[lv], 'preparation: the five parts add up to the length: ' + n);
+    if (process.env.SHOT) await (await m.$('#ppf .card')).screenshot({ path: process.env.SHOT + '/prep.png' });
+    await m.fill('#pp-dur', '30 دقيقة'); ok(!(await sp()), 'preparation: another length shows no split'); }
   await go(m, 'groups'); ok(!(await m.$('[data-lv]')), 'one group: no level filter');
   // الشاشة الواسعة كما كانت
   const d = await open(who('admin'), 1280); await go(d, 'access'); ok(await d.isVisible('#acl thead'), 'wide screen: a table with its header'); await go(d, 'roles'); ok(await d.isVisible('.role-sheet ul >> nth=3'), '... and nothing folded');

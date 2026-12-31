@@ -3051,6 +3051,23 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   });
 
   const PRESENT_ST = (st) => st === 'حاضر' || st === 'متأخر';
+  // أثر المتربّي خارج حصص فوجه: مركز النور، والأنشطة، وزيارات «هذه سبيلي»، والمعايشة. وما لا يُرى للمستخدم لا يُذكر
+  async function acrossOf(m) {
+    const get = (c) => M.rowsOf(c).catch(() => []), HERE = (s) => ['حاضر', 'متأخر'].includes(s), day = (d) => M.dt(d) || '', out = [];
+    const [cps, ces, meets, acts, vs, mem, lv] = await Promise.all(['campers', 'centers', 'nour_meets', 'activities', 'sab_visits', 'members', 'living'].map(get));
+    if (M.okModule('nour')) for (const c of cps.filter(x => x.member_id === m.id)) { const ce = ces.find(x => x.id === c.center_id); if (!ce) continue;
+      const r = meets.filter(x => x.center_id === ce.id).map(x => x.rows?.[c.id]?.state).filter(Boolean);
+      out.push({ d: ce.start || '', t: 'مركز النور', s: `${ce.season}${r.length ? `، حضر ${r.filter(HERE).length} من ${r.length}` : ''}${c.work?.done && c.work.t ? `، وصنع: ${c.work.t}` : ''}` }); }
+    for (const a of acts) if (['منفّذ', 'مقيَّم'].includes(a.status) && (a.participants || []).some(p => p.pid === m.id && p.state === 'مؤكَّد')) out.push({ d: a.start || '', t: a.project === 'awtad' ? 'أوتاد' : 'نشاط', s: `${a.title} (${day(a.start)})` });
+    // الزيارات تُكتب بالأسماء، فلا تُنسب إلى متربٍّ له سَميٌّ في ناديه
+    const k = M.nmKey(m.full_name), club = m.club_id || M.state.groups.find(g => g.id === m.group_id)?.club_id, ours = new Set(M.state.groups.filter(g => g.club_id === club).map(g => g.id));
+    if (M.okModule('sabili') && club && mem.filter(x => ours.has(x.group_id) && M.nmKey(x.full_name) === k).length === 1) {
+      const v = vs.filter(x => x.club_id === club && x.state === 'تمّت'), a = v.filter(x => x.who && M.nmKey(x.who) === k), b = v.filter(x => (x.with || []).some(n => M.nmKey(n) === k));
+      if (a.length + b.length) out.push({ d: [...a, ...b].map(x => x.date).sort().pop(), t: 'هذه سبيلي', s: [a.length && `قدّم في ${M.countAr(a.length, 'زيارة واحدة', 'زيارتين', 'زيارات', 'زيارة')}`, b.length && `رافق في ${M.countAr(b.length, 'زيارة واحدة', 'زيارتين', 'زيارات', 'زيارة')}`].filter(Boolean).join('، و') }); }
+    const l = lv.filter(x => (x.who || []).includes(m.id)).map(x => x.date).sort();
+    if (l.length) out.push({ d: l[l.length - 1], t: 'معايشة', s: `${M.countAr(l.length, 'مرّة واحدة', 'مرّتين', 'مرّات', 'مرّة')}، آخرها ${day(l[l.length - 1])}` });
+    return out.sort((a, b) => String(b.d).localeCompare(String(a.d)));
+  }
   async function memberProfile(id) {
     const [d, mtasks, zad] = await Promise.all([api.get('/members/' + id), api.get('/tasks?member_id=' + encodeURIComponent(id)).catch(() => []),
       M.okModule('zad') ? api.get('/zad/member/' + encodeURIComponent(id)).catch(() => null) : null]);
@@ -3099,6 +3116,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         <div class="zrow" style="cursor:default"><span><b>${esc(zad.text)}</b><small>${zad.pct}٪ من القرآن · رواية ${esc(zad.riwaya)}${zad.month_ayahs ? ' · +' + esc(zad.month_text) + ' هذا الشهر' : ''}</small></span>
           ${zadStrip(zad.strip)}<button class="btn-link" data-zgo="${esc(zad.id)}">الملفّ</button></div>
         ${zad.last_hifz ? `<div class="muted" style="font-size:var(--t1);margin-top:.3rem">آخر حفظ: ${esc(zad.last_hifz)}${zad.last_date ? ' · ' + esc(M.dt(zad.last_date)) : ''}</div>` : ''}</fieldset>` : ''}
+      <div id="mp-across"></div>
       ${d.ward.n ? `<fieldset><legend>وِرد المحاسبة · حصيلته في ${d.ward.n === 1 ? 'أسبوع واحد' : d.ward.n === 2 ? 'أسبوعين' : d.ward.n + (d.ward.n <= 10 ? ' أسابيع' : ' أسبوعًا')}</legend>${M.barChart(wardRows)}
         <div class="wd-txt">${(d.wardDetail || []).map(it => `<span><b>${esc(it.label)}</b> ${wardShort(it)}</span>`).join('')}</div></fieldset>` : ''}
       ${m.notes ? `<fieldset><legend>ملاحظات</legend><div style="white-space:pre-wrap">${esc(m.notes)}</div></fieldset>` : ''}
@@ -3125,6 +3143,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         const me = b.querySelector('#mp-edit'); if (me) me.onclick = () => memberForm(m);
         const ma = b.querySelector('#mp-acc'); if (ma) ma.onclick = () => window.MurtaqaMember.forMember(m);
         const mx = b.querySelector('#mp-del'); if (mx) mx.onclick = () => dropMemberAsk(m).catch(e => toast(e.message, 'err'));
+        // تُقرأ بعد فتح البطاقة، فلا تنتظرها
+        acrossOf(m).then(l => { const x = b.querySelector('#mp-across'); if (x && l.length) x.innerHTML = `<fieldset><legend>في سائر المشاريع</legend><ul style="margin:0;padding-inline-start:1.1rem;line-height:2">${l.map(y => `<li><b>${esc(y.t)}:</b> ${esc(y.s)}</li>`).join('')}</ul></fieldset>`; }).catch(() => {});
         const zg = b.querySelector('[data-zgo]');
         if (zg) zg.onclick = () => { close(); M.go('zad_student', zg.dataset.zgo); };
         const nt = b.querySelector('#new-task');

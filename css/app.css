@@ -634,6 +634,7 @@ button.wlbl:hover{background:transparent;color:var(--brand-2)}
 .zo-l li{display:flex;gap:.4rem;align-items:flex-start}.zo-l svg{width:15px;height:15px;flex:none;margin-top:.25rem;opacity:.45}
 .zo-l li>i{width:11px;height:11px;flex:none;margin:.4rem 2px 0;border:1.5px solid var(--line);border-radius:50%}
 .zo-l .on{color:var(--ink)}.zo-l .on svg{color:var(--ok);opacity:1}
+.zo-k{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center;font-size:var(--t2)}
 .zo-n{margin:0;padding:.4rem .6rem;font-size:var(--t1)}
 .zo-a{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:auto;padding-top:.3rem}
 .zo-w{margin-top:1rem;font-size:var(--t2)}.zo-w p{line-height:1.9}

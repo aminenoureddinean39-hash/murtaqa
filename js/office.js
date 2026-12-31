@@ -1980,17 +1980,23 @@
     const signed = people.filter(p => pledges.some(x => x.id === p.id)).length;
     const dl = duty.filter(x => x.club_id === cid && inR(x.date));
     const tr = trainees.filter(t => t.club_id === cid && t.status !== 'منقطع');
+    // وسائر المشاريع: ما للنادي فيه عملٌ وحده، فلا يُعرض صفرٌ لمشروعٍ لم يبدأ أو لا يراه صاحب الصفحة
+    const [circles, zs, camps, campers, vis, live] = await Promise.all(['circles', 'circle_sessions', 'centers', 'campers', 'sab_visits', 'living'].map(c => M.rowsOf(c).catch(() => [])));
+    const zc = new Set(circles.filter(c => c.club_id === cid).map(c => c.id)), zh = zs.filter(s => zc.has(s.circle_id) && inR(s.date)).length;
+    const cz = new Map(camps.filter(c => c.club_id === cid && inR(c.start)).map(c => [c.id, c])), kids = campers.filter(x => cz.has(x.center_id) && x.status !== 'منقطع').length;
+    const vd = vis.filter(v => v.club_id === cid && v.state === 'تمّت' && inR(v.date)), lv = live.filter(x => gids.has(x.group_id) && inR(x.date)).length;
     const full = M.seesAll() || M.okClubLead(cid);   // أرقام الحصص والنزول لمن يراها؛ وغيرهم لا تُعرض لهم أصفارًا كاذبة
     return {
       edu: !full ? [['الأفواج العاملة', groups.length], ['الحصص والحضور والمتربّون', 'أرقامها عند رئيس النادي']] : [['الأفواج العاملة', groups.length], ['الحصص المنعقدة', ss.length],
         ['انتظام الحصص', due ? `${pcTxt(pc(kept, due))} (${kept} من ${due})` : '—'], ...(skipped ? [['لم تنعقد لسبب معلوم', skipped]] : []), ...(idle ? [['أفواج لم تبدأ حصصها', idle]] : []),
         ['نسبة الحضور دون المعذورين', pcTxt(pc(pres, marks - exc))], ...(exc ? [['الغياب بعذر', exc]] : []),
-        ['المتربّون النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length]],
+        ['المتربّون النشطون', mem.filter(m => (m.status || 'نشط') === 'نشط').length], ['المنقطعون', mem.filter(m => m.status === 'منقطع').length], ...(lv ? [['المعايشات', lv]] : []), ...(zh ? [['جلسات الحلقات القرآنيّة', zh]] : [])],
       mentors: [['المربّون ومساعدوهم', mentorsAcc.length], ...(full ? [['النزول الميداني', vs.length], ['متوسّط تقييم النزول', pcTxt(vAvg)]] : []), ['متكوّنو النادي في الرواحل', tr.length]],
       org: [['الاجتماعات المنعقدة', held.length], ['المحاضر المعتمدة', held.filter(m => m.status === 'معتمد').length],
         ['القرارات المستحقّة', ts.length], ['أُنجز منها', `${tDone.length} (${pcTxt(pc(tDone.length, ts.length))})`], ['متأخّرة', tLate.length], ['أسابيع التخطيط المسجّلة', wk.length]],
       act: [['الأنشطة المبرمجة', as.length], ['نُفّذ', done.length], ['قُيّم', evald.length], ['منها في أوتاد', as.filter(a => a.project === 'awtad').length],
-        ['المشاركون', part], ['متوسّط التقدير', rat.length ? pcTxt(Math.round(rat.reduce((a, b) => a + b, 0) / rat.length / 4 * 100)) : '—'], ['ثغور هذه سبيلي المنجزة', mis.filter(x => inR(M.missionDone(x))).length]],
+        ['المشاركون', part], ['متوسّط التقدير', rat.length ? pcTxt(Math.round(rat.reduce((a, b) => a + b, 0) / rat.length / 4 * 100)) : '—'], ['ثغور هذه سبيلي المنجزة', mis.filter(x => inR(M.missionDone(x))).length], ...(vd.length ? [['زيارات هذه سبيلي', vd.length], ['من حضروها', vd.reduce((n, v) => n + (+v.n || 0), 0)]] : []),
+        ...(cz.size ? [['مراكز النور', cz.size], ['متربّوها', kids]] : [])],
       admin: [['تقارير المسؤولين المرفوعة', rp.filter(r => r.post !== 'general' && r.status !== 'مسوّدة').length], ['التقارير العامّة المعتمدة', `${rp.filter(r => r.post === 'general' && r.status === 'معتمد').length} من ${months.length}`],
         ['أعضاء المكتب', people.length], ['وقّعوا الميثاق', `${signed} من ${people.length}`], ['المداومات', dl.length]]
     };

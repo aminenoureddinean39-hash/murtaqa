@@ -108,6 +108,12 @@ srv.listen(8842, async () => {
     // بعد انتهائه
     store['centers/c1'].end = D(0); store['centers/c1'].start = D(-9); store['nour_meets/d1'].date = D(-2); store['centers/c1'].end = D(-1); store['campers/new'] = { full_name: 'رابع التجريبي', center_id: 'c1', src: 'من خارج نشاطنا', status: 'نشط' }; await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await wt(300); await tab('prog');
     ok((await t()).includes('متربٍّ واحد لم يُنظر') && (await t()).includes('انتقل إلى الأفواج 2'), 'وبعد انتهائه يذكّر بمن لم يُنظر في أمره'); await shot(pg, 'n14'); await tab('centers'); await shot(pg, 'n15'); await tab('center_staff'); await shot(pg, 'n16');
+    // ما يصنعه بيده، ومن بقي في فوجه بعد شهرين
+    await tab('cross'); await pg.click('[data-f=out]'); await wt(250); await pg.click('[data-c=new] [data-work]'); await pg.waitForSelector('.modal [data-k]'); await shot(pg, 'n17'); await foot('حفظ'); await wt(200); ok(!store['campers/new'].work, 'لا يُحفظ عمل بلا نوع');
+    await pg.click('.modal [data-k=speech]'); await pg.fill('.modal [name=sup]', 'مشرف تجريبيّ'); await foot('حفظ'); await wt(300); ok(store['campers/new'].work?.k === 'speech' && !store['campers/new'].work.done && (await pg.textContent('[data-c=new]')).includes('كلمة يلقيها'), 'عمل واحد يصنعه المتربّي بيده');
+    await pg.click('[data-c=new] [data-work]'); await pg.check('.modal [name=done]'); await foot('حفظ'); await wt(300); ok(store['campers/new'].work.done === D(0) && store['campers/new'].work.sup === 'مشرف تجريبيّ', 'ويؤشَّر حين يُنجَز'); await shot(pg, 'n18');
+    for (const i of ['ext', z]) store['campers/' + i].joined = D(-70); store[`members/${store['campers/' + z].member_id}`].status = 'منقطع'; await pg.reload(); await pg.waitForSelector('#app:not(.hidden)'); await wt(300); await tab('cross'); await pg.click('[data-f=won]'); await wt(300);
+    ok((await t()).includes('مرّ شهران على ضمّ 2، وما زال في الأفواج منهم 1'), 'وبعد شهرين يُعرف من بقي في فوجه'); await shot(pg, 'n19');
     await pg.evaluate(() => Murtaqa.go('hub')); await wt(300); ok((await t()).includes('مركز النور'), 'والرئيسيّة سليمة');
     ok(!errs.length, 'بلا أخطاء ' + (errs[0] || '')); await ctx.close();
   } catch (e) { ok(false, e.message); }

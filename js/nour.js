@@ -157,6 +157,11 @@
   const wday = (d) => `${M.dayOf(d)} ${M.dt(d)}`;
 
   /* من أين جاء؟ ثلاثة أصناف، ومن ليس في فوج هو المقصود بالعبور */
+  // عمل واحد يصنعه المتربّي بيده في المركز الطويل، ويُعرض في ختامه
+  const WORKS = [['speech', 'كلمة يلقيها', 'يعدّها، ويعرضها على مشرفه، ثمّ يلقيها'], ['text', 'مادّة يكتبها', 'باب من التزكية أو قدوة'], ['act', 'نشاط يديره', 'من التخطيط إلى التقرير'], ['media', 'عمل مرئيّ', 'مقطع أو لوحة أو تصميم'], ['quran', 'يسمّع للصغار', 'يعين معلّم القرآن'], ['serve', 'خدمة في الحيّ', 'مع مجموعته']];
+  const workT = (w) => w.t || WORKS.find(x => x[0] === w.k)?.[1] || 'عمل';
+  // من ضُمّ إلى فوج: أهو باقٍ فيه؟ يُنظر بعد شهرين من الضمّ، فقبلهما لا يدلّ الرقم على شيء
+  const stayed = async (camp) => { const w = camp.filter(p => p.joined && p.joined <= M.plusDays(today(), -60)); if (!w.length) return null; const ms = new Map((await M.rowsOf('members')).map(m => [m.id, m])); const seen = w.filter(p => ms.has(p.member_id)); return seen.length ? { n: seen.length, on: seen.filter(p => (ms.get(p.member_id).status || 'نشط') === 'نشط').length } : null; };
   const SRC = { group: 'من فوج تربويّ', circle: 'من حلقة قرآنيّة', out: 'من خارج نشاطنا' };
   const srcOf = (p) => p.member_id && !p.joined ? 'group' : p.src === SRC.group ? 'group' : p.student_id || p.src === SRC.circle ? 'circle' : 'out';
   /* ما ظهر منه في أيّام المركز: قرائن للمربّي لا حكم. ولا يُنظر فيها قبل يومين */
@@ -504,7 +509,7 @@
     const l = await centers(); if (!l.length) return noCenter(pane);
     const c = current(l), ed = may(c), meets = await meetsOf(c.id), camp = (await campersOf(c.id)).filter(x => x.status !== 'منقطع'), marks = Object.fromEntries((await M.rowsOf('nour_marks')).filter(x => x.center_id === c.id).map(x => [x.id, x]));
     const gs = M.state.groups.filter(g => g.status !== 'متوقف' && M.canManageGroup(g.id)), ORD = ['hard', 'near', 'path', 'few'], short = isShort(c);
-    const all = camp.map(p => ({ p, src: srcOf(p), s: signs(p, meets) })), out = all.filter(x => x.src !== 'group' && !x.p.member_id), ins = all.filter(x => x.src === 'group'), won = all.filter(x => x.p.joined);
+    const all = camp.map(p => ({ p, src: srcOf(p), s: signs(p, meets) })), out = all.filter(x => x.src !== 'group' && !x.p.member_id), ins = all.filter(x => x.src === 'group'), won = all.filter(x => x.p.joined), stay = await stayed(camp);
     let f = sessionStorage.getItem('nour_f') || 'out'; const F = { out: ['خارج الأفواج', out], won: ['انتقلوا', won], ins: ['من الأفواج', ins] }; if (!F[f][1].length) f = 'out';
     const list = [...F[f][1]].sort((a, b) => !!b.p.nom - !!a.p.nom || !!a.p.later - !!b.p.later || ORD.indexOf(a.s.stage) - ORD.indexOf(b.s.stage) || a.p.full_name.localeCompare(b.p.full_name, 'ar'));
     const n = (o) => PORT.filter(p => o?.[p[0]]).length, up = (x) => PORT.filter(([k]) => x?.s?.[k] && x?.e?.[k] && RANK[x.e[k]] > RANK[x.s[k]]).length;
@@ -514,20 +519,30 @@
         <div class="muted" style="font-size:var(--t1)">${SRC[src]}${p.joined ? ` · ضُمّ إلى فوج ${esc(M.state.groups.find(g => g.id === p.joined_to)?.name || '')} ${esc(M.dt(p.joined))}` : p.later ? ' · يُدعى إلى النشاط القادم' : ''}</div>
         ${p.nom ? `<div class="msg info zo-n">رشّحه للفوج ${esc(p.nom.by)}</div>` : ''}
         <ul class="zo-l">${sign(s.on.att, 'مواظب:', s.n ? `حضر ${s.att} من ${s.n}` : 'لم يُسجَّل حضوره')}${sign(s.on.hz, 'حافظ:', s.hzN ? `سمّع ${s.hz} من ${s.hzN}` : 'لا مقرّر بعد')}${sign(s.on.did, 'عامل:', s.didN ? `عمل ${s.did} من ${s.didN}` : 'لا عمل بعد')}${sign(s.on.star, 'مبادر:', s.star ? `برز ${M.countAr(s.star, 'مرّة', 'مرّتين', 'مرّات', 'مرّة')}` : 'لم يبرز بعد')}</ul>
+        ${short || !(p.work || ed) ? '' : `<div class="zo-k">${p.work ? `<span><b>عمله:</b> ${esc(workT(p.work))}${p.work.sup ? `، ويشرف عليه ${esc(p.work.sup)}` : ''}</span> ${p.work.done ? '<span class="tag ok">أنجزه</span>' : '<span class="tag mut">يعمل عليه</span>'}` : ''}${ed ? `<button class="btn-link" data-work>${p.work ? 'تعديل' : 'اختر له عملًا يصنعه'}</button>` : ''}</div>`}
         ${up(x) ? `<div class="muted" style="font-size:var(--t1)">تحسّن في ${M.countAr(up(x), 'صفة واحدة', 'صفتين', 'صفات', 'صفة')}</div>` : ''}
         <div class="zo-a">${free && ed ? (gs.length ? `<button class="btn-s" data-join>${icon('users')} ضمّه إلى فوج</button>` : p.nom ? '<button class="btn-2 btn-s" data-nom>سحب الترشيح</button>' : `<button class="btn-s" data-nom>${icon('flag')} رشّحه للفوج</button>`) + (p.later ? '' : '<button class="btn-2 btn-s" data-later>للنشاط القادم</button>') : ''}
           ${short ? '' : `<button class="btn-2 btn-s" data-w="s">صفاته أوّلًا${n(x?.s) ? ` (${n(x.s)})` : ''}</button>`}<button class="btn-2 btn-s" data-w="e">${short ? 'صفاته' : 'صفاته آخرًا'}${n(x?.e) ? ` (${n(x.e)})` : ''}</button></div></div>`; };
     pane.innerHTML = `${chooser(l, c)}<p class="zo-h">حال كلّ متربٍّ في المركز، وماذا بعده. ومن رغب في فوج تربويّ ضُمّ إليه بإذن وليّه.</p>
       ${camp.length ? `<div class="chips zo-f">${Object.entries(F).filter(([k, x]) => k === 'out' || x[1].length).map(([k, x]) => `<button class="chip ${f === k ? 'on' : ''}" data-f="${k}">${x[0]} ${x[1].length}</button>`).join('')}</div>
-        ${list.length ? `<div class="zs-grid">${list.map(card).join('')}</div>` : empty(won.length ? 'انتقلوا كلّهم إلى الأفواج' : 'كلّ متربّي المركز من الأفواج', won.length ? '' : 'أضف من طلبة الحلقات أو من خارج نشاطنا.')}
+        ${stay && f === 'won' ? `<p class="zo-h">مرّ شهران على ضمّ ${stay.n}، وما زال في الأفواج منهم <b>${stay.on}</b>.</p>` : ''}${list.length ? `<div class="zs-grid">${list.map(card).join('')}</div>` : empty(won.length ? 'انتقلوا كلّهم إلى الأفواج' : 'كلّ متربّي المركز من الأفواج', won.length ? '' : 'أضف من طلبة الحلقات أو من خارج نشاطنا.')}
         <details class="zo-w"><summary>كيف تُحسب العلامات؟</summary><p>من أيّام المركز المسجّلة، ولا يُنظر فيها قبل يومين. <b>مواظب</b>: حضر 80٪ فأكثر. <b>حافظ</b>: سمّع في 60٪ من أيّام الحفظ التي حضرها. <b>عامل</b>: عمل بالمتّفق عليه في 60٪. <b>مبادر</b>: أُشّر له «برز» مرّتين فأكثر، في ربع أيّامه على الأقلّ. ومن اجتمعت له ثلاث فهو «رقم صعب». وهذه قرائن، والقرار لأهله.</p></details>` : empty('لا متربّين في المركز بعد', 'أضفهم من لسان «المتربّون».')}`;
     wireChooser(pane); $$('[data-f]', pane).forEach(b => b.onclick = () => { sessionStorage.setItem('nour_f', b.dataset.f); M.render(); });
     const put = async (id, v, t) => { const cur = await M.oneOf('campers', id), d = { ...cur, ...v }; delete d.id; await M.docOf('campers', id).set(M.clean(d)); toast(t); M.render(); }, me = () => ({ by: M.state.user.full_name, at: today() });
     $$('[data-c]', pane).forEach(el => { const p = camp.find(x => x.id === el.dataset.c), on = (q, fn) => { const b = $(q, el); if (b) b.onclick = () => Promise.resolve(fn()).catch(e => toast(e.message, 'err')); };
       on('[data-nom]', () => put(p.id, { nom: p.nom ? undefined : me(), later: undefined }, p.nom ? 'سُحب الترشيح' : 'رُشّح، ويراه رئيس النادي هنا'));
       on('[data-later]', () => put(p.id, { later: me(), nom: undefined }, 'سُجّل، ويُدعى إلى النشاط القادم'));
-      on('[data-join]', () => joinForm(p, c, gs));
+      on('[data-join]', () => joinForm(p, c, gs)); on('[data-work]', () => workForm(p, put));
       $$('[data-w]', el).forEach(b => b.onclick = () => portForm(p, c, b.dataset.w, marks[p.id] || {}, ed, short)); });
+  }
+  function workForm(p, put) {
+    const w = p.work || {};
+    modal({ title: 'عمل ' + p.full_name, body: `<p class="muted" style="margin-top:0">عمل واحد يصنعه بيده ويُعرض في ختام المركز. علّمه كيف يصنعه ثمّ راجعه معه، ولا يُصنع نيابة عنه ولو خرج ناقصًا.</p>
+        <div class="chips" style="margin-bottom:.8rem">${WORKS.map(([k, t]) => `<button type="button" class="chip ${w.k === k ? 'on' : ''}" data-k="${k}" aria-pressed="${w.k === k}">${esc(t)}</button>`).join('')}</div><p class="muted" data-h style="margin:0 0 .8rem;font-size:var(--t2)">${esc(WORKS.find(x => x[0] === w.k)?.[2] || '')}</p>`
+        + M.field('عنوانه (إن أردت)', 't', { value: w.t || '', maxlength: 120 }) + M.field('من يشرف عليه', 'sup', { value: w.sup || '', maxlength: 80 }) + `<label class="chk"><input type="checkbox" name="done" ${w.done ? 'checked' : ''}><span>أنجزه</span></label>`,
+      onOpen: (b) => { $$('[data-k]', b).forEach(x => x.onclick = () => { $$('[data-k]', b).forEach(y => { y.classList.toggle('on', y === x); y.setAttribute('aria-pressed', y === x); }); $('[data-h]', b).textContent = WORKS.find(z => z[0] === x.dataset.k)[2]; }); },
+      actions: [{ label: 'حفظ', run: async (b) => { const k = $('[data-k].on', b)?.dataset.k; if (!k) throw new Error('اختر نوع العمل'); const d = $('[name=done]', b).checked;
+        await put(p.id, { work: M.clean({ k, t: S($('[name=t]', b).value, 120) || undefined, sup: S($('[name=sup]', b).value, 80) || undefined, done: d ? w.done || today() : undefined }) }, d ? 'حُفظ، وأنجز عمله' : 'حُفظ العمل'); } }] });
   }
   function joinForm(p, c, gs) {
     const lv = p.level || (Object.values(LV).includes(c.level) ? c.level : ''), mine = [...gs].sort((a, b) => (b.club_id === c.club_id) - (a.club_id === c.club_id) || (b.level === lv) - (a.level === lv));
@@ -571,11 +586,13 @@
 
   /* تقرير المركز: صفحة واحدة بالأعداد، بلا أسماء متربّين */
   async function report(c, meets, camp) {
-    const w = window.open('', '_blank'), marks = (await M.rowsOf('nour_marks')).filter(x => x.center_id === c.id), done = doneOf(meets), by = (k) => camp.filter(p => srcOf(p) === k).length, free = camp.filter(p => srcOf(p) !== 'group'), won = camp.filter(p => p.joined).length;
+    const w = window.open('', '_blank'), marks = (await M.rowsOf('nour_marks')).filter(x => x.center_id === c.id), done = doneOf(meets), by = (k) => camp.filter(p => srcOf(p) === k).length, free = camp.filter(p => srcOf(p) !== 'group'), won = camp.filter(p => p.joined).length, stay = await stayed(camp), wk = camp.filter(p => p.work);
     const [h, t] = meets.reduce((a, m) => { const x = att(m); return [a[0] + x[0], a[1] + x[1]]; }, [0, 0]), S2 = camp.map(p => signs(p, meets)), sum = (k) => S2.reduce((a, x) => a + x[k], 0), rate = (a, b, x) => b ? `${M.pct(a, b)}٪` : x;
     const both = marks.filter(x => PORT.some(([k]) => x.s?.[k] && x.e?.[k])), name = 'تقرير ' + c.season, mine = [...done].filter(own);
     const body = `<p>${esc(M.clubName(c.club_id))} · ${esc([c.start && 'من ' + M.dt(c.start), c.end && 'إلى ' + M.dt(c.end)].filter(Boolean).join(' '))}</p>
       <h3>المتربّون</h3><p>${c.level ? `<b>الفئة:</b> ${esc(c.level)} · ` : ''}<b>عددهم:</b> ${camp.length} · ${Object.entries(SRC).map(([k, x]) => `${x}: ${by(k)}`).join(' · ')}</p><p><b>انتقلوا إلى الأفواج:</b> ${won} من ${free.length} · <b>يُدعون إلى النشاط القادم:</b> ${camp.filter(p => p.later && !p.joined).length}</p>
+      ${stay ? `<p><b>بقوا في أفواجهم بعد شهرين فأكثر:</b> ${stay.on} من ${stay.n}</p>` : ''}
+      ${wk.length ? `<h3>ما صنعوه بأيديهم</h3><p><b>أُنجز:</b> ${wk.filter(p => p.work.done).length} من ${wk.length} · ${WORKS.map(([k, t]) => [t, wk.filter(p => p.work.k === k).length]).filter(x => x[1]).map(([t, n]) => `${esc(t)}: ${n}`).join(' · ')}</p>` : ''}
       <h3>الأيّام</h3><p><b>نظامها:</b> ${esc(sysT(c))} · <b>وقت اليوم:</b> ${esc(whenT(c))} · <b>المسجّلة:</b> ${meets.length}${total(c, meets) ? ' من ' + total(c, meets) : ''} · <b>الحضور:</b> ${rate(h, t, 'لم يُسجَّل')} · <b>التسميع:</b> ${rate(sum('hz'), sum('hzN'), 'لا مقرّر')} · <b>العمل بالمتّفق عليه:</b> ${rate(sum('did'), sum('didN'), 'لا يُحسب')}</p>
       <h3>الموادّ</h3>${AXES.map(a => { const l = a.topics.filter(x => done.has(x.k)); return l.length ? `<p><b>${esc(a.t)}:</b> ${l.map(x => esc(x.t)).join('؛ ')}</p>` : ''; }).join('')}${mine.length ? `<p><b>موادّ المركز:</b> ${mine.map(k => esc(T(k).t)).join('؛ ')}</p>` : ''}
       ${meets.some(m => m.games?.length) ? `<h3>النشاطات والترفيه</h3><p>${Object.entries(meets.flatMap(gamesIn).reduce((a, k) => { a[k] = (a[k] || 0) + 1; return a; }, {})).map(([k, n]) => esc(G(k).t) + (n > 1 ? ` (${n})` : '')).join('؛ ')}</p>` : ''}
