@@ -3497,7 +3497,8 @@ const Murtaqa = (() => {
     if (officeOnly()) {
       const v = ['hub', 'inbox', 'tasks', ...OFF, 'roles', 'about', 'ops', 'library', 'lesson', 'prep', 'rowdoc'];
       if (tg) v.push('tg'); if (duty) v.push('duty');
-      for (const k of ['rawahil', 'sabili', 'awtad']) if (okModule(k)) v.push(k);
+      for (const k of ['rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
+      if (okModule('sabili')) v.push('sab_visit'); if (okModule('nour')) v.push('nour_meet');
       if (has('circle_teacher')) v.push('zad', 'zad_session', 'zad_student');
       return v;
     }

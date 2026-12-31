@@ -1,6 +1,6 @@
 // منظومة ممتلئة: لا يُنزَّل من القوائم الكبيرة إلا ما تغيّر، والقوائم الطويلة مختصرة، والنسخة الجديدة تُؤخذ وحدها حيث لا يضيع شيء
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
-const ROOT = path.join(__dirname, '..', 'dist'), LAG = 5, PORT = 8802, KEY = 'sb_publishable_TESTKEY_abcdefghijklmnop';
+const ROOT = path.join(__dirname, '..', 'dist'), LAG = 5, PORT = 8912, KEY = 'sb_publishable_TESTKEY_abcdefghijklmnop';
 const st = {}; for (const x of JSON.parse(fs.readFileSync(path.join(__dirname, '../tools/demo/seed.json')))) st[x.p] = x.d;
 const uid = Object.keys(st).find(k => k.startsWith('access/') && st[k].role === 'admin').slice(7), club = st['access/' + uid].club_id;
 const MT = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' }; let reqs = 0, swv = 0; const log = [], rev = {}, V = (k) => rev[k] || 'v0'; let rn = 0;
