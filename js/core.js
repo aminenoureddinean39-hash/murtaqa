@@ -40,9 +40,19 @@ const Murtaqa = (() => {
   // الشهر التربويّ: «الشهر الاول» و«شهر 1» و«الأوّل» شهرٌ واحد. وما سُمّي في المنظومة من قبل يُتبع رسمه، والاسم الخاصّ يبقى كما كُتب
   const ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
   const EDU_MONTHS = ORD.map(x => 'الشهر ' + x);
-  const monKey = (v) => { const n = normAr(v).replace(/^(ال)?شهر /, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); const i = /^\d+$/.test(n) ? +n - 1 : ORD.findIndex(o => normAr(o) === n); return i >= 0 && i < 12 ? i : n; };
-  const fixMonth = (v, known = []) => { if (!v) return v; const k = monKey(v); return known.find(x => x && monKey(x) === k) || (typeof k === 'number' ? EDU_MONTHS[k] : v); };
-  const nextEduMonth = (v) => { const k = monKey(v); return typeof k === 'number' && k < 11 ? EDU_MONTHS[k + 1] : ''; };
+  /* الموسم من سبتمبر إلى أوت. وأشهر الموسم الأوّل (2026/2027) بأسمائها، وما بعده يحمل موسمه: «الشهر الأول 2027/2028»؛
+     فلا تختلط حصص سنة بسنة، ولا يُحسب تقرير هذا العام مكتوبًا من العام الماضي */
+  const seasonTag = (d) => { if (!/^\d{4}-\d{2}-\d{2}/.test(d || '')) return ''; const y = +d.slice(0, 4) - (+d.slice(5, 7) < 9 ? 1 : 0); return y > 2026 ? `${y}/${y + 1}` : ''; };
+  const monParts = (v) => { const m = String(v ?? '').trim().match(/^(.*?)[\s·]*([\d٠-٩]{4}\/[\d٠-٩]{4})$/); return m && m[1] ? { b: m[1], tag: digits(m[2]) } : { b: v, tag: '' }; };
+  const monNo = (v) => { const n = normAr(v).replace(/^(ال)?شهر /, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); const i = /^\d+$/.test(n) ? +n - 1 : ORD.findIndex(o => normAr(o) === n); return i >= 0 && i < 12 ? i : n; };
+  const monKey = (v) => { const p = monParts(v); return monNo(p.b) + '|' + p.tag; }, tagged = (b, tag) => tag ? `${b} ${tag}` : b;
+  const fixMonth = (v, known = []) => { if (!v) return v; const k = monKey(v), p = monParts(v), n = monNo(p.b); return known.find(x => x && monKey(x) === k) || tagged(typeof n === 'number' ? EDU_MONTHS[n] : p.b, p.tag); };
+  const nextEduMonth = (v) => { const p = monParts(v), k = monNo(p.b); return typeof k === 'number' && k < 11 ? tagged(EDU_MONTHS[k + 1], p.tag) : ''; };
+  // الشهر الذي كُتب بلا موسمه: يُزاد موسم الحصّة، إلّا شهرًا بدأه الفوج قبل سبتمبر ولم يفرغ منه
+  const monthFor = (v, gid, date, all) => {
+    const known = all.map(x => x.month_label), tag = seasonTag(date), p = monParts(v); if (!v || p.tag || !tag || isRamL(v)) return fixMonth(v, known);
+    const n = monNo(p.b), going = all.some(x => x.group_id === gid && x.month_label && !monParts(x.month_label).tag && monNo(x.month_label) === n && x.date <= date && x.date >= plusDays(date, -60));
+    return fixMonth(going ? v : tagged(v, tag), known); };
   const digits = (v) => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).trim();
   /* ما يُكتب يُفحص قبل حفظه. و(cur) ما هو محفوظ من قبل: لا يُمنع حفظ سائر البطاقة لأجل قيمة قديمة لم تُلمس */
   // التوقيت: ساعة صحيحة (16:00 أو 16 أو 09:00 – 12:00) أو وصف بالصلاة (بعد العصر). softTime يردّ null إن لم يُفهم
@@ -1082,8 +1092,11 @@ const Murtaqa = (() => {
     const mine = all.filter(x => x.group_id === gid && x.month_label), used = (l) => new Set(mine.filter(x => x.month_label === l).map(x => +x.session_no));
     if (inRam(date)) { const month = ramOf(date).label, u = used(month); return { month, no: [1, 2, 3, 4].find(n => !u.has(n)) || 4, ram: true }; }
     const reg = mine.filter(x => !isRamL(x.month_label)).sort((a, b) => String(b.date).localeCompare(String(a.date))), labels = all.map(x => x.month_label).filter(Boolean);
-    if (!reg.length) return all.some(x => x.group_id === gid && !isRamL(x.month_label)) ? null : { month: fixMonth(EDU_MONTHS[0], labels), no: 1, first: true };
-    const month = reg[0].month_label, u = used(month), no = [1, 2, 3, 4, 5, 6].find(n => !u.has(n)); if (no) return { month, no };
+    if (!reg.length) return all.some(x => x.group_id === gid && !isRamL(x.month_label)) ? null : { month: fixMonth(tagged(EDU_MONTHS[0], seasonTag(date)), labels), no: 1, first: true };
+    const month = reg[0].month_label, u = used(month), no = [1, 2, 3, 4, 5, 6].find(n => !u.has(n));
+    // موسم جديد: يُبدأ بالشهر الأوّل، إلّا شهرًا لم يفرغ منه الفوج وما زال يجتمع عليه
+    const tag = seasonTag(date); if (tag && seasonTag(reg[0].date) !== tag && (!no || reg[0].date < plusDays(date, -28))) return { month: fixMonth(tagged(EDU_MONTHS[0], tag), labels), no: 1, first: true, season: tag };
+    if (no) return { month, no };
     const nm = nextEduMonth(month); return nm ? { month: fixMonth(nm, labels), no: 1 } : null; };
   // حصص الشهر المنتظرة من الفوج: ستّ، ولرمضان مواعيده (حصّتان إن لم تُحدَّد)
   const monthSize = (g, label) => isRamL(label) ? (g?.ram && 'رمضان ' + g.ram.y === label && g.ram.dates.length) || 2 : MONTH_SESSIONS;
@@ -2176,7 +2189,7 @@ const Murtaqa = (() => {
         throw new Error('توجد حصة مسجَّلة لهذا الفوج في هذا التاريخ');
       const id = uid();
       await docOf('sessions', id).set(clean({
-        group_id: String(body.group_id), date: body.date, month_label: fixMonth(S(body.month_label, 60), (await rowsOf('sessions')).map(s => s.month_label)),
+        group_id: String(body.group_id), date: body.date, month_label: monthFor(S(body.month_label, 60), String(body.group_id), body.date, await rowsOf('sessions')),
         session_no: fixNum(body.session_no, null, 1, 60, 'رقم الحصّة'), material_1: null, axis_1: null, material_2: null, axis_2: null,
         guiding_word: null, sermon: null, activity: null, duration_min: null, notes: null,
         rows: {}, recorder: state.user.full_name
@@ -2227,7 +2240,7 @@ const Murtaqa = (() => {
       const keep = (k, f = (v) => S(v, 400)) => (has(k) ? f(body[k]) : cur[k]);
       return clean({
         ...cur, id: undefined, rows, date: body.date || cur.date,
-        month_label: keep('month_label', v => fixMonth(S(v, 60), allSes.filter(x => x.id !== p[1]).map(x => x.month_label))), session_no: keep('session_no', v => fixNum(v, cur.session_no, 1, 60, 'رقم الحصّة')),
+        month_label: keep('month_label', v => S(v, 60) === cur.month_label ? cur.month_label : monthFor(S(v, 60), cur.group_id, body.date || cur.date, allSes.filter(x => x.id !== p[1]))), session_no: keep('session_no', v => fixNum(v, cur.session_no, 1, 60, 'رقم الحصّة')),
         material_1: keep('material_1', v => S(v, 200)), axis_1: keep('axis_1', v => S(v, 120)),
         material_2: keep('material_2', v => S(v, 200)), axis_2: keep('axis_2', v => S(v, 120)),
         guiding_word: keep('guiding_word', v => S(v, 2000)), sermon: keep('sermon', v => S(v, 2000)),
@@ -4154,7 +4167,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   // من يضبط موعد الفوج يضبط مواعيده في رمضان
   const ramMay = (gid) => canManageGroup(gid) || (!readOnly() && okGroup(gid) && has('mentor') && !assistantOnly());
   return { hjParts, inRam, isRamL, ramOf, RAM_SLOTS, ramSlot, ramSuggest, ramMay, meetsOn, meetTime, groupDue, groupNext, nextSession, monthSize, sessionNoOpts, LIVE_KINDS, liveOf, plusDays, MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
-    field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
+    field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, seasonTag, monParts, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };

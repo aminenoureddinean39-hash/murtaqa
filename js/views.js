@@ -3174,8 +3174,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     body: `<p style="margin-top:0">يسجّل المربّي حصص فوجه وموادّها بنفسه، ولكنّ حسابك لم يُربط بفوجٍ بعد.</p>
       <p style="margin-bottom:0">اطلب من رئيس النادي أو الإدارة: <b>الصلاحيات ← إسناد نطاق ← الأفواج</b>، وتأشير فوجك. فإذا حُفظ ظهر لك زرّ «تسجيل حصة» على فوجك مباشرة.</p>` });
   // خانة الشهر التربويّ: تقترح الأسماء، وتقبل اسمًا خاصًّا
-  const monthList = (root, labels) => { const i = $('[name=month_label]', root); if (!i) return;
-    const l = document.createElement('datalist'); l.id = 'edu-months'; l.innerHTML = [...new Set([...labels.filter(Boolean), ...M.EDU_MONTHS.map(x => M.fixMonth(x, labels))])].map(x => `<option value="${esc(x)}">`).join('');
+  const monthList = (root, labels, date) => { const i = $('[name=month_label]', root); if (!i) return;
+    const tag = M.seasonTag(date || M.today()); labels = labels.filter(x => M.isRamL(x) || M.monParts(x).tag === tag);   // أشهر الموسم وحدها
+    const l = document.createElement('datalist'); l.id = 'edu-months'; l.innerHTML = [...new Set([...labels.filter(Boolean), ...M.EDU_MONTHS.map(x => M.fixMonth(tag ? x + ' ' + tag : x, labels))])].map(x => `<option value="${esc(x)}">`).join('');
     i.after(l); i.setAttribute('list', 'edu-months'); i.autocomplete = 'off'; };
   const SCHOOL = [...['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'].map(x => x + ' ابتدائي'), ...['الأولى', 'الثانية', 'الثالثة', 'الرابعة'].map(x => x + ' متوسّط'), ...['الأولى', 'الثانية', 'الثالثة'].map(x => x + ' ثانوي'), 'جامعيّ', 'تكوين مهنيّ'];
   const newSession = M.newSession = (presetGroup, presetDate) => {
@@ -3198,7 +3199,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         const suggest = () => {
           const date = $('[name=date]', b).value, x = M.nextSession($('[name=group_id]', b).value, date, all), ram = M.inRam(date), sn = $('[name=session_no]', b);
           sn.innerHTML = M.sessionNoOpts(ram ? M.ramOf(date).label : '').map(o => `<option value="${o.v}">${esc(o.t)}</option>`).join('');
-          $('#ns-hint', b).textContent = ram ? 'في رمضان حصّتان أو ثلاث بمحاور رمضانيّة، وشهره يُحسب وحده. ثمّ يُستأنف الشهر الذي قبله من حيث وقف.' : HINT;
+          $('#ns-hint', b).textContent = ram ? 'في رمضان حصّتان أو ثلاث بمحاور رمضانيّة، وشهره يُحسب وحده. ثمّ يُستأنف الشهر الذي قبله من حيث وقف.' : x?.season ? `موسم جديد (${x.season}): يُبدأ بالشهر الأوّل، وتبقى حصص الموسم الماضي وتقاريره محفوظة وحدها.` : HINT;
           if (x) { $('[name=month_label]', b).value = x.month; sn.value = String(x.no); } else if (M.isRamL($('[name=month_label]', b).value)) $('[name=month_label]', b).value = '';
         };
         const HINT = $('#ns-hint', b).textContent; let was = M.inRam($('[name=date]', b).value);
@@ -3408,15 +3409,18 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       if (touched[mid]) o.ward = wardState[mid]; else if (prev?.ward) o.ward = prev.ward;   // ما لم يُلمس يبقى كما سُجّل
       return o;
     });
+    // على الهاتف: ينتقل من متربٍّ إلى الذي بعده بلمسة، متجاوزًا من غاب
+    const wardWin = (mid) => {
+      const rows = $$('#att tbody tr.att-row'), here = (tr) => !/^غائب/.test($('input[type=radio]:checked', tr)?.value || ''), at = rows.findIndex(tr => tr.dataset.m === mid);
+      const nameOf = (id) => d.rows.find(r => r.member_id === id)?.full_name || '', nx = rows.slice(at + 1).find(here)?.dataset.m, btn = $('[data-wopen]', rows[at]);
+      modal({ title: 'وِرد ' + nameOf(mid), body: wardGrid(mid), onOpen: (bx) => bindGrid(bx, mid, btn),
+        actions: ro ? [] : nx ? [{ label: 'التالي: ' + nameOf(nx), cls: 'w-next', run: async (b, close) => { close(); wardWin(nx); return true; } }, { label: 'تمّ', cls: 'btn-2', run: async () => {} }] : [{ label: 'تمّ', run: async () => {} }] });
+    };
     // فتح شبكة الأسبوع تحت صفّ المتربّي
     $$('[data-wopen]').forEach(btn => btn.onclick = () => {
       const mid = btn.dataset.wopen, tr = btn.closest('tr');
       // على الهاتف: نافذة بعرض الشاشة بدل صفّ داخل جدول يتمرّر أفقيًّا
-      if (window.innerWidth < 720) {
-        const name = d.rows.find(r => r.member_id === mid)?.full_name || '';
-        return modal({ title: 'وِرد ' + name, body: wardGrid(mid), onOpen: (bx) => bindGrid(bx, mid, btn),
-          actions: ro ? [] : [{ label: 'تمّ', run: async () => {} }] });
-      }
+      if (window.innerWidth < 720) return wardWin(mid);
       const nx = tr.nextElementSibling;
       if (nx && nx.classList.contains('wrow')) { nx.parentNode.removeChild(nx); btn.setAttribute('aria-expanded', 'false'); return; }
       const row = document.createElement('tr'); row.className = 'wrow';
@@ -3459,8 +3463,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     $$('#att input[type=radio]').forEach(r => r.onchange = recount);
 
     // ما يظهر من الاستمارة بحسب نوع الحصة
-    monthList($('#sform'), []);
-    api.get('/sessions').then(l => { const o = $('#edu-months'); if (o) o.remove(); if ($('#sform')) monthList($('#sform'), [...new Set(l.map(x => x.month_label).filter(Boolean))]); }).catch(() => {});
+    monthList($('#sform'), [], s.date);
+    api.get('/sessions').then(l => { const o = $('#edu-months'); if (o) o.remove(); if ($('#sform')) monthList($('#sform'), [...new Set(l.map(x => x.month_label).filter(Boolean))], s.date); }).catch(() => {});
     // ما فُتحت به الصفحة: يُرسل عند الحفظ ما غيّره هذا الجهاز وحده، فيبقى ما سجّله غيره
     const base = { f: { ...s }, imp: JSON.parse(JSON.stringify(s.impact || {})), r: Object.fromEntries(d.rows.map(r => [r.member_id, { state: r.state || '', note: r.note || '' }])) };
     const same = (a, b) => String(a ?? '') === String(b ?? '');

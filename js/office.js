@@ -1344,7 +1344,7 @@
         const headCan = O.live() && !!a.club_id && lead(a.club_id) && !a.club_ok;
         const centralCan = O.live() && isAw(a) && awCentral() && (night ? (!!a.club_ok || !a.club_id) : !a.club_id);
         if (headCan || centralCan) out.push({ g: 'appr', t: a.returned && headCan ? 'أعاده إليك أوتاد المركزي: أكمله ثمّ اعتمده' : a.recheck && centralCan ? 'أعد النظر: تغيّر النشاط بعد اعتمادك' : night && a.club_ok ? 'اعتمد النشاط الذي فيه مبيت (المرحلة الثانية)' : 'اعتمد النشاط',
-          s: nm + (a.returned && headCan ? ' · ' + a.returned.why : a.recheck && centralCan ? ' · ' + a.recheck.what.join('، ') : ''),
+          s: nm + (a.returned && headCan ? ' · ' + a.returned.why : a.recheck && centralCan ? ' · ' + a.recheck.what.join('، ') : ''), on: a.end || a.start,
           urg: (a.returned && headCan) || a.start && a.start <= M.daysAgo(-7) ? 'bad' : 'warn', view: 'activity', arg: a.id });
         else if (a.returned && canEdit(a) && !awCentral()) out.push({ g: 'act', t: 'أُعيد للاستكمال من أوتاد المركزي', s: nm + ' · ' + a.returned.why, urg: 'bad', view: 'activity', arg: a.id });
         if (!rollOpen(a)) continue;
@@ -1352,7 +1352,7 @@
       if (!canEdit(a)) continue;
       if (a.club_id && O.centralOnly(a.club_id) && !lead(a.club_id) && a.by_id !== O.myId() && !(isAw(a) && M.has('awtad_lead'))) continue;   // تحضيره عند ناديه
       const items = attention(a).filter(x => !x.startsWith('ينتظر') && !x.startsWith('أُعيد'));
-      if (items.length) out.push({ g: 'act', t: items.join('، '), s: nm + (a.start ? ' · ' + O.dt(a.start) : ''),
+      if (items.length) out.push({ on: a.end || a.start, g: 'act', t: items.join('، '), s: nm + (a.start ? ' · ' + O.dt(a.start) : ''),
         urg: items.some(x => x.includes('رجوع') || x.includes('لم يُقيَّم')) ? 'bad' : 'warn', view: 'activity', arg: a.id });
     }
     return out;
@@ -2166,11 +2166,11 @@
       const due = missions.filter(m => m.club_id === myC && m.due && m.due <= t0 && m.status !== 'أُنجز').sort((a, b) => a.due.localeCompare(b.due)), n = due.length;
       const run = () => { sessionStorage.setItem('tab_sabili', 'missions'); M.go('sabili'); };
       if (n > 3) out.push({ g: 'mis', t: `${n} ${n < 11 ? 'ثغور' : 'ثغرًا'} حلّ موعدها أو فات`, s: due.slice(0, 3).map(m => m.title).join('، ') + '…', urg: due[0].due < t0 ? 'bad' : 'warn', run });
-      else for (const m of due) out.push({ g: 'mis', t: `${m.due < t0 ? 'ثغر فات موعده' : 'ثغر موعده اليوم'}: ${m.title}`, s: `${m.owner ? m.owner + ' · ' : ''}${O.dt(m.due)}`, urg: m.due < t0 ? 'bad' : 'warn', run });
+      else for (const m of due) out.push({ on: m.due, g: 'mis', t: `${m.due < t0 ? 'ثغر فات موعده' : 'ثغر موعده اليوم'}: ${m.title}`, s: `${m.owner ? m.owner + ' · ' : ''}${O.dt(m.due)}`, urg: m.due < t0 ? 'bad' : 'warn', run });
     }
     // زيارات هذه سبيلي: موعد يُثبَّت قبل أسبوع، وزيارة مضت ولم تُسجَّل
     if (!st().admin && O.live() && myC && allow.includes('sabili') && (M.has('sabili_lead') || (M.has('club_manager') && !hasLead)))
-      for (const { v, s, name } of await M.sabil.pending(myC).catch(() => [])) out.push({ g: 'mis', t: s.k === 'call' ? `ثبّت موعد الزيارة مع ${name}` : `سجّل ما كان في زيارة ${name}`, s: O.dt(v.date), urg: s.bad ? 'bad' : 'warn', view: 'sab_visit', arg: v.id });
+      for (const { v, s, name } of await M.sabil.pending(myC).catch(() => [])) out.push({ on: v.date, g: 'mis', t: s.k === 'call' ? `ثبّت موعد الزيارة مع ${name}` : `سجّل ما كان في زيارة ${name}`, s: O.dt(v.date), urg: s.bad ? 'bad' : 'warn', view: 'sab_visit', arg: v.id });
     // المداومة: موعدي اليوم، ومقرّ مفتوح لم أغلقه، وما نُسي مفتوحًا في النادي
     if (!st().admin && O.live() && myC && allow.includes('duty')) {
       const [cfg, dl] = await Promise.all([M.oneOf('office_cfg', myC).catch(() => null), safe(() => M.rowsOf('duty_log'))]);
@@ -2191,14 +2191,14 @@
     // المهامّ المسندة إليّ
     for (const t of tasks.filter(x => x.mine && x.status === M.TASK_OPEN)) {
       const soon = t.due && t.due <= M.daysAgo(-7);
-      out.push({ g: 'task', t: t.title || (t.member_name ? 'متابعة ' + t.member_name : 'مهمّة'), s: `${t.due ? (t.overdue ? 'متأخّرة · كان أجلها ' : 'أجلها ') + O.dt(t.due) : 'بلا أجل'}${t.club_name && t.club_name !== '—' ? ' · ' + t.club_name : ''}`,
+      out.push({ on: t.due, g: 'task', t: t.title || (t.member_name ? 'متابعة ' + t.member_name : 'مهمّة'), s: `${t.due ? (t.overdue ? 'متأخّرة · كان أجلها ' : 'أجلها ') + O.dt(t.due) : 'بلا أجل'}${t.club_name && t.club_name !== '—' ? ' · ' + t.club_name : ''}`,
         urg: t.overdue ? 'bad' : soon ? 'warn' : '', view: 'tasks' });
     }
     out.push(...await safe(() => O.alertDue()));   // «نبّه»: ما وصلني ولم أعالجه، وما أرسلتُه ولم يُقرأ
     // الاجتماعات
     for (const m of meets.filter(x => O.mine(x.club_id))) {
-      if (m.status === 'منعقد' && lead(m.club_id)) out.push({ g: 'appr', t: 'اعتمد محضر الاجتماع', s: `${m.title || m.kind} · ${O.dt(m.date)}${O.isTop() ? ' · ' + M.clubName(m.club_id) : ''}`, urg: 'warn', view: 'meeting', arg: m.id });
-      if (m.status === 'مبرمج' && m.date && m.date < t0 && O.canMeet(m.club_id) && own(m.club_id)) out.push({ g: 'appr', t: 'مضى موعد الاجتماع: سجّل انعقاده أو احذفه', s: `${m.title || m.kind} · ${O.dt(m.date)}`, urg: 'bad', view: 'meeting', arg: m.id });
+      if (m.status === 'منعقد' && lead(m.club_id)) out.push({ on: m.date, g: 'appr', t: 'اعتمد محضر الاجتماع', s: `${m.title || m.kind} · ${O.dt(m.date)}${O.isTop() ? ' · ' + M.clubName(m.club_id) : ''}`, urg: 'warn', view: 'meeting', arg: m.id });
+      if (m.status === 'مبرمج' && m.date && m.date < t0 && O.canMeet(m.club_id) && own(m.club_id)) out.push({ on: m.date, g: 'appr', t: 'مضى موعد الاجتماع: سجّل انعقاده أو احذفه', s: `${m.title || m.kind} · ${O.dt(m.date)}`, urg: 'bad', view: 'meeting', arg: m.id });
     }
     // الأنشطة
     out.push(...O.actPending(acts, lead));
@@ -2259,16 +2259,21 @@
     const rank = { bad: 0, warn: 1, '': 2 };
     return out.sort((a, b) => (b.g === 'req') - (a.g === 'req') || rank[a.urg || ''] - rank[b.urg || '']);
   }
-  M.office.pending = collect;
+  // ما مضى على موعده أكثر من شهر يُجمع في سطر واحد، فلا يزاحم ما حان اليوم. ولا يُحذف منه شيء
+  const fold = (xs) => { const lim = M.daysAgo(31), old = xs.filter(x => x.on && x.on < lim); if (old.length < 2) return xs;
+    old.sort((a, b) => b.on.localeCompare(a.on)); return [...xs.filter(x => !old.includes(x)), { g: 'old', t: M.countAr(old.length, 'متأخّر قديم', 'متأخّران قديمان', 'متأخّرات قديمة', 'متأخّرًا قديمًا'), s: 'مضى على موعدها أكثر من شهر: أغلقها أو احذف ما لا يلزم', urg: '', view: 'inbox', olds: old }]; };
+  M.office.pending = async () => fold(await collect());
 
   M.route('inbox', async (view) => {
-    const xs = await collect();
-    const groups = Object.keys(G).map(k => [k, xs.filter(x => x.g === k)]).filter(([, l]) => l.length);
+    const all = fold(await collect()), olds = all.find(x => x.olds)?.olds || [], now = all.filter(x => !x.olds), xs = [...now, ...olds];
+    const row = (x) => `<button class="inbox-i ${x.urg || ''}" data-ib="${xs.indexOf(x)}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`;
+    const groups = Object.keys(G).map(k => [k, now.filter(x => x.g === k)]).filter(([, l]) => l.length);
     view.innerHTML = O.head('مهامّي', 'ما يخصّك من كلّ الصفحات في مكان واحد؛ فإذا أنجزته في صفحته سقط من هنا') + (xs.length ? `
-      <div class="grid g4" style="margin-bottom:1rem">${O.stat('المطلوب منك', xs.length)}${O.stat('متأخّر', xs.filter(x => x.urg === 'bad').length, '', xs.some(x => x.urg === 'bad') ? 'gold' : '')}
-        ${O.stat('ينتظر اعتمادك', xs.filter(x => x.g === 'appr').length)}${O.stat('مسندة إليك', xs.filter(x => x.g === 'task').length)}</div>
+      <div class="grid g4" style="margin-bottom:1rem">${O.stat('المطلوب منك', now.length)}${O.stat('متأخّر', now.filter(x => x.urg === 'bad').length, '', now.some(x => x.urg === 'bad') ? 'gold' : '')}
+        ${O.stat('ينتظر اعتمادك', now.filter(x => x.g === 'appr').length)}${O.stat('مسندة إليك', now.filter(x => x.g === 'task').length)}</div>
       ${groups.map(([k, l]) => `<section class="card inbox-g"><h2>${icon(G[k][1])}${esc(G[k][0])} <span class="muted">(${l.length})</span></h2>
-        ${l.map(x => `<button class="inbox-i ${x.urg || ''}" data-ib="${xs.indexOf(x)}"><span class="dot" aria-hidden="true"></span><span><b>${esc(x.t)}</b><small>${esc(x.s || '')}</small></span><span class="go">${icon('back')}</span></button>`).join('')}</section>`).join('')}
+        ${l.map(row).join('')}</section>`).join('')}
+      ${olds.length ? `<details class="card inbox-g" id="ib-old" ${now.length ? '' : 'open'}><summary><b>متأخّرات قديمة (${olds.length})</b> <span class="muted">مضى على موعدها أكثر من شهر</span></summary>${olds.map(row).join('')}</details>` : ''}
       <p class="muted" style="font-size:var(--t1)">الأحمر: متأخّر أو مُعاد إليك. الذهبيّ: حان وقته. وما سواهما: مفتوح بلا استعجال.</p>`
       : `<div class="card">${O.empty('لا شيء ينتظرك الآن', 'كلّ ما يخصّك من اعتماد أو تقرير أو مهمّة أو حصّة يظهر هنا حين يحين.')}</div>`);
     $$('[data-ib]', view).forEach(b => b.onclick = () => { const x = xs[+b.dataset.ib];
