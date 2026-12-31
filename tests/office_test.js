@@ -318,7 +318,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   check('attention: missing return', (await pg.$$eval('.a-attn', e => e.map(x => x.textContent).join(' '))).includes('لم يُسجَّل رجوع 1'));
   await pg.setViewportSize({ width: 390, height: 844 }); await go('activity', wid); await shot('awtad-roll-phone'); await pg.setViewportSize({ width: 1200, height: 900 });
   const hc = await M(async () => await Murtaqa.api.get('/hub/counts'));
-  check('hub counts awtad', hc.awtad && hc.awtad[1][0] === 2, JSON.stringify(hc.awtad));
+  check('hub counts awtad', hc.awtad && /^مشاركتان/.test(hc.awtad[1][1]), JSON.stringify(hc.awtad));
 
   // ---------- 9ج) المواعيد القادمة، وربط الإعلام بمادّة هذه سبيلي، وتقييم النادي ----------
   await M(async (c) => {

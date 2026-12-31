@@ -2541,16 +2541,18 @@ const Murtaqa = (() => {
         if (entFields(col).some(x => x.k === 'club_id') && !seesAll()) rows = rows.filter(r => okClub(r.club_id));
         return rows.filter(f).length;
       };
-      const t = today();
+      const t = today(), ss = +t.slice(0, 4) - (+t.slice(5, 7) < 9 ? 1 : 0) + '-09-01';
+      // العدد يوافق معدوده: «حلقة واحدة»، «حلقتان»، «4 حلقات»، «47 طالبًا»
+      const u = (n, one, two, few, many) => n === 1 ? ['', one] : n === 2 ? ['', two] : [n, !n || (n % 100 >= 3 && n % 100 <= 10) ? few : many];
       if (okModule('zad')) { const cs = await zadCircles(), vis = new Set(cs.map(c => c.id));
-        out.zad = [[cs.filter(c => c.status !== 'متوقّفة').length, 'حلقة'], [await cnt('students', r => r.status !== 'منقطع' && (seesAll() || vis.has(r.circle_id))), 'طالب']]; }
-      if (okModule('rawahil')) out.rawahil = [[await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن'], [await cnt('lessons', isMeeting), 'لقاء']];
-      if (okModule('sabili')) out.sabili = [[await cnt('sab_visits', r => r.state === 'تمّت' && String(r.date).startsWith(today().slice(0, 7))), 'زيارة هذا الشهر'], [await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح'], ...(MEDIA_TRACK ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
-      if (okModule('nour')) out.nour = [[await cnt('centers'), 'مركز'], [await cnt('campers', r => r.status !== 'منقطع'), 'متربٍّ']];
+        out.zad = [u(cs.filter(c => c.status !== 'متوقّفة').length, 'حلقة واحدة', 'حلقتان', 'حلقات', 'حلقة'), u(await cnt('students', r => r.status !== 'منقطع' && (seesAll() || vis.has(r.circle_id))), 'طالب واحد', 'طالبان', 'طلبة', 'طالبًا')]; }
+      if (okModule('rawahil')) out.rawahil = [u(await cnt('trainees', r => r.status !== 'منقطع'), 'متكوّن واحد', 'متكوّنان', 'متكوّنين', 'متكوّنًا'), u(await cnt('lessons', isMeeting), 'لقاء واحد', 'لقاءان', 'لقاءات', 'لقاءً')];
+      if (okModule('sabili')) out.sabili = [u(await cnt('sab_visits', r => r.state === 'تمّت' && String(r.date).startsWith(today().slice(0, 7))), 'زيارة هذا الشهر', 'زيارتان هذا الشهر', 'زيارات هذا الشهر', 'زيارة هذا الشهر'), u(await cnt('missions', r => r.status !== 'أُنجز'), 'ثغر مفتوح', 'ثغران مفتوحان', 'ثغور مفتوحة', 'ثغرًا مفتوحًا'), ...(MEDIA_TRACK ? [[await cnt('media', r => r.status === 'نُشرت'), 'مادّة منشورة']] : [])];
+      if (okModule('nour')) out.nour = [u(await cnt('centers'), 'مركز واحد', 'مركزان', 'مراكز', 'مركزًا'), u(await cnt('campers', r => r.status !== 'منقطع'), 'متربٍّ واحد', 'متربّيان', 'متربّين', 'متربّيًا')];
       if (okModule('awtad')) {
         const aw = (await rowsOf('activities')).filter(a => a.project === 'awtad' && a.status !== 'ملغى' && (okClub(a.club_id) || okClub(a.club2) || Murtaqa.office?.awCentral?.()));
-        out.awtad = [[aw.filter(a => (a.end || a.start || '') >= t).length, 'نشاط قادم'],
-          [aw.reduce((n, a) => n + (a.participants || []).filter(p => p.state === 'مؤكَّد').length, 0), 'مشارك مؤكَّد']];
+        out.awtad = [u(aw.filter(a => (a.end || a.start || '') >= t).length, 'نشاط قادم', 'نشاطان قادمان', 'أنشطة قادمة', 'نشاطًا قادمًا'),
+          u(aw.filter(a => (a.end || a.start || t) >= ss).reduce((n, a) => n + (a.participants || []).filter(p => p.state === 'مؤكَّد').length, 0), 'مشاركة هذا الموسم', 'مشاركتان هذا الموسم', 'مشاركات هذا الموسم', 'مشاركة هذا الموسم')];
       }
       return out;
     }

@@ -1375,9 +1375,12 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     M.saveFile(`${title}.html`.replace(/[\\/:*?"<>|]/g, '-'), html);
   }
 
+  const optG = (t, l, cur) => `<optgroup label="${esc(t)}">${l.map(x => `<option value="${esc(x.key)}" ${x.key === cur ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
+  // كلّ موسم وحده، وأحدثها أوّلًا؛ وما دام الموسم واحدًا فلا عنوان له
+  const seasons = (l) => { const by = new Map(); for (const x of l) { const t = M.seasonTag(x.start); by.has(t) || by.set(t, []); by.get(t).push(x); }
+    return by.size < 2 ? [...by.values()].map(x => ['', x]) : [...by].reverse().map(([t, x]) => [' · موسم ' + (t || '2026/2027'), x]); };
   const periodSelect = (per, cur, id = 'period') => `<select id="${id}" aria-label="الشهر">
-    ${per.labels.length ? `<optgroup label="الشهر التربوي">${per.labels.map(x => `<option value="${esc(x.key)}" ${x.key === cur ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}
-    ${per.months.length ? `<optgroup label="الشهر الميلادي">${per.months.map(x => `<option value="${esc(x.key)}" ${x.key === cur ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}
+    ${seasons(per.labels).map(([t, l]) => optG('الشهر التربوي' + t, l, cur)).join('')}${seasons(per.months).map(([t, l]) => optG('الشهر الميلادي' + t, l, cur)).join('')}
   </select>`;
   const latestPeriod = (per) => {
     const all = [...per.labels, ...per.months].sort((a, b) => String(b.start).localeCompare(String(a.start)));
@@ -2419,7 +2422,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
                 : icon(m.ic)}</span>
               <span class="nm">${esc(m.nm)}</span>
               <span class="ds">${esc(m.ds)}</span>
-              ${m.mine && counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
+              ${m.mine && counts[m.k] ? `<span class="cnt">${counts[m.k].map(([n, l]) => n === '' ? `<b>${esc(l)}</b>` : `<b>${n}</b> ${esc(l)}`).join(' · ')}</span>` : ''}
             </button>`).join('')}
         </div>${mine ? '' : '</details>'}`; }).join('')}
       </section>`;
@@ -2483,8 +2486,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   };
 
   M.route('dashboard', async (view) => {
+    const sea = M.seasonTag(today()), from0 = sea ? sea.slice(0, 4) + '-09-01' : '';   // من الموسم الثاني تعرض اللوحة موسمها وحده، والماضي في «التقارير»
     const [r, alerts, agenda] = await Promise.all([
-      api.get('/reports/overview'), api.get('/alerts').catch(() => []), api.get('/agenda').catch(() => [])
+      api.get('/reports/overview' + (from0 ? '?from=' + from0 : '')), api.get('/alerts').catch(() => []), api.get('/agenda').catch(() => [])
     ]);
     const t = r.totals, field = M.fieldOnly();
     const canClubs = M.allowedViews().includes('clubs');
@@ -2505,7 +2509,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       <div class="grid g4" style="margin-bottom:1rem">
         ${stat('الأفواج', t.groups, [r.clubs.length && 'في ' + (r.clubs.length === 2 ? 'ناديين' : N.club(r.clubs.length)), offNote(t.off)].filter(Boolean).join('، '))}
         ${stat('المتربّون النشطون', t.members)}
-        ${stat('الحصص المسجَّلة', t.sessions)}
+        ${stat('الحصص المسجَّلة', t.sessions, sea ? 'منذ سبتمبر' : '')}
         ${stat('نسبة الحضور', t.marks ? pct(t.presents, t.marks) + '٪' : '—', t.marks ? `${t.presents} من ${M.countAr(t.marks, 'تسجيلة واحدة', 'تسجيلتين', 'تسجيلات', 'تسجيلة')}` : '', 'gold')}
       </div>
 
@@ -3010,7 +3014,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     const PAGE = M.isPhone() ? 30 : 120; let shown = PAGE;
     const draw = (keep) => {
       if (!keep) shown = PAGE;
-      const all = filtered(), rows = all.slice(0, shown), fn = [f.club, f.level, f.stage].filter(Boolean).length;
+      // من غادر لا يزاحم الحاضرين: يظهر بزرّه، أو بالبحث عن اسمه
+      const every = filtered(), on = every.filter(m => (m.status || 'نشط') === 'نشط'), gone = every.length - on.length, hide = gone && on.length && !f.q && !f.gone;
+      const all = hide ? on : [...on, ...every.filter(m => !on.includes(m))], rows = all.slice(0, shown), fn = [f.club, f.level, f.stage].filter(Boolean).length;
       $('#flt-n').innerHTML = fn ? `<span class="tag">${fn}</span>` : '';
       $('#list').innerHTML = rows.length ? `<div class="tw"><table class="lite"><thead><tr>
         <th>الاسم</th><th>الرمز</th><th>الفوج</th><th>المستوى</th><th>المرحلة</th><th>الهاتف</th><th>الحالة</th><th></th>
@@ -3024,9 +3030,10 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         <td class="${m.status === 'نشط' ? 'lx' : 'l1'}">${m.status === 'نشط' ? '<span class="tag ok">نشط</span>' : `<span class="tag mut">${esc(m.status)}</span>`}</td>
         <td class="le" style="white-space:nowrap"><button class="btn-link" data-view="${m.id}">الملفّ</button>
           ${M.readOnly() || M.assistantOnly() ? '' : `<button class="btn-link" data-ed="${m.id}">تعديل</button>`}</td>
-      </tr>`).join('')}</tbody></table></div>${all.length > shown ? `<div class="more-row"><button class="btn-2" id="more">عرض المزيد (${all.length - shown} أخرى)</button></div>` : ''}`
+      </tr>`).join('')}</tbody></table></div>${all.length > shown ? `<div class="more-row"><button class="btn-2" id="more">عرض المزيد (${all.length - shown} أخرى)</button></div>` : ''}${hide ? `<div class="more-row"><button class="btn-link" id="gone">${M.countAr(gone, 'منقطع أو منتقل واحد', 'منقطعان أو منتقلان', 'من المنقطعين والمنتقلين', 'من المنقطعين والمنتقلين')}: إظهار</button></div>` : ''}`
         : members.length ? empty('لا نتائج', 'جرّب تغيير التصفية أو البحث.') : M.state.groups.length ? empty('لا متربّين بعد', M.canAddMembers() ? 'أضفهم واحدًا واحدًا، أو دفعة واحدة من «إدخال جماعيّ».' : 'يُضيفهم رئيسُ النادي أو متابعُه أو إدارة المنظومة.') : empty('لا أفواج بعد', 'المتربّي في فوج؛ فالفوج أوّلًا.', M.state.clubs.length ? 'group' : 'club');
       if ($('#more')) $('#more').onclick = () => { shown += PAGE * 2; draw(true); };
+      if ($('#gone')) $('#gone').onclick = () => { f.gone = true; shown = Math.max(shown, 1e4); draw(true); };
     };
     $('#list').onclick = (e) => {
       const v = e.target.closest('[data-view]'), ed = e.target.closest('[data-ed]');
@@ -3601,8 +3608,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
 
   /* ===================== التقارير ===================== */
   M.route('reports', async (view) => {
-    const from = sessionStorage.getItem('r_from') || '';
-    const to = sessionStorage.getItem('r_to') || '';
+    const sea = M.seasonTag(today()), Y = sea ? +sea.slice(0, 4) : 0, S0 = [`${Y}-09-01`, today()], auto = sea && !sessionStorage.getItem('r_set');   // من الموسم الثاني يُفتح التقرير على موسمه
+    const from = auto ? S0[0] : sessionStorage.getItem('r_from') || '';
+    const to = auto ? S0[1] : sessionStorage.getItem('r_to') || '';
     const qs = [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join('&');
     const [r, per] = await Promise.all([api.get('/reports/overview' + (qs ? '?' + qs : '')), api.get('/reports/periods')]);
     const t = r.totals;
@@ -3610,8 +3618,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     // المدّة تُختار باسمها، ولا يظهر التاريخان إلّا لمن أراد مدّة أخرى
     const mStart = (n) => { const d = new Date(today() + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
     const dayBefore = (x) => { const d = new Date(x + 'T12:00:00'); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-    const RNG = { m0: ['هذا الشهر', mStart(0), today()], m1: ['الشهر الماضي', mStart(1), dayBefore(mStart(0))], m3: ['آخر ثلاثة أشهر', mStart(2), today()] };
-    const rng = !from && !to ? 'all' : Object.keys(RNG).find(k => RNG[k][1] === from && RNG[k][2] === to) || 'own';
+    const RNG = { m0: ['هذا الشهر', mStart(0), today()], m1: ['الشهر الماضي', mStart(1), dayBefore(mStart(0))], m3: ['آخر ثلاثة أشهر', mStart(2), today()], ...(sea ? { s0: ['هذا الموسم', ...S0], s1: ['الموسم الماضي', `${Y - 1}-09-01`, `${Y}-08-31`] } : {}) };
+    const rng = auto ? 's0' : !from && !to ? 'all' : Object.keys(RNG).find(k => RNG[k][1] === from && RNG[k][2] === to) || 'own';
     let mkey = sessionStorage.getItem('mr_all');
     if (!allP.some(x => x.key === mkey)) mkey = latestPeriod(per);
     const monthly = mkey ? await api.get('/reports/monthly?period=' + encodeURIComponent(mkey)) : [];
@@ -3690,12 +3698,12 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     $('#apply').onclick = () => {
       if (!$('#from').validity.valid || !$('#to').validity.valid) return toast('أكمل التاريخ: اليوم والشهر والسنة', 'err');
       if ($('#from').value && $('#to').value && $('#from').value > $('#to').value) return toast('تاريخ «من» بعد تاريخ «إلى»', 'err');
-      sessionStorage.setItem('r_from', $('#from').value);
+      sessionStorage.setItem('r_set', '1'); sessionStorage.setItem('r_from', $('#from').value);
       sessionStorage.setItem('r_to', $('#to').value); M.render();
     };
     $('[name=rng]', view).onchange = (e) => { const k = e.target.value, x = RNG[k];
       if (k === 'own') return $$('[data-own]', view).forEach(y => { y.hidden = false; });
-      sessionStorage.setItem('r_from', x ? x[1] : ''); sessionStorage.setItem('r_to', x ? x[2] : ''); M.render(); };
+      sessionStorage.setItem('r_set', '1'); sessionStorage.setItem('r_from', x ? x[1] : ''); sessionStorage.setItem('r_to', x ? x[2] : ''); M.render(); };
     capRows(view);
     $('#csv').onclick = () => M.saveCsv('تقرير-الأفواج.csv', r.groups.map(g => ({
       'النادي': g.club_name, 'الفوج': g.name, 'المستوى': g.level, 'الجنس': g.gender,
