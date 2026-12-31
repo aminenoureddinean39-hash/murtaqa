@@ -24,6 +24,12 @@ select t_no($q$ insert into docs (org, path, data) values ('main','sessions/s2',
 select t_no($q$ delete from docs where path = 'sessions/s2' $q$, 'mentor: delete other session');
 select t_no($q$ update docs set data = '{"group_id":"f2"}' where path = 'sessions/s1' $q$, 'mentor: push a session to another group');
 select t_yes($q$ update docs set data = data || '{"meeting_day":"الأربعاء","place":"م"}' where path = 'groups/f1' $q$, 'mentor: own meeting time');
+select t_yes($q$ update docs set data = data || '{"ram":{"y":1448,"dates":["2027-02-12","2027-02-19"],"slot":"بعد التراويح"}}' where path = 'groups/f1' $q$, 'mentor: own Ramadan dates');
+select t_no($q$ update docs set data = data || '{"ram":{"y":1448}}' where path = 'groups/f2' $q$, 'mentor: Ramadan dates of another group');
+select t_yes($q$ insert into docs (org, path, data) values ('main','living/v1','{"group_id":"f1","date":"2027-02-12","kind":"في التراويح"}') $q$, 'mentor: living with own group');
+select t_no($q$ insert into docs (org, path, data) values ('main','living/v2','{"group_id":"f2","date":"2027-02-12"}') $q$, 'mentor: living with another group');
+select t_no($q$ insert into docs (org, path, data) values ('main','living/v3','{"date":"2027-02-12"}') $q$, 'mentor: living without a group');
+select t_ok((select count(*) from docs where col = 'living') = 1, 'mentor reads own living');
 select t_no($q$ update docs set data = data || '{"name":"اسم"}' where path = 'groups/f1' $q$, 'mentor: group name');
 select t_no($q$ update docs set data = data || '{"meeting_day":"س"}' where path = 'groups/f2' $q$, 'mentor: other group');
 select t_no($q$ insert into docs (org, path, data) values ('main','groups/f9','{"name":"ف","club_id":"n1"}') $q$, 'mentor: new group');

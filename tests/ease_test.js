@@ -34,7 +34,7 @@ async function menu(br, role, want) {
   const ks = await pg.$$eval('[data-newof]', l => l.map(b => b.dataset.newof));
   ok(ks.join() === want, `${role}: القائمة بقدر الصلاحيّة (${ks.length})`);
   for (const k of ks) { await go('hub'); await pg.click('#view [data-addmenu]'); await pg.click(`[data-newof=${k}]`);
-    await pg.waitForSelector('.modal .body [name]', { timeout: 8000 }).catch(() => dead.push(k)); }
+    await pg.waitForSelector('.modal .body [name]:visible', { timeout: 8000 }).catch(() => dead.push(k)); }
   ok(!dead.length, `${role}: كلّ خيار يفتح نموذجه ${dead.join()}`);
   ok(!errs.length, `${role}: بلا أخطاء ${errs[0] || ''}`); await ctx.close();
 }

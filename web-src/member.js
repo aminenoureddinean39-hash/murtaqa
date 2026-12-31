@@ -97,11 +97,13 @@ window.MurtaqaMember = (() => {
     function paint() {
       const x = rec(sel), st = x?.status || 'draft', ro = st === 'reviewed', kept = ro ? null : local(sel);
       w = norm(items, kept || x?.ward);
-      const meet = d.meeting?.day ? `${esc(M.fixDay(d.meeting.day))}${d.week === d.today ? ' (اليوم)' : ' ' + esc(mdt(d.week))}` : '';
+      // في رمضان مواعيده وحدها، وقبله وبعده اليوم المعتاد
+      const rd = (d.meeting?.ram?.dates || []).find(y => y >= d.today), wk = d.meeting?.day && !M.inRam(d.week) && !(rd && rd < d.week), on = wk ? d.week : rd;
+      const meet = on ? `${esc(wk ? M.fixDay(d.meeting.day) : M.dayOf(on))}${on === d.today ? ' (اليوم)' : ' ' + esc(mdt(on))}` : '';
       const past = d.wards.filter(y => y.week !== d.week && y.status !== 'draft').slice(0, 8), pres = d.attendance.filter(a => a.state === 'حاضر' || a.state === 'متأخر').length;
       root.innerHTML = top + `
         <section class="mine-hi"><h1>السلام عليكم، ${esc(d.name)}</h1><p>${esc(d.group)}${d.club ? ' · ' + esc(d.club) : ''}${d.mentors?.length ? ` · مع ${esc(d.mentors.join('، '))}` : ''}</p></section>
-        ${meet ? `<div class="card mine-meet"><b>اللقاء القادم: ${meet}</b><span>${[d.meeting.time, d.meeting.place].filter(Boolean).map(esc).join(' · ')}</span></div>` : ''}
+        ${meet ? `<div class="card mine-meet"><b>اللقاء القادم: ${meet}</b><span>${[wk ? d.meeting.time : [d.meeting.ram.slot, d.meeting.ram.time].filter(Boolean).join(' '), d.meeting.place].filter(Boolean).map(esc).join(' · ')}</span></div>` : ''}
         ${d.ask?.txt ? `<div class="card mine-ask"><h3>المطلوب منك</h3><p>${esc(d.ask.txt)}</p></div>` : ''}
         <div class="card"><header><h3>وِرد المحاسبة</h3><div class="sp">${stTag(st)}</div></header>
           ${old ? `<div class="chips" style="margin-bottom:.6rem"><button type="button" class="chip${sel === d.week ? ' on' : ''}" data-w="${d.week}">هذا الأسبوع</button><button type="button" class="chip${sel === old ? ' on' : ''}" data-w="${old}">الأسبوع الماضي</button></div>` : ''}

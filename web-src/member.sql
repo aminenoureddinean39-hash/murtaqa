@@ -161,7 +161,7 @@ begin
   w := public.murtaqa_week_end(x.grp->>'meeting_day', t);
   return jsonb_build_object('name', x.mem->>'full_name', 'group', x.grp->>'name', 'level', x.grp->>'level',
     'club', (select data->>'name' from public.docs where org = o and path = 'clubs/' || (x.grp->>'club_id')),
-    'meeting', jsonb_build_object('day', x.grp->>'meeting_day', 'time', x.grp->>'meeting_time', 'place', x.grp->>'place'),
+    'meeting', jsonb_build_object('day', x.grp->>'meeting_day', 'time', x.grp->>'meeting_time', 'place', x.grp->>'place', 'ram', x.grp->'ram'),
     'mentors', (select jsonb_agg(data->>'name' order by path) from public.docs where org = o and col = 'staff' and data->>'group_id' = x.gid and data->>'role' is distinct from 'مساعد المربّي'),
     'config', (select jsonb_build_object('items', data->'items', 'scale', data->'scale', 'hijri', data->'hijri') from public.docs where org = o and path = 'config/ward'),
     'ask', (select jsonb_build_object('txt', txt, 'at', at) from public.member_asks where org = o and group_id = x.gid),

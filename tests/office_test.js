@@ -513,7 +513,7 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   // ---------- شهرٌ من العمل: لا مطالبة بما سبق البداية، ولا لقاء يفوت بلا منبِّه ----------
   await as('owner'); await pg.clock.setFixedTime('2027-02-10T10:00:00Z');
   await M(async () => { const D = (c, i, v) => Murtaqa.docOf(c, i).set(v), dn = (n) => Murtaqa.dayOf(Murtaqa.daysAgo(n));
-    await D('clubs', 'c5', { name: 'نادٍ جديد' }); await D('groups', 'g5', { name: 'فوج بلا حساب', club_id: 'c5', status: 'نشط', meeting_day: dn(2) }); await D('groups', 'g6', { name: 'فوج منتظم', club_id: 'c5', status: 'نشط', meeting_day: dn(2) });
+    await D('clubs', 'c5', { name: 'نادٍ جديد' }); await D('groups', 'g5', { name: 'فوج بلا حساب', club_id: 'c5', status: 'نشط', meeting_day: dn(2), ram: { y: 1448, dates: [Murtaqa.daysAgo(2)], slot: 'مساءً' } }); await D('groups', 'g6', { name: 'فوج منتظم', club_id: 'c5', status: 'نشط', meeting_day: dn(2), ram: { y: 1448, dates: [Murtaqa.daysAgo(2)], slot: 'مساءً' } });
     await D('circles', 'z5', { name: 'حلقة بلا معلّم', club_id: 'c5', day: dn(2) }); await D('circles', 'z6', { name: 'حلقة منتظمة', club_id: 'c5', day: dn(2) });
     await D('access', 'nh', { name: 'رئيس الجديد', role: 'club_manager', roles: ['club_manager'], club_id: 'c5', modules: ['manhal', 'zad'], status: 'active' });
     await D('sessions', 'ns1', { group_id: 'g6', date: Murtaqa.daysAgo(2), rows: {} }); await D('circle_sessions', 'nz1', { circle_id: 'z6', date: Murtaqa.daysAgo(2), rows: {} }); });

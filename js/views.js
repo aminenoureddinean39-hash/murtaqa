@@ -925,7 +925,8 @@ img{width:34mm;height:34mm}
     const st = d.student, sm = d.summary, mp = d.map, ro = !d.may;
     let editPrior = false;
     const prior = new Set(st.prior);
-    const juzOf = (h) => Math.ceil(h / 2);
+    // أجزاء أتمّها في الحلقة ولم يُمتحن فيها بعد
+    const due = Array.from({ length: 30 }, (_, j) => j + 1).filter(j => mp.q.slice((j - 1) * 8, j * 8).every(x => x === 1) && ![2 * j - 1, 2 * j].some(h => prior.has(h)) && !st.exams.some(x => x.what === `الجزء ${j}` || x.what === 'ختمة كاملة'));
     const tile = (h) => {
       const qs = mp.q.slice((h - 1) * 4, h * 4), full = qs.every(x => x === 1), pre = prior.has(h);
       const [s, a] = mp.hizbStart[h - 1];
@@ -965,6 +966,11 @@ img{width:34mm;height:34mm}
                 <b>${g.ayahs > 0 ? esc(g.text) : '—'}</b></div>`).join('')}</div>`; })() : '<p class="muted" style="margin:0">لا جلسات بعد.</p>'}</div>
         </div>
 
+        <div class="card" id="zx"><header><h3>الامتحانات</h3>${ro ? '' : `<button class="btn-2 btn-s" id="zx-add">${icon('plus')} امتحان</button>`}</header>
+          ${due.length ? `<p style="margin-top:0">${due.length === 1 ? `أتمّ الجزء ${due[0]} ولم يُمتحن فيه بعد.` : `أتمّ أجزاء لم يُمتحن فيها بعد: ${due.join('، ')}.`}</p>` : ''}
+          ${st.exams.length ? `<ul class="skip-l">${st.exams.map(x => `<li><span><b>${esc(x.what)}</b> <span class="tag ${GRADE_TAG[x.grade] || ''}">${esc(x.grade)}</span><br><small class="muted">${esc([M.dt(x.date), 'عند ' + x.by, x.note].filter(Boolean).join(' · '))}</small></span>${ro ? '' : `<button type="button" class="btn-link bad" data-zxdel="${esc(x.id)}">حذف</button>`}</li>`).join('')}</ul>` : due.length ? '' : '<p class="muted" style="margin:0">يُمتحن الطالب إذا أتمّ جزءًا أو ختم موسمه، عند غير معلّمه.</p>'}
+        </div>
+
         <div class="card"><header><h3>${icon('users')} ملفّ الشخص الواحد</h3></header>
           ${d.member ? `<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span>مرتبط في المنهل بالمتربّي <b>${esc(d.member.full_name)}</b> · ${esc(d.member.group)}</span>
               ${ro ? '' : '<button class="btn-link bad" id="unlink">فكّ الربط</button>'}</div>`
@@ -985,6 +991,12 @@ img{width:34mm;height:34mm}
         editPrior = true; draw();
       };
       if (editPrior) $$('.zt').forEach(b => b.onclick = () => { const h = Number(b.dataset.h); prior.has(h) ? prior.delete(h) : prior.add(h); b.classList.toggle('pre'); });
+      if ($('#zx-add')) $('#zx-add').onclick = () => modal({ title: 'امتحان ' + st.full_name,
+        body: select('في ماذا؟', 'what', [...Array.from({ length: 30 }, (_, j) => `الجزء ${j + 1}`), 'ختام الموسم', 'ختمة كاملة'], due.length ? `الجزء ${due[due.length - 1]}` : 'ختام الموسم')
+          + field('من امتحنه؟', 'by', { required: true, placeholder: 'اسم الممتحن، وهو غير معلّمه' }) + select('النتيجة', 'grade', d.grades, d.grades[0])
+          + field('التاريخ', 'date', { type: 'date', value: today(), max: today() }) + field('ملاحظة', 'note', { placeholder: 'اختياريّة' }),
+        actions: [{ label: 'حفظ', run: async (b) => { await api.put('/zad/student/' + id, { exam: vals(b) }); toast('حُفظ الامتحان'); M.render(); } }] });
+      $$('[data-zxdel]', view).forEach(b => b.onclick = async () => { if (!(await M.confirmBox('حذف هذا الامتحان من سجلّ الطالب؟', { yes: 'احذفه' }))) return; await api.put('/zad/student/' + id, { exam_del: b.dataset.zxdel }); toast('حُذف'); M.render(); });
       if ($('#unlink')) $('#unlink').onclick = async () => { await api.put('/zad/student/' + id, { member_id: '' }); toast('فُكّ الربط'); M.render(); };
       if ($('#link')) $('#link').onclick = async () => {
         const ms = (await api.get('/members')).filter(m => m.status === 'نشط');
@@ -1275,7 +1287,7 @@ img{width:34mm;height:34mm}
       </header>
       <p class="mr-lead">${lead}</p>
       <div class="mr-figs">
-        ${fig('الحصص', sm.sessions, pd.expected ? `من ${pd.expected} في الشهر التربوي` : '')}
+        ${fig('الحصص', sm.sessions, pd.expected ? `من ${pd.expected} في ${pd.ram ? 'رمضان' : 'الشهر التربوي'}` : '')}
         ${r.impact && r.impact.score != null ? fig('أثر الموادّ', r.impact.score + '٪', 'درجة التمكّن في حصّة القياس', 'gold') : ''}
         ${fig('الحضور', pctTxt(sm.rate), delta(r), 'gold')}
         ${fig('وِرد المحاسبة', pctTxt(sm.ward), wardNote(sm))}
@@ -2786,7 +2798,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     if (!id) return M.go('groups');
     const [d, galerts] = await Promise.all([api.get('/groups/' + id), api.get('/alerts?group_id=' + encodeURIComponent(id)).catch(() => [])]);
     const g = d.group;
-    const gsk = (await api.get('/skips').catch(() => [])).filter(x => x.group_id === id), gd = M.dueNow(d.group.meeting_day, id, d.sessions, gsk);
+    const gsk = (await api.get('/skips').catch(() => [])).filter(x => x.group_id === id), gd = M.groupDue({ ...d.group, id }, d.sessions, gsk), live = await api.get('/living').catch(() => []);
     const tab = sessionStorage.getItem('gtab') || 'members';
     const active = d.members.filter(m => m.status === 'نشط');
     const months = [...new Set(d.sessions.map(s => s.month_label).filter(Boolean))];
@@ -2819,7 +2831,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       month: () => months.length ? months.map(mo => {
         const ss = d.sessions.filter(s => s.month_label === mo);
         return `<div style="margin-bottom:1rem"><h4 style="margin:0 0 .4rem">${esc(mo)}</h4>
-          <div class="month">${[1, 2, 3, 4, 5, 6].map(no => {
+          <div class="month">${Array.from({ length: Math.max(M.monthSize(g, mo), M.isRamL(mo) ? Math.max(0, ...ss.map(x => +x.session_no || 0)) : 0) }, (_, i) => i + 1).map(no => {
             const s = ss.find(x => Number(x.session_no) === no), k = M.sessionKind(no);
             const lbl = k === 'tarbawi' ? `الحصة ${no}` : `${no} · ${M.SESSION_KIND_T[k]}`;
             const sub = s ? (k === 'takmili' ? nz(s.activity || s.act_type, '—') : k === 'athar' ? 'المراجعة وقياس الأثر' : nz(s.material_1, '—')) : '';
@@ -2827,7 +2839,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
                 <b>${esc(lbl)}</b>${esc(M.dt(s.date))}<div style="font-size:var(--t1)">${esc(sub)}</div></div>`
               : `<div class="slot${k === 'tarbawi' ? '' : ' x'}"><b style="color:var(--ink-3)">${esc(lbl)}</b>لم تُسجَّل</div>`;
           }).join('')}</div></div>`;
-      }).join('') : empty('لم تُسمَّ الشهور بعد', 'اكتب «الشهر التربوي» في الحصة ليُبنى هذا الجدول (ستّ حصص للشهر: أربعٌ تربويّة، وقياس الأثر، والنشاط التكميلي).'),
+      }).join('') : empty('لم تُسمَّ الشهور بعد', 'اكتب «الشهر التربوي» في الحصة ليُبنى هذا الجدول (ستّ حصص للشهر: أربعٌ تربويّة، وقياس الأثر، والنشاط التكميلي؛ ولرمضان حصّتان أو ثلاث).'),
 
       coverage: () => `<p class="muted" style="margin-top:0">كم مرّة طُرق كلّ محور في حصص هذا الفوج، ليتبيّن المطروق والمهمَل.</p>
         <div class="grid g2">${d.coverage.map(c => `
@@ -2863,6 +2875,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${stat('نسبة الحضور', d.stats.marks ? pct(d.stats.presents, d.stats.marks) + '٪' : '—', '', 'gold')}
         ${stat('آخر حصة', M.dt(d.sessions[0]?.date) || '—')}
       </div>
+      ${M.groupOff(g) ? '' : M.ramadan.line(g, live)}
 
       ${galerts.length ? `<div class="card alert-card"><header><h3>يحتاجون متابعة في هذا الفوج</h3>
         <div class="sp"><span class="tag bad">${galerts.length}</span></div></header>
@@ -2894,6 +2907,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${M.timeField('التوقيت', 'meeting_time', g.meeting_time)}</div>` + field('المكان', 'place', { value: g.place }) +
         '<p class="muted" style="font-size:var(--t2);margin:.3rem 0 0">اسم الفوج ومستواه وحالته من صلاحية رئيس النادي ومتابعه.</p>',
       actions: [{ label: 'حفظ', run: async (b) => { await api.put('/groups/' + g.id, vals(b)); await M.loadRefs(); M.render(); toast('حُفظ'); } }] });
+    M.ramadan.wire(view, d.members);
     if ($('#new-session')) $('#new-session').onclick = () => newSession(g.id);
     ['#add-member', '#add-first'].forEach(x => { if ($(x)) $(x).onclick = () => memberForm(null, g.id); });
     // بطاقة المربّي: اسمه وهاتفه وبريد حسابه. إذا حفظتها الإدارة صار البريد دعوةً تربطه بمقعده عند دخوله
@@ -3160,16 +3174,15 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         let all = []; try { all = await api.get('/sessions'); } catch { return; }
         const labels = [...new Set(all.map(x => x.month_label).filter(Boolean))];
         monthList(b, labels);
+        // ولرمضان شهره ومقياسه: يتبدّلان بتبدّل التاريخ
         const suggest = () => {
-          const gid = $('[name=group_id]', b).value, mine = all.filter(x => x.group_id === gid && x.month_label);
-          if (!mine.length) { if (!all.some(x => x.group_id === gid)) $('[name=month_label]', b).value = M.fixMonth(M.EDU_MONTHS[0], labels); return; }
-          const last = mine[0].month_label, used = new Set(mine.filter(x => x.month_label === last).map(x => +x.session_no));
-          const next = [1, 2, 3, 4, 5, 6].find(n => !used.has(n));
-          // اكتملت حصص الشهر الستّ: الشهر الذي يليه
-          if (!next) { const nm = M.nextEduMonth(last); if (nm) { $('[name=month_label]', b).value = M.fixMonth(nm, labels); $('[name=session_no]', b).value = '1'; } return; }
-          $('[name=month_label]', b).value = last; $('[name=session_no]', b).value = String(next);
+          const date = $('[name=date]', b).value, x = M.nextSession($('[name=group_id]', b).value, date, all), ram = M.inRam(date), sn = $('[name=session_no]', b);
+          sn.innerHTML = M.sessionNoOpts(ram ? M.ramOf(date).label : '').map(o => `<option value="${o.v}">${esc(o.t)}</option>`).join('');
+          $('#ns-hint', b).textContent = ram ? 'في رمضان حصّتان أو ثلاث بمحاور رمضانيّة، وشهره يُحسب وحده. ثمّ يُستأنف الشهر الذي قبله من حيث وقف.' : HINT;
+          if (x) { $('[name=month_label]', b).value = x.month; sn.value = String(x.no); } else if (M.isRamL($('[name=month_label]', b).value)) $('[name=month_label]', b).value = '';
         };
-        $('[name=group_id]', b).onchange = suggest; suggest();
+        const HINT = $('#ns-hint', b).textContent; let was = M.inRam($('[name=date]', b).value);
+        $('[name=group_id]', b).onchange = suggest; $('[name=date]', b).addEventListener('change', (e) => { const n = M.inRam(e.target.value); if (n !== was) { was = n; suggest(); } }); suggest();
       },
       actions: [{ label: 'إنشاء وفتح الحصة', run: async (b) => {
         const v = vals(b); if (!(await oldOk(v.date))) return true;
@@ -3179,12 +3192,10 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
 
   /* من الرئيسيّة: الفوج والتاريخ معروفان، والشهر ورقم الحصّة يتبعان آخر حصصه؛ فتُفتح الحصّة بلمسة واحدة. وما لا يُعرف يُسأل عنه */
   M.quickSession = async (gid, date) => {
-    const all = await api.get('/sessions'), mine = all.filter(x => x.group_id === gid && x.month_label);
+    const all = await api.get('/sessions'), nx = M.isDate(date) ? M.nextSession(gid, date, all) : null;
     const had = all.find(x => x.group_id === gid && x.date === date); if (had) return M.go('session', had.id);
-    if (!mine.length || !myGroupOptions().some(o => o.v === gid) || !M.isDate(date) || date > today()) return newSession(gid, date);
-    const last = mine[0].month_label, used = new Set(mine.filter(x => x.month_label === last).map(x => +x.session_no));
-    let no = [1, 2, 3, 4, 5, 6].find(n => !used.has(n)), month = last;
-    if (!no) { const nm = M.nextEduMonth(last); if (!nm) return newSession(gid, date); month = M.fixMonth(nm, all.map(x => x.month_label)); no = 1; }
+    if (!nx || nx.first || !myGroupOptions().some(o => o.v === gid) || !M.isDate(date) || date > today()) return newSession(gid, date);
+    const { month, no } = nx;
     const r = await api.post('/sessions', { group_id: gid, date, month_label: month, session_no: String(no) });
     await M.go('session', r.id); toast(`فُتحت حصّة ${M.dayOf(date)} ${M.dt(date)}: ${month}، الحصّة ${no}`);
   };
@@ -3341,13 +3352,14 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         <form id="sform">
           <div class="row">
             ${field('الشهر التربوي', 'month_label', { value: s.month_label })}
-            ${select('رقم الحصة', 'session_no', M.SESSION_NO_OPTS, s.session_no || 1)}
+            ${select('رقم الحصة', 'session_no', M.sessionNoOpts(s.month_label), s.session_no || 1)}
             ${field('المدّة (دقيقة)', 'duration_min', { type: 'number', min: 1, max: 600, value: s.duration_min, list: [45, 60, 90, 120] })}
           </div>
           <div data-k="takmili">
             <p class="muted" style="margin:.2rem 0 .6rem">نشاطٌ يكمّل موادّ الشهر ويُنزلها في واقع المتربّين؛ يُسجَّل فيه الحضور ووِرد المحاسبة كسائر الحصص.</p>
             <div class="row">${select('نوع النشاط', 'act_type', [{ v: '', t: '—' }, ...M.ACT_TYPES], s.act_type || '')}
             ${field('المكان', 'act_place', { value: s.act_place })}</div>
+            <div id="tw-l"></div>
             ${field('عنوان النشاط', 'activity', { value: s.activity })}
             ${area('هدفه وصلته بموادّ الشهر', 'act_goal', s.act_goal || '')}
           </div>
@@ -3355,9 +3367,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
             <p class="muted" style="margin:.2rem 0 0">حصّة مراجعةٍ لموادّ الشهر وقياسٍ لأثرها في كلّ متربٍّ: قدّر كلّ مادّة على حدة في جدول «قياس الأثر» أسفل الصفحة.</p>
           </div>
           <fieldset data-k="tarbawi"><legend>المادّتان</legend>
-            <div class="row">${select('محور المادّة الأولى', 'axis_1', M.axisOptions(s.axis_1), s.axis_1)}
+            <div class="row">${select('محور المادّة الأولى', 'axis_1', M.axisOptions(s.axis_1, !!M.ramOf(s.date, 7, 7)), s.axis_1)}
             ${field('عنوان المادّة الأولى', 'material_1', { value: s.material_1 })}</div>
-            <div class="row">${select('محور المادّة الثانية', 'axis_2', M.axisOptions(s.axis_2), s.axis_2)}
+            <div class="row">${select('محور المادّة الثانية', 'axis_2', M.axisOptions(s.axis_2, !!M.ramOf(s.date, 7, 7)), s.axis_2)}
             ${field('عنوان المادّة الثانية', 'material_2', { value: s.material_2 })}</div>
           </fieldset>
           ${area('الكلمة التوجيهية', 'guiding_word', s.guiding_word || '')}
@@ -3437,6 +3449,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       const tag = $('#kind-tag'); if (tag) { tag.textContent = M.SESSION_KIND_T[k]; tag.className = 'tag ' + (k === 'tarbawi' ? 'mut' : 'ok'); }
     };
     showKind(kind);
+    M.ramadan.titles($('#sform'), s.date);
+    if (!ro) M.season.hint($('#sform'), s.date);
+    const at = $('#sform [name=act_type]'); if (at) { at.addEventListener('change', () => M.ramadan.twin($('#tw-l'), at.value, s)); M.ramadan.twin($('#tw-l'), at.value, s); }
     const sno = $('#sform [name=session_no]');
     if (sno) sno.onchange = () => {
       const k = M.sessionKind(sno.value); showKind(k);
@@ -3748,6 +3763,12 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         ${(M.state.off || []).length ? `<ul class="skip-l">${M.state.off.map(h => `<li><span><b>${esc(h.name)}</b> · من ${esc(M.dt(h.from, 1))} إلى ${esc(M.dt(h.to, 1))}${h.zad ? '' : ' <span class="tag">الحلقات مستمرّة</span>'}</span>${M.readOnly() ? '' : `<button type="button" class="btn-link bad" data-offdel="${esc(h.id)}">حذف</button>`}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">لا عطل محدَّدة بعد.</p>'}
       </div>
 
+      <div class="card" id="live-c"><header><h3>المعايشة</h3></header>
+        <p class="muted" style="margin-top:0">كم مرّة يُستحبّ أن يعايش المربّي فوجه في الشهر؟ ولرمضان عدده، ولا يكون أقلّ من غيره. وهو عدد للتذكير، لا يُحاسب عليه أحد.</p>
+        <div class="row">${field('في الشهر المعتاد', 'live_m', { type: 'number', min: 0, max: 12, value: M.state.live.m })}${field('في رمضان', 'live_r', { type: 'number', min: 0, max: 12, value: M.state.live.r })}</div>
+        ${M.readOnly() ? '' : '<button class="btn-2 btn-s" id="live-s">حفظ</button>'}
+      </div>
+
       <div class="card"><header><h3>التاريخ الهجريّ</h3></header>
         <p class="muted" style="margin-top:0">يُكتب تلقائيًّا تحت كلّ خانة تاريخ فور ضبط الميلاديّ، بحساب تقويم أمّ القرى. فإن خالف الرؤية المعلنة في بلدك فاضبطه من هنا، ويسري على المنظومة كلّها.</p>
         <div class="row" style="align-items:end">${select('الضبط', 'hijri', [{ v: -2, t: 'أنقص يومين' }, { v: -1, t: 'أنقص يومًا' }, { v: 0, t: 'كما في الحساب' }, { v: 1, t: 'زد يومًا' }, { v: 2, t: 'زد يومين' }], M.state.hijri || 0)}
@@ -3818,13 +3839,16 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       } }] });
     });
     const saveOff = async (off, t) => { await api.put('/config/ward', { off }); await M.loadRefs(); M.render(); toast(t); };
-    if ($('#add-off', view)) $('#add-off', view).onclick = () => modal({ title: 'عطلة جديدة', body: field('اسمها', 'name', { placeholder: 'مثال: عطلة الشتاء', required: true }) +
+    if ($('#add-off', view)) $('#add-off', view).onclick = () => modal({ title: 'عطلة جديدة', body: M.season.offChips() + field('اسمها', 'name', { placeholder: 'مثال: عطلة الشتاء', required: true }) +
         M.span({ start: 'from', end: 'to', from: today(), many: true, ask: 'مدّة العطلة' }) + select('الحلقات القرآنيّة', 'zad', [{ v: '1', t: 'تتوقّف هي أيضًا' }, { v: '', t: 'مستمرّة في العطلة' }], '1'),
+      onOpen: (b) => M.season.offWire(b),
       actions: [{ label: 'حفظ', run: async (b) => { const v = vals(b), n = String(v.name || '').trim(); if ($('[data-span] [data-sv=one]', b).classList.contains('on')) v.to = v.from; if (!n) throw new Error('اكتب اسم العطلة'); if (!M.isDate(v.from) || !M.isDate(v.to)) throw new Error('حدّد التاريخين');
         if (v.to < v.from) throw new Error('نهاية العطلة قبل بدايتها'); if ((new Date(v.to) - new Date(v.from)) / 864e5 > 120) throw new Error('العطلة أطول من أربعة أشهر، راجع التاريخين');
         await saveOff([...(M.state.off || []), { name: n, from: v.from, to: v.to, zad: v.zad ? 1 : 0 }], 'حُفظت العطلة'); } }] });
     $$('[data-offdel]', view).forEach(b => b.onclick = async () => { const h = M.state.off.find(x => x.id === b.dataset.offdel);
       if (await M.confirmBox(`حذف «${h.name}»؟ تعود مواعيدها إلى التذكير والحساب.`, { yes: 'احذفها' })) await saveOff(M.state.off.filter(x => x !== h), 'حُذفت'); });
+    const lv = $('#live-s', view); if (lv) lv.onclick = async () => { const v = vals($('#live-c', view)); if (+v.live_r < +v.live_m) return toast('عدد رمضان لا يكون أقلّ من عدد الشهر المعتاد', 'err');
+      try { await api.put('/config/ward', { live: { m: v.live_m, r: v.live_r } }); await M.loadRefs(); toast('حُفظ'); M.render(); } catch (e) { toast(e.message, 'err'); } };
     const hs = $('[name=hijri]', view);
     if (hs) { hs.disabled = M.readOnly(); hs.onchange = async () => {
       try { await api.put('/config/ward', { hijri: +hs.value }); await M.loadRefs(); $('#hj-now', view).textContent = M.hijri(today()); toast('حُفظ'); }

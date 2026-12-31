@@ -50,6 +50,8 @@ begin
     return public.murtaqa_ok_group(o, a, d->>'group_id') and not (del and helper);
   elsif c = 'circles' then   -- الحلقة نفسها لصفات ناديها؛ والتي لا نادي لها للإدارة والمتابع المركزي
     return a->'roles' ?| array['club_manager', 'club_followup', 'module_lead'] and coalesce(a->>'club_id', '') <> '' and coalesce(a->>'club_id' = d->>'club_id', false);
+  elsif c = 'living' then   -- المعايشة: لمن في نطاقه الفوج
+    return public.murtaqa_ok_group(o, a, d->>'group_id');
   elsif c = 'skips' then   -- حصّة لم تنعقد: لمن يسجّل حصص الفوج أو الحلقة
     return case when d ? 'circle_id' then public.murtaqa_ok_circle(o, a, d->>'circle_id') else public.murtaqa_ok_group(o, a, d->>'group_id') end;
   elsif c in ('students', 'circle_sessions') then
@@ -89,7 +91,7 @@ begin
       if new.org is distinct from old.org or new.path is distinct from old.path then raise exception 'path change' using errcode = '42501'; end if;
       -- المربّي في فوجه: الموعد والمكان وحدهما
       if new.path like 'groups/%' and not public.murtaqa_manages_club(old.org, old.data->>'club_id')
-         and jsonb_strip_nulls(new.data - array['meeting_day', 'meeting_time', 'place', 'club_name', 'id']) is distinct from jsonb_strip_nulls(old.data - array['meeting_day', 'meeting_time', 'place', 'club_name', 'id']) then
+         and jsonb_strip_nulls(new.data - array['meeting_day', 'meeting_time', 'place', 'ram', 'club_name', 'id']) is distinct from jsonb_strip_nulls(old.data - array['meeting_day', 'meeting_time', 'place', 'ram', 'club_name', 'id']) then
         raise exception 'group fields' using errcode = '42501'; end if;
     end if;
   end if;
@@ -151,11 +153,11 @@ drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated using (
   case when col in ('followups', 'member_notes') then public.murtaqa_sees_note(org, path, data)
   when col in ('members', 'sessions', 'students', 'circle_sessions', 'visits', 'tasks', 'monthly_notes', 'cell_reports', 'club_evals',
-      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_team') then
+      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'living', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_team') then
     org = any ((select public.murtaqa_reach('all'))::text[])
     or case
       when col = 'members' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('people'))::text[])
-      when col = 'sessions' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+      when col in ('sessions', 'living') then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
       when col in ('students', 'circle_sessions') then org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'skips' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[]) or org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'visits' then data->>'by_id' = (select auth.uid())::text or org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('lead'))::text[])
