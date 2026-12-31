@@ -107,9 +107,9 @@ async function assigned(body: { type: string; path?: string; org?: string; op?: 
       body: `${roles || 'عضو'}${club ? ' — ' + club : ''}. افتح التطبيق لتبدأ.`, url: SITE, tag: 'acc-' + uid
     });
   }
-  // استمارة نزول: يُشعَر مربّو الفوج ومساعدوهم، ورئيس النادي ومتابعه
+  // استمارة نزول (ولزيارة الحلقة معلّمها): يُشعَر مربّو الفوج ومساعدوهم، ورئيس النادي ومتابعه
   if (body.type === 'visit') {
-    if (!/^visits\//.test(path) || !doc.group_id) return { sent: 0, devices: 0 };
+    if (!/^visits\//.test(path) || !(doc.group_id || doc.circle_id)) return { sent: 0, devices: 0 };
     const acc = (await rest(`docs?org=eq.${org}&col=eq.access&select=path,data`)) as { path: string; data: Record<string, unknown> }[];
     const to = new Set<string>();
     for (const a of acc) {
@@ -117,13 +117,14 @@ async function assigned(body: { type: string; path?: string; org?: string; op?: 
       const rs = (Array.isArray(d.roles) && d.roles.length ? d.roles : [d.role]) as string[];
       const gs = Array.isArray(d.group_ids) ? d.group_ids as string[] : [];
       if ((rs.includes('mentor') || rs.includes('assistant')) && gs.includes(String(doc.group_id))) to.add(a.path.split('/')[1]);
+      if (rs.includes('circle_teacher') && doc.circle_id && Array.isArray(d.circle_ids) && (d.circle_ids as string[]).includes(String(doc.circle_id))) to.add(a.path.split('/')[1]);
       if ((rs.includes('club_manager') || rs.includes('club_followup')) && d.club_id && d.club_id === doc.club_id) to.add(a.path.split('/')[1]);
     }
     to.delete(String(body.actor || ''));
-    const g = await nameOf(org, 'groups', String(doc.group_id));
+    const g = doc.circle_id ? await nameOf(org, 'circles', String(doc.circle_id)) : await nameOf(org, 'groups', String(doc.group_id));
     const band = doc.total == null ? '' : doc.total >= 85 ? 'ممتاز' : doc.total >= 70 ? 'جيّد' : doc.total >= 50 ? 'مقبول' : 'يحتاج مرافقة';
     return sendTo([...to].filter(x => UUID.test(x)), {
-      title: `نزول ميدانيّ إلى ${g || 'الفوج'}`,
+      title: doc.circle_id ? `زيارة ${g || 'الحلقة'}` : `نزول ميدانيّ إلى ${g || 'الفوج'}`,
       body: `سجّل ${String(doc.by_name || 'متابع').slice(0, 60)} استمارة المتابعة${doc.total != null ? ` — النتيجة ${doc.total}٪ (${band})` : ''}.`,
       url: SITE + '?v=visits', tag: 'visit-' + path.split('/')[1]
     });

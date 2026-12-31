@@ -75,9 +75,9 @@ const MOCK = `
   check('admin cannot demote self', /مدير آخر/.test((await api('put', '/access/adm', { ...keep, roles: ['mentor'] })).err || ''));
   check('admin cannot suspend self', /مدير آخر/.test((await api('put', '/access/adm', { ...keep, status: 'suspended' })).err || ''));
   await go('access');
-  check('own row: marked, no remove button', !(await pg.$('[data-del=adm]')) && !!(await pg.$('[data-del=adm3]')) && /أنت/.test(await pg.textContent('#view')));
+  check('own row: marked, no remove button', /أنت/.test(await pg.textContent('[data-p=adm]')) && !/أنت/.test(await pg.textContent('[data-p=adm3]')));
   await pg.click('[data-edit=adm]'); await pg.waitForSelector('.modal');
-  check('own form: admin role locked, no status field', await pg.isDisabled('#rpick [data-r=admin]') && !(await pg.$('.modal [name=status]')));
+  check('own form: admin role locked, no status field', await pg.isDisabled('#rpick [data-r=admin]') && !(await pg.$('.modal [name=status]')) && !(await pg.$('.modal .btn-danger')));
   await pg.selectOption('#f_preset', { label: 'مسؤول أوتاد المركزي' });
   check('a template does not drop own admin role', await pg.isChecked('#rpick [data-r=admin]'));
   await pg.fill('.modal [name=name]', 'مدير ثانٍ معدّل'); await act();
@@ -102,11 +102,11 @@ const MOCK = `
   const opt = (s, re) => pg.$eval(s, (e, re) => [...e.options].find(o => new RegExp(re).test(o.text)).value, re);
   await pg.selectOption('[data-ho=t1]', await opt('[data-ho=t1]', 'كريم')); await pg.selectOption('[data-ho=t2]', 'x'); await act();
   check('tasks handed over, then suspended', (await D('tasks/t1')).assignee_id === 'head' && (await D('tasks/t1')).assignee_name === 'الرئيس كريم' && (await D('tasks/t2')).status === 'أُلغيت' && (await D('access/officer')).status === 'suspended');
-  await pg.click('[data-del=mentor]'); await pg.waitForSelector('[data-ho=t3]'); await act();
+  await pg.click('[data-edit=mentor]'); await pg.click('.modal .btn-danger'); await pg.waitForFunction(() => /^إزالة/.test(document.querySelector('.modal h3')?.textContent || '')); await pg.waitForSelector('[data-ho=t3]'); await act();
   check('removal waits for a choice', !!(await D('access/mentor')));
   await pg.selectOption('[data-ho=t3]', await opt('[data-ho=t3]', 'كريم')); await act();
   check('removal hands over and frees the seat', !(await D('access/mentor')) && (await D('tasks/t3')).assignee_id === 'head' && !(await D('staff/s1')).account_id);
-  await pg.click('[data-del=adm3]'); await pg.waitForSelector('.modal'); check('no tasks → plain removal', !(await pg.$('[data-ho]')) && /إيقافه/.test(await modal())); await pg.click('.modal [data-x]');
+  await pg.click('[data-edit=adm3]'); await pg.click('.modal .btn-danger'); await pg.waitForFunction(() => /^إزالة/.test(document.querySelector('.modal h3')?.textContent || '')); check('no tasks → plain removal', !(await pg.$('[data-ho]')) && /إيقافه/.test(await modal())); await pg.click('.modal [data-x]');
   // تعديل التوجيه: من يتولّاه
   await M(() => sessionStorage.setItem('t_who', 'all')); await go('tasks'); await pg.click('[data-tedit=t1]'); await pg.waitForSelector('.modal [name=who]');
   check('directive shows current holder', /كريم/.test(await pg.$eval('.modal [name=who]', e => e.selectedOptions[0].text)));

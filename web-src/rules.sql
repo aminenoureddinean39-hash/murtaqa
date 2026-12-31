@@ -161,7 +161,7 @@ create policy docs_read on public.docs for select to authenticated using (
       when col in ('students', 'circle_sessions') then org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'skips' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[]) or org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'visits' then data->>'by_id' = (select auth.uid())::text or org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('lead'))::text[])
-        or org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+        or org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[]) or org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'tasks' then ((select auth.uid())::text in (data->>'assignee_id', data->>'by_id') and public.murtaqa_is_member(org)) or org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
         or org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('lead'))::text[])
         or (data->>'kind' = 'office' and org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('clubs'))::text[]))

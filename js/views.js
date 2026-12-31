@@ -163,10 +163,12 @@ img{width:34mm;height:34mm}
     const [people, reqs, groups, circles] = await Promise.all([
       api.get('/access'), api.get('/access_requests'), api.get('/groups'), api.get('/circles')
     ]);
+    const clubs = M.state.clubs, inClub = (id) => clubs.find(c => c.id === id)?.name || '—';
     // مقاعد الأفواج: المربّون والمساعدون كما سجّلتهم الإدارة في كلّ فوج
     const seats = groups.flatMap(g => (g.staff || []).map(s => ({ ...s, group: g })));
     const seatOf = (id) => seats.find(s => s.account_id === id);
     const seatName = (s) => `${s.name} · ${s.role} · ${s.group.name} (${s.group.club_name || '—'})`;
+    const seatRole = (s) => s.role === 'مساعد المربّي' ? 'assistant' : 'mentor';
     // اقتراح: مقعدٌ غير مربوط يحمل اسمه جزءًا من اسم الحساب («ياسين» في «أحمد ياسين»)
     const norm = (t) => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
     const guessSeat = (nm, mail) => {
@@ -175,129 +177,206 @@ img{width:34mm;height:34mm}
       const n = norm(nm); if (!n) return null;
       const c = seats.filter(s => !s.account_id && norm(s.name) && (n.includes(norm(s.name)) || norm(s.name).includes(n)));
       return c.length === 1 ? c[0] : null; };
+    const MENT = ['mentor', 'assistant'], WIDE = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'];
+    const has1 = (p, ...r) => M.rolesOf(p).some(x => r.includes(x));
+    // ينقصه مكان: فلا يستطيع أن يعمل
+    const lacks = (p) => has1(p, 'circle_teacher') && !circles.some(c => (p.circle_ids || []).includes(c.id)) ? 'بلا حلقة: لا يستطيع تسجيل التسميع'
+      : has1(p, ...MENT) && !p.group_ids?.length && !has1(p, ...WIDE) ? 'بلا فوج: لا يستطيع تسجيل الحصص'
+      : has1(p, ...M.CLUB_HEADS, ...M.OFFICE_ROLES) && !p.club_id ? 'بلا نادٍ: لا يرى شيئًا' : '';
     const roleTag = (r) => `<span class="tag ${r === 'admin' ? 'gold' : r === 'followup' ? 'mut' : ''}">${esc(M.ROLES[r] || r)}</span>`;
+    const names = (l, one, two, few, many) => l.length > 2 ? M.countAr(l.length, one, two, few, many) : l.map(x => esc(x.name)).join('، ');
+    const clubOfP = (p) => has1(p, 'admin', 'followup', 'awtad_lead') ? '*' : p.club_id || groups.find(g => (p.group_ids || []).includes(g.id))?.club_id || circles.find(c => (p.circle_ids || []).includes(c.id))?.club_id || '';
     const scopeText = (p) => {
-      const rs = M.rolesOf(p);
-      if (rs.includes('admin')) return 'كلّ المنظومة';
+      if (has1(p, 'admin')) return 'كلّ المنظومة';
       const bits = [];
-      if (rs.includes('followup')) bits.push('كلّ النوادي: إضافة وتعديل واعتماد نهائيّ');
-      if (p.club_id) bits.push(esc(M.state.clubs.find(c => c.id === p.club_id)?.name || '—').replace(/^(?!نادي )/, 'نادي '));
-      if (p.group_ids?.length) bits.push(`${p.group_ids.length} ${M.grpUnit(p.group_ids.length)}`);
-      if (rs.includes('circle_teacher')) { const cs = circles.filter(c => (p.circle_ids || []).includes(c.id));
-        bits.push(cs.length ? cs.map(c => esc(c.name)).join('، ') : '<span class="tag bad">بلا حلقة: لا يستطيع تسجيل التسميع</span>'); }
-      if (['mentor', 'assistant'].some(r => rs.includes(r)) && !p.group_ids?.length && !['followup', 'club_manager', 'club_followup', 'module_lead'].some(r => rs.includes(r)))
-        bits.push('<span class="tag bad">بلا فوج: لا يستطيع تسجيل الحصص</span>');
-      const mods = (p.modules || []).filter(k => k !== 'manhal').map(k => M.MODULE_KEYS[k]);
-      if (mods.length) bits.push(mods.join('، '));
-      return bits.join(' · ') || '—';
+      if (has1(p, 'followup')) bits.push('كلّ النوادي');
+      const gs = groups.filter(g => (p.group_ids || []).includes(g.id)), cs = circles.filter(c => (p.circle_ids || []).includes(c.id));
+      if (gs.length) bits.push((gs.length > 2 ? '' : 'فوج ') + names(gs, '', '', 'أفواج', 'فوجًا'));
+      if (has1(p, 'circle_teacher') && cs.length) bits.push(names(cs, '', '', 'حلقات', 'حلقة'));
+      if (lacks(p)) bits.push(`<span class="tag bad">${lacks(p)}</span>`);
+      const mods = (p.modules || []).filter(k => k !== 'manhal' && !(k === 'zad' && cs.length)).map(k => M.MODULE_KEYS[k]).filter(Boolean);
+      if (mods.length && !has1(p, 'followup')) bits.push(mods.length > 3 ? M.countAr(mods.length, '', '', 'مشاريع أخرى', 'مشروعًا آخر') : mods.join('، '));
+      return bits.join(' · ');
     };
+    const personRow = (p) => `<div class="acr" data-p="${esc(p.id)}"><div><b>${esc(p.name || 'مستخدم')}</b>${p.id === M.state.myId ? ' <span class="tag ok">أنت</span>' : ''} ${M.rolesOf(p).map(roleTag).join(' ')}${p.status === 'suspended' ? ' <span class="tag bad">موقوف</span>' : ''}</div>
+      <div class="s">${scopeText(p)}${p.account_name && p.account_name !== p.name ? `<div style="font-size:var(--t1)">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div style="font-size:var(--t1)"><span dir="ltr">${esc(p.email)}</span></div>` : ''}</div>
+      <button class="btn-link" data-edit="${esc(p.id)}">تعديل</button></div>`;
+
+    const tab = sessionStorage.getItem('tab_access') === 'places' ? 'places' : 'people';
+    // الأماكن: لكلّ نادٍ رئيسه ومتابعه وأفواجه وحلقاته، ومن يقوم على كلٍّ منها
+    const act = people.filter(p => p.status !== 'suspended');
+    const placesOf = (c) => [
+      { k: 'club_manager', t: 'رئيس النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_manager')) },
+      { k: 'club_followup', t: 'متابع النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_followup')) },
+      ...groups.filter(g => g.club_id === c.id && !M.groupOff(g)).map(g => ({ k: 'mentor', id: g.id, t: 'فوج ' + g.name, no: 'بلا مربٍّ', who: act.filter(p => has1(p, ...MENT) && (p.group_ids || []).includes(g.id)),
+        main: act.some(p => has1(p, 'mentor') && (p.group_ids || []).includes(g.id)), wait: (g.staff || []).filter(s => !s.account_id).map(s => s.name) })),
+      ...circles.filter(x => (x.club_id || '') === c.id && x.status !== 'متوقّفة').map(x => ({ k: 'circle_teacher', id: x.id, t: x.name, no: 'بلا معلّم', who: act.filter(p => has1(p, 'circle_teacher') && (p.circle_ids || []).includes(x.id)), wait: x.teacher ? [x.teacher] : [] }))
+    ].map(x => ({ ...x, club: c.id, empty: x.main === undefined ? !x.who.length : !x.main })).filter(x => c.id || x.id);
+    const places = [...M.liveClubs().map(c => ({ c, l: placesOf(c) })), { c: { id: '', name: 'حلقات بلا نادٍ' }, l: placesOf({ id: '' }) }].filter(x => x.l.length);
+    const gaps = places.reduce((n, x) => n + x.l.filter(y => y.empty).length, 0);
 
     view.innerHTML = head('الصلاحيات', 'كلٌّ يدخل إلى ما يعنيه وحده',
       `<button class="btn-2" data-go="hub">${icon('back')} المشاريع</button>`) + `
 
       <div id="mq-push"></div>
       <div id="mq-ai-use"></div>
-      ${reqs.length ? `<div class="card"><header><h3>طلبات دخول جديدة (${reqs.length})</h3></header>
-        <p class="muted" style="margin-top:0">فتح هؤلاء الرابط ولم يُسنَد إليهم نطاق بعد.</p>
-        <div class="tw"><table class="stack st1"><tbody>${reqs.map(r => `<tr>
-          <td data-l=""><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:var(--t1)">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(M.dt(r.at) || '')}</div>
+      ${reqs.length ? `<div class="card" id="acrq"><header><h3>طلبات دخول جديدة (${reqs.length})</h3>${reqs.length > 1 ? '<button class="btn-s" id="rq-many" disabled>أسند المحدَّدين معًا</button>' : ''}</header>
+        <p class="muted" style="margin-top:0">سجّل هؤلاء، ولم تُسنَد إليهم صفة بعد.${reqs.length > 1 ? ' ومن كانت صفتهم وناديهم واحدًا فأشّر عليهم وأسندهم دفعة.' : ''}</p>
+        ${reqs.map((r, i) => `<div class="ac-rq${reqs.length > 1 ? '' : ' one'}" ${i > 5 ? 'hidden' : ''}>${reqs.length > 1 ? `<input type="checkbox" data-rq="${esc(r.id)}" aria-label="تحديد ${esc(r.name || 'مستخدم')}">` : ''}
+          <div><b>${esc(r.name || 'مستخدم')}</b><div class="muted" style="font-size:var(--t1)">${r.email ? `<span dir="ltr">${esc(r.email)}</span> · ` : ''}${esc(M.dt(r.at) || '')}</div>
             ${(() => { const s = guessSeat(r.name, r.email); return !s ? '' : r.email && s.email === r.email.trim().toLowerCase()
               ? `<div style="font-size:var(--t1)"><span class="tag ok">مطابق ببريده</span> <b>${esc(seatName(s))}</b></div>`
-              : `<div style="font-size:var(--t1)">لعلّه: <b>${esc(seatName(s))}</b></div>`; })()}</td>
-          <td data-l="" style="white-space:nowrap">
-            <button class="btn-s" data-assign="${esc(r.id)}" data-nm="${esc(r.name || '')}" data-em="${esc(r.email || '')}">إسناد نطاق</button>
-            <button class="btn-danger btn-s" data-rej="${esc(r.id)}">تجاهل</button></td>
-        </tr>`).join('')}</tbody></table></div></div>` : ''}
+              : `<div style="font-size:var(--t1)">لعلّه: <b>${esc(seatName(s))}</b></div>`; })()}</div>
+          <div class="a"><button class="btn-s" data-assign="${esc(r.id)}" data-nm="${esc(r.name || '')}" data-em="${esc(r.email || '')}">إسناد</button>
+            <button class="btn-link bad" data-rej="${esc(r.id)}">تجاهل</button></div>
+        </div>`).join('')}${reqs.length > 6 ? `<button class="btn-link" id="rq-rest">أظهر البقيّة (${reqs.length - 6})</button>` : ''}</div>` : ''}
 
-      <div class="card"><header><h3>المُسنَد إليهم (${people.length})</h3></header>
-        ${people.length > 8 ? '<input id="acq" type="search" placeholder="ابحث باسم أو صفة أو نطاق" aria-label="بحث في الحسابات" style="margin-bottom:.6rem">' : ''}
-        ${people.length ? `<div class="tw"><table class="stack st1 tight" id="acl"><thead><tr>
-          <th>الاسم</th><th>الصفة</th><th>النطاق</th><th>الحالة</th><th></th></tr></thead><tbody>
-          ${people.map(p => `<tr>
-            <td><b>${esc(p.name || 'مستخدم')}</b>${p.id === M.state.myId ? ' <span class="tag ok">أنت</span>' : ''}${p.account_name && p.account_name !== p.name ? `<div class="muted" style="font-size:var(--t1)">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div class="muted" style="font-size:var(--t1)" dir="ltr">${esc(p.email)}</div>` : ''}
-              ${seatOf(p.id) ? `<div style="font-size:var(--t1)"><span class="tag ok">مقعده</span> ${esc(seatOf(p.id).group.name)}</div>` : ''}</td>
-            <td class="nl">${M.rolesOf(p).map(roleTag).join(' ')}</td>
-            <td class="muted">${scopeText(p)}</td>
-            <td class="nl${p.status === 'suspended' ? '' : ' px'}">${p.status === 'suspended' ? '<span class="tag bad">موقوف</span>' : '<span class="tag ok">نشط</span>'}</td>
-            <td style="white-space:nowrap">
-              <button class="btn-link" data-edit="${esc(p.id)}">تعديل</button>
-              ${p.id === M.state.myId ? '' : `<button class="btn-link bad" data-del="${esc(p.id)}">إزالة</button>`}</td>
-          </tr>`).join('')}</tbody></table></div>`
-          : empty('لم يُسنَد أحد بعد', 'شارك الرابط مع المربّين؛ من يفتحه يظهر هنا طلبًا فتُسنِد إليه نطاقه.')}
+      <div class="card"><div class="tabs2"><button class="${tab === 'people' ? 'on' : ''}" data-at="people">الأشخاص (${people.length})</button><button class="${tab === 'places' ? 'on' : ''}" data-at="places">النوادي والأفواج${gaps ? ` <span class="tag warn">${gaps} شاغرة</span>` : ''}</button></div>
+        ${tab === 'people' ? (people.length ? `<input id="acq" type="search" placeholder="ابحث باسم أو صفة أو نادٍ أو فوج" aria-label="بحث في الحسابات"><div class="ac-t" id="acf" role="group" aria-label="فرز"></div><div id="acl"></div>`
+          : empty('لم يُسنَد أحد بعد', 'شارك الرابط مع المربّين؛ من يفتحه يظهر هنا طلبًا فتُسنِد إليه نطاقه.')) : '<div id="acp"></div>'}
         <p class="muted" style="margin:.9rem 0 0;font-size:var(--t1)">
-          الإدارة العامة وحدها تملك تعديل هذه الصفحة، ولا يستطيع أحد سواها تغيير نطاقه بنفسه. ولا يزيل المدير نفسه ولا يغيّر صفته؛ يفعل ذلك مدير آخر.</p>
+          الإدارة العامة وحدها تملك تعديل هذه الصفحة. ولا يزيل المدير نفسه ولا يغيّر صفته؛ يفعل ذلك مدير آخر.</p>
       </div>`;
+    $$('[data-at]').forEach(b => b.onclick = () => { sessionStorage.setItem('tab_access', b.dataset.at); M.render(); });
 
-    // قوالب الصفات الشائعة: ما يُختار عادةً لكلّ صاحب عمل، وما يبقى على الإدارة ضبطه
+    /* --- الأشخاص: أقسام بالنادي، وفرز بالصفة، وبحث يصل إلى الواحد من المئات --- */
+    const CAP = 25, keepOpen = (key) => { let s; try { s = new Set(JSON.parse(sessionStorage.getItem(key) || '[]')); } catch { s = new Set(); } return s; };
+    const track = (box, key) => $$('.ac-sec', box).forEach(d => d.addEventListener('toggle', () => { const s = keepOpen(key); s[d.open ? 'add' : 'delete'](d.dataset.k); sessionStorage.setItem(key, JSON.stringify([...s])); }));
+    const FILT = [['all', 'الكلّ', () => true], ['mentor', 'المربّون', (p) => has1(p, 'mentor')], ['assistant', 'المساعدون', (p) => has1(p, 'assistant')], ['teacher', 'معلّمو الحلقات', (p) => has1(p, 'circle_teacher')],
+      ['heads', 'الرؤساء والمتابعون', (p) => has1(p, ...M.CLUB_HEADS)], ['office', 'أعضاء المكاتب', (p) => has1(p, ...M.OFFICE_ROLES)], ['top', 'المركز', (p) => has1(p, 'admin', 'followup', 'awtad_lead', 'module_lead')],
+      ['raheel', 'المتربّون', (p) => has1(p, 'raheel')], ['lacks', 'ينقصه مكان', (p) => p.status !== 'suspended' && !!lacks(p)], ['off', 'موقوف', (p) => p.status === 'suspended']];
+    const rank = (p) => Math.min(...M.rolesOf(p).map(r => M.ROLE_ORDER.indexOf(r)).filter(i => i >= 0), 99);
+    const blob = new Map(people.map(p => { const c = clubOfP(p), gs = groups.filter(g => (p.group_ids || []).includes(g.id)), cs = circles.filter(x => (p.circle_ids || []).includes(x.id));
+      return [p.id, [p.name, p.account_name, p.email, ...M.rolesOf(p).map(r => M.ROLES[r]), c && c !== '*' ? 'نادي ' + inClub(c) : '', ...gs.map(g => g.name), ...cs.map(x => x.name), p.status === 'suspended' ? 'موقوف' : 'نشط'].filter(Boolean).join(' ')]; }));
+    let q = '', f = sessionStorage.getItem('acf') || 'all'; const shown = new Set();
+    const drawPeople = () => {
+      const box = $('#acl'); if (!box) return;
+      const hit = M.finder(q), found = people.filter(p => hit(blob.get(p.id))), cnt = Object.fromEntries(FILT.map(([k, , t]) => [k, found.filter(t).length]));
+      if (f !== 'all' && !people.some(FILT.find(x => x[0] === f)?.[2] || (() => false))) f = 'all';
+      const list = found.filter(FILT.find(x => x[0] === f)[2]).sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || ''), 'ar', { numeric: true }));
+      $('#acf').innerHTML = FILT.filter(([k, , t]) => k === 'all' || people.some(t)).map(([k, t]) => `<button type="button" class="chip${f === k ? ' on' : ''}" aria-pressed="${f === k}" data-f="${k}">${t}<b>${cnt[k]}</b></button>`).join('');
+      $$('[data-f]').forEach(b => b.onclick = () => { f = b.dataset.f; sessionStorage.setItem('acf', f); drawPeople(); });
+      const secs = [['*', 'على مستوى المنظومة'], ...clubs.map(c => [c.id, c.name]), ['', 'بلا نادٍ']].map(([k, t]) => ({ k, t, l: list.filter(p => { const c = clubOfP(p); return c === k || (k === '' && c && c !== '*' && !clubs.some(x => x.id === c)); }) })).filter(s => s.l.length);
+      // قليل أو مطلوب بعينه: مفتوح كلّه. وكثير: أقسام مطويّة يُفتح منها ما يُراد
+      const all = list.length <= 12 || secs.length === 1 || !!q.trim(), open = keepOpen('ac_open');
+      const rows = (s) => { const few = shown.has(s.k) || s.l.length <= CAP + 5 ? s.l : s.l.slice(0, CAP); return few.map(personRow).join('') + (few.length < s.l.length ? `<button class="btn-link" data-rest="${esc(s.k)}">أظهر البقيّة (${s.l.length - few.length})</button>` : ''); };
+      box.innerHTML = secs.map(s => `<details class="ac-sec" data-k="${esc(s.k)}" ${all || open.has(s.k) ? 'open' : ''}><summary>${esc(s.t)}<span class="muted">${M.countAr(s.l.length, 'شخص واحد', 'شخصان', 'أشخاص', 'شخصًا')}</span></summary><div class="ac-in">${all || open.has(s.k) ? rows(s) : ''}</div></details>`).join('')
+        || `<p class="muted" style="margin:.8rem 0">لا أحد بهذا الوصف.${q.trim() ? ' جرّب جزءًا من الاسم أو اسم النادي.' : ''}</p>`;
+      const wire = (el) => { $$('[data-edit]', el).forEach(b => b.onclick = () => edit(b.dataset.edit)); $$('[data-rest]', el).forEach(b => b.onclick = () => { shown.add(b.dataset.rest); drawPeople(); }); };
+      wire(box);
+      // محتوى القسم يُبنى حين يُفتح، فتبقى الصفحة خفيفة ولو كثر الناس
+      $$('.ac-sec', box).forEach(d => d.addEventListener('toggle', () => { const i = $('.ac-in', d); if (d.open && !i.innerHTML) { i.innerHTML = rows(secs.find(s => s.k === d.dataset.k)); wire(i); } }));
+      if (!all) track(box, 'ac_open');
+    };
+    if ($('#acq')) $('#acq').oninput = (e) => { q = e.target.value; shown.clear(); drawPeople(); };
+
+    /* --- الأماكن: تبدأ بالفوج أو الحلقة، ثمّ تختار صاحبه --- */
+    const drawPlaces = () => {
+      const box = $('#acp'); if (!box) return;
+      const only = sessionStorage.getItem('acp_gap') === '1' && gaps > 0, open = keepOpen('acp_open'), few = places.length <= 2;
+      const L = places.map(x => ({ ...x, l: only ? x.l.filter(y => y.empty) : x.l })).filter(x => x.l.length);
+      box.innerHTML = `${gaps ? `<div class="ac-t"><button type="button" class="chip${only ? '' : ' on'}" data-gap="" aria-pressed="${!only}">الكلّ</button><button type="button" class="chip${only ? ' on' : ''}" data-gap="1" aria-pressed="${only}">الشاغرة وحدها<b>${gaps}</b></button></div>` : ''}
+        ${L.map(({ c, l }) => { const e = l.filter(x => x.empty).length; return `<details class="ac-sec" data-k="${esc(c.id)}" ${few || only || open.has(c.id) ? 'open' : ''}><summary>${esc(c.name)}<span class="muted">${e ? M.countAr(e, 'مكان شاغر', 'مكانان شاغران', 'أماكن شاغرة', 'مكانًا شاغرًا') : 'مكتمل'}</span></summary>
+          ${l.map(x => `<div class="acr pl"><div><b>${esc(x.t)}</b>${x.empty ? ` <span class="tag warn">${x.no || 'شاغر'}</span>` : ''}</div>
+            <div class="s">${x.who.map(p => `<button class="btn-link" data-edit="${esc(p.id)}">${esc(p.name || 'مستخدم')}</button>${x.k === 'mentor' && !has1(p, 'mentor') ? ' (مساعد)' : ''}`).join('، ')}${!x.who.length && x.wait?.length ? `المسجَّل فيه: ${x.wait.map(esc).join('، ')}، ولم يُربط بحساب` : ''}</div>
+            <button class="btn-link" data-place="${esc([x.k, x.club, x.id || ''].join('|'))}">${x.who.length ? 'أضف' : 'أسند'}</button></div>`).join('')}</details>`; }).join('') || empty('لا نوادي بعد', '', 'club')}`;
+      $$('[data-gap]', box).forEach(b => b.onclick = () => { sessionStorage.setItem('acp_gap', b.dataset.gap); drawPlaces(); });
+      $$('[data-edit]', box).forEach(b => b.onclick = () => edit(b.dataset.edit));
+      $$('[data-place]', box).forEach(b => b.onclick = () => placeForm(...b.dataset.place.split('|')));
+      if (!few && !only) track(box, 'acp_open');
+    };
+    const bodyOf = (p) => ({ name: p.name || '', roles: M.rolesOf(p).filter(r => p.roles?.length || p.role || r !== 'mentor'), club_id: p.club_id || '', group_ids: [...(p.group_ids || [])], circle_ids: [...(p.circle_ids || [])], modules: [...(p.modules || [])], status: p.status || 'active' });
+    const placeForm = (k, club, id) => {
+      const t = k === 'mentor' ? 'فوج ' + groups.find(g => g.id === id).name : k === 'circle_teacher' ? circles.find(c => c.id === id).name : `${M.ROLES[k]} في ${inClub(club)}`;
+      const inIt = (p) => k === 'mentor' ? has1(p, ...MENT) && (p.group_ids || []).includes(id) : k === 'circle_teacher' ? has1(p, k) && (p.circle_ids || []).includes(id) : has1(p, k) && p.club_id === club;
+      // الطلبات الجديدة أوّلًا، ثمّ أهل النادي، ثمّ غيرهم
+      const L = [...reqs.map(r => ({ id: r.id, name: r.name || 'مستخدم', s: 'طلب دخول جديد', o: 0, r })),
+        ...act.filter(p => !inIt(p)).map(p => ({ id: p.id, name: p.name || 'مستخدم', s: M.rolesOf(p).map(r => M.ROLES[r]).join('، ') + (clubOfP(p) && clubOfP(p) !== '*' ? ' · ' + inClub(clubOfP(p)) : ''), o: clubOfP(p) === club ? 1 : 2, p }))].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name, 'ar', { numeric: true }));
+      if (!L.length) return modal({ title: 'إسناد: ' + t, body: '<p style="margin:0">لا حسابات أخرى بعد. أرسل رابط المنظومة إلى صاحب هذا المكان؛ فإذا سجّل ظهر اسمه هنا.</p>' });
+      let pick = null, role = 'mentor';
+      modal({ title: 'إسناد: ' + t, body: `${k === 'mentor' ? M.seg('صفته في الفوج', [['mentor', 'المربّي'], ['assistant', 'مساعد المربّي']], 'mentor') : ''}
+          <input type="search" id="pkq" placeholder="ابحث بالاسم" aria-label="ابحث بالاسم"><div class="ac-pk" id="pk"></div>`,
+        onOpen: (b) => { const draw = () => { const hit = M.finder($('#pkq', b).value), l = L.filter(x => hit(x.name + ' ' + x.s));
+            $('#pk', b).innerHTML = l.slice(0, 40).map(x => `<label><input type="radio" name="pk" value="${esc(x.id)}" ${pick === x.id ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${esc(x.s)}</small></span></label>`).join('') + (l.length > 40 ? `<p class="muted">وغيرهم ${l.length - 40}. اكتب جزءًا من الاسم.</p>` : '') || '<p class="muted">لا أحد بهذا الاسم.</p>';
+            $$('[name=pk]', b).forEach(i => i.onchange = () => { pick = i.value; }); };
+          $('#pkq', b).oninput = draw; draw(); $$('[data-sv]', b).forEach(x => x.onclick = () => { M.segPick(x); role = x.dataset.sv; }); },
+        actions: [{ label: 'إسناد', run: async () => {
+          const x = L.find(y => y.id === pick); if (!x) throw new Error('اختر شخصًا من القائمة');
+          const rl = k === 'mentor' ? role : k, o = x.p ? bodyOf(x.p) : { name: x.r.name || '', roles: [], club_id: '', group_ids: [], circle_ids: [], modules: [], status: 'active' };
+          // نادٍ آخر لصاحب صفة في ناديه: لا يُنقل دون علم من يُسند
+          if (club && M.CLUB_HEADS.includes(k) && o.club_id && o.club_id !== club && !(await M.confirmBox(`${x.name} في ${inClub(o.club_id)}. بهذا الإسناد ينتقل إلى ${inClub(club)}.`, { title: 'نقل من نادٍ إلى نادٍ', yes: 'انقله', no: 'رجوع' }))) return true;
+          if (!o.roles.includes(rl)) o.roles = [...o.roles.filter(r => r !== 'raheel' && !(rl === 'mentor' && r === 'assistant' && !o.group_ids.length)), rl];
+          if (k === 'mentor') { o.group_ids = [...new Set([...o.group_ids, id])]; if (!o.club_id) o.club_id = club;
+            const st = seats.filter(s => !s.account_id && s.group.id === id && seatRole(s) === rl), g1 = guessSeat(x.name, x.r?.email); if (!seatOf(x.id) && g1 && st.some(s => s.id === g1.id)) o.staff_id = g1.id; }
+          else if (k === 'circle_teacher') { o.circle_ids = [...new Set([...o.circle_ids, id])]; if (!o.club_id && club) o.club_id = club; }
+          else o.club_id = club;
+          o.modules = [...new Set([...o.modules, ...(PRESETS.find(z => z.roles[0] === rl)?.mods || [])])];
+          await api.put('/access/' + x.id, o); M.render(); toast(`أُسند إلى ${x.name}`);
+        } }] });
+    };
+
+    /* --- نموذج الإسناد: ماذا يعمل؟ ثمّ أين؟ ولا يظهر إلّا ما يخصّ جوابه --- */
     const PRESETS = [
-      { t: 'مربّي فوج', roles: ['mentor'], mods: ['manhal'], need: 'اختر النادي والفوج (أو اربطه بمقعده في الفوج من أعلى).' },
-      { t: 'مساعد مربّي', roles: ['assistant'], mods: ['manhal'], need: 'اختر النادي والفوج.' },
-      { t: 'معلّم حلقة قرآنيّة', roles: ['circle_teacher'], mods: ['zad'], need: 'اختر حلقته من «الحلقات المسنَدة». والنادي اختياريّ.' },
-      { t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'اختر النادي.' },
-      { t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'اختر النادي.' },
-      ...M.OFFICE_ROLES.map(r => ({ t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'اختر النادي.' })),
-      { t: 'مسؤول أوتاد المركزي', roles: ['awtad_lead'], mods: ['awtad'], club: false, need: 'لا نادي له: يرى الأندية كلّها في أوتاد.' },
-      { t: 'المتابع المركزي', roles: ['followup'], mods: Object.keys(M.MODULE_KEYS), club: false, need: 'يرى النوادي كلّها؛ لا يُختار له نادٍ.' },
-      { t: 'متربٍّ (استمارة النزول وحدها)', roles: ['raheel'], mods: [], club: false, need: '' }];
-    const wirePreset = () => { const sel = $('#f_preset'); if (!sel) return;
-      sel.onchange = () => { const x = PRESETS[+sel.value]; if (!x || sel.value === '') return;
-        const box = sel.closest('.modal') || document;
-        const setChips = (id, on) => $$(`#${id} input:not(:disabled)`, box).forEach(i => { const k = i.dataset.r || i.dataset.m; i.checked = on.includes(k); i.closest('.chip')?.classList.toggle('on', i.checked); });
-        setChips('rpick', x.roles); setChips('mpick', x.mods.length ? x.mods : ['manhal']);
-        if (x.club === false) { const cs = $('[name=club_id]', box); if (cs) cs.value = ''; }
-        $('#preset-hint', box).textContent = x.need; }; };
+      { g: 'الأفواج والحلقات', t: 'مربّي فوج', roles: ['mentor'], mods: ['manhal'], need: 'يسجّل حصص أفواجه ومتابعة متربّيها، ولا يرى غيرها.' },
+      { g: 'الأفواج والحلقات', t: 'مساعد مربّي', roles: ['assistant'], mods: ['manhal'], need: 'يعين المربّي في تسجيل الحصّة والمتابعة في أفواجه وحدها.' },
+      { g: 'الأفواج والحلقات', t: 'معلّم حلقة قرآنيّة', roles: ['circle_teacher'], mods: ['zad'], need: 'يسجّل التسميع في حلقاته ويضيف طلبتها، ولا يدخل الأفواج التربويّة.' },
+      { g: 'قيادة النادي', t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'يرى ناديه كلّه، ويعتمد تقرير متابعه أو يعيده بملاحظة.' },
+      { g: 'قيادة النادي', t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'يتابع أفواج ناديه وحلقاته، ويزورها، ويرفع تقرير المتابعة الشهريّ.' },
+      ...M.OFFICE_ROLES.map(r => ({ g: 'مكتب النادي', t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'يعمل في مكتب ناديه، ولا تُفتح له بيانات الأفواج والمتربّين.' + (r === 'activities' ? ' وهو ممثّل أوتاد في ناديه.' : '') })),
+      { g: 'المركز', t: 'المتابع المركزي', roles: ['followup'], mods: Object.keys(M.MODULE_KEYS), club: false, need: 'يرى النوادي كلّها ويضيف ويعدّل ويعتمد التقارير نهائيًّا؛ والحذف والصلاحيات للإدارة العامة.' },
+      { g: 'المركز', t: 'مسؤول أوتاد المركزي', roles: ['awtad_lead'], mods: ['awtad'], club: false, need: 'يرى نشاطات الأندية الميدانية كلّها، ويعتمد المبيت والمخيّم.' },
+      { g: 'المركز', t: 'متربٍّ (استمارة النزول وحدها)', roles: ['raheel'], mods: [], club: false, need: 'يملأ استمارة النزول ويرى ما ملأه وحده.' }];
     const selfAdm = (p) => !!p.id && p.id === M.state.myId && M.rolesOf(p).includes('admin');
-    const formFor = (p = {}) => {
-      const mods = p.modules || ['manhal'];
-      const cur = p.id ? seatOf(p.id) : (p.seat || null);
-      const free = seats.filter(s => !s.account_id || s.account_id === p.id);
+    const chip = (attr, id, on, label, dis = '') => `<label class="chip ${on ? 'on' : ''}"><input type="checkbox" data-${attr}="${esc(id)}" ${on ? 'checked' : ''} ${dis} style="width:auto;margin-inline-end:.3rem">${label}</label>`;
+    const formFor = (p = {}, many = 0) => {
+      const fresh = !p.id, cur = p.id ? seatOf(p.id) : (p.seat || null), roles = fresh ? (cur ? [seatRole(cur)] : []) : M.rolesOf(p);
+      const mods = p.modules || ['manhal'], now = PRESETS.findIndex(x => x.roles[0] === roles[0] && roles.length === 1), free = seats.filter(s => !s.account_id || s.account_id === p.id);
+      const club0 = p.club_id || (fresh && M.liveClubs().length === 1 ? M.liveClubs()[0].id : ''), gs = [...new Set(PRESETS.map(x => x.g))];
       return `
-        ${seats.length ? `<div class="field"><label for="f_staff_id">مقعده في الفوج (المربّي أو المساعد كما سجّلتموه)</label>
-          <select id="f_staff_id" name="staff_id"><option value="">ليس مربّيًا ولا مساعدًا في فوج</option>
+        ${many ? '' : field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
+        <div class="field"><label for="f_preset">ماذا ${many ? 'يعملون' : 'يعمل'}؟</label>
+          <select id="f_preset"><option value="">${roles.length ? (roles.length > 1 ? 'أكثر من صفة' : esc(M.ROLES[roles[0]])) : 'اختر صفته'}</option>${gs.map(g => `<optgroup label="${g}">${PRESETS.map((x, i) => x.g !== g ? '' : `<option value="${i}" ${i === now ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</optgroup>`).join('')}</select>
+          <div class="muted" id="preset-hint" style="font-size:var(--t2);margin-top:.25rem">${now >= 0 ? esc(PRESETS[now].need) : ''}</div></div>
+        <div data-for="club">${select('النادي', 'club_id', [{ v: '', t: 'اختر النادي' }, ...M.liveClubs(p.club_id).map(c => ({ v: c.id, t: c.name + (M.clubOff(c.id) ? ' (متوقّف)' : '') }))], club0)}</div>
+        ${seats.length && !many ? `<div class="field" data-for="seat"><label for="f_staff_id">اسمه في قائمة الفوج</label>
+          <select id="f_staff_id" name="staff_id"><option value="">غير مكتوب في القائمة</option>
           ${free.map(s => `<option value="${esc(s.id)}" ${cur?.id === s.id ? 'selected' : ''}>${esc(seatName(s))}</option>`).join('')}</select>
-          <div class="muted" style="font-size:var(--t1);margin-top:.25rem">بالربط يظهر باسم المقعد في المنظومة كلّها، وتُضبط صفته وفوجه تلقائيًّا؛ ويبقى اسم حسابه ظاهرًا لكم هنا.</div></div>` : ''}
-        ${field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
-        <div class="field"><label for="f_preset">قالب جاهز (يملأ الخانات، ويبقى التعديل اليدويّ ممكنًا)</label>
-          <select id="f_preset"><option value="">اختر قالبًا أو اضبط يدويًّا</option>${PRESETS.map((x, i) => `<option value="${i}">${esc(x.t)}</option>`).join('')}</select>
-          <div class="muted" id="preset-hint" style="font-size:var(--t1);margin-top:.25rem"></div></div>
-        <div class="field"><label>الصفة (يمكن اختيار أكثر من صفة)</label>
-          <div class="muted" style="font-size:var(--t1);margin-bottom:.3rem">صفات مكتب النادي (الإدارة، الأنشطة، ${M.MEDIA ? 'الإعلام، ' : ''}هذه سبيلي، التكوين، المداوم) تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين. ومسؤول الأنشطة يصير ممثّل أوتاد في ناديه تلقائيًّا. و<b>مسؤول أوتاد المركزي</b> يرى نشاطات الأندية الميدانية كلّها ويعتمد المبيت والمخيّم، بلا نادٍ.</div>
-          <div class="chips" id="rpick">${M.ROLE_ORDER.map(k => `
-            <label class="chip ${M.rolesOf(p).includes(k) ? 'on' : ''}">
-              <input type="checkbox" data-r="${k}" ${M.rolesOf(p).includes(k) ? 'checked' : ''} ${k === 'admin' && selfAdm(p) ? 'disabled' : ''}
-                style="width:auto;margin-inline-end:.3rem">${esc(M.ROLES[k])}</label>`).join('')}
-          </div></div>
-        ${select('النادي', 'club_id', [{ v: '', t: 'لا نادٍ' },
-          ...M.liveClubs(p.club_id).map(c => ({ v: c.id, t: c.name + (M.clubOff(c.id) ? ' (متوقّف)' : '') }))], p.club_id || '')}
-        <div class="field"><label>الأفواج المسنَدة (لمربّي الفوج)</label>
-          <div class="chips" id="gpick">${groups.map(g => `
-            <label class="chip ${(p.group_ids || []).includes(g.id) ? 'on' : ''}">
-              <input type="checkbox" data-g="${esc(g.id)}" ${(p.group_ids || []).includes(g.id) ? 'checked' : ''}
-                style="width:auto;margin-inline-end:.3rem">${esc(g.name)} <span class="muted">${esc(g.club_name)}</span></label>`).join('')}
-          </div></div>
-        ${circles.length ? `<div class="field"><label>الحلقات المسنَدة (لمعلّم الحلقة)</label>
-          <div class="chips" id="cpick">${circles.map(c => `
-            <label class="chip ${(p.circle_ids || []).includes(c.id) ? 'on' : ''}">
-              <input type="checkbox" data-c="${esc(c.id)}" ${(p.circle_ids || []).includes(c.id) ? 'checked' : ''}
-                style="width:auto;margin-inline-end:.3rem">${esc(c.name)} <span class="muted">${esc([c.teacher, c.club_id && M.clubName(c.club_id)].filter(Boolean).join(' · '))}</span></label>`).join('')}
-          </div></div>` : ''}
-        <div class="field"><label>المشاريع المسموح بها</label>
-          <div class="chips" id="mpick">${Object.entries(M.MODULE_KEYS).map(([k, t]) => `
-            <label class="chip ${mods.includes(k) ? 'on' : ''}">
-              <input type="checkbox" data-m="${k}" ${mods.includes(k) ? 'checked' : ''}
-                style="width:auto;margin-inline-end:.3rem">${esc(t)}</label>`).join('')}
-          </div></div>
-        ${selfAdm(p) ? '<div class="msg info">هذا حسابك: صفة «الإدارة العامة» وحالته لا يغيّرهما إلا مدير آخر.</div>'
-          : select('الحالة', 'status', [{ v: 'active', t: 'نشط' }, { v: 'suspended', t: 'موقوف' }], p.status || 'active') + '<div id="ho-slot"></div>'}
-        <p class="muted" style="margin:0"><b>متابع النادي</b> يتابع أفواج ناديه ويكتب تقرير المتابعة الشهري ويرفعه.
-        <b>رئيس النادي</b> يرى ناديه كلّه ويعتمد تقرير متابعه أو يعيده بملاحظة.
-        <b>المتابع المركزي</b> يرى النوادي كلّها، ويضيف النوادي والأفواج ويعدّلها، ويعمل في بياناتها، ويعتمد التقارير اعتمادًا نهائيًّا أو يعيدها؛ ويبقى حذف النوادي والصلاحيات والإعدادات للإدارة العامة.
-        <b>مربّي الفوج</b> يعمل في أفواجه المحدّدة وحدها، ولا يفتح أفواجًا جديدة؛ و<b>مساعد المربّي</b> مثله في أفواجه.
-        <b>معلّم الحلقة</b> يسجّل التسميع في حلقاته المسنَدة وحدها، ويضيف طلبتها، ولا يرى غيرها ولا يدخل الأفواج التربويّة.
-        <b>المتربّي</b> يرى المشاريع ويملأ استمارة النزول ويرى ما ملأه وحده.
-        واستمارة النزول يملؤها كلّ من له حساب ولو لم يُسنَد إليه شيء.
-        اختر <b>النادي</b> لمتابع النادي ورئيسه (فبه يُربطان بناديهما)، واختر <b>الأفواج</b> للمربّي.
-        يرى كلٌّ المشاريعَ كلّها في الرئيسية، ولا يدخل إلا ما أُشِّر عليه في «المشاريع المسموح بها».</p>`;
+          <div class="muted" style="font-size:var(--t1);margin-top:.25rem">إن سبق أن كتبتم اسمه مربّيًا أو مساعدًا فاختره، فيُربط بفوجه.</div></div>` : ''}
+        <div class="field" data-for="groups"><span class="lb">${many ? 'أفواجهم' : 'أفواجه'}</span><div class="chips" id="gpick">${groups.map(g => chip('g', g.id, (p.group_ids || []).includes(g.id), `${esc(g.name)} <span class="muted ac-club">${esc(g.club_name)}</span>`)).join('')}</div><p class="muted" data-none style="margin:.2rem 0"></p></div>
+        ${circles.length ? `<div class="field" data-for="circles"><span class="lb">${many ? 'حلقاتهم' : 'حلقاته'}</span><div class="chips" id="cpick">${circles.map(c => chip('c', c.id, (p.circle_ids || []).includes(c.id), `${esc(c.name)} <span class="muted ac-club">${esc([c.teacher, c.club_id && inClub(c.club_id)].filter(Boolean).join(' · '))}</span>`)).join('')}</div></div>` : ''}
+        ${many || fresh ? '' : selfAdm(p) ? '<div class="msg info">هذا حسابك: صفة «الإدارة العامة» وحالته لا يغيّرهما إلا مدير آخر.</div>'
+          : select('الحالة', 'status', [{ v: 'active', t: 'نشط' }, { v: 'suspended', t: 'موقوف: لا يدخل، ويبقى سجلّه' }], p.status || 'active') + '<div id="ho-slot"></div>'}
+        <details class="opt" data-adv ${roles.length > 1 ? 'open' : ''}><summary>ضبط متقدّم <small>أكثر من صفة، والمشاريع</small></summary>
+          <div class="field"><span class="lb">الصفات</span><div class="chips" id="rpick">${M.ROLE_ORDER.map(k => chip('r', k, roles.includes(k), esc(M.ROLES[k]), k === 'admin' && selfAdm(p) ? 'disabled' : '')).join('')}</div></div>
+          <div class="field"><span class="lb">المشاريع التي يدخلها</span><div class="chips" id="mpick">${Object.entries(M.MODULE_KEYS).map(([k, t]) => chip('m', k, mods.includes(k), esc(t))).join('')}</div></div>
+        </details>`;
+    };
+    const on = (b, id, at) => $$(`#${id} input:checked`, b).map(i => i.dataset[at]);
+    const setChips = (b, id, fn) => $$(`#${id} input:not(:disabled)`, b).forEach(i => { i.checked = fn(i.dataset.r || i.dataset.m || i.dataset.g || i.dataset.c, i.checked); i.closest('.chip')?.classList.toggle('on', i.checked); });
+    // ما يخصّ الصفة يظهر، وما لا يخصّها يغيب؛ والأفواج والحلقات للنادي المختار وحده
+    const fit = (b) => {
+      const roles = on(b, 'rpick', 'r'), club = $('[name=club_id]', b).value, ment = roles.some(r => MENT.includes(r)), teach = roles.includes('circle_teacher'), hideAll = !roles.length;
+      const vis = { club: !hideAll && !roles.every(r => ['admin', 'followup', 'awtad_lead', 'raheel'].includes(r)), seat: ment, groups: ment || on(b, 'gpick', 'g').length > 0, circles: teach || on(b, 'cpick', 'c').length > 0 };
+      $$('[data-for]', b).forEach(x => { x.hidden = !vis[x.dataset.for]; });
+      const oneClub = M.liveClubs().length < 2;
+      let n = 0; $$('#gpick input', b).forEach(i => { const g = groups.find(x => x.id === i.dataset.g), s = i.checked || g.club_id === club || oneClub; i.closest('.chip').hidden = !s; $('.ac-club', i.closest('.chip')).hidden = oneClub || g.club_id === club; if (s) n++; });
+      const none = $('[data-none]', b); if (none) none.textContent = n ? '' : club ? 'لا أفواج في هذا النادي بعد.' : 'اختر النادي أوّلًا، فتظهر أفواجه.';
+      $$('#cpick input', b).forEach(i => { const c = circles.find(x => x.id === i.dataset.c); i.closest('.chip').hidden = !(i.checked || !club || !c.club_id || c.club_id === club); });
+    };
+    const wireForm = (b) => {
+      const pre = $('#f_preset', b), seat = $('#f_staff_id', b), cs = $('[name=club_id]', b);
+      pre.addEventListener('change', () => { const x = PRESETS[+pre.value]; if (!x || pre.value === '') return;
+        setChips(b, 'rpick', k => x.roles.includes(k)); setChips(b, 'mpick', k => (x.mods.length ? x.mods : ['manhal']).includes(k));
+        if (x.club === false) cs.value = '';
+        if (!x.roles.some(r => MENT.includes(r))) { setChips(b, 'gpick', () => false); if (seat) seat.value = ''; }
+        if (!x.roles.includes('circle_teacher')) setChips(b, 'cpick', () => false);
+        $('#preset-hint', b).textContent = x.need; fit(b); });
+      seat?.addEventListener('change', () => { const st = seats.find(x => x.id === seat.value); if (!st) return;
+        const nm = $('[name=name]', b); if (nm) nm.value = st.name;
+        setChips(b, 'rpick', (k, was) => was || k === seatRole(st)); if (!cs.value && st.group.club_id) cs.value = st.group.club_id;
+        setChips(b, 'gpick', (k, was) => was || k === st.group.id); fit(b); });
+      cs.addEventListener('change', () => fit(b)); ['rpick', 'gpick', 'cpick'].forEach(id => $('#' + id, b)?.addEventListener('change', () => fit(b)));
+      if (seat?.value) seat.dispatchEvent(new Event('change')); fit(b);
     };
 
     // من يخرج من العمل وفي يده مهامّ مفتوحة: يُختار لكلّ مهمّة من يتولّاها قبل خروجه
@@ -316,49 +395,38 @@ img{width:34mm;height:34mm}
         try { hand = await api.get(`/access/${p.id}/tasks`); if (sel.value === 'suspended') slot.innerHTML = handHtml(hand); } catch (e) { toast(e.message, 'err'); sel.value = 'active'; }
         btn.disabled = false; }); };
 
-    const saveFor = async (id, b) => {
-      const v = vals(b);
-      const group_ids = $$('#gpick input:checked', b).map(i => i.dataset.g);
-      const roles = $$('#rpick input:checked', b).map(i => i.dataset.r);
-      if (!roles.length) throw new Error('اختر صفة واحدة على الأقلّ');
-      if (roles.some(r => r === 'mentor' || r === 'assistant') && !roles.some(r => ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'].includes(r)) && !group_ids.length && !v.staff_id)
-        throw new Error('اختر فوج المربّي من «الأفواج»؛ فبه يسجّل حصصه وموادّها');
-      const circle_ids = $$('#cpick input:checked', b).map(i => i.dataset.c);
-      if (roles.includes('circle_teacher') && !circle_ids.length)
-        throw new Error(circles.length ? 'اختر حلقة المعلّم من «الحلقات المسنَدة»' : 'أنشئ الحلقة أوّلًا في «الزاد»، ثمّ أسندها إلى معلّمها');
-      if (roles.some(r => [...M.CLUB_HEADS, ...M.OFFICE_ROLES].includes(r)) && !v.club_id)
-        throw new Error('صفات مكتب النادي تعمل في نادٍ بعينه: اختر النادي');
-      const modules = $$('#mpick input:checked', b).map(i => i.dataset.m);
-      handCheck(b); await handSave(b, hand);
-      await api.put('/access/' + id, { ...v, staff_id: v.staff_id ?? '', roles, group_ids, circle_ids, modules: modules.length ? modules : [roles.includes('circle_teacher') ? 'zad' : 'manhal'] });
-      M.render(); toast('حُفظ النطاق');
+    const readForm = (b) => {
+      const v = vals(b), roles = on(b, 'rpick', 'r'), group_ids = on(b, 'gpick', 'g'), circle_ids = on(b, 'cpick', 'c'), modules = on(b, 'mpick', 'm');
+      if (!roles.length) throw new Error('اختر صفته من «ماذا يعمل؟»');
+      if (roles.some(r => MENT.includes(r)) && !roles.some(r => WIDE.includes(r)) && !group_ids.length && !v.staff_id) throw new Error('اختر فوج المربّي؛ فبه يسجّل حصصه وموادّها');
+      if (roles.includes('circle_teacher') && !circle_ids.length) throw new Error(circles.length ? 'اختر حلقة المعلّم' : 'أنشئ الحلقة أوّلًا في «الزاد»، ثمّ أسندها إلى معلّمها');
+      if (roles.some(r => [...M.CLUB_HEADS, ...M.OFFICE_ROLES].includes(r)) && !v.club_id) throw new Error('هذه الصفة تعمل في نادٍ بعينه: اختر النادي');
+      return { ...v, staff_id: v.staff_id ?? '', roles, group_ids, circle_ids, modules: modules.length ? modules : [roles.includes('circle_teacher') ? 'zad' : 'manhal'] };
+    };
+    const saveFor = async (id, b) => { const v = readForm(b); handCheck(b); await handSave(b, hand); await api.put('/access/' + id, v); M.render(); toast('حُفظ النطاق'); };
+    const edit = (id) => { const p = people.find(x => x.id === id); hand = [];
+      modal({ wide: true, title: p.name || 'مستخدم', body: formFor(p), onOpen: (b) => wireForm(b),
+        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }, ...(p.id === M.state.myId ? [] : [{ label: 'إزالة', cls: 'btn-danger', run: () => { setTimeout(() => remove(p), 0); } }])] }); wireStatus(p); };
+    const remove = async (p) => {
+      const ts = await api.get(`/access/${p.id}/tasks`).catch(e => { toast(e.message, 'err'); }); if (!ts) return;
+      modal({ title: 'إزالة: ' + (p.name || 'مستخدم'), body: `<p style="margin-top:0">لن يدخل بعدها إلى شيء، وتُمحى صفته. فإن كان قد يعود فالأولى إيقافه من «تعديل».</p>${handHtml(ts)}`,
+        actions: [{ label: 'إزالة', cls: 'btn-danger', run: async (bd) => { handCheck(bd); await handSave(bd, ts); await api.del('/access/' + p.id); M.render(); toast('أُزيل'); } }] });
     };
 
     window.MurtaqaCloud?.pushCard?.($('#mq-push'));
     window.MurtaqaCloud?.aiUseCard?.($('#mq-ai-use'));
-    // اختيار المقعد يملأ الاسم والصفة والفوج
-    const wireSeat = () => { const sel = $('#f_staff_id'); if (!sel) return;
-      sel.onchange = () => { const st = seats.find(x => x.id === sel.value); if (!st) return;
-        const nm = $('[name=name]', sel.closest('.modal') || document); if (nm) nm.value = st.name;
-        const r = st.role === 'مساعد المربّي' ? 'assistant' : 'mentor';
-        const rb = $(`#rpick input[data-r="${r}"]`); if (rb && !rb.checked) { rb.checked = true; rb.closest('.chip')?.classList.add('on'); }
-        const cs = $('[name=club_id]', sel.closest('.modal') || document); if (cs && !cs.value && st.group.club_id) cs.value = st.group.club_id;
-        const gb = $(`#gpick input[data-g="${st.group.id}"]`); if (gb && !gb.checked) { gb.checked = true; gb.closest('.chip')?.classList.add('on'); } }; };
-    if ($('#acq')) $('#acq').oninput = (e) => { const hit = M.finder(e.target.value); $$('#acl tbody tr').forEach(tr => { tr.hidden = !hit(tr.textContent); }); };
-    $$('[data-assign]').forEach(b => b.onclick = () => { modal({ wide: true,
-      title: 'إسناد نطاق', body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm, b.dataset.em) }),
-      actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); wireSeat(); wirePreset(); $('#f_staff_id')?.dispatchEvent(new Event('change')); });
-    $$('[data-edit]').forEach(b => b.onclick = () => {
-      const p = people.find(x => x.id === b.dataset.edit);
-      modal({ wide: true, title: 'تعديل النطاق', body: formFor(p),
-        actions: [{ label: 'حفظ', run: (bd) => saveFor(p.id, bd) }] }); wireSeat(); wirePreset(); wireStatus(p);
-    });
-    $$('[data-del]').forEach(b => b.onclick = async () => {
-      const p = people.find(x => x.id === b.dataset.del);
-      const ts = await api.get(`/access/${p.id}/tasks`).catch(e => { toast(e.message, 'err'); }); if (!ts) return;
-      modal({ title: 'إزالة: ' + (p.name || 'مستخدم'), body: `<p style="margin-top:0">لن يدخل بعدها إلى شيء، وتُمحى صفته. فإن كان قد يعود فالأولى إيقافه من «تعديل».</p>${handHtml(ts)}`,
-        actions: [{ label: 'إزالة', cls: 'btn-danger', run: async (bd) => { handCheck(bd); await handSave(bd, ts); await api.del('/access/' + p.id); M.render(); toast('أُزيل'); } }] });
-    });
+    drawPeople(); drawPlaces();
+    $$('[data-assign]').forEach(b => b.onclick = () => { hand = []; modal({ wide: true,
+      title: 'إسناد: ' + (b.dataset.nm || 'مستخدم'), body: formFor({ name: b.dataset.nm, seat: guessSeat(b.dataset.nm, b.dataset.em) }), onOpen: (bd) => wireForm(bd),
+      actions: [{ label: 'حفظ', run: (bd) => saveFor(b.dataset.assign, bd) }] }); });
+    $('#rq-rest')?.addEventListener('click', (e) => { $$('.ac-rq[hidden]').forEach(x => { x.hidden = false; }); e.target.remove(); });
+    // عدّة طلبات بصفة واحدة في مكان واحد
+    const mb = $('#rq-many'), sel = () => $$('[data-rq]:checked').map(i => reqs.find(r => r.id === i.dataset.rq));
+    $$('[data-rq]').forEach(i => i.onchange = () => { const n = sel().length; mb.disabled = n < 2; mb.textContent = n > 1 ? `أسند المحدَّدين معًا (${n})` : 'أسند المحدَّدين معًا'; });
+    if (mb) mb.onclick = () => { const L = sel(); hand = []; modal({ wide: true, title: `إسناد ${M.countAr(L.length, 'شخص', 'شخصين', 'أشخاص', 'شخصًا')} معًا`, body: `<p style="margin-top:0">${L.map(r => esc(r.name || 'مستخدم')).join('، ')}</p>` + formFor({}, L.length), onOpen: (bd) => wireForm(bd),
+      actions: [{ label: 'حفظ للجميع', run: async (bd) => { const v = readForm(bd), bad = []; delete v.staff_id;
+        for (const r of L) try { await api.put('/access/' + r.id, { ...v, name: r.name || '' }); } catch (e) { bad.push(`${r.name || 'مستخدم'}: ${e.message}`); }
+        M.render(); if (bad.length) setTimeout(() => modal({ title: 'بقي من لم يُسنَد', body: `<p style="margin-top:0">أُسند ${L.length - bad.length} من ${L.length}. والباقي أسنده وحده بعد تصحيحه:</p><ul>${bad.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` }), 0); else toast(`أُسند إلى ${M.countAr(L.length, 'شخص', 'شخصين', 'أشخاص', 'شخصًا')}`); } }] }); };
     $$('[data-rej]').forEach(b => b.onclick = async () => {
       if (!(await M.confirmBox('تجاهل هذا الطلب؟'))) return;
       await api.del('/access_requests/' + b.dataset.rej); M.render();
@@ -620,6 +688,7 @@ img{width:34mm;height:34mm}
     if (tab.k === 'out') return outsidePane(pane, circleSel, cid);
 
     if (tab.k === 'home') {
+      const seen = {}; for (const v of await api.get('/visits').catch(() => [])) if (v.circle_id && !seen[v.circle_id]) seen[v.circle_id] = v;   // أحدث زيارة لكلّ حلقة
       pane.innerHTML = `
         ${M.canAddCircle() ? `<div style="margin-bottom:.7rem"><button class="btn-2 btn-s" data-goadd="circle">${icon('plus')} إضافة حلقة</button></div>` : ''}
         ${P.circles.length ? `<div class="zc-grid">${P.circles.map(c => `<div class="zc ${c.status === 'متوقّفة' ? 'off' : ''}">
@@ -629,7 +698,8 @@ img{width:34mm;height:34mm}
               <div><b>${c.month_ayahs ? esc(c.month_text) : '—'}</b><span>هذا الشهر</span></div>
               <div><b>${c.month_rate == null ? '—' : c.month_rate + '٪'}</b><span>الحضور</span></div></div>
             <div class="zc-a"><span class="muted" style="font-size:var(--t1)">${c.last ? 'آخر جلسة ' + esc(M.dt(c.last)) : 'لا جلسات بعد'}</span>
-              ${!c.may || c.status === 'متوقّفة' ? '' : `<button class="btn-s" data-newsess="${esc(c.id)}">${icon('plus')} جلسة</button>`}</div>
+              ${c.status === 'متوقّفة' ? '' : `<span class="zc-b">${c.visitable ? `<button class="btn-2 btn-s" data-cvisit="${esc(c.id)}">زيارة</button>` : ''}${c.may ? `<button class="btn-s" data-newsess="${esc(c.id)}">${icon('plus')} جلسة</button>` : ''}</span>`}</div>
+            ${seen[c.id] ? `<button class="zc-v" data-vis="${esc(seen[c.id].id)}">آخر زيارة ${esc(M.dt(seen[c.id].date))} · ${seen[c.id].total}٪${seen[c.id].recs ? `<span>${esc(seen[c.id].recs)}</span>` : ''}</button>` : ''}
           </div>`).join('')}</div>`
           : empty('لا حلقات بعد', 'أضف حلقة، ثمّ أدخل طلبتها.')}
         <div class="grid g2" style="margin-top:1rem">
@@ -643,6 +713,8 @@ img{width:34mm;height:34mm}
               || '<p class="muted" style="margin:0">الجميع يسمّع بانتظام.</p>'}</div>
         </div>`;
       $$('[data-newsess]', pane).forEach(b => b.onclick = () => newSess(b.dataset.newsess));
+      $$('[data-cvisit]', pane).forEach(b => b.onclick = () => openCircleVisit(null, b.dataset.cvisit));
+      $$('[data-vis]', pane).forEach(b => b.onclick = () => M.go('visit', b.dataset.vis));
       $$('[data-zst]', pane).forEach(b => b.onclick = () => M.go('zad_student', b.dataset.zst));
       return;
     }
@@ -1801,12 +1873,28 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     catch { vMentors[gid] = []; }
     return vMentors[gid];
   };
-  function openVisitForm(v = null) {
-    const groups = M.state.groups;
-    if (!groups.length) return M.needFirst('group', 'النزول الميداني إلى فوج.', '#vnew');
+  const circlesToVisit = async () => (await M.rowsOf('circles').catch(() => [])).filter(c => c.status !== 'متوقّفة' && M.canVisitCircle(c)).sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true }));
+  // إلى ماذا نزلت؟ فوج أو حلقة، ولكلٍّ استمارته
+  const visitKind = (on) => `<div style="margin-bottom:.9rem">${M.seg('إلى ماذا نزلت؟', [['group', 'فوج تربويّ'], ['circle', 'حلقة قرآن']], on)}</div>`;
+  const kindWire = (bd, close, on, to) => $$('[data-sv]', bd).forEach(b => b.onclick = () => { if (b.dataset.sv === on) return; close(); to(); });
+  async function openCircleVisit(v = null, cid = '') {
+    let cs = await circlesToVisit(); if (v && !cs.some(c => c.id === v.circle_id)) cs = [...cs, ...(await M.rowsOf('circles')).filter(c => c.id === v.circle_id)];
+    const both = !v && !cid && M.state.groups.length > 0;
+    modal({ wide: true, title: v ? 'تعديل زيارة الحلقة' : 'زيارة حلقة', draft: v ? '' : 'cvisit',
+      body: (both ? visitKind('circle') : '') + M.circleVisitHtml(v || { circle_id: cid }, cs),
+      onOpen: (bd, close) => { M.circleVisitWire(bd); if (both) kindWire(bd, close, 'circle', () => openVisitForm()); },
+      actions: [{ label: 'حفظ الزيارة', run: async (bd) => { const body = M.visitRead(bd);
+        if (v) { await api.put('/visits/' + v.id, body); toast('حُفظ التعديل'); M.go('visit', v.id); if (M.state.view === 'visit') M.render(); }
+        else { const r = await api.post('/visits', body); toast('حُفظت الزيارة'); M.go('visit', r.id); } } }] });
+  }
+  async function openVisitForm(v = null) {
+    if (v?.circle_id) return openCircleVisit(v);
+    const groups = M.state.groups, circ = !v && (await circlesToVisit()).length > 0;
+    if (!groups.length) return circ ? openCircleVisit() : M.needFirst('group', 'النزول الميداني إلى فوج.', '#vnew');
     modal({ wide: true, title: v ? 'تعديل استمارة النزول' : 'استمارة النزول الميداني', draft: v ? '' : 'visit',
-      body: M.visitFormHtml(v || {}, groups),
-      onOpen: (bd) => {
+      body: (circ ? visitKind('group') : '') + M.visitFormHtml(v || {}, groups),
+      onOpen: (bd, close) => {
+        if (circ) kindWire(bd, close, 'group', () => openCircleVisit());
         const wire = () => M.visitWire(bd, (gid) => { mentorsFor(gid).then(ns => { const dl = $('#vf-mentors', bd); if (dl) dl.innerHTML = ns.map(n => `<option value="${esc(n)}">`).join(''); }); return vMentors[gid] || []; });
         wire();
         // ما يعرفه التطبيق عن الفوج لا يُسأل عنه المتابع؛ ولا يُمسّ ما كتبه بيده
@@ -1830,7 +1918,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   }
 
   M.route('visits', async (view) => {
-    const rows = await api.get('/visits');
+    const all = await api.get('/visits'), rows = all.filter(r => !r.circle_id), circ = all.length > rows.length || (await circlesToVisit()).length > 0;
     const avg = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
     const tot = avg(rows.map(r => r.total).filter(x => x != null));
     const secAvg = M.VISIT_SECTIONS.map(s => ({ s, a: avg(rows.map(r => r.sections?.[s.k]).filter(x => x != null)) })).filter(x => x.a != null);
@@ -1842,7 +1930,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       if (vs.length) items.push({ t: it.t, sec: s.t, p: Math.round(vs.reduce((a, b) => a + b, 0) / (vs.length * 4) * 100), n: vs.length });
     }
     const low = items.sort((a, b) => a.p - b.p).slice(0, 5);
-    view.innerHTML = head('النزول الميداني', 'استمارة متابعة الأفواج التربوية: المكان والزمان، المربّي، دفتر المربّي، المتربّون',
+    view.innerHTML = head('النزول الميداني', circ ? 'زيارة الأفواج التربويّة وحلقات القرآن، ولكلٍّ استمارته' : 'استمارة متابعة الأفواج التربوية: المكان والزمان، المربّي، دفتر المربّي، المتربّون',
       M.state.suspended ? '' : `<button id="vnew">${icon('plus')} استمارة نزول جديدة</button>`) + `
       ${rows.length ? `<div class="grid g4">
         <div class="card stat"><div class="k">الاستمارات</div><div class="v">${rows.length}</div><div class="s">آخرها ${esc(M.dt(rows[0].date) || '—')}</div></div>
@@ -1856,10 +1944,10 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         <div class="card"><header><h3>أولى البنود بالتكوين</h3></header>
           ${low.map(x => `<div class="vrow"><span>${esc(x.t)} <small class="muted">${esc(x.sec)}</small></span>${bar(x.p, 100, x.p < 50 ? 'bad' : x.p < 70 ? 'warn' : '')}<b>${x.p}٪</b></div>`).join('')}
           <p class="muted" style="margin:.6rem 0 0;font-size:var(--t1)">متوسّط كلّ بند في الاستمارات كلّها؛ أدناها أولاها بلقاء تكوينيّ للمربّين.</p></div>
-      </div>
+      </div>` : ''}${all.length ? `
       <div class="card"><header><h3>الاستمارات</h3></header><div class="tw"><table class="stack st1 tight"><thead><tr>
-        <th>الفوج</th><th>التاريخ</th><th>المربّي</th><th>المتابِع</th><th>النتيجة</th><th></th></tr></thead><tbody>
-        ${rows.map(r => `<tr><td><b>${esc(r.group_name)}</b><div class="muted" style="font-size:var(--t1)">${esc(r.club_name)}</div></td><td class="nl">${esc(M.dt(r.date) || '—')}</td>
+        <th>${circ ? 'الفوج أو الحلقة' : 'الفوج'}</th><th>التاريخ</th><th>${circ ? 'المربّي أو المعلّم' : 'المربّي'}</th><th>المتابِع</th><th>النتيجة</th><th></th></tr></thead><tbody>
+        ${all.map(r => `<tr><td><b>${esc(r.group_name)}</b>${r.circle_id ? ' <span class="tag">حلقة</span>' : ''}<div class="muted" style="font-size:var(--t1)">${esc(r.club_name)}</div></td><td class="nl">${esc(M.dt(r.date) || '—')}</td>
           <td>${esc(r.mentor_name || '—')}</td><td>${esc(r.by_name || '—')}</td><td class="nl">${vBand(r.total)}</td>
           <td><button class="btn-link" data-v="${esc(r.id)}">عرض</button></td></tr>`).join('')}
       </tbody></table></div></div>`
@@ -1868,7 +1956,15 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     $$('[data-v]').forEach(b => b.onclick = () => M.go('visit', b.dataset.v));
   });
 
+  function circleVisitDoc(v) {
+    const lab = (x) => M.VISIT_SCALE.find(o => o.v === x)?.t || '—', b = M.visitBand(v.total);
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>زيارة حلقة · ${esc(v.group_name)}</title><style>body{font-family:"Noto Naskh Arabic","Readex Pro",Tahoma,sans-serif;max-width:800px;margin:1.5rem auto;color:#123;padding:0 1rem;line-height:1.6}h1{font-size:1.4rem;text-align:center}table{width:100%;border-collapse:collapse;margin:1rem 0}td,th{border:1px solid #bbb;padding:.4rem .55rem;text-align:start;vertical-align:top}th{background:#F3EEE2}small{color:#555;font-weight:400}@media print{body{margin:0}}</style></head><body>
+      <h1>زيارة حلقة قرآنيّة</h1><table><tr><td><b>الحلقة:</b> ${esc(v.group_name)}</td><td><b>النادي:</b> ${esc(v.club_name)}</td><td><b>المعلّم:</b> ${esc(v.mentor_name || '—')}</td></tr>
+      <tr><td><b>التاريخ:</b> ${esc(M.dt(v.date) || '—')}</td><td><b>الزائر:</b> ${esc(v.by_name || '—')}</td><td><b>الحضور:</b> ${v.enrolled ? `${v.present} من ${v.enrolled}` : '—'}</td></tr></table>
+      <table>${M.CIRCLE_VISIT.map(it => `<tr><th>${esc(it.t)}<br><small>${esc(it.i)}</small></th><td>${lab(v.scores?.[it.k])}</td></tr>`).join('')}<tr><th>التوصية</th><td>${esc(v.recs || '—')}</td></tr><tr><th>النتيجة</th><td><b>${v.total ?? '—'}٪</b> ${b ? '· ' + b[1] : ''}</td></tr></table></body></html>`;
+  }
   function visitDoc(v) {
+    if (v.circle_id) return circleVisitDoc(v);
     const lab = (x) => M.VISIT_SCALE.find(o => o.v === x)?.t || '—';
     const b = M.visitBand(v.total);
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>استمارة النزول · ${esc(v.group_name)}</title>
@@ -1893,10 +1989,14 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   M.route('visit', async (view) => {
     const v = await api.get('/visits/' + encodeURIComponent(M.state.arg || ''));
     const lab = (x) => { const o = M.VISIT_SCALE.find(o => o.v === x); return o ? `<span class="tag ${x >= 3 ? 'ok' : x === 2 ? 'warn' : 'bad'}">${o.t}</span>` : '<span class="muted">—</span>'; };
-    view.innerHTML = head(`نزول إلى ${v.group_name}`, `${v.club_name} · ${M.dt(v.date, 1) || ''} · المتابِع: ${v.by_name || '—'}`,
+    view.innerHTML = head(`${v.circle_id ? 'زيارة' : 'نزول إلى'} ${v.group_name}`, `${v.club_name} · ${M.dt(v.date, 1) || ''} · المتابِع: ${v.by_name || '—'}`,
       `<button class="btn-2" data-go="visits">${icon('back')} النزول الميداني</button>
        <button class="btn-2" id="vdl">${icon('download')} تنزيل للطباعة</button>
-       ${v.editable ? `<button class="btn-2" id="ved">تعديل</button><button class="btn-danger" id="vdel">حذف</button>` : ''}`) + `
+       ${v.editable ? `<button class="btn-2" id="ved">تعديل</button><button class="btn-danger" id="vdel">حذف</button>` : ''}`) + (v.circle_id ? `
+      <div class="card"><header><h3>${esc(v.mentor_name || 'حلقة قرآن')}</h3>${vBand(v.total)}</header>
+        <p class="muted" style="margin-top:0">${v.enrolled ? `حضر ${v.present} من ${v.enrolled}، كما سجّل المعلّم` : 'لا جلسة مسجّلة في يوم الزيارة'}</p>
+        <div class="tw"><table><tbody>${M.CIRCLE_VISIT.map(it => `<tr><td><b>${esc(it.t)}</b><div class="muted" style="font-size:var(--t1)">${esc(it.i)}</div></td><td style="width:7rem">${lab(v.scores?.[it.k])}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><header><h3>التوصية</h3></header><p style="white-space:pre-wrap;margin:0">${esc(v.recs || 'لم تُكتب توصية')}</p></div>` : `
       <div class="grid g4">
         <div class="card stat"><div class="k">النتيجة العامّة</div><div class="v">${v.total ?? '—'}${v.total != null ? '٪' : ''}</div><div class="s">${v.total != null ? esc(M.visitBand(v.total)[1]) : ''}</div></div>
         <div class="card stat"><div class="k">المربّي</div><div class="v" style="font-size:var(--t4)">${esc(v.mentor_name || '—')}</div><div class="s">${esc(v.day || '')}</div></div>
@@ -1910,8 +2010,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       <div class="card"><header><h3>الخلاصة</h3></header>
         <p style="white-space:pre-wrap"><b>نقاط القوّة:</b> ${esc(v.strengths || '—')}</p>
         <p style="white-space:pre-wrap"><b>ما يحتاج تحسينًا:</b> ${esc(v.improve || '—')}</p>
-        <p style="white-space:pre-wrap;margin-bottom:0"><b>التوصيات والتوجيهات:</b> ${esc(v.recs || '—')}</p></div>`;
-    $('#vdl').onclick = () => M.saveFile(`استمارة النزول - ${v.group_name} - ${v.date || ''}.html`.replace(/[\\/:*?"<>|]/g, '-'), visitDoc(v));
+        <p style="white-space:pre-wrap;margin-bottom:0"><b>التوصيات والتوجيهات:</b> ${esc(v.recs || '—')}</p></div>`);
+    $('#vdl').onclick = () => M.saveFile(`${v.circle_id ? 'زيارة حلقة' : 'استمارة النزول'} - ${v.group_name} - ${v.date || ''}.html`.replace(/[\\/:*?"<>|]/g, '-'), visitDoc(v));
     $('#ved')?.addEventListener('click', () => openVisitForm(v));
     $('#vdel')?.addEventListener('click', async () => {
       if (!(await M.confirmBox('حذف هذه الاستمارة؟'))) return;
@@ -2062,6 +2162,14 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
           </tr>`; }).join('')}</tbody></table></div>` : empty('لا أفواج', '')}
       </div>
 
+      ${F.circles?.length ? `<div class="card"><header><h3>${icon('mushaf')} حلقات القرآن</h3><span class="muted" style="font-size:var(--t1)">زِير ${F.circles.filter(c => c.visits.length).length} من ${F.circles.length}</span></header>
+        <div class="tw"><table class="stack cr-g cr-c"><thead><tr><th>الحلقة</th><th class="num">الجلسات</th><th class="num">الحضور</th><th>زِيد في الحفظ</th><th>الزيارة</th><th>التقييم</th><th>ملاحظة المتابع</th></tr></thead><tbody>
+          ${F.circles.map(c => { const v = r.circles?.[c.id] || {}; return `<tr data-c="${esc(c.id)}"><td><b>${esc(c.name)}</b><div class="muted" style="font-size:var(--t1)">${esc([c.teacher || 'بلا معلّم مسجَّل', M.countAr(c.students, 'طالب واحد', 'طالبان', 'طلبة', 'طالبًا')].join(' · '))}</div></td>
+            <td class="num">${c.sessions || '<span class="tag warn">لم تنعقد</span>'}</td><td class="num">${pctTxt(c.rate)}</td><td>${c.gain ? esc(c.gain) : '<span class="muted">—</span>'}</td>
+            <td>${c.visits.length ? c.visits.map(x => `<button class="btn-link" data-gvisit="${esc(x.id)}">${esc(M.dt(x.date))}${x.total != null ? ` · ${x.total}٪` : ''}</button>`).join('<br>') : '<span class="muted">لم تُزر</span>'}</td>
+            <td>${ed ? `<select data-rate aria-label="تقييم ${esc(c.name)}">${['', ...d.rates].map(x => `<option value="${esc(x)}" ${v.rating === x || (!v.rating && !x) ? 'selected' : ''}>${x || '—'}</option>`).join('')}</select>` : v.rating ? `<span class="tag ${RATE_TAG[v.rating] || ''}">${esc(v.rating)}</span>` : '<span class="muted">—</span>'}</td>
+            <td>${ed ? `<input data-gnote aria-label="ملاحظة على ${esc(c.name)}" value="${esc(v.note || '')}" placeholder="ما لاحظتَه في هذه الحلقة">` : esc(nz(v.note, '—'))}</td></tr>`; }).join('')}</tbody></table></div></div>` : ''}
+
       <div class="card"><header><h3>${icon('book')} تقرير متابع النادي</h3>
         ${r.author_name ? `<span class="muted" style="font-size:var(--t1)">${esc(r.author_name)}${r.updated ? ' · ' + esc(M.dt(r.updated)) : ''}</span>` : ''}</header>
         ${ed ? `<form id="crform">
@@ -2102,12 +2210,11 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       </div>` : ''}`;
 
     const collect = () => {
-      const groups = {};
-      $$('.cr-g tbody tr[data-g]').forEach(tr => {
+      const pick = (k) => { const o = {}; $$(`.cr-g tbody tr[data-${k}]`).forEach(tr => {
         const rt = $('[data-rate]', tr), nt = $('[data-gnote]', tr);
-        if (rt || nt) groups[tr.dataset.g] = { rating: rt ? rt.value : null, note: nt ? nt.value : '' };
-      });
-      return { period: key, groups, ...($('#crform') ? vals($('#crform')) : {}) };
+        if (rt || nt) o[tr.dataset[k]] = { rating: rt ? rt.value : null, note: nt ? nt.value : '' };
+      }); return o; };
+      return { period: key, groups: pick('g'), ...(F.circles?.length ? { circles: pick('c') } : {}), ...($('#crform') ? vals($('#crform')) : {}) };
     };
     // من غيّر الشهر ثمّ آثر البقاء رأى الشهر الذي هو فيه، لا الذي اختاره
     $('#cr-period').onchange = (e) => { const to = e.target.value; e.target.value = key; M.go('cell_report', cid + '|' + to); };
@@ -2195,6 +2302,8 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   ${F.groups.map(g => `<tr><td>${esc(g.name)} <span class="mr-m">${esc(g.level || '')}</span></td><td>${g.sessions}${g.expected ? ' من ' + g.expected : ''}</td>
     <td>${pctTxt(g.rate)}</td><td>${pctTxt(g.ward)}</td><td>${g.noted ? 'كُتب' : '—'}</td><td>${(g.visits || []).map(x => esc(M.dt(x.date)) + (x.total != null ? ` · ${x.total}٪` : '')).join('، ') || '—'}</td><td>${esc(nz(gs[g.id]?.rating, '—'))}</td>
     <td class="mr-wrap fw">${esc(nz(gs[g.id]?.note, ''))}</td></tr>`).join('')}</tbody></table>
+  ${F.circles?.length ? `<h3>حلقات القرآن</h3><table class="mr-t"><thead><tr><th>الحلقة</th><th>المعلّم</th><th>الجلسات</th><th>الحضور</th><th>زِيد في الحفظ</th><th>الزيارة</th><th>التقييم</th><th>الملاحظة</th></tr></thead><tbody>
+  ${F.circles.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.teacher || '—')}</td><td>${c.sessions}</td><td>${pctTxt(c.rate)}</td><td>${esc(c.gain || '—')}</td><td>${c.visits.map(x => esc(M.dt(x.date)) + (x.total != null ? ` · ${x.total}٪` : '')).join('، ') || '—'}</td><td>${esc(nz(r.circles?.[c.id]?.rating, '—'))}</td><td class="mr-wrap fw">${esc(nz(r.circles?.[c.id]?.note, ''))}</td></tr>`).join('')}</tbody></table>` : ''}
   <h3>الحصيلة العامّة</h3><p class="mr-pre">${esc(nz(r.summary, '—'))}</p>
   <div class="mr-notes"><div><b>ما تحقّق</b><p>${esc(nz(r.strengths, '—'))}</p></div>
     <div><b>مواطن الخلل</b><p>${esc(nz(r.concerns, '—'))}</p></div>

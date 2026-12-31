@@ -867,6 +867,27 @@ const Murtaqa = (() => {
     });
   }
 
+  /* زيارة الحلقة القرآنيّة: خمسة بنود بسلّم النزول نفسه، ثمّ توصية واحدة. والحضور من جلسة المعلّم، فلا يُكتب مرّتين */
+  const CIRCLE_VISIT = [
+    { k: 'zad.tilawa', t: 'ضبط التلاوة', i: 'يصحّح المعلّم المخارج والمدود والوقف بحسب رواية الحلقة، ولا يمرّ خطأ دون تنبيه.' },
+    { k: 'zad.talqin', t: 'طريقة التلقين', i: 'يقرأ أوّلًا قراءة مثاليّة، ثمّ يردّد الطالب، ولا يحفظ وحده ما لم يصحّ أداؤه.' },
+    { k: 'zad.review', t: 'المراجعة', i: 'تُسمع المراجعة من كلّ طالب في الجلسة، ولا يُزاد في الجديد مع ضعف القديم.' },
+    { k: 'zad.time', t: 'إدارة الوقت', i: 'بدأت الجلسة في موعدها، ولكلّ طالب نصيبه، ومن ينتظر دوره مشغول بحفظه.' },
+    { k: 'zad.care', t: 'معاملة الطلبة', i: 'رفق وتشجيع، وتوجيه الخطأ بلا إحراج، وعدل بين القويّ والضعيف.' }
+  ];
+  const circleVisitScore = (scores = {}) => { const got = CIRCLE_VISIT.map(x => +scores[x.k] || 0).filter(v => v >= 1 && v <= 4); return got.length ? Math.round(got.reduce((a, b) => a + b, 0) / (got.length * 4) * 100) : null; };
+  const canVisitCircle = (c) => !!c && !state.suspended && (seesAll() || okClubLead(c.club_id));
+  async function circleVisitClean(body) {
+    const c = (await rowsOf('circles')).find(x => x.id === String(body.circle_id || ''));
+    if (!c) throw new Error('اختر الحلقة التي زرتها');
+    if (!canVisitCircle(c)) throw new Error('زيارة الحلقة لمتابع ناديها ورئيسه، وللإدارة والمتابع المركزي');
+    const scores = {}; for (const { k } of CIRCLE_VISIT) { const v = +(body.scores || {})[k]; if (v >= 1 && v <= 4) scores[k] = v; }
+    if (Object.keys(scores).length < 3) throw new Error('قيّم ثلاثة بنود على الأقلّ');
+    const date = fixDone(S(body.date, 10) || today(), 'الزيارة'), rows = (await rowsOf('circle_sessions')).filter(s => s.circle_id === c.id && s.date === date).flatMap(s => Object.values(s.rows || {})).filter(r => r.state);
+    return clean({ circle_id: c.id, club_id: c.club_id || null, date, mentor_name: c.teacher || undefined, scores, recs: S(body.recs, 2000), total: circleVisitScore(scores),
+      present: rows.length ? rows.filter(r => PRESENT(r.state)).length : undefined, enrolled: rows.length || undefined });
+  }
+
   const clubName = (id) => state.clubs.find(c => c.id === id)?.name || '—';
   // نادٍ أُوقف: تبقى سجلّاته، ولا يُنتظر منه تسجيل ولا تقرير، ولا يُعرض عند الإسناد
   const clubOff = (id) => state.clubs.find(c => c.id === id)?.status === 'متوقف';
@@ -1338,7 +1359,21 @@ const Murtaqa = (() => {
     const f = cellSnap(rep);
     for (const g of f.groups) g.visits = p ? visits.filter(v => v.group_id === g.id && v.date >= p.start && v.date < p.end)
       .sort((a, b) => a.date.localeCompare(b.date)).map(v => ({ id: v.id, date: v.date, total: v.total ?? null, by: v.by_name || null })) : [];
+    f.circles = p ? await cellCircles(cid, p.start, p.end, visits) : [];
     return f;
+  }
+  // حلقات النادي في الشهر: جلساتها وحضورها وما زِيد في الحفظ وزياراتها. والمتوقّفة لا تُذكر إلّا إن انعقدت فيه
+  async function cellCircles(cid, from, end, visits) {
+    const mine = (await rowsOf('circles')).filter(c => c.club_id === cid); if (!mine.length) return [];
+    const [recs, students, all] = await Promise.all([rowsOf('circle_sessions'), rowsOf('students'), rowsOf('circles')]), inP = (d) => d >= from && d < end;
+    return mine.map(c => {
+      const ss = recs.filter(r => r.circle_id === c.id && inP(r.date)), marks = ss.flatMap(s => Object.values(s.rows || {})).filter(r => r.state), rw = rwOf(c);
+      const st = students.filter(x => x.circle_id === c.id && x.status !== 'منقطع'); let q = 0, ay = 0;
+      for (const x of st) { const rows = zadRowsOf(x, c, recs, all).filter(accepted), at = (d) => zadCoverage(rw, rows.filter(r => r.date < d).map(r => r.hifz), x.prior || []), a = at(end), b = at(from);
+        q += Math.max(0, a.done - b.done); ay += Math.max(0, a.ayahs - b.ayahs); }
+      return { id: c.id, name: c.name, teacher: c.teacher || null, off: c.status === 'متوقّفة', students: st.length, sessions: ss.length, rate: marks.length ? pct(marks.filter(r => PRESENT(r.state)).length, marks.length) : null,
+        gain: q || ay ? gainText(q, ay) : null, visits: visits.filter(v => v.circle_id === c.id && inP(v.date)).sort((a, b) => a.date.localeCompare(b.date)).map(v => ({ id: v.id, date: v.date, total: v.total ?? null, by: v.by_name || null })) };
+    }).filter(c => !c.off || c.sessions).sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true }));
   }
   // بريد حساب المربّي في مقعده: صيغة سليمة، ولا يتكرّر بين شخصين
   async function seatMail(v, selfId) {
@@ -2008,18 +2043,21 @@ const Murtaqa = (() => {
     // استمارات النزول: يملؤها كلّ من له حساب؛ ويراها صاحبها، ومن يتولّى الفوج أو ناديه، والمتابع المركزي
     if (path === '/visits' || p[0] === 'visits') {
       const mine = (v) => !!state.myId && v.by_id === state.myId;
-      const sees = (v) => seesAll() || mine(v) || okClubLead(v.club_id) || (v.group_id && okGroup(v.group_id));
+      const sees = (v) => seesAll() || mine(v) || okClubLead(v.club_id) || (v.group_id && okGroup(v.group_id)) || (v.circle_id && sc().circles.includes(v.circle_id));
+      const cs = await rowsOf('circles').catch(() => []);
+      const cleanAny = (b) => b.circle_id !== undefined ? circleVisitClean(b) : visitClean(b, state.groups);
       const canEdit = (v) => !state.suspended && (state.admin || mine(v));
-      const deco = (v) => ({ ...v, group_name: groupOf(v.group_id)?.name || '—', club_name: clubName(v.club_id), mine: mine(v), editable: canEdit(v) });
+      const deco = (v) => ({ ...v, group_name: (v.circle_id ? cs.find(c => c.id === v.circle_id) : groupOf(v.group_id))?.name || '—', club_name: clubName(v.club_id), mine: mine(v), editable: canEdit(v) });
       if (path === '/visits' && method === 'GET') {
         let rows = (await rowsOf('visits')).filter(sees);
         if (q.group_id) rows = rows.filter(v => v.group_id === q.group_id);
+        if (q.circle_id) rows = rows.filter(v => v.circle_id === q.circle_id);
         return rows.map(deco).sort((a, b) => String(b.date).localeCompare(String(a.date)));
       }
       if (path === '/visits' && method === 'POST') {
         if (state.suspended || !state.user) throw new Error('هذا خارج نطاق صلاحيتك');
         const id = uid();
-        await docOf('visits', id).set(clean({ ...visitClean(body, state.groups), by_id: state.myId || undefined, by_name: state.user.full_name, at: today() }));
+        await docOf('visits', id).set(clean({ ...await cleanAny(body), by_id: state.myId || undefined, by_name: state.user.full_name, at: today() }));
         return { ok: true, id };
       }
       const cur = p[1] ? await oneOf('visits', p[1]) : null;
@@ -2027,7 +2065,7 @@ const Murtaqa = (() => {
       if (method === 'GET') return deco(cur);
       if (!canEdit(cur)) throw new Error('يعدّل الاستمارة صاحبها أو الإدارة العامة');
       if (method === 'PUT') {
-        await docOf('visits', p[1]).set(clean({ ...visitClean(body, state.groups), by_id: cur.by_id, by_name: cur.by_name, at: cur.at, edited: today() }));
+        await docOf('visits', p[1]).set(clean({ ...await cleanAny({ ...body, circle_id: cur.circle_id ? body.circle_id || cur.circle_id : undefined }), by_id: cur.by_id, by_name: cur.by_name, at: cur.at, edited: today() }));
         return { ok: true };
       }
       if (method === 'DELETE') { await docOf('visits', p[1]).delete(); return { ok: true }; }
@@ -2478,7 +2516,7 @@ const Murtaqa = (() => {
       if (!okClubLead(cid)) throw new Error('هذا النادي خارج نطاقك');
       if (!/^[lm]:.+/.test(key)) throw new Error('الشهر مطلوب');
       const id = crId(cid, key);
-      const acc = await rowsOf('access'), snap = action === 'submit' ? await cellFigures(cid, key) : null;
+      const acc = await rowsOf('access'), allC = body.circles ? await rowsOf('circles') : [], snap = action === 'submit' ? await cellFigures(cid, key) : null;
       let pw, base;
       const load = (cur) => { pw = cellPowers(cid, cur, acc);
         base = cur ? (({ id: _i, ...r }) => r)(cur) : { club_id: cid, period: key, status: CR.DRAFT, groups: {}, history: [] }; };
@@ -2497,7 +2535,9 @@ const Murtaqa = (() => {
         const groups = { ...(base.groups || {}) };
         for (const [gid, v] of Object.entries(body.groups || {})) if (gids.includes(gid))
           groups[gid] = clean({ rating: GROUP_RATES.includes(v?.rating) ? v.rating : null, note: S(v?.note, 600) });
-        const next = { ...base, club_id: cid, period: key, period_name: periodName(key), groups,
+        const circles = { ...(base.circles || {}) }, cids = allC.filter(c => c.club_id === cid).map(c => c.id);
+        for (const [k, v] of Object.entries(body.circles || {})) if (cids.includes(k)) circles[k] = clean({ rating: GROUP_RATES.includes(v?.rating) ? v.rating : null, note: S(v?.note, 600) });
+        const next = { ...base, club_id: cid, period: key, period_name: periodName(key), groups, ...(Object.keys(circles).length ? { circles } : {}),
           author_id: state.myId || base.author_id || null, author_name: state.user.full_name, updated: today() };
         for (const k of ['summary', 'strengths', 'concerns', 'proposals'])
           if (Object.prototype.hasOwnProperty.call(body, k)) next[k] = S(body[k], 3000);
@@ -2571,7 +2611,7 @@ const Murtaqa = (() => {
         const ss = recs.filter(r => r.circle_id === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
         const mrows = ss.filter(r => String(r.date).startsWith(m0)).flatMap(r => Object.values(r.rows || {})).filter(r => r.state);
         return { id: c.id, name: c.name, teacher: c.teacher || null, riwaya: rwOf(c), status: c.status || 'نشطة', may: zadWrite(c), club: clubName(c.club_id),
-          day: c.day || null, time: c.time || null, times: c.times || undefined, students: mine.length, quarters: mine.reduce((a, x) => a + x.quarters, 0),
+          club_id: c.club_id || null, visitable: canVisitCircle(c), day: c.day || null, time: c.time || null, times: c.times || undefined, students: mine.length, quarters: mine.reduce((a, x) => a + x.quarters, 0),
           month: mine.reduce((a, x) => a + x.month, 0), month_ayahs: mine.reduce((a, x) => a + x.month_ayahs, 0),
           month_text: gainText(mine.reduce((a, x) => a + x.month, 0), mine.reduce((a, x) => a + x.month_ayahs, 0)),
           sessions: ss.length, month_sessions: ss.filter(r => String(r.date).startsWith(m0)).length,
@@ -3090,7 +3130,7 @@ const Murtaqa = (() => {
       btn.onclick = async () => {
         btn.disabled = true; btn.setAttribute('aria-busy', 'true');
         try { const keep = await a.run($('.modal .body', root), close); if (!keep) close(); else btn.disabled = false; }
-        catch (e) { toast(errAr(e), 'err'); btn.disabled = false; $$('details.opt', box).forEach(d => { d.open = true; });
+        catch (e) { toast(errAr(e), 'err'); btn.disabled = false; $$('details.opt:not([data-adv])', box).forEach(d => { d.open = true; });
           const miss = $$(':required', box).find(x => !x.value.trim() && x.offsetParent); if (miss) { miss.scrollIntoView({ block: 'center' }); miss.focus({ preventScroll: true }); } }
         finally { btn.removeAttribute('aria-busy'); }
       };
@@ -3245,6 +3285,21 @@ const Murtaqa = (() => {
     });
     return o;
   }
+  // استمارة زيارة الحلقة: الحلقة وتاريخها، وخمسة بنود، وتوصية
+  function circleVisitHtml(v = {}, circles = []) {
+    const sc = v.scores || {};
+    return `<div class="vf"><div class="vf-meta">${select('الحلقة', 'circle_id', [...(circles.length > 1 ? [{ v: '', t: 'اختر الحلقة' }] : []), ...circles.map(c => ({ v: c.id, t: [c.name, c.teacher].filter(Boolean).join(' · ') }))], v.circle_id || '')}
+        ${field('تاريخ الزيارة', 'date', { type: 'date', value: v.date || today(), max: today() })}</div>
+      <fieldset class="vf-sec">${CIRCLE_VISIT.map(it => `<div class="vf-it"><div class="vf-q"><b>${esc(it.t)}</b><small>${esc(it.i)}</small></div><div class="vf-pick" role="radiogroup" aria-label="${esc(it.t)}">${VISIT_SCALE.map(o => `
+        <label title="${esc(o.d)}"><input type="radio" name="s:${it.k}" value="${o.v}" ${+sc[it.k] === o.v ? 'checked' : ''}><span>${o.t}</span></label>`).join('')}
+        <label class="na" title="لم يُلاحَظ"><input type="radio" name="s:${it.k}" value="0" ${sc[it.k] ? '' : 'checked'}><span>—</span></label></div></div>`).join('')}</fieldset>
+      ${area('توصية واحدة للمعلّم', 'recs', v.recs || '', 'أهمّ ما يعمل به في الأسابيع القادمة')}
+      <div class="vf-live" aria-live="polite"></div></div>`;
+  }
+  function circleVisitWire(root) {
+    const live = () => { const t = circleVisitScore(visitRead(root).scores), b = visitBand(t); $('.vf-live', root).innerHTML = t == null ? '<span class="muted">قيّم البنود لتظهر النتيجة</span>' : `النتيجة <b>${t}٪</b> <span class="tag ${b[2]}">${b[1]}</span>`; };
+    root.addEventListener('change', live); live();
+  }
   // يربط الحساب الحيّ واقتراح أسماء المربّين بالاستمارة بعد عرضها
   function visitWire(root, mentorsOf = () => []) {
     const live = () => {
@@ -3276,6 +3331,12 @@ const Murtaqa = (() => {
     state.scale = Array.isArray(ward?.scale) && ward.scale.length >= 2 ? ward.scale : SCALE_DEFAULT;
     state.hijri = hjAdj(ward?.hijri);
     state.off = cleanOff(ward?.off); state.live = cleanLive(ward?.live); state.ramx = ward?.ramx || {};
+    await zadForHeads();
+  }
+  // في النادي حلقة: يُفتح الزاد لرئيسه ومتابعه من نفسه، فلا ينتظران أن يُؤشَّر لهما. والخادم يأذن لهما أصلًا (rules.sql)
+  async function zadForHeads() {
+    if (state.admin || !CLUB_HEADS.some(has) || okModule('zad')) return;
+    if ((await rowsOf('circles').catch(() => [])).some(c => c.club_id && c.club_id === state.user.club_id)) state.scope.modules.push('zad');
   }
   // قوائم الإضافة: الأفواج العاملة، ومعها فوج السجلّ المفتوح إن كان متوقّفًا
   const groupOptions = (cur) => state.groups.filter(g => !groupOff(g) || g.id === cur).map(g => ({ v: g.id, t: `${g.name} · ${g.club_name}` }));
@@ -3721,7 +3782,7 @@ const Murtaqa = (() => {
   /* وصلت من الخادم نسخة أحدث ممّا عُرض: يُعاد الرسم في مكانه. ومن لمس شيئًا في الصفحة لا تُعاد من تحته، بل يُعرض عليه زرّ التحديث */
   async function fresh(cols) {
     if (!state.ready || painted === null || renderSeq !== doneSeq) { if (state.ready && painted !== null) setTimeout(() => renderSeq === doneSeq && fresh(cols), 400); return; }
-    if (cols.some(c => ['clubs', 'groups', 'axes'].includes(c))) await loadRefs().catch(() => {});
+    if (cols.some(c => ['clubs', 'groups', 'axes', 'circles'].includes(c))) await loadRefs().catch(() => {});
     if (unsaved()) return;
     if (!touched && !$('#modal-root')?.innerHTML && !$('.modal-bg,.more-sheet')) return render();
     if ($('#fresh')) return;
@@ -4172,5 +4233,6 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, seasonTag, monParts, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
+    CIRCLE_VISIT, canVisitCircle, circleVisitHtml, circleVisitWire,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

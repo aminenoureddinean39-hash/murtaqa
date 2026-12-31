@@ -19,13 +19,13 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
   await go(a, 'members'); ok(await rows(a, '#list tbody tr') === 30 && /عرض المزيد/.test(await txt(a, '#list')), 'members: thirty at a time on a phone');
   const last = await a.evaluate(async () => { const m = await Murtaqa.api.get('/members'); return m.at(-1).full_name; });
   await a.fill('#q', last); ok(/./.test(last) && (await txt(a, '#list')).includes(last), '... and search covers those not shown');
-  await go(a, 'access'); const n = await rows(a, '#acl tbody tr'); ok(n > 8 && (await H(a)) / n < 190, 'accounts: compact rows');
-  await a.fill('#acq', 'رئيس النادي'); const n2 = await rows(a, '#acl tbody tr'); ok(n2 && n2 < n, `accounts: search narrows ${n} to ${n2}`);
-  await a.fill('#acq', 'جابر المشرقي'); ok(await rows(a, '#acl tbody tr') === 1, '... down to one person');
+  await go(a, 'access'); await a.$$eval('#acl .ac-sec', l => l.forEach(x => { x.open = true; })); await a.waitForTimeout(200); const n = await rows(a, '#acl .acr'); ok(n > 8 && (await H(a)) / n < 190, 'accounts: compact rows');
+  await a.fill('#acq', 'رئيس النادي'); const n2 = await rows(a, '#acl .acr'); ok(n2 && n2 < n, `accounts: search narrows ${n} to ${n2}`);
+  await a.fill('#acq', 'جابر المشرقي'); ok(await rows(a, '#acl .acr') === 1, '... down to one person');
   await go(a, 'roles'); ok((await H(a)) < 2200 && !(await a.isVisible('.role-sheet ul')), 'roles folded'); await a.click('.role-sheet .fh >> nth=0'); ok(await a.isVisible('.role-sheet ul >> nth=0'), '... a tap opens one');
   // لا يُقصّ شيء عن جانب الشاشة في الجداول المتراصّة
   const c = await open(who('club_manager')), club = st['access/' + who('club_manager')].club_id;
-  for (const [p, v, x] of [[a, 'access'], [a, 'visits'], [a, 'rawahil'], [a, 'reports'], [a, 'settings'], [c, 'meetings'], [c, 'club_monthly'], [c, 'creports'], [c, 'tg']]) { await go(p, v, x);
+  for (const [p, v, x] of [[a, 'visits'], [a, 'rawahil'], [a, 'reports'], [a, 'settings'], [c, 'meetings'], [c, 'club_monthly'], [c, 'creports'], [c, 'tg']]) { await go(p, v, x);
     const r = await p.evaluate(() => { const t = document.querySelectorAll('.stack.tight'); return [t.length, [...document.querySelectorAll('.stack.tight td, .mr-screen')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < 0 || b.right > innerWidth + 1 || (e.matches('.mr-screen') && e.scrollWidth > e.clientWidth + 1)); }).length]; });
     ok(r[0] > 0 && !r[1], `${v}: compact, nothing cut off ${r}`); }
   await go(a, 'rawahil'); ok(/إضافة متكوّن/.test(await txt(a)) && !/إضافة المتكوّن/.test(await txt(a)), '«إضافة متكوّن» without the article');
@@ -62,6 +62,6 @@ const first = (col, f) => Object.keys(st).find(k => k.startsWith(col + '/') && f
     await m.fill('#pp-dur', '30 دقيقة'); ok(!(await sp()), 'preparation: another length shows no split'); }
   await go(m, 'groups'); ok(!(await m.$('[data-lv]')), 'one group: no level filter');
   // الشاشة الواسعة كما كانت
-  const d = await open(who('admin'), 1280); await go(d, 'access'); ok(await d.isVisible('#acl thead'), 'wide screen: a table with its header'); await go(d, 'roles'); ok(await d.isVisible('.role-sheet ul >> nth=3'), '... and nothing folded');
+  const d = await open(who('admin'), 1280); await go(d, 'roles'); ok(await d.isVisible('.role-sheet ul >> nth=3'), '... and nothing folded');
   ok(!errs.length, 'no page errors ' + errs.join()); console.log(bad ? 'FAILED ' + bad : 'ERRORS: none'); await br.close(); srv.close(); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.message); process.exit(1); });

@@ -222,9 +222,10 @@ const MOCK = `
   /* ---- 9) الصلاحيات: لا يُحفظ مربٍّ بلا فوج ---- */
   await as('owner');
   await go('access');
+  await M(() => document.querySelectorAll('.ac-sec').forEach(x => { x.open = true; })); await pg.waitForTimeout(200);
   ok(await M(() => document.body.innerText.includes('بلا فوج: لا يستطيع تسجيل الحصص')), 'access lists mentor without group');
   const err = await M(async () => {
-    const b = [...document.querySelectorAll('button')].find(x => /تعديل/.test(x.textContent) && x.closest('tr')?.textContent.includes('بلا فوج'));
+    const b = [...document.querySelectorAll('.acr button')].find(x => /تعديل/.test(x.textContent) && x.closest('.acr').textContent.includes('بلا فوج'));
     if (!b) return 'no edit button'; b.click(); await new Promise(r => setTimeout(r, 300));
     const save = [...document.querySelectorAll('.modal .foot button')].find(x => /حفظ/.test(x.textContent)); save.click();
     await new Promise(r => setTimeout(r, 300));

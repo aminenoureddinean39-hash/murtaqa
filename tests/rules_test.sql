@@ -165,6 +165,11 @@ select t_as(3); select t_ok(t_sees('tasks/y1') and not t_sees('tasks/y2') and no
 select t_as(6); select t_ok(t_sees('visits/y1') and not t_sees('sessions/y1') and t_sees('members/zu1') and not t_sees('members/m2'), 'read: office member: names of his club, no sessions');
 select t_as2(13); select t_ok(not t_sees('members/zu1') and not t_sees('sessions/y1') and t_sees('trainees/r2') and t_sees('activities/aw1'), 'read: media officer: shared work only');
 select t_as(9); select t_ok(t_sees('sessions/y2') and not t_sees('sessions/y1') and t_sees('visits/y1') and t_sees('tasks/y2'), 'read: head of the other club');
+-- زيارة الحلقة: لمعلّمها ورئيس ناديها، لا لمن سواهما
+reset role; insert into public.docs (path, data) values ('visits/cq1', '{"circle_id":"q1","club_id":"n1","by_id":"00000000-0000-0000-0000-000000000001"}'), ('visits/cq2', '{"circle_id":"q2","club_id":"n2","by_id":"00000000-0000-0000-0000-000000000001"}'); set role authenticated;
+select t_as(3); select t_ok(t_sees('visits/cq1') and not t_sees('visits/cq2'), 'read: teacher sees the visit to his circle only');
+select t_as(4); select t_ok(t_sees('visits/cq1') and not t_sees('visits/cq2'), 'read: head sees circle visits of his club');
+select t_as(2); select t_ok(not t_sees('visits/cq1'), 'read: a mentor does not');
 select t_as(8); select t_ok(not t_sees('sessions/y1') and not t_sees('members/zu1') and not t_sees('tasks/y1'), 'read: suspended sees nothing');
 select t_as(5); select t_ok(t_sees('sessions/y1') and t_sees('sessions/y2') and t_sees('members/m2') and t_sees('meetings/y2'), 'read: central followup sees all');
 select t_as(1); select t_ok(t_sees('sessions/y1') and t_sees('sessions/y2') and t_sees('cell_reports/y1'), 'read: owner sees all');

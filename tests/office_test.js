@@ -379,9 +379,8 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; log((ok ? 'ok   ' : 
   await appr(); await pg.waitForTimeout(400);
   check('awtad lead approves overnight', (await M(async () => (await Murtaqa.oneOf('activities', 'anight')).status)) === 'معتمد');
   await as('owner'); await go('access');
-  await pg.click('[data-edit]'); await pg.waitForSelector('.modal #f_preset');
-  const pidx = await pg.$$eval('.modal #f_preset option', o => o.findIndex(x => x.textContent === 'مسؤول أوتاد المركزي') - 1);
-  await pg.selectOption('.modal #f_preset', String(pidx)); await pg.waitForTimeout(200);
+  await pg.$$eval('.ac-sec', l => l.forEach(x => { x.open = true; })); await pg.waitForTimeout(200); await pg.click('.acr:has(.tag:text-is("رئيس النادي")) [data-edit]'); await pg.waitForSelector('.modal #f_preset');
+  await pg.selectOption('.modal #f_preset', { label: 'مسؤول أوتاد المركزي' }); await pg.waitForTimeout(200);
   check('preset fills roles and clears club', await M(() => document.querySelector('.modal #rpick input[data-r="awtad_lead"]').checked
     && [...document.querySelectorAll('.modal #rpick input:checked')].length === 1 && document.querySelector('.modal [name=club_id]').value === ''
     && document.querySelector('.modal #mpick input[data-m="awtad"]').checked));
