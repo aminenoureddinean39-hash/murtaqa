@@ -618,12 +618,14 @@ const Murtaqa = (() => {
     // معلّم الحلقة القرآنيّة: حلقاته المسنَدة وحدها في الزاد
     circle_teacher: 'معلّم حلقة',
     // مدير المدرسة القرآنيّة: له في حلقات ناديه ما لرئيس النادي، في الزاد وحده
-    quran_head: 'مدير المدرسة القرآنيّة'
+    quran_head: 'مدير المدرسة القرآنيّة',
+    // نائب الرئيس: تُحفظ معها صفة الرئيس، فله صلاحيّاتها نفسها في الخادم والتطبيق، ويبقى للنادي رئيس واحد بالاسم
+    club_deputy: 'نائب رئيس النادي'
   };
   /* الإعلام (notes/media.md): قسم عمليّ خفيف: صفة وصفحة ومنشورات وزرّ في بطاقة النشاط.
      وMEDIA_TRACK متابعته الدقيقة، وهي موقوفة حتّى يُتّفق على صورتها: المادّة الإعلامية في «هذه سبيلي»، والتقرير الشهريّ، والتذكير في «مهامّي» */
   const MEDIA = window.MQ_MEDIA !== false, MEDIA_TRACK = MEDIA && window.MQ_MEDIA_TRACK === true;
-  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
+  const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_deputy', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
     'awtad_lead', 'module_lead', 'quran_head', 'mentor', 'assistant', 'circle_teacher', 'raheel'].filter(r => MEDIA || r !== 'media');
   // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين
   const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(r => MEDIA || r !== 'media');
@@ -631,7 +633,7 @@ const Murtaqa = (() => {
   const heldMedia = (a) => !MEDIA && [...(Array.isArray(a?.roles) ? a.roles : []), a?.role].includes('media');
   const CLUB_HEADS = ['club_manager', 'club_followup'];
   // صفات لا تعمل إلّا في نادٍ بعينه
-  const IN_CLUB = [...CLUB_HEADS, 'quran_head', ...OFFICE_ROLES];
+  const IN_CLUB = [...CLUB_HEADS, 'club_deputy', 'quran_head', ...OFFICE_ROLES];
   // صاحب صفة «متربٍّ» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
   // أهل الميدان وحدهم: مربّي الفوج ومساعده ومعلّم الحلقة، دون صفة أخرى. شاشاتهم عمل اليوم وحده
@@ -647,10 +649,14 @@ const Murtaqa = (() => {
   const inOffice = () => !!state.user && (state.admin || has('followup') || [...CLUB_HEADS, ...OFFICE_ROLES].some(has));
   const rolesOf = (a) => {
     const r = (Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor']).filter(x => ROLES[x]);
+    if (r.includes('club_deputy') && !r.includes('club_manager')) r.push('club_manager');
     // من لا صفة له إلا الإعلام لا يصير مربّيًا بإيقافه
     if (heldMedia(a)) return ROLE_ORDER.filter(x => r.includes(x));
     return r.length ? ROLE_ORDER.filter(x => r.includes(x)) : ['mentor'];
   };
+  const isDeputy = (a) => rolesOf(a).includes('club_deputy');
+  // الصفات كما تُقرأ: النائب نائب، ولا يُكتب معها «رئيس النادي»
+  const roleNames = (a) => { const r = rolesOf(a); return r.filter(x => x !== 'club_manager' || !r.includes('club_deputy')); };
   const has = (r) => !!state.user && (state.admin && r === 'admin' || (state.user.roles || [state.user.role]).includes(r));
   const MODULE_KEYS = { manhal: 'الأفواج التربوية', zad: 'الزاد', rawahil: 'مدرسة الرواحل',
     sabili: 'هذه سبيلي', nour: 'مركز النور التربوي', awtad: 'أوتاد' };
@@ -795,7 +801,7 @@ const Murtaqa = (() => {
     state.suspended = doc?.status === 'suspended';
     state.admin = false;
     state.user = { full_name: doc?.name || state.me?.name || 'مستخدم', role, roles, club_id: doc?.club_id || null,
-      role_label: roles.map(r => ROLES[r]).join(' · ') };
+      role_label: roleNames(doc).map(r => ROLES[r]).join(' · ') };
   }
 
 
@@ -1297,7 +1303,7 @@ const Murtaqa = (() => {
     const open = ctasks.filter(t => t.status === TASK_OPEN);
     return {
       club: { id: c.id, name: c.name, commune: c.commune },
-      managers: acc.filter(a => rolesOf(a).includes('club_manager') && a.club_id === cid && a.status !== 'suspended').map(a => a.name).filter(Boolean),
+      managers: acc.filter(a => rolesOf(a).includes('club_manager') && a.club_id === cid && a.status !== 'suspended' && !isDeputy(a)).map(a => a.name).filter(Boolean),
       period: { ...cur, from: dates[0] || null, to, expected: cur.kind === 'label' ? active.reduce((n, r) => n + monthSize(groupOf(r.group.id), cur.name), 0) : null },
       prev: prev ? { name: prev.name, rate: pt.marks ? pct(pt.presents, pt.marks) : null } : null,
       periods: per,
@@ -1404,7 +1410,7 @@ const Murtaqa = (() => {
   function taskPeople(cid, acc, except) {
     const gids = new Set(state.groups.filter(g => g.club_id === cid).map(g => g.id)), out = [];
     const add = (id, name, note) => { if (id && name && id !== except && !out.some(x => x.id === id)) out.push({ id, name, note }); };
-    const live = acc.filter(a => a.status !== 'suspended'), txt = (a) => rolesOf(a).map(r => ROLES[r]).join('، ');
+    const live = acc.filter(a => a.status !== 'suspended'), txt = (a) => roleNames(a).map(r => ROLES[r]).join('، ');
     const home = live.filter(a => cid && (a.club_id === cid || (a.group_ids || []).some(x => gids.has(x))) && !onlyR(a));
     for (const a of [...home.filter(a => rolesOf(a).includes('club_manager')), ...home, ...live.filter(a => rolesOf(a).some(r => r === 'followup' || r === 'admin'))]) add(a.id, a.name, a.id === state.myId ? 'أنت' : txt(a));
     add(state.myId, state.user.full_name, 'أنت');
@@ -2352,7 +2358,7 @@ const Murtaqa = (() => {
       for (const a of live) if (rolesOf(a).includes('mentor') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مربّي الفوج · له حساب');
       for (const a of live) if (rolesOf(a).includes('assistant') && (a.group_ids || []).includes(g.id)) add(a.id, a.name, 'مساعد المربّي · له حساب');
       for (const a of live) if (rolesOf(a).includes('club_followup') && a.club_id === g.club_id) add(a.id, a.name, 'متابع النادي · له حساب');
-      for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, 'رئيس النادي · له حساب');
+      for (const a of live) if (rolesOf(a).includes('club_manager') && a.club_id === g.club_id) add(a.id, a.name, (isDeputy(a) ? ROLES.club_deputy : 'رئيس النادي') + ' · له حساب');
       if (state.myId) add(state.myId, state.user.full_name, 'أنت');
       for (const st of staff.filter(x => x.group_id === g.id && !x.account_id)) add(null, st.name, st.role + ' · بلا حساب');
       return out;
@@ -4248,5 +4254,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddMember, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     CIRCLE_VISIT, IN_CLUB, canVisitCircle, circleVisitHtml, circleVisitWire,
-    nameField, grpT, turnName, personKey, ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    nameField, grpT, isDeputy, roleNames, turnName, personKey, ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

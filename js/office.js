@@ -89,14 +89,15 @@
   async function officeOf(cid) {
     const acc = (await M.rowsOf('access')).filter(a => a.status !== 'suspended');
     const out = {};
-    for (const k of POST_KEYS) out[k] = acc.filter(a => a.club_id === cid && M.rolesOf(a).includes(k)).map(a => ({ id: a.id, name: a.name || a.account_name || '—' }));
+    for (const k of POST_KEYS) out[k] = acc.filter(a => a.club_id === cid && M.rolesOf(a).includes(k)).map(a => ({ id: a.id, name: a.name || a.account_name || '—', ...(k === 'club_manager' && M.isDeputy(a) ? { dep: true } : {}) })).sort((a, b) => !!a.dep - !!b.dep);   // الرئيس أوّلًا ثمّ نائبه
     return out;
   }
   const peopleOf = (off) => {
     const list = [];
     for (const k of POST_KEYS) for (const p of off[k]) {
       const x = list.find(y => y.id === p.id);
-      if (x) x.posts.push(k); else list.push({ ...p, posts: [k] });
+      const q = p.dep ? 'club_deputy' : k;
+      if (x) x.posts.push(q); else list.push({ ...p, posts: [q] });
     }
     return list;
   };
@@ -406,13 +407,13 @@
       const holders = off[k];
       const links = P.links.filter(([v]) => M.allowedViews().includes(v));
       return `<div class="card of-post"><header><h2>${icon(P.ic)}${esc(P.t)}${P.sub ? ` <small class="muted" style="font-weight:500;font-size:var(--t1)">${esc(P.sub)}</small>` : ''}</h2>
-          <div class="sp">${holders.length ? holders.map(h => `<span class="tag">${esc(h.name)}</span>`).join(' ') : '<span class="tag warn">شاغر</span>'}</div></header>
+          <div class="sp">${holders.length ? holders.map(h => `<span class="tag">${esc(h.name)}${h.dep ? ' · النائب' : ''}</span>`).join(' ') : '<span class="tag warn">شاغر</span>'}</div></header>
         ${links.length ? `<div class="chips">${links.map(([v, t]) => `<button class="chip" data-go="${v}">${esc(t)}</button>`).join('')}</div>` : ''}
         ${parts.length ? parts.map(p => `<details class="of-duties"><summary>${esc(p.title || 'المهامّ')} (${p.items.length})</summary>${O.numList(p.items)}</details>`).join('')
           : '<p class="muted" style="font-size:var(--t2);margin:.5rem 0 0">مهامّ هذه الصفة تُكتب في «دليل النادي».</p>'}</div>`;
     };
 
-    view.innerHTML = O.head('مكتبي', `${club?.name || ''}${posts.length && !O.isTop() ? ' · ' + O.postsTxt(posts) : ''}`) + O.clubPicker() + `
+    view.innerHTML = O.head('مكتبي', `${club?.name || ''}${posts.length && !O.isTop() ? ' · ' + O.postsTxt(posts.map(k => k === 'club_manager' && M.has('club_deputy') ? 'club_deputy' : k)) : ''}`) + O.clubPicker() + `
       ${ps.none ? '' : ps.ok ? `<div class="msg ok of-pledge">${icon('check')} وقّعتَ ميثاق عضو الإدارة في ${esc(O.dt(ps.mine.at))}.</div>`
         : `<div class="msg info of-pledge">${ps.mine ? 'عُدّل ميثاق العضو بعد توقيعك؛' : 'لم توقّع ميثاق عضو الإدارة بعد؛'} <button class="btn-s" data-sign>اقرأه ووقّعه</button></div>`}
       <div class="grid g4" style="margin-bottom:1rem">
@@ -1424,7 +1425,7 @@
           return `<tr><td><b>${esc(FORMS[k].t)}</b></td><td>${off[k].map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td>
             <td class="nl">${tag(r?.status)}</td><td class="muted">${esc(M.dt(r?.updated) || '—')}</td><td><button class="btn-link" data-cr="${k}">${canWrite(cid, k, off) && (!r || [RS.DRAFT, RS.RET].includes(r.status)) ? 'كتابة' : 'فتح'}</button></td></tr>`;
         }).join('')}
-        <tr class="cr-gen"><td><b>التقرير العامّ</b><div class="muted" style="font-size:var(--t1)">يحرّره رئيس النادي من تقارير المسؤولين</div></td><td>${off.club_manager.map(h => esc(h.name)).join('، ') || '<span class="tag warn">شاغر</span>'}</td>
+        <tr class="cr-gen"><td><b>التقرير العامّ</b><div class="muted" style="font-size:var(--t1)">يحرّره رئيس النادي من تقارير المسؤولين</div></td><td>${off.club_manager.map(h => esc(h.name) + (h.dep ? ' (النائب)' : '')).join('، ') || '<span class="tag warn">شاغر</span>'}</td>
           <td class="nl">${tag(gen?.status)}</td><td class="muted">${esc(M.dt(gen?.updated) || '—')}</td><td><button class="btn-link" data-cr="general">فتح</button></td></tr>
       </tbody></table></div></div>`;
     O.bindClubPicker(view);
@@ -1888,7 +1889,7 @@
       const f = read().faults, n = { ...t, title: 'عطل في المقرّ: ' + f.slice(0, 200), note: f }; delete n.id;
       await M.docOf('tasks', t.id).set(M.clean(n)); await put({ reported_text: f }); return true;
     };
-    const ppl = [...off.club_manager.map(p => ({ ...p, post: 'رئيس النادي' })), ...off.secretary.map(p => ({ ...p, post: 'مسؤول الإدارة' }))];
+    const ppl = [...off.club_manager.map(p => ({ ...p, post: p.dep ? M.ROLES.club_deputy : 'رئيس النادي' })), ...off.secretary.map(p => ({ ...p, post: 'مسؤول الإدارة' }))];
     const whom = () => `<p style="margin-top:0">${esc(read().faults)}</p>${select('إلى', 'to', ppl.length ? ppl.map(p => ({ v: p.id + '|' + p.name, t: `${p.name} (${p.post})` })) : [{ v: '|رئيس النادي', t: 'رئيس النادي' }], '')}`;
     const tell = async (b) => {
       const f = read().faults, [aid, an] = String(vals(b).to || '|').split('|'), who = an || 'رئيس النادي';
@@ -2307,6 +2308,8 @@
       week: ['يعقد الاجتماع الدوري ويعتمد محضره', 'يعتمد الأنشطة المقترحة', 'يراجع الجدول الأسبوعيّ في «مكتبي»'],
       month: ['يستلم تقارير المسؤولين ويعتمدها أو يعيدها', 'يحرّر التقرير العامّ ويرفعه'], quarter: ['يقيّم النادي في المجالات الخمسة ويرفع التقييم'],
       from: 'متابع النادي وأعضاء المكتب', to: 'المتابع المركزي' },
+    { k: 'club_deputy', sees: 'ما يراه رئيس النادي، وله صلاحيّاته كلّها. وما يعتمده يُسجَّل باسمه.',
+      week: ['يعين الرئيس فيما يكلّفه به', 'يقوم مقامه إن غاب أو انشغل: يعتمد المحاضر والأنشطة'], month: ['يتّفق مع الرئيس على من يحرّر التقرير العامّ، فلا يكتبه اثنان'], from: 'رئيس النادي وأعضاء المكتب', to: 'رئيس النادي' },
     { k: 'secretary', sees: 'اجتماعات ناديه ومحاضرها، وجدول المداومة.', week: ['يحضّر جدول أعمال الاجتماع ويحرّر محضره', 'يضبط جدول المداومة'],
       month: ['يكتب التقرير الإداريّ ويرفعه'], from: 'المداومين وأعضاء المكتب', to: 'رئيس النادي' },
     { k: 'activities', sees: 'رزنامة أنشطة ناديه، ونشاطاته الميدانية في أوتاد.',
@@ -2329,7 +2332,8 @@
     ['الاجتماع', ['يُبرمج', 'يُعقد وتُسجَّل قراراته', 'يعتمد رئيس النادي المحضر', 'القرارات مهامّ في «متابعة المتربّين»']],
     ['تقييم النادي (كلّ ثلاثة أشهر)', ['رئيس النادي يقدّر ويعلّل', 'المتابع المركزي يعتمد', 'خطّة التحسين مهامّ']]];
 
-  const sheet = (r) => `<section class="card role-sheet a-sec" data-fold="${r.k}" ${M.has(r.k) ? 'data-open' : ''}><header class="fh"><h2>${esc(M.ROLES[r.k])}</h2><button type="button" class="fh-b" aria-label="${esc(M.ROLES[r.k])}"></button></header>
+  const my = (k) => M.has(k) && !(k === 'club_manager' && M.has('club_deputy'));
+  const sheet = (r) => `<section class="card role-sheet a-sec" data-fold="${r.k}" ${my(r.k) ? 'data-open' : ''}><header class="fh"><h2>${esc(M.ROLES[r.k])}</h2><button type="button" class="fh-b" aria-label="${esc(M.ROLES[r.k])}"></button></header>
     <p><b>يرى:</b> ${esc(r.sees)}</p>
     ${r.week.length ? `<p><b>كلّ أسبوع:</b></p><ul>${r.week.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${r.month.length ? `<p><b>كلّ شهر:</b></p><ul>${r.month.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -2340,8 +2344,8 @@
     ${FLOWS.map(([t, steps]) => `<div class="fmap"><b>${esc(t)}</b><div class="a-status">${steps.map(s => `<span>${esc(s)}</span>`).join('<i aria-hidden="true">‹</i>')}</div></div>`).join('')}</div>`;
 
   M.route('roles', async (view) => {
-    const mine = R.filter(r => M.has(r.k));
-    const rest = R.filter(r => !M.has(r.k));
+    const mine = R.filter(r => my(r.k));
+    const rest = R.filter(r => !my(r.k));
     view.innerHTML = O.head('الأدوار والمسارات', 'ورقة لكلّ صفة، وخريطة طريق التقارير والاعتمادات',
       `<button class="btn-2" data-rprint>${icon('print')} طباعة الكلّ</button>`) + `
       ${flowMap()}
@@ -2416,7 +2420,7 @@
   const near = (l, x) => { const s = (t) => (x.group && t.g.includes(x.group) ? (t.r.includes('mentor') ? 9 : 7) : 0) + (x.circle && t.z.includes(x.circle) ? 9 : 0)
       + (x.act && t.r.includes('activities') && t.c.has(x.club) ? 8 : 0) + (x.club && t.c.has(x.club) ? (x.group && t.r.includes('club_followup') ? 5 : t.r.includes('club_manager') ? 4 : t.r.includes('club_followup') ? 3 : 1) : 0);
     return l.map(t => ({ ...t, s: s(t) })).sort((a, b) => b.s - a.s || a.name.localeCompare(b.name, 'ar')); };
-  const roleT = (t) => M.ROLE_ORDER.filter(r => t.r.includes(r) && r !== 'raheel').map(r => M.ROLES[r]).join('، ') + ([...t.c].length === 1 && (st().admin || M.has('followup') || M.has('awtad_lead')) ? ' · ' + M.clubName([...t.c][0]) : '');
+  const roleT = (t) => M.ROLE_ORDER.filter(r => t.r.includes(r) && r !== 'raheel' && (r !== 'club_manager' || !t.r.includes('club_deputy'))).map(r => M.ROLES[r]).join('، ') + ([...t.c].length === 1 && (st().admin || M.has('followup') || M.has('awtad_lead')) ? ' · ' + M.clubName([...t.c][0]) : '');
   const call = (ph) => { const n = M.waNum(ph); return !n ? '' : `<a class="btn btn-2 btn-s" href="https://wa.me/${n}" target="_blank" rel="noopener">واتساب</a> <a class="btn btn-2 btn-s" href="tel:${esc(String(ph).replace(/[^\d+]/g, ''))}">اتّصال</a>`; };
   const phones = async () => new Map((await safe(() => M.rowsOf('contacts'))).map(c => [c.id, c.phone]));
 

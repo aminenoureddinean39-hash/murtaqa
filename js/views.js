@@ -177,7 +177,7 @@ img{width:34mm;height:34mm}
       const n = norm(nm); if (!n) return null;
       const c = seats.filter(s => !s.account_id && norm(s.name) && (n.includes(norm(s.name)) || norm(s.name).includes(n)));
       return c.length === 1 ? c[0] : null; };
-    const MENT = ['mentor', 'assistant'], WIDE = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'], SEAT = [...M.CLUB_HEADS, 'quran_head'];
+    const MENT = ['mentor', 'assistant'], WIDE = ['admin', 'followup', 'club_manager', 'club_deputy', 'club_followup', 'module_lead'], SEAT = [...M.CLUB_HEADS, 'club_deputy', 'quran_head'];
     const has1 = (p, ...r) => M.rolesOf(p).some(x => r.includes(x));
     // ينقصه مكان: فلا يستطيع أن يعمل
     const lacks = (p) => has1(p, 'circle_teacher') && !circles.some(c => (p.circle_ids || []).includes(c.id)) ? 'بلا حلقة: لا يستطيع تسجيل التسميع'
@@ -198,7 +198,7 @@ img{width:34mm;height:34mm}
       if (mods.length && !has1(p, 'followup')) bits.push(mods.length > 3 ? M.countAr(mods.length, '', '', 'مشاريع أخرى', 'مشروعًا آخر') : mods.join('، '));
       return bits.join(' · ');
     };
-    const personRow = (p) => `<div class="acr" data-p="${esc(p.id)}"><div><b>${esc(p.name || 'مستخدم')}</b>${p.id === M.state.myId ? ' <span class="tag ok">أنت</span>' : ''} ${M.rolesOf(p).map(roleTag).join(' ')}${p.status === 'suspended' ? ' <span class="tag bad">موقوف</span>' : ''}</div>
+    const personRow = (p) => `<div class="acr" data-p="${esc(p.id)}"><div><b>${esc(p.name || 'مستخدم')}</b>${p.id === M.state.myId ? ' <span class="tag ok">أنت</span>' : ''} ${M.roleNames(p).map(roleTag).join(' ')}${p.status === 'suspended' ? ' <span class="tag bad">موقوف</span>' : ''}</div>
       <div class="s">${scopeText(p)}${p.account_name && p.account_name !== p.name ? `<div style="font-size:var(--t1)">اسم حسابه: ${esc(p.account_name)}</div>` : ''}${p.email ? `<div style="font-size:var(--t1)"><span dir="ltr">${esc(p.email)}</span></div>` : ''}</div>
       <button class="btn-link" data-edit="${esc(p.id)}">تعديل</button></div>`;
 
@@ -206,7 +206,8 @@ img{width:34mm;height:34mm}
     // الأماكن: لكلّ نادٍ رئيسه ومتابعه وأفواجه وحلقاته، ومن يقوم على كلٍّ منها
     const act = people.filter(p => p.status !== 'suspended');
     const placesOf = (c) => [
-      { k: 'club_manager', t: 'رئيس النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_manager')) },
+      { k: 'club_manager', t: 'رئيس النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_manager') && !M.isDeputy(p)) },
+      ...(act.some(p => p.club_id === c.id && M.isDeputy(p)) ? [{ k: 'club_deputy', t: M.ROLES.club_deputy, who: act.filter(p => p.club_id === c.id && M.isDeputy(p)) }] : []),
       { k: 'club_followup', t: 'متابع النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_followup')) },
       // مقعد المدرسة القرآنيّة يظهر حيث الحلقات
       ...(circles.some(x => x.club_id === c.id && x.status !== 'متوقّفة') || act.some(p => p.club_id === c.id && has1(p, 'quran_head')) ? [{ k: 'quran_head', t: M.ROLES.quran_head, main: true, no: 'شاغر', who: act.filter(p => p.club_id === c.id && has1(p, 'quran_head')) }] : []),
@@ -247,9 +248,9 @@ img{width:34mm;height:34mm}
     const FILT = [['all', 'الكلّ', () => true], ['mentor', 'المربّون', (p) => has1(p, 'mentor')], ['assistant', 'المساعدون', (p) => has1(p, 'assistant')], ['teacher', 'معلّمو الحلقات', (p) => has1(p, 'circle_teacher')],
       ['heads', 'الرؤساء والمتابعون', (p) => has1(p, ...SEAT)], ['office', 'أعضاء المكاتب', (p) => has1(p, ...M.OFFICE_ROLES)], ['top', 'المركز', (p) => has1(p, 'admin', 'followup', 'awtad_lead', 'module_lead')],
       ['raheel', 'المتربّون', (p) => has1(p, 'raheel')], ['lacks', 'ينقصه مكان', (p) => p.status !== 'suspended' && !!lacks(p)], ['off', 'موقوف', (p) => p.status === 'suspended']];
-    const rank = (p) => Math.min(...M.rolesOf(p).map(r => M.ROLE_ORDER.indexOf(r)).filter(i => i >= 0), 99);
+    const rank = (p) => Math.min(...M.rolesOf(p).map(r => M.ROLE_ORDER.indexOf(r)).filter(i => i >= 0), 99) + (M.isDeputy(p) ? .5 : 0);
     const blob = new Map(people.map(p => { const c = clubOfP(p), gs = groups.filter(g => (p.group_ids || []).includes(g.id)), cs = circles.filter(x => (p.circle_ids || []).includes(x.id));
-      return [p.id, [p.name, p.account_name, p.email, ...M.rolesOf(p).map(r => M.ROLES[r]), c && c !== '*' ? 'نادي ' + inClub(c) : '', ...gs.map(g => g.name), ...cs.map(x => x.name), p.status === 'suspended' ? 'موقوف' : 'نشط'].filter(Boolean).join(' ')]; }));
+      return [p.id, [p.name, p.account_name, p.email, ...M.roleNames(p).map(r => M.ROLES[r]), c && c !== '*' ? 'نادي ' + inClub(c) : '', ...gs.map(g => g.name), ...cs.map(x => x.name), p.status === 'suspended' ? 'موقوف' : 'نشط'].filter(Boolean).join(' ')]; }));
     let q = '', f = sessionStorage.getItem('acf') || 'all'; const shown = new Set();
     const drawPeople = () => {
       const box = $('#acl'); if (!box) return;
@@ -290,10 +291,10 @@ img{width:34mm;height:34mm}
     const bodyOf = (p) => ({ name: p.name || '', roles: M.rolesOf(p).filter(r => p.roles?.length || p.role || r !== 'mentor'), club_id: p.club_id || '', group_ids: [...(p.group_ids || [])], circle_ids: [...(p.circle_ids || [])], modules: [...(p.modules || [])], status: p.status || 'active' });
     const placeForm = (k, club, id) => {
       const t = k === 'mentor' ? M.grpT(groups.find(g => g.id === id).name) : k === 'circle_teacher' ? circles.find(c => c.id === id).name : `${M.ROLES[k]} في ${inClub(club)}`;
-      const inIt = (p) => k === 'mentor' ? has1(p, ...MENT) && (p.group_ids || []).includes(id) : k === 'circle_teacher' ? has1(p, k) && (p.circle_ids || []).includes(id) : has1(p, k) && p.club_id === club;
+      const inIt = (p) => k === 'mentor' ? has1(p, ...MENT) && (p.group_ids || []).includes(id) : k === 'circle_teacher' ? has1(p, k) && (p.circle_ids || []).includes(id) : has1(p, k) && p.club_id === club && !(k === 'club_manager' && M.isDeputy(p));
       // الطلبات الجديدة أوّلًا، ثمّ أهل النادي، ثمّ غيرهم
       const L = [...reqs.map(r => ({ id: r.id, name: r.name || 'مستخدم', s: 'طلب دخول جديد', o: 0, r })),
-        ...act.filter(p => !inIt(p)).map(p => ({ id: p.id, name: p.name || 'مستخدم', s: M.rolesOf(p).map(r => M.ROLES[r]).join('، ') + (clubOfP(p) && clubOfP(p) !== '*' ? ' · ' + inClub(clubOfP(p)) : ''), o: clubOfP(p) === club ? 1 : 2, p }))].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name, 'ar', { numeric: true }));
+        ...act.filter(p => !inIt(p)).map(p => ({ id: p.id, name: p.name || 'مستخدم', s: M.roleNames(p).map(r => M.ROLES[r]).join('، ') + (clubOfP(p) && clubOfP(p) !== '*' ? ' · ' + inClub(clubOfP(p)) : ''), o: clubOfP(p) === club ? 1 : 2, p }))].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name, 'ar', { numeric: true }));
       if (!L.length) return modal({ title: 'إسناد: ' + t, body: '<p style="margin:0">لا حسابات أخرى بعد. أرسل رابط المنظومة إلى صاحب هذا المكان؛ فإذا سجّل ظهر اسمه هنا.</p>' });
       let pick = null, role = 'mentor';
       modal({ title: 'إسناد: ' + t, body: `${k === 'mentor' ? M.seg('صفته في الفوج', [['mentor', 'المربّي'], ['assistant', 'مساعد المربّي']], 'mentor') : ''}
@@ -307,6 +308,7 @@ img{width:34mm;height:34mm}
           const rl = k === 'mentor' ? role : k, o = x.p ? bodyOf(x.p) : { name: x.r.name || '', roles: [], club_id: '', group_ids: [], circle_ids: [], modules: [], status: 'active' };
           // نادٍ آخر لصاحب صفة في ناديه: لا يُنقل دون علم من يُسند
           if (club && SEAT.includes(k) && o.club_id && o.club_id !== club && !(await M.confirmBox(`${x.name} في ${inClub(o.club_id)}. بهذا الإسناد ينتقل إلى ${inClub(club)}.`, { title: 'نقل من نادٍ إلى نادٍ', yes: 'انقله', no: 'رجوع' }))) return true;
+          if (rl === 'club_manager') o.roles = o.roles.filter(r => r !== 'club_deputy');   // صار رئيسًا بعد أن كان نائبًا
           if (!o.roles.includes(rl)) o.roles = [...o.roles.filter(r => r !== 'raheel' && !(rl === 'mentor' && r === 'assistant' && !o.group_ids.length)), rl];
           if (k === 'mentor') { o.group_ids = [...new Set([...o.group_ids, id])]; if (!o.club_id) o.club_id = club;
             const st = seats.filter(s => !s.account_id && s.group.id === id && seatRole(s) === rl), g1 = guessSeat(x.name, x.r?.email); if (!seatOf(x.id) && g1 && st.some(s => s.id === g1.id)) o.staff_id = g1.id; }
@@ -323,6 +325,7 @@ img{width:34mm;height:34mm}
       { g: 'الأفواج والحلقات', t: 'مساعد مربّي', roles: ['assistant'], mods: ['manhal'], need: 'يعين المربّي في تسجيل الحصّة والمتابعة في أفواجه وحدها.' },
       { g: 'الأفواج والحلقات', t: 'معلّم حلقة قرآنيّة', roles: ['circle_teacher'], mods: ['zad'], need: 'يسجّل التسميع في حلقاته ويضيف طلبتها، ولا يدخل الأفواج التربويّة.' },
       { g: 'قيادة النادي', t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'يرى ناديه كلّه، ويعتمد تقرير متابعه أو يعيده بملاحظة.' },
+      { g: 'قيادة النادي', t: M.ROLES.club_deputy, roles: ['club_deputy'], mods: ['manhal', 'awtad'], need: 'يعين الرئيس ويقوم مقامه إن غاب: له صلاحيّاته نفسها، وما يعتمده يُسجَّل باسمه.' },
       { g: 'قيادة النادي', t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'يتابع أفواج ناديه وحلقاته، ويزورها، ويرفع تقرير المتابعة الشهريّ.' },
       { g: 'قيادة النادي', t: M.ROLES.quran_head, roles: ['quran_head'], mods: ['zad'], need: 'له في حلقات ناديه ما لرئيس النادي: يضيف الحلقات والطلبة ويعدّلها، ويرى التسميع والتقدّم، ويزور المعلّمين. ولا يدخل الأفواج التربويّة.' },
       ...M.OFFICE_ROLES.map(r => ({ g: 'مكتب النادي', t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'يعمل في مكتب ناديه، ولا تُفتح له بيانات الأفواج والمتربّين.' + (r === 'activities' ? ' وهو ممثّل أوتاد في ناديه.' : '') })),
@@ -332,7 +335,7 @@ img{width:34mm;height:34mm}
     const selfAdm = (p) => !!p.id && p.id === M.state.myId && M.rolesOf(p).includes('admin');
     const chip = (attr, id, on, label, dis = '') => `<label class="chip ${on ? 'on' : ''}"><input type="checkbox" data-${attr}="${esc(id)}" ${on ? 'checked' : ''} ${dis} style="width:auto;margin-inline-end:.3rem">${label}</label>`;
     const formFor = (p = {}, many = 0) => {
-      const fresh = !p.id, cur = p.id ? seatOf(p.id) : (p.seat || null), roles = fresh ? (cur ? [seatRole(cur)] : []) : M.rolesOf(p);
+      const fresh = !p.id, cur = p.id ? seatOf(p.id) : (p.seat || null), roles = fresh ? (cur ? [seatRole(cur)] : []) : M.roleNames(p);
       const mods = p.modules || ['manhal'], now = PRESETS.findIndex(x => x.roles[0] === roles[0] && roles.length === 1), free = seats.filter(s => !s.account_id || s.account_id === p.id);
       const club0 = p.club_id || (fresh && M.liveClubs().length === 1 ? M.liveClubs()[0].id : ''), gs = [...new Set(PRESETS.map(x => x.g))];
       return `
@@ -378,7 +381,9 @@ img{width:34mm;height:34mm}
         const nm = $('[name=name]', b); if (nm) nm.value = st.name;
         setChips(b, 'rpick', (k, was) => was || k === seatRole(st)); if (!cs.value && st.group.club_id) cs.value = st.group.club_id;
         setChips(b, 'gpick', (k, was) => was || k === st.group.id); fit(b); });
-      cs.addEventListener('change', () => fit(b)); ['rpick', 'gpick', 'cpick'].forEach(id => $('#' + id, b)?.addEventListener('change', () => fit(b)));
+      cs.addEventListener('change', () => fit(b)); $('#rpick', b).addEventListener('change', (e) => { const pair = { club_manager: 'club_deputy', club_deputy: 'club_manager' }[e.target.dataset.r];   // رئيس أو نائب، لا كلاهما
+        if (pair && e.target.checked) setChips(b, 'rpick', (k, was) => was && k !== pair); });
+      ['rpick', 'gpick', 'cpick'].forEach(id => $('#' + id, b)?.addEventListener('change', () => fit(b)));
       if (seat?.value) seat.dispatchEvent(new Event('change')); fit(b);
     };
 
@@ -2702,7 +2707,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     const [acc, staff, members, sessions] = await Promise.all(['access', 'staff', 'members', 'sessions'].map(c => M.rowsOf(c)));
     const live = acc.filter(a => a.status !== 'suspended');
     return cids.map(cid => {
-      const who = (r) => live.filter(a => a.club_id === cid && M.rolesOf(a).includes(r)).map(a => a.name || 'مستخدم');
+      const who = (r) => live.filter(a => a.club_id === cid && M.rolesOf(a).includes(r) && !(r === 'club_manager' && M.isDeputy(a))).map(a => a.name || 'مستخدم');
       const heads = who('club_manager'), offs = who('club_followup');
       const club = [{ t: 'رئيس النادي', ok: heads.length > 0, s: heads.join('، ') || 'لم يُسنَد بعد', go: 'access' },
         { t: 'متابع النادي', ok: offs.length > 0, s: offs.join('، ') || 'لم يُسنَد بعد', go: 'access' }];

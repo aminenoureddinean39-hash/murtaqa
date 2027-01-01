@@ -806,7 +806,7 @@
       <h4 style="margin:.8rem 0 .3rem">إضافة بريد مسبقًا</h4>
       <p class="muted" style="font-size:var(--t2);margin:0 0 .4rem">حين يدخل صاحب هذا البريد (بعد تأكيده) يجد نفسه في المنظومة بالصفة التي اخترتها، دون انتظار.</p>
       <form data-inv class="mq-row"><input name="mail" type="email" dir="ltr" required placeholder="name@example.com" style="flex:2">
-        <select name="role" aria-label="الصفة" style="flex:1">${['mentor', ...Murtaqa.ROLE_ORDER.filter(r => r !== 'mentor')].map(k => `<option value="${k}">${esc(roleT(k))}</option>`).join('')}</select>
+        <select name="role" aria-label="الصفة" style="flex:1">${['mentor', ...Murtaqa.ROLE_ORDER.filter(r => r !== 'mentor' && r !== 'club_deputy')].map(k => `<option value="${k}">${esc(roleT(k))}</option>`).join('')}</select>
         <select name="club" aria-label="النادي" style="flex:1"><option value="">اختر ناديه</option>${o.id === org ? Murtaqa.liveClubs().map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') : ''}</select>
         <select name="circle" aria-label="الحلقة" style="flex:1" hidden><option value="">اختر حلقته</option>${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.teacher ? ' · ' + esc(c.teacher) : ''}</option>`).join('')}</select><button>إضافة</button></form>
       <p class="muted" data-hint style="font-size:var(--t1);margin:.3rem 0"></p>
