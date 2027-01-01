@@ -47,7 +47,7 @@ srv.listen(8795, async () => {
     await pg.click('.zb .zr-q button'); await pg.click('#allok');
     ok((await pg.$$('.zact .on[data-act=ok]')).length === 5, '«الجميع حفظوا» بلمسة');
     await tap('بدر', 'redo'); await tap('تميم', 'abs'); await tap('جابر', 'came'); await shot('l1');
-    ok(await on('بدر') === 'يُعيد' && await on('تميم') === 'غائب' && await on('جابر') === 'حضر فقط', 'والمخالف وحده يُغيَّر'); await save();
+    ok(await on('بدر') === 'يُعيد' && await on('تميم') === 'غائب' && await on('جابر') === 'لم يحفظ', 'والمخالف وحده يُغيَّر'); await save();
     const r = S(a).rows, q = (n) => JSON.stringify(r[ids[n]].hifz);
     ok(String(S(a).board) === '2,1,2,12' && q('أنس') === '[2,1,2,12]' && q('حسن') === '[2,1,2,12]', 'واللوح في سجلّ كلّ من حفظ');
     ok(r[ids['بدر']].grade === 'يُعاد' && r[ids['تميم']].state === 'غائب' && !r[ids['تميم']].hifz && r[ids['جابر']].state === 'حاضر' && !r[ids['جابر']].hifz, 'والمعيد والغائب ومن حضر فقط كما هم');
@@ -58,13 +58,12 @@ srv.listen(8795, async () => {
     ok(!!(await pg.$('.zb')), 'الجلسة التالية تتذكّر الطريقة');
     ok(await pg.inputValue('.zb [data-r=board] [data-a1]') === '13', 'وتقترح الآية التالية للّوح السابق');
     ok((await pg.$$eval('.zb .zr-q button', l => l.map(b => b.textContent)))[0] === 'قدر المرّة الماضية: 24', 'وقدر المرّة الماضية بلمسة');
-    ok((await pg.$$('[data-miss]')).length === 3, 'ومن فاته اللوح السابق يظهر ما بقي عليه');
+    ok((await pg.$$('[data-pay]')).length === 3, 'ومن فاته اللوح السابق يظهر دَينه');
     await pg.click('.zb .zr-q button'); await pg.click('#allok');
-    await pg.click(`.zsc[data-st="${ids['تميم']}"] [data-miss]`); await shot('l2');
-    ok(/1 إلى 24/.test(await pg.textContent(`.zsc[data-st="${ids['تميم']}"] .zown`)), 'فيُسمَّع مع لوح اليوم معًا');
-    ok(!(await pg.isVisible(`.zsc[data-st="${ids['تميم']}"] [data-miss]`)) && await pg.isVisible(`.zsc[data-st="${ids['بدر']}"] [data-miss]`), 'ويختفي التذكير عمّن سمّعه وحده');
+    await pg.click(`.zsc[data-st="${ids['تميم']}"] [data-pay]`); await shot('l2');
+    ok(await pg.$eval(`.zsc[data-st="${ids['تميم']}"] [data-pay]`, b => b.classList.contains('on')) && await on('تميم') === 'حفظ', 'ويقضيه بلمسة مع لوح اليوم');
     await pg.fill('.zb [data-r=board] [data-a2]', '20'); await w(80); await save();
-    ok(String(S(b).rows[ids['أنس']].hifz) === '2,13,2,20' && String(S(b).rows[ids['تميم']].hifz) === '2,1,2,24', 'تغيير اللوح يتبعه الجميع، ومن له لوح مختلف لا يُمَسّ');
+    ok(String(S(b).rows[ids['أنس']].hifz) === '2,13,2,20' && String(S(b).rows[ids['تميم']].hifz) === '2,13,2,20' && String(S(b).rows[ids['تميم']].pay) === '2,1,2,12', 'تغيير اللوح يتبعه الجميع، وقضاء الدَّين باقٍ');
     await pg.click('.zb [data-q2]'); await w(80); await save(); ok(String(S(b).brev || Object.values(S(b).rows)[0].rev) === '2,1,2,12' && await pg.$eval('.zb [data-q2]', x => x.classList.contains('on')), 'مراجعة الجميع بلمسة'); await shot('l9'); await pg.click('.zb [data-q2]'); await w(80);
     if (!(await pg.isVisible('[data-r=brev] [data-s1]'))) await pg.click('.zb details summary'); await pg.selectOption('[data-r=brev] [data-s1]', '1'); await pg.fill('[data-r=brev] [data-a1]', '1'); await pg.fill('[data-r=brev] [data-a2]', '7'); await w(80); await save();
     ok(Object.values(S(b).rows).every(x => String(x.rev) === '1,1,1,7'), 'والمراجعة المشتركة للحاضرين');

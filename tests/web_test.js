@@ -23,7 +23,7 @@ const canWrite = (uid, o, p) => { const col = p.split('/')[0];
   if (col === 'access_requests') return (p === 'access_requests/' + uid && o === 'main') || isAdmin(uid, o);
   return isOwner(uid, o) || isMember(uid, o); };
 // البيانات الشخصيّة: القواعد نفسها التي في private.sql (وتُختبر هناك على Postgres فعليّ في tests/private_test.sh)
-const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'], trainees: ['phone'], campers: ['phone'], center_staff: ['phone'], activities: ['contacts'] };
+const PK = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], joins: ['phone', 'guardian_phone', 'address', 'birth_date'], circles: ['email', 'email_old'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'], trainees: ['phone'], campers: ['phone'], center_staff: ['phone'], activities: ['contacts'] };
 const canPriv = (uid, o, p, d) => { const c = p.split('/')[0], a = isMember(uid, o) ? D('access/' + uid, o) : null;
   if (isAdmin(uid, o) || ((c === 'access' || c === 'access_requests') && p === c + '/' + uid)) return true;
   if (!a || !d) return false; const rs = a.roles || [a.role];

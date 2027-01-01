@@ -1395,7 +1395,7 @@ const Murtaqa = (() => {
     return mine.map(c => {
       const ss = recs.filter(r => r.circle_id === c.id && inP(r.date)), marks = ss.flatMap(s => Object.values(s.rows || {})).filter(r => r.state), rw = rwOf(c);
       const st = students.filter(x => x.circle_id === c.id && x.status !== 'منقطع'); let q = 0, ay = 0;
-      for (const x of st) { const rows = zadRowsOf(x, c, recs, all).filter(accepted), at = (d) => zadCoverage(rw, rows.filter(r => r.date < d).map(r => r.hifz), x.prior || []), a = at(end), b = at(from);
+      for (const x of st) { const rows = zadRowsOf(x, c, recs, all), at = (d) => zadCoverage(rw, zadGot(rows.filter(r => r.date < d)), x.prior || []), a = at(end), b = at(from);
         q += Math.max(0, a.done - b.done); ay += Math.max(0, a.ayahs - b.ayahs); }
       return { id: c.id, name: c.name, teacher: c.teacher || null, off: c.status === 'متوقّفة', students: st.length, sessions: ss.length, rate: marks.length ? pct(marks.filter(r => PRESENT(r.state)).length, marks.length) : null,
         gain: q || ay ? gainText(q, ay) : null, visits: visits.filter(v => v.circle_id === c.id && inP(v.date)).sort((a, b) => a.date.localeCompare(b.date)).map(v => ({ id: v.id, date: v.date, total: v.total ?? null, by: v.by_name || null })) };
@@ -1448,6 +1448,7 @@ const Murtaqa = (() => {
 
   /* ---------- الزاد: خريطة الحفظ ---------- */
   const ZAD_GRADES = ['ممتاز', 'جيّد جدًّا', 'جيّد', 'مقبول', 'يُعاد'];
+  const NO_HIFZ = 'لم يحفظ';   // مقدار طُلب ولم يُحفظ: يُحفظ في owe لا في hifz، فلا يُحسب في الخريطة ويبقى دَينًا
   const QD = () => window.MurtaqaQuran;
   const rwOf = (c) => c?.riwaya === 'حفص' ? 'حفص' : 'ورش';
   const QR = (rw) => QD()[rw === 'حفص' ? 'hafs' : 'warsh'];
@@ -1518,10 +1519,11 @@ const Murtaqa = (() => {
   function zadRowsOf(st, circle, recs, circles) {
     const rw = rwOf(circle), live = recs.filter(r => r.rows?.[st.id]?.state).map(r => {
       const c = r.circle_id === circle?.id ? circle : circles.find(x => x.id === r.circle_id);
-      return { date: r.date, session_id: r.id, rw: c ? rwOf(c) : rw, ...r.rows[st.id] }; });
+      return { date: r.date, session_id: r.id, rw: c ? rwOf(c) : rw, ...(r.joint && Array.isArray(r.board) ? { brd: r.board } : {}), ...r.rows[st.id] }; });
     const have = new Set(live.map(r => r.session_id));
     return [...live, ...(st.past || []).filter(r => !have.has(r.session_id))].sort((a, b) => String(a.date).localeCompare(String(b.date)))
-      .map(r => !r.rw || r.rw === rw ? r : { ...r, hifz: reRange(r.rw, rw, r.hifz), rev: reRange(r.rw, rw, r.rev), src: { rw: r.rw, hifz: r.hifz, rev: r.rev } });
+      .map(r => !r.rw || r.rw === rw ? r : { ...r, hifz: reRange(r.rw, rw, r.hifz), rev: reRange(r.rw, rw, r.rev), owe: reRange(r.rw, rw, r.owe), brd: reRange(r.rw, rw, r.brd), pay: r.pay?.map(v => reRange(r.rw, rw, v)),
+        src: { rw: r.rw, hifz: r.hifz, rev: r.rev, owe: r.owe, brd: r.brd, pay: r.pay } });
   }
   const rowText = (r, k, rw) => !r[k] ? null : r.src ? rangeText(r.src[k], r.src.rw) : rangeText(r[k], rw);
   // الحلقة تُنشأ وتُعدَّل بصفة ناديها، والطالب بمن يكتب في حلقته (قديمها وجديدها)
@@ -1564,7 +1566,8 @@ const Murtaqa = (() => {
       if (xs[0]) twin(`في «${at(xs[0].circle_id).name}» طالب بهذا الاسم. إن كان هو نفسه فافتح بطاقته وغيّر حلقته، فينتقل محفوظه معه.`); }
     if (moved) { const from = at(cur.circle_id), rw = rwOf(from || to);
       const rows = zadRowsOf(cur, from || to, await rowsOf('circle_sessions'), circles);
-      doc.past = rows.length ? rows.map(r => clean({ date: r.date, session_id: r.session_id, rw: r.src?.rw || rw, state: r.state, hifz: (r.src || r).hifz, grade: r.grade, rev: (r.src || r).rev, rgrade: r.rgrade })) : undefined; }
+      doc.past = rows.length ? rows.map(r => clean({ date: r.date, session_id: r.session_id, rw: r.src?.rw || rw, state: r.state, hifz: (r.src || r).hifz, grade: r.grade, rev: (r.src || r).rev, rgrade: r.rgrade,
+        owe: (r.src || r).owe, brd: (r.src || r).brd, pay: (r.src || r).pay })) : undefined; }
   }
   async function zadGate(name, cur, body) {
     needWrite();
@@ -1579,11 +1582,13 @@ const Murtaqa = (() => {
     if (body && (!cur || has('circle_id'))) { const c = at(S(body.circle_id, 60)); if (!c) throw new Error('اختر حلقة الطالب'); if (!zadWrite(c)) no(); }
   }
   const accepted = (r) => PRESENT(r.state) && Array.isArray(r.hifz) && r.grade !== 'يُعاد';
+  // ما صار محفوظًا: الحفظ الجديد المقبول، وما قُضي من الديون
+  const zadGot = (rows) => rows.flatMap(r => [...(accepted(r) ? [r.hifz] : []), ...(PRESENT(r.state) ? r.pay || [] : [])]);
   function zadSummary(st, circle, rows) {
     const rw = rwOf(circle), m0 = today().slice(0, 7) + '-01';
-    const ent = rows.filter(accepted).map(r => r.hifz);
+    const ent = zadGot(rows), debts = zadDebts(rw, st, rows);
     const cov = zadCoverage(rw, ent, st.prior || []);
-    const before = zadCoverage(rw, rows.filter(r => accepted(r) && r.date < m0).map(r => r.hifz), st.prior || []);
+    const before = zadCoverage(rw, zadGot(rows.filter(r => r.date < m0)), st.prior || []);
     const att = rows.filter(r => PRESENT(r.state)).length;
     const lastH = [...rows].reverse().find(r => Array.isArray(r.hifz));
     const strip = Array.from({ length: 60 }, (_, h) => { const q = cov.q.slice(h * 4, h * 4 + 4); return q.filter(x => x === 1).length || (q.some(x => x > 0) ? 1 : 0); });
@@ -1592,7 +1597,7 @@ const Murtaqa = (() => {
       member_id: st.member_id || null, quarters: cov.done, text: gainText(cov.done, cov.ayahs), pct: share >= 10 ? Math.floor(share) : cov.ayahs ? Math.max(.1, Math.round(share * 10) / 10) : 0,
       month: Math.max(0, cov.done - before.done), month_ayahs: Math.max(0, cov.ayahs - before.ayahs),
       month_text: gainText(Math.max(0, cov.done - before.done), Math.max(0, cov.ayahs - before.ayahs)), ayahs: cov.ayahs, strip,
-      prior: (st.prior || []).length, total: rows.length, present: att, rate: rows.length ? pct(att, rows.length) : null,
+      debts, debt_n: debts.reduce((a, x) => a + x.n, 0), prior: (st.prior || []).length, total: rows.length, present: att, rate: rows.length ? pct(att, rows.length) : null,
       last_date: rows.at(-1)?.date || null, last_hifz: lastH ? rowText(lastH, 'hifz', rw) : null, last_grade: lastH?.grade || null,
       surahs_done: cov.surahs.filter((c, i) => c === QR(rw).surahs[i][1]).length };
   }
@@ -1612,7 +1617,7 @@ const Murtaqa = (() => {
   }
   // اقتراح بداية الحفظ الجديد: الآية التالية لآخر ما سُمِّع، أو السورة التالية في اتّجاه حفظه
   function zadSuggest(rw, rows) {
-    const hs = rows.filter(r => Array.isArray(r.hifz));
+    const hs = rows.map(r => r.hifz || !r.owe ? r : { hifz: r.owe }).filter(r => Array.isArray(r.hifz));   // ما صار دَينًا لا يوقف الدرس الجديد
     const last = hs.at(-1)?.hifz; if (!last) return null;
     const [, , s2, a2] = last;
     if (a2 < surahLen(rw, s2)) return [s2, a2 + 1];
@@ -1648,18 +1653,29 @@ const Murtaqa = (() => {
     return out.slice(0, 2);
   }
   const rangeN = (v) => Array.isArray(v) && v[0] === v[2] ? v[3] - v[1] + 1 : 0;
-  // ألواح الحلقة التي سُجّل فيها الطالب ولم يحفظها (غاب، أو يُعيد)، والمتّصل منها لوح واحد
   function zadHeld(rw, st, hist) {
-    const on = new Set(); for (const r of hist.filter(accepted)) for (const [x, y] of zadSpans(rw, r.hifz)) for (let g = x; g <= y; g++) on.add(g);
+    const on = new Set(); for (const v of zadGot(hist)) for (const [x, y] of zadSpans(rw, v)) for (let g = x; g <= y; g++) on.add(g);
     const R = QR(rw); for (const h of st.prior || []) for (let g = R.quarters[(h - 1) * 4]; g < (h < 60 ? R.quarters[h * 4] : R.ayahs + 1); g++) on.add(g);
     return on;
   }
-  function zadMissed(rw, st, hist, boards) {
-    const on = zadHeld(rw, st, hist), out = [];
-    for (const b of boards) { if (!b.rows?.[st.id]?.state) continue;
-      if (zadSpans(rw, b.board).every(([x, y]) => { for (let g = x; g <= y; g++) if (!on.has(g)) return false; return true; })) continue;
-      const p = out.at(-1), v = b.board; if (p && String(p) === String(v)) continue;
-      if (p && p[2] === v[0] && p[3] + 1 === v[1]) { p[2] = v[2]; p[3] = v[3]; } else out.push([...v]); }
+  /* ديون الحفظ: ما طُلب من الطالب ولم يُحفظ بعد. مصادرها أربعة: «لم يحفظ»، و«يُعيد»، ولوح الحلقة الذي فاته (بغياب أو غيره)، وما أضافه المعلّم.
+     وتُقضى وحدها متى سمّعها، ولو في حفظ جديد أو على دفعات. ومن جُعل له لوح غير لوح الحلقة فلوحه هو المطلوب منه. والأقدم أوّلًا، ولا تُعدّ الآية مرّتين */
+  function zadDebts(rw, st, rows) {
+    const owed = [];
+    for (const r of rows) { if (!r.state) continue; const put = (v, why) => owed.push({ v, why, at: r.date }), away = !PRESENT(r.state);
+      if (r.owe && !r.hifz) put(r.owe, NO_HIFZ); else if (r.hifz && r.grade === 'يُعاد') put(r.hifz, 'يُعيد');
+      if (r.brd && !r.owe) { const b = zadSpans(rw, r.brd); if (!r.hifz) put(r.brd, away ? 'غائب' : NO_HIFZ);
+        else if (accepted(r) && zadSpans(rw, r.hifz).some(([x, y]) => b.some(([p, q]) => x <= q && p <= y))) put(r.brd, 'حفظ بعضه'); } }
+    for (const x of st.debts || []) owed.push({ v: reRange(x.rw || rw, rw, x.v), why: 'أضافه المعلّم', at: x.at, note: x.note });
+    if (!owed.length) return [];
+    const R = QR(rw), on = zadHeld(rw, st, rows), seen = new Set(), out = [], all = (v) => zadSpans(rw, v).flatMap(([x, y]) => Array.from({ length: y - x + 1 }, (_, i) => x + i));
+    const off = (st.debt_off || []).map(x => ({ at: x.at, on: new Set(all(reRange(x.rw || rw, rw, x.v))) }));
+    const pos = (g) => { const i = R.surahs.findIndex(([b, n]) => g >= b && g < b + n); return [i + 1, g - R.surahs[i][0] + 1]; };
+    for (const o of owed.sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
+      const full = all(o.v), left = full.filter(g => !on.has(g) && !seen.has(g) && !off.some(x => x.at >= o.at && x.on.has(g))).sort((a, b) => a - b); if (!left.length) continue;
+      left.forEach(g => seen.add(g)); const add = (v, n) => out.push(clean({ v, n, text: rangeText(v, rw), why: o.why, at: o.at, note: o.note }));
+      if (left.length === full.length) { add(o.v, full.length); continue; }
+      for (let i = 0, k = 0; i < left.length; i = k) { for (k = i + 1; k < left.length && left[k] === left[k - 1] + 1; k++); add([...pos(left[i]), ...pos(left[k - 1])], k - i); } }
     return out;
   }
 
@@ -2763,11 +2779,12 @@ const Murtaqa = (() => {
       const rw = rwOf(c), see = canSeeStudent(c), recs = all.filter(r => r.date <= s.date);
       // من كان متربّيًا في فوج أيضًا: يكفي رقم وليّه المسجَّل في بطاقة الفوج
       const cards = new Map((see && okModule('manhal') ? await rowsOf('members').catch(() => []) : []).filter(m => okGroup(m.group_id) && canSeePrivate(m.group_id)).map(m => [m.id, m]));
-      return { kind: 'students', see, may: see && zadWrite(c), date: s.date, group: c.name, by: c.teacher || state.user?.full_name || '', topics: [],
+      return { kind: 'students', see, may: see && zadWrite(c), date: s.date, group: c.name, by: c.teacher || state.user?.full_name || '', topics: [], talk: s.talk || null,
         rows: students.filter(st => st.circle_id === s.circle_id && st.status !== 'منقطع' && s.rows?.[st.id]?.state).map(st => { const r = s.rows[st.id];
           const m = cards.get(st.member_id);
           return { id: st.id, name: st.full_name, guardian: m?.guardian_name || '', phone: see ? st.guardian_phone || m?.guardian_phone || '' : '', state: r.state, note: r.note || '', hifz: r.hifz ? rangeText(r.hifz, rw) : '', grade: r.hifz && r.grade || '',
-            rev: r.rev ? rangeText(r.rev, rw) : '', rgrade: r.rev && r.rgrade || '', method: st.method || '', total: zadSummary(st, c, zadRowsOf(st, c, recs, circles)).text }; }) };
+            rev: r.rev ? rangeText(r.rev, rw) : '', rgrade: r.rev && r.rgrade || '', method: st.method || '', owe: r.owe && !r.hifz ? rangeText(r.owe, rw) : '', pay: (r.pay || []).map(v => rangeText(v, rw)),
+            ...((sm) => ({ total: sm.text, debts: sm.debts.map(x => x.text) }))(zadSummary(st, c, zadRowsOf(st, c, recs, circles))) }; }) };
     }
     if (p[0] === 'notify' && p[1] === 'phone' && ['members', 'students'].includes(p[2]) && p[3] && method === 'PUT') {
       const x = await oneOf(p[2], p[3]); if (!x) throw new Error('البطاقة غير موجودة');
@@ -2794,12 +2811,12 @@ const Murtaqa = (() => {
         const common = (l) => { const n = {}; l.filter(Boolean).forEach(x => { n[x] = (n[x] || 0) + 1; }); const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return k ? k.split(',').map(Number) : null; };
         const boardOf = () => ({ v: sess.board || null, rev: sess.brev || null, n: rangeN(boards.at(-1)?.board), revs: zadRevs(rw, {}, boards.map(r => ({ state: 'حاضر', hifz: r.board, rev: r.brev }))),
           suggest: zadSuggest(rw, boards.map(r => ({ hifz: r.board }))) || common(people.map(st => zadSuggest(rw, zadRowsOf(st, circle, before, circles)))) });
-        return { may: zadWrite(circle), joint, ...(joint ? { board: boardOf() } : {}), session: { id: sess.id, date: sess.date, notes: sess.notes || '', recorder: sess.recorder || '' },
-          circle: { id: circle.id, name: circle.name, riwaya: rw, teacher: circle.teacher || null }, grades: ZAD_GRADES,
+        return { may: zadWrite(circle), joint, ...(joint ? { board: boardOf() } : {}), talk: sess.talk || null, session: { id: sess.id, date: sess.date, notes: sess.notes || '', recorder: sess.recorder || '' },
+          circle: { id: circle.id, name: circle.name, riwaya: rw, teacher: circle.teacher || null }, grades: ZAD_GRADES, no_hifz: NO_HIFZ,
           rows: people.map(st => { const hist = zadRowsOf(st, circle, before, circles);
-            const sm = zadSummary(st, circle, hist);
+            const sm = zadSummary(st, circle, hist), own = sess.rows?.[st.id];
             return { student_id: st.id, full_name: st.full_name, moved: st.circle_id !== sess.circle_id || undefined, ...(sess.rows?.[st.id] || {}),
-              suggest: zadSuggest(rw, hist), last_n: rangeN(hist.filter(r => Array.isArray(r.hifz)).at(-1)?.hifz), ...(joint ? { missed: zadMissed(rw, st, hist, boards) } : { revs: zadRevs(rw, st, hist) }), so_far: sm.text, last_hifz: sm.last_hifz }; }) };
+              suggest: zadSuggest(rw, hist), last_n: rangeN(hist.filter(r => Array.isArray(r.hifz)).at(-1)?.hifz), debts: sm.debts, ...(own?.owe && !own.hifz ? { hifz: own.owe, grade: NO_HIFZ } : {}), ...(joint ? {} : { revs: zadRevs(rw, st, hist) }), so_far: sm.text, last_hifz: sm.last_hifz }; }) };
       }
       if (method === 'PUT') {
         needWrite(); if (!zadWrite(circle)) throw new Error('هذه الحلقة خارج نطاقك');
@@ -2810,6 +2827,10 @@ const Murtaqa = (() => {
           if (body[k] && !v) throw new Error(`${t}: راجع رقم الآية في رواية ${rw}`);
           if (v && v[0] === v[2] && v[1] > v[3]) throw new Error(`${t}: النطاق مقلوب، يبدأ من الآية ${v[1]} وينتهي عند ${v[3]}.`);
           day[k] = v || undefined; }
+        // الكلمة التربوية: اختياريّة. من قدّمها (المعلّم، أو طالب بمعرّفه، أو ضيف باسمه) وموضوعها
+        if (Object.prototype.hasOwnProperty.call(body, 'talk')) { const x = body.talk || {}, by = ['teacher', 'student', 'guest'].includes(x.by) ? x.by : undefined, topic = S(x.topic, 160) || undefined;
+          if (by === 'student' && (await oneOf('students', String(x.sid || '')))?.circle_id !== circle.id && sess.talk?.sid !== x.sid) throw new Error('الطالب الذي قدّم الكلمة ليس في هذه الحلقة');
+          day.talk = by || topic ? clean({ by, sid: by === 'student' ? String(x.sid) : undefined, name: by === 'guest' ? S(x.name, 80) || undefined : undefined, topic }) : undefined; }
         for (const r of (body.rows || [])) {
           if (!r.student_id || !r.state) continue;   // من لم يُؤشَّر لا يُكتب غائبًا
           const hifz = cleanRange(rw, r.hifz), rev = cleanRange(rw, r.rev);
@@ -2817,9 +2838,11 @@ const Murtaqa = (() => {
           const who = S(r.name, 60) || 'أحد الطلبة';
           for (const [v, t] of [[hifz, 'الحفظ'], [rev, 'المراجعة']]) if (v && v[0] === v[2] && v[1] > v[3]) throw new Error(`${who}: نطاق ${t} مقلوب، يبدأ من الآية ${v[1]} وينتهي عند ${v[3]}.`);
           if ((hifz || rev) && !PRESENT(r.state)) throw new Error(`${who}: ${hifz ? 'سُجِّل له حفظ' : 'سُجِّلت له مراجعة'} وهو غائب.`);
+          const no = r.grade === NO_HIFZ, pay = (Array.isArray(r.pay) ? r.pay : []).map(v => cleanRange(rw, v)).filter(Boolean).slice(0, 40);
+          if (pay.length && !PRESENT(r.state)) throw new Error(`${who}: سُجِّل له قضاء دَين وهو غائب.`);
           if (r.rev && !rev) throw new Error(`نطاق المراجعة غير صحيح عند ${S(r.name, 60) || 'أحد الطلبة'}`);
           rows[r.student_id] = clean({ state: ['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].includes(r.state) ? r.state : 'غائب',
-            hifz: hifz || undefined, grade: hifz && ZAD_GRADES.includes(r.grade) ? r.grade : undefined,
+            hifz: !no && hifz || undefined, owe: no && hifz || undefined, pay: pay.length ? pay : undefined, grade: hifz && ZAD_GRADES.includes(r.grade) ? r.grade : undefined,
             rev: rev || undefined, rgrade: rev && ZAD_GRADES.includes(r.rgrade) ? r.rgrade : undefined, note: S(r.note, 300) });
         }
         // على أحدث نسخة: معلّمان في الحلقة لا يمحو أحدهما تسميع الآخر
@@ -2841,6 +2864,15 @@ const Murtaqa = (() => {
         if (body.exam) { const x = body.exam, date = fixDone(x.date, 'الامتحان'), by = S(x.by, 120), what = S(x.what, 40);
           if (!by) throw new Error('اكتب اسم الممتحن'); if (normAr(by) === normAr(circle.teacher || '')) throw new Error('الامتحان عند غير معلّم الحلقة، فاكتب اسم من امتحنه'); if (!what || !ZAD_GRADES.includes(x.grade)) throw new Error('حدّد ما امتُحن فيه ونتيجته');
           next.exams = [...(st.exams || []), clean({ id: uid(), what, by, grade: x.grade, date, note: S(x.note, 300), rec: state.user?.full_name })].slice(-80); }
+        /* الديون تُحسب من الجلسات. وهذان ما لا تعرفه الجلسات: دَين سبق التطبيق، ودَين أسقطه المعلّم */
+        if (body.debt) { const x = body.debt, s = Number(x.s), v = cleanRange(rw, [s, Number(x.a1), s, Number(x.a2)]);
+          if (!v || v[1] > v[3]) throw new Error(s ? `راجع رقمَي الآيتين: سورة ${surahName(s)} ${surahLen(rw, s)} آية في رواية ${rw}` : 'اختر السورة');
+          const sm = zadSummary(st, circle, zadRowsOf(st, circle, await rowsOf('circle_sessions'), await rowsOf('circles'))), id = uid();
+          next.debts = [...(st.debts || []), clean({ id, v, rw, at: today(), by: state.user?.full_name, note: S(x.note, 200) })].slice(-80);
+          if (zadSummary(next, circle, zadRowsOf(st, circle, await rowsOf('circle_sessions'), await rowsOf('circles'))).debt_n <= sm.debt_n) throw new Error('هذا المقدار محفوظ عنده في السجلّ، أو هو في ديونه من قبل.'); }
+        if (body.debt_off) { const v = cleanRange(rw, body.debt_off); if (!v) throw new Error('السجلّ غير موجود');
+          next.debt_off = [...(st.debt_off || []), clean({ id: uid(), v, rw, at: today(), by: state.user?.full_name })].slice(-120); }
+        if (body.debt_on) next.debt_off = (st.debt_off || []).filter(x => x.id !== body.debt_on);
         if (body.exam_del) next.exams = (st.exams || []).filter(x => x.id !== body.exam_del);
         if (Object.prototype.hasOwnProperty.call(body, 'member_id')) {
           const mid = S(body.member_id, 80);
@@ -2857,24 +2889,26 @@ const Murtaqa = (() => {
       const [recs, circles] = await Promise.all([rowsOf('circle_sessions'), rowsOf('circles')]);
       const rows = zadRowsOf(st, circle, recs, circles);
       const sm = zadSummary(st, circle, rows);
-      const cov = zadCoverage(rw, rows.filter(accepted).map(r => r.hifz), st.prior || []);
+      const cov = zadCoverage(rw, zadGot(rows), st.prior || []);
       // نموّ الحفظ شهرًا بشهر
       const months = [...new Set(rows.map(r => String(r.date).slice(0, 7)))].sort();
       let prev = zadCoverage(rw, [], st.prior || []);
-      const growth = months.map(m => { const c = zadCoverage(rw, rows.filter(r => accepted(r) && String(r.date).slice(0, 7) <= m).map(r => r.hifz), st.prior || []);
+      const growth = months.map(m => { const c = zadCoverage(rw, zadGot(rows.filter(r => String(r.date).slice(0, 7) <= m)), st.prior || []);
         const dq = Math.max(0, c.done - prev.done), da = Math.max(0, c.ayahs - prev.ayahs);
         const g = { month: m, name: monthName(m), quarters: dq, ayahs: da, text: gainText(dq, da) }; prev = c; return g; });
       const R = QR(rw);
       const member = st.member_id ? (await rowsOf('members').catch(() => [])).find(m => m.id === st.member_id) : null;
       return { may: zadWrite(circle), student: { id: st.id, full_name: st.full_name, status: st.status || 'نشط', memorized: st.memorized || null,
           guardian_phone: st.guardian_phone || null, birth_date: st.birth_date || null, prior: st.prior || [],
+          debt_off: (st.debt_off || []).map(x => ({ id: x.id, text: rangeText(reRange(x.rw || rw, rw, x.v), rw), at: x.at, by: x.by || '' })),
           exams: [...(st.exams || [])].sort((a, b) => String(b.date).localeCompare(String(a.date))) },
         grades: ZAD_GRADES, circle: { id: circle.id, name: circle.name, teacher: circle.teacher || null, riwaya: rw }, summary: sm,
         map: { q: cov.q, qp: cov.qp, hizbStart: Array.from({ length: 60 }, (_, h) => { const g = R.quarters[h * 4];
           let si = 0; while (si < 113 && R.surahs[si + 1][0] <= g) si++; return [si + 1, g - R.surahs[si][0] + 1]; }),
           juzStart: R.juz },
         surahs: R.surahs.map(([, n], i) => ({ s: i + 1, name: surahName(i + 1), n, got: cov.surahs[i] })).filter(x => x.got),
-        growth, history: [...rows].reverse().map(r => ({ date: r.date, state: r.state, hifz: rowText(r, 'hifz', rw), grade: r.grade || null,
+        growth, talks: recs.filter(r => r.talk?.sid === st.id).sort((a, b) => String(b.date).localeCompare(String(a.date))).map(r => ({ date: r.date, topic: r.talk.topic || '' })), history: [...rows].reverse().map(r => ({ date: r.date, state: r.state, hifz: rowText(r, 'hifz', rw) || rowText(r, 'owe', rw), grade: r.hifz ? r.grade || null : r.owe ? NO_HIFZ : null,
+          pay: (r.src?.pay || r.pay || []).map(v => rangeText(v, r.src?.rw || rw)),
           rev: rowText(r, 'rev', rw), rgrade: r.rgrade || null, note: r.note || null })),
         member: member && okModule('manhal') && okGroup(member.group_id) ? { id: member.id, full_name: member.full_name, group: groupOf(member.group_id)?.name || '—' } : null };
     }

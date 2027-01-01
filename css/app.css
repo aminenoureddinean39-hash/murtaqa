@@ -1902,19 +1902,17 @@ details.club-sec>.grid{padding:.7rem}
 .zact .on[data-act=redo],.zact .on[data-act=redo]:hover{background:var(--warn);border-color:var(--warn);color:var(--bg)}
 .zact .on[data-act=came],.zact .on[data-act=came]:hover{background:var(--ink-2);border-color:var(--ink-2);color:var(--bg)}
 .zact .on[data-act=abs],.zact .on[data-act=abs]:hover{background:var(--bad);border-color:var(--bad);color:var(--bg)}
-.zmiss{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:var(--t1);color:var(--ink-2)}
-.zmiss .btn-link{flex:none;min-height:40px}
+.zpay small{align-self:center}.zrow em small{display:block;font-weight:400}
 .zq{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}.zq>span{flex:1 0 100%;font-size:var(--t1);color:var(--ink-2)}
 .zq button{flex:1 1 auto;min-height:44px;padding:.3rem .7rem;justify-content:center;gap:.35rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:none;font-size:var(--t2);font-weight:600}
 .zsc>header .zq button small{display:inline;color:inherit;font-weight:400}.zq button:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
-.zq .on,.zq .on:hover{background:var(--z2);border-color:var(--z2);color:#fff}.zq .on[data-q1=redo],.zq .on[data-q1=redo]:hover{background:var(--warn);border-color:var(--warn);color:var(--bg)}
+.zq .on,.zq .on:hover{background:var(--z2);border-color:var(--z2);color:#fff}.zq .on[data-q1=redo],.zq .on[data-q1=redo]:hover,.zq .on[data-q1=none],.zq .on[data-q1=none]:hover{background:var(--warn);border-color:var(--warn);color:var(--bg)}
 .ze{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.2rem .75rem;min-height:36px;font-size:var(--t1);font-weight:500;box-shadow:none}
 .ze:hover{background:var(--surface);color:var(--ink);border-color:var(--z3)}
 .ze.on,.ze.on:hover{background:var(--z2);border-color:var(--z2);color:#fff}
 .zj1 .zsc{position:relative}.zj1 .zsc>header{padding-inline-end:5.6rem}
 .zj1 .zsc>.opt>summary{position:absolute;inset-block-start:.35rem;inset-inline-end:.7rem}.zj1 .zsc>.opt>summary small{display:none}
 #save2{width:100%;min-height:48px;justify-content:center;margin-top:.7rem}
-.zmiss[hidden]{display:none}
 
 /* «نبّه» */
 .al-l{display:grid;gap:.7rem;margin-bottom:.8rem}.al-l .card{margin:0}

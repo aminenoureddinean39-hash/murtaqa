@@ -580,6 +580,7 @@ img{width:34mm;height:34mm}
   const QN = () => window.MurtaqaQuran;
   const sLen = (rw, s) => QN()[rw === 'حفص' ? 'hafs' : 'warsh'].surahs[s - 1]?.[1] || 0;
   const surahOpts = (cur) => QN().names.map((n, i) => `<option value="${i + 1}" ${Number(cur) === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('');
+  const ayT = (n) => M.countAr(n, 'آية واحدة', 'آيتان', 'آيات', 'آية');
   const GRADE_TAG = { 'ممتاز': 'ok', 'جيّد جدًّا': 'ok', 'جيّد': '', 'مقبول': 'warn', 'يُعاد': 'bad' };
   // شريط الأحزاب الستّين: كلّ خليّة حزب، وعمقها بعدد أرباعه المحفوظة
   const zadStrip = (strip) => `<span class="zstrip" aria-hidden="true">${strip.map(n => `<i class="z${n}"></i>`).join('')}</span>`;
@@ -728,6 +729,9 @@ img{width:34mm;height:34mm}
             ${P.students.filter(x => x.ayahs).slice(0, 6).map(x => `<button class="zrow" data-zst="${esc(x.id)}">
               <span><b>${esc(x.full_name)}</b><small>${esc(x.circle)}</small></span>${zadStrip(x.strip)}<em>${esc(x.text)}</em></button>`).join('')
               || '<p class="muted" style="margin:0">يظهر هنا الطلبة بعد أوّل تسميع مقبول.</p>'}</div>
+          ${((l) => !l.length ? '' : `<div class="card flat" id="zdebt"><header><h3>عليهم ديون في الحفظ</h3><span class="tag warn">${l.length}</span></header>
+            ${((row) => l.slice(0, 6).map(row).join('') + (l.length > 6 ? `<details class="opt"><summary>البقيّة <small>${l.length - 6}</small></summary>${l.slice(6).map(row).join('')}</details>` : ''))((x) => `<button class="zrow" data-zst="${esc(x.id)}"><span><b>${esc(x.full_name)}</b><small>${esc(x.circle)} · ${esc(x.debts[0].text)}${x.debts.length > 1 ? ` و${M.countAr(x.debts.length - 1, 'دين آخر', 'دينان آخران', 'ديون أخرى', 'دينًا آخر')}` : ''}</small></span>
+              <em>${esc(ayT(x.debt_n))}<small class="muted">منذ ${esc(M.dt(x.debts[0].at))}</small></em></button>`)}</div>`)(P.students.filter(x => x.debt_n && x.status !== 'منقطع').sort((a, b) => b.debt_n - a.debt_n))}
           <div class="card flat"><header><h3>لم يسمّعوا منذ أسبوعين</h3>${P.quiet.length ? `<span class="tag warn">${P.quiet.length}</span>` : ''}</header>
             ${P.quiet.slice(0, 8).map(x => `<button class="zrow" data-zst="${esc(x.id)}"><span><b>${esc(x.full_name)}</b><small>${esc(x.circle)}</small></span>
               <em class="muted">${x.last_date ? 'آخر مرّة ' + esc(M.dt(x.last_date)) : 'لم يسمّع بعد'}</em></button>`).join('')
@@ -748,6 +752,7 @@ img{width:34mm;height:34mm}
             ${zadStrip(x.strip)}
             <div class="zs-f"><span><b>${esc(x.text)}</b> محفوظ</span><span>${x.month_ayahs ? `<b class="up">+${esc(x.month_text)}</b> هذا الشهر` : '<span class="muted">لا جديد هذا الشهر</span>'}</span></div>
             <div class="zs-l">${x.last_hifz ? `آخر حفظ: ${esc(x.last_hifz)}${x.last_grade ? ` <span class="tag ${GRADE_TAG[x.last_grade] || ''}">${esc(x.last_grade)}</span>` : ''}` : '<span class="muted">لم يسمّع حفظًا جديدًا بعد</span>'}</div>
+            ${x.debt_n ? `<div class="zs-l"><span class="tag warn">ديون: ${esc(ayT(x.debt_n))}</span></div>` : ''}
             <div class="zs-l muted">الحضور ${x.rate == null ? '—' : x.rate + '٪'} (${x.present} من ${x.total})</div>
           </button>`).join('')}</div>`
           : empty('لا طلبة بعد', 'يظهر هنا تقدّم كلّ طالب بعد جلسات التسميع.', 'student')}`;
@@ -761,7 +766,7 @@ img{width:34mm;height:34mm}
       ${list.length ? `<div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحلقة</th><th class="num">حضروا</th><th class="num">سمّعوا حفظًا</th><th></th></tr></thead>
         <tbody>${list.map(x => { const rs = Object.values(x.rows || {});
           return `<tr><td><b>${esc(M.dt(x.date))}</b></td><td class="muted">${esc(M.dayOf(x.date))}</td>
-          <td class="muted">${esc(refLabel(circles, x.circle_id))}</td>
+          <td class="muted">${esc(refLabel(circles, x.circle_id))}${x.talk ? `<br><small>الكلمة التربوية${x.talk.topic ? ': ' + esc(x.talk.topic) : ''}</small>` : ''}</td>
           <td class="num">${rs.length ? `${rs.filter(r => r.state === 'حاضر' || r.state === 'متأخر').length} من ${rs.length}` : '—'}</td>
           <td class="num">${rs.filter(r => r.hifz).length || '—'}</td>
           <td><button class="btn-link" data-open="${esc(x.id)}">فتح</button></td></tr>`; }).join('')}
@@ -786,8 +791,12 @@ img{width:34mm;height:34mm}
     // اللمسة الواحدة: مقدار اليوم من حيث وقف الطالب إلى نهاية مألوفة. ونهاية السورة البعيدة لا تُعرض، فقد تُلمس خطأً
     const quick = (r) => ro || joint || !r.suggest ? [] : M.zadEnds(rw, r.suggest[0], r.suggest[1], r.last_n).filter(x => x.t !== 'آخر السورة' || x.a - r.suggest[1] < 30);
     const revBtns = (l) => (l || []).map(x => `<button type="button" data-q2="${x.v.join()}">${esc(M.rangeText(x.v, rw))} <small>${x.t}</small></button>`).join('');
-    const quickRow = (r) => { const l = quick(r), rv = ro ? '' : revBtns(r.revs); return (!l.length ? '' : `<div class="zq" role="group" aria-label="الحفظ: ${esc(r.full_name)}"><span>الحفظ: ${esc(QN().names[r.suggest[0] - 1])} من ${r.suggest[1]}</span>${l.map(x => `<button type="button" data-q1="${[...r.suggest, r.suggest[0], x.a].join()}">إلى ${x.a} <small>${x.t === 'قدر المرّة الماضية' ? 'كالماضية' : x.t}</small></button>`).join('')}<button type="button" data-q1="redo">يُعيد</button></div>`)
+    const quickRow = (r) => { const l = quick(r), rv = ro ? '' : revBtns(r.revs); return (!l.length ? '' : `<div class="zq" role="group" aria-label="الحفظ: ${esc(r.full_name)}"><span>الحفظ: ${esc(QN().names[r.suggest[0] - 1])} من ${r.suggest[1]}</span>${l.map(x => `<button type="button" data-q1="${[...r.suggest, r.suggest[0], x.a].join()}">إلى ${x.a} <small>${x.t === 'قدر المرّة الماضية' ? 'كالماضية' : x.t}</small></button>`).join('')}<button type="button" data-q1="redo">يُعيد</button><button type="button" data-q1="none">${d.no_hifz}</button></div>`)
       + (rv ? `<div class="zq" role="group" aria-label="المراجعة: ${esc(r.full_name)}"><span>المراجعة</span>${rv}</div>` : ''); };
+    /* ديونه: يقضيها بلمسة مع درسه الجديد أو دونه. وما قُضي في هذه الجلسة يبقى ظاهرًا فيها ليُتراجع عنه */
+    const payRow = (r) => { const l = [...(r.debts || []).map(x => ({ k: x.v.join(), t: x.text }))], mine = (r.pay || []).map(v => v.join()); for (const k of mine) if (!l.some(x => x.k === k)) l.push({ k, t: M.rangeText(k.split(',').map(Number), rw) });
+      if (!l.length) return ''; const top = l.filter((x, i) => i < 3 || mine.includes(x.k)), more = l.length - top.length;
+      return `<div class="zq zpay" role="group" aria-label="ديون ${esc(r.full_name)}"><span>ديون سابقة${ro ? '' : ': المس ما سمّعه منها اليوم'}</span>${top.map(x => `<button type="button" data-pay="${x.k}" ${dis}>${esc(x.t)}</button>`).join('')}${more ? `<small class="muted">و${M.countAr(more, 'دين آخر', 'دينان آخران', 'ديون أخرى', 'دينًا آخر')} في ملفّه</small>` : ''}</div>`; };
     const next1 = ro || joint ? null : ((r) => r && !quick(r).length ? r : null)(d.rows.find(r => !r.state));   // على الهاتف تُفتح بطاقة أوّل من لم يُسجَّل، إلّا إن كفته لمسة
     const rangeBox = (key, r, sug, label, gkey, grade) => {
       const v = r || (sug ? [sug[0], sug[1], sug[0], ''] : null);
@@ -800,17 +809,17 @@ img{width:34mm;height:34mm}
           <select data-s2 aria-label="${label}: إلى سورة" ${dis}><option value="">السورة</option>${surahOpts(v?.[2])}</select>
           <input data-a2 aria-label="${label}: إلى آية" type="number" min="1" inputmode="numeric" placeholder="آية" value="${v?.[3] ?? ''}" ${dis}></div>${findBox(2)}
         ${ro || key === 'rev' || key === 'brev' ? '' : '<div class="zr-q" role="group" aria-label="نهاية جاهزة"></div>'}
-        ${!gkey ? '' : `<div class="zr-g">${d.grades.map(g => `<button type="button" class="zg ${grade === g ? 'on' : ''} ${g === 'يُعاد' ? 'bad' : ''}" data-g="${gkey}" data-v="${esc(g)}" ${dis}>${esc(g)}</button>`).join('')}</div>`}
+        ${!gkey ? '' : `<div class="zr-g">${(gkey === 'grade' ? [...d.grades, d.no_hifz] : d.grades).map(g => `<button type="button" class="zg ${grade === g ? 'on' : ''} ${g === 'يُعاد' || g === d.no_hifz ? 'bad' : ''}" data-g="${gkey}" data-v="${esc(g)}" ${dis}>${esc(g)}</button>`).join('')}</div>`}
       </div>`;
     };
-    const ACTS = [['ok', 'حفظ'], ['redo', 'يُعيد'], ['came', 'حضر فقط'], ['abs', 'غائب']];
+    const ACTS = [['ok', 'حفظ'], ['redo', 'يُعيد'], ['came', 'لم يحفظ'], ['abs', 'غائب']];
     view.innerHTML = `<div class="zad">${head(`${d.circle.name} · ${M.dt(d.session.date)}`, `${M.dayOf(d.session.date)} · رواية ${rw}${d.circle.teacher ? ' · ' + d.circle.teacher : ''}`,
       `<button class="btn-2" id="back">${icon('back')} الزاد</button>${ro ? '' : `<button id="save">${icon('check')} حفظ الجلسة</button>
        <button class="btn-danger" id="del">حذف</button>`}`)}
       <div class="card flat"><div class="toolbar" style="margin:0"><span class="tag mut" id="cnt">—</span>${ro ? '' : '<span class="tag ok" id="z-state">حُفظت</span>'}
         ${ro || joint ? '' : `<button class="btn-2 btn-s" id="allp">${icon('check')} الجميع حاضرون</button>`}
         ${ro || !d.rows.length ? '' : `<div class="zmode" role="group" aria-label="طريقة الحفظ">${[[1, 'لوح واحد للجميع'], [0, 'لكلّ طالب لوحه']].map(([v, t]) => `<button type="button" data-joint="${v}" aria-pressed="${!!v === joint}" class="${!!v === joint ? 'on' : ''}">${t}</button>`).join('')}</div>`}
-        <span class="muted" style="font-size:var(--t1)">${joint ? 'حدّد لوح اليوم مرّة، ثمّ «الجميع حفظوا»، وغيّر من خالفهم وحده. ومن لم تؤشّر له يبقى بلا تسجيل.' : `لمسة للحفظ ولمسة للمراجعة، والحضور يُسجَّل معهما. وللتقدير أو مقدار آخر افتح بطاقته. و«يُعيد» لا يُحسب في خريطته، ومن لم تؤشّر حضوره يبقى بلا تسجيل.`}</span></div></div>
+        <span class="muted" style="font-size:var(--t1)">${joint ? 'حدّد لوح اليوم مرّة، ثمّ «الجميع حفظوا»، وغيّر من خالفهم وحده. ومن فاته اللوح بقي دَينًا عليه حتّى يسمّعه، ومن لم تؤشّر له يبقى بلا تسجيل.' : `لمسة للحفظ ولمسة للمراجعة، والحضور يُسجَّل معهما. وللتقدير أو مقدار آخر افتح بطاقته. و«يُعيد» و«لم يحفظ» يبقيان دَينًا عليه حتّى يسمّعهما، ومن لم تؤشّر حضوره يبقى بلا تسجيل.`}</span></div></div>
       ${joint ? `<div class="card zb"><h3>لوح اليوم</h3>${rangeBox('board', d.board.v, d.board.v ? null : d.board.suggest, 'المقدار الجديد')}
         ${d.board.revs?.length ? `<div class="zq" role="group" aria-label="مراجعة الجميع"><span>مراجعة الجميع</span>${revBtns(d.board.revs)}</div>` : ''}
         <details class="opt"${d.board.rev ? ' open' : ''}><summary>مراجعة مشتركة <small>اختياريّة</small></summary>${rangeBox('brev', d.board.rev, null, 'مراجعة الجميع')}</details>
@@ -818,7 +827,7 @@ img{width:34mm;height:34mm}
       ${joint ? `<div class="zss zj1">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}">
           <header><div><b>${esc(r.full_name)}</b>${r.moved ? ' <span class="tag mut">نُقل إلى حلقة أخرى</span>' : ''} <small class="zown"></small></div></header>
           <div class="zact" role="group" aria-label="${esc(r.full_name)}">${ACTS.map(([k, t]) => `<button type="button" data-act="${k}">${t}</button>`).join('')}</div>
-          ${r.missed?.length ? `<div class="zmiss"><span>بقي عليه: ${esc(M.rangeText(r.missed[0], rw))}${r.missed.length > 1 ? ` وغيره (${r.missed.length - 1})` : ''}</span><button type="button" class="btn-link" data-miss="${r.missed[0].join()}">سمّعه اليوم</button></div>` : ''}
+          ${payRow(r)}
           <details class="opt"><summary>تفصيل <small>تقدير، تأخّر، عذر، لوح مختلف، ملاحظة</small></summary>
             <small class="muted">محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small>
             <div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `<input type="radio" id="z_${r.student_id}_${i}" name="z_${r.student_id}" value="${st}"
@@ -830,7 +839,7 @@ img{width:34mm;height:34mm}
         : d.rows.length ? `<div class="zss">${d.rows.map(r => `<article class="zsc" data-st="${esc(r.student_id)}" data-name="${esc(r.full_name)}" data-fold="${esc(r.student_id)}" ${r === next1 ? 'data-open' : ''}>
           <header class="fh"><div><b>${esc(r.full_name)}</b><button type="button" class="fh-b" aria-label="تسميع ${esc(r.full_name)}"></button>${r.moved ? ' <span class="tag mut">نُقل إلى حلقة أخرى</span>' : ''}<small>محفوظه: ${esc(r.so_far)}${r.last_hifz ? ' · آخر حفظ: ' + esc(r.last_hifz) : ''}</small><small class="fh-s"></small></div>
             <div class="states">${['حاضر', 'متأخر', 'غائب بعذر', 'غائب'].map((st, i) => `<input type="radio" id="z_${r.student_id}_${i}" name="z_${r.student_id}" value="${st}"
-              ${r.state === st ? 'checked' : ''} ${dis}><label for="z_${r.student_id}_${i}">${st}</label>`).join('')}</div>${quickRow(r)}</header>
+              ${r.state === st ? 'checked' : ''} ${dis}><label for="z_${r.student_id}_${i}">${st}</label>`).join('')}</div>${quickRow(r)}${payRow(r)}</header>
           <div class="zsc-b">
             ${rangeBox('hifz', r.hifz, r.hifz ? null : r.suggest, 'الحفظ الجديد', 'grade', r.grade)}
             ${rangeBox('rev', r.rev, null, 'المراجعة', 'rgrade', r.rgrade)}
@@ -839,19 +848,25 @@ img{width:34mm;height:34mm}
           ${ro ? '' : '<button type="button" class="btn-2 zsc-n" data-next></button>'}
         </article>`).join('')}</div>`
         : empty('لا طلبة في هذه الحلقة', 'أضف طلبة الحلقة، ثمّ سجّل تسميعهم.', 'student')}
+      ${ro && !d.talk ? '' : `<div class="card flat" id="talk"><details class="opt"${d.talk ? ' open' : ''}><summary>الكلمة التربوية <small>اختياريّة</small></summary>
+        <div class="row"><div class="field"><label for="f_talk_by">من قدّمها؟</label><select id="f_talk_by" ${dis}><option value="">اختر</option><option value="teacher" ${d.talk?.by === 'teacher' ? 'selected' : ''}>المعلّم${d.circle.teacher ? ': ' + esc(d.circle.teacher) : ''}</option>
+            <optgroup label="أحد الطلبة">${d.rows.map(r => `<option value="s:${esc(r.student_id)}" ${d.talk?.sid === r.student_id ? 'selected' : ''}>${esc(r.full_name)}</option>`).join('')}${d.talk?.sid && !d.rows.some(r => r.student_id === d.talk.sid) ? `<option value="s:${esc(d.talk.sid)}" selected>طالب غادر الحلقة</option>` : ''}</optgroup><option value="guest" ${d.talk?.by === 'guest' ? 'selected' : ''}>ضيف أو غيره</option></select></div>
+          <div class="field"><label for="f_talk_topic">موضوعها</label><input id="f_talk_topic" maxlength="160" placeholder="مثل: برّ الوالدين" value="${esc(d.talk?.topic || '')}" ${dis}></div></div>
+        <div class="field" id="talk-g" ${d.talk?.by === 'guest' ? '' : 'hidden'}><label for="f_talk_name">اسم من قدّمها</label><input id="f_talk_name" maxlength="80" value="${esc(d.talk?.name || '')}" ${dis}></div></details></div>`}
       <div class="card flat">${area('ملاحظات الجلسة', 'snotes', d.session.notes || '')}${ro || !d.rows.length ? '' : `<div class="save-foot"><button type="button" id="save2">${icon('check')} حفظ الجلسة</button><button type="button" class="btn-2" id="to-par">${icon('send')} أبلغ الأولياء</button></div>`}</div></div>`;
     $('#back').onclick = () => { sessionStorage.setItem('tab_zad', 'rec'); M.go('zad'); };
     const grades = {};
-    d.rows.forEach(r => { grades[r.student_id] = { grade: r.grade || '', rgrade: r.rgrade || '' }; });
+    d.rows.forEach(r => { grades[r.student_id] = { grade: r.grade || '', rgrade: r.rgrade || '', pay: (r.pay || []).map(v => v.join()) }; });
+    const paid = (c) => grades[c.dataset.st].pay, paintPay = () => $$('.zsc [data-pay]', view).forEach(b => { const on = paid(b.closest('.zsc')).includes(b.dataset.pay); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     const recount = () => { const cs = $$('.zsc'); const p = cs.filter(c => { const v = $(`input[name="z_${c.dataset.st}"]:checked`, c)?.value; return v === 'حاضر' || v === 'متأخر'; }).length;
       const no = cs.filter(c => !$(`input[name="z_${c.dataset.st}"]:checked`, c)).length;
       if ($('#cnt')) $('#cnt').textContent = cs.length ? `${p} حاضر من ${cs.length}${no ? ` · بقي ${no}` : ''}` : '—'; };
     recount();
     const said = (c, k, t) => { const v = ['s1', 'a1', 's2', 'a2'].map(x => $(`[data-r="${k}"] [data-${x}]`, c).value); if (v.some(x => !x)) return '';
       const nm = (i) => QN().names[Number(v[i]) - 1], g = grades[c.dataset.st][k === 'hifz' ? 'grade' : 'rgrade'];
-      return `<span class="tag ok">${t}: ${esc(nm(0))} ${v[1]} إلى ${v[0] === v[2] ? '' : esc(nm(2)) + ' '}${v[3]}${g ? ' · ' + esc(g) : ''}</span>`; };
-    const fold = joint ? { set: (c, on, see) => { const x = $('details', c); x.open = on; if (see) c.scrollIntoView({ block: 'start' }); } } : M.folds(view, 'zad|' + id, { one: true, sum: (c) => said(c, 'hifz', 'الحفظ') + said(c, 'rev', 'المراجعة') });
-    const cards = $$('.zsc'), after = (c) => { const i = cards.indexOf(c), left = (x) => !$('input[type=radio]:checked', x) || (['حاضر', 'متأخر'].includes($('input[type=radio]:checked', x).value) && !said(x, 'hifz', '') && !said(x, 'rev', ''));
+      return `<span class="tag ${g === 'يُعاد' || g === d.no_hifz ? 'warn' : 'ok'}">${t}: ${esc(nm(0))} ${v[1]} إلى ${v[0] === v[2] ? '' : esc(nm(2)) + ' '}${v[3]}${g ? ' · ' + esc(g) : ''}</span>`; };
+    const fold = joint ? { set: (c, on, see) => { const x = $('details', c); x.open = on; if (see) c.scrollIntoView({ block: 'start' }); } } : M.folds(view, 'zad|' + id, { one: true, sum: (c) => said(c, 'hifz', 'الحفظ') + said(c, 'rev', 'المراجعة') + (paid(c).length ? '<span class="tag ok">قضى من ديونه</span>' : '') });
+    const cards = $$('.zsc'), after = (c) => { const i = cards.indexOf(c), left = (x) => !$('input[type=radio]:checked', x) || (['حاضر', 'متأخر'].includes($('input[type=radio]:checked', x).value) && !said(x, 'hifz', '') && !said(x, 'rev', '') && !paid(x).length);
       return cards.slice(i + 1).find(left) || cards.slice(0, i).find(left); };
     const advance = (c) => { const n = after(c); if (n) fold.set(n, true, true); else fold.set(c, false); };
     const nameNext = () => cards.forEach(c => { const b = $('[data-next]', c), n = after(c); if (b) b.textContent = n ? 'التالي: ' + n.dataset.name : 'تمّ'; });
@@ -935,38 +950,39 @@ img{width:34mm;height:34mm}
     const stOf = (c) => $('input[type=radio]:checked', c)?.value || '';
     const setG = (c, k, v) => { grades[c.dataset.st][k] = v; $$(`.zg[data-g="${k}"]`, c).forEach(x => x.classList.toggle('on', x.dataset.v === v)); };
     /* اللمسة الواحدة لكلّ طالب: تكتب في الخانات نفسها، ولمسة ثانية تتراجع */
-    const paintQ = (c) => { const v = getR(boxOf(c, 'hifz')), w = getR(boxOf(c, 'rev')), re = grades[c.dataset.st].grade === 'يُعاد' && !!v;
-      $$('.zq button', c).forEach(b => { const on = b.dataset.q2 ? b.dataset.q2 === w : b.dataset.q1 === 'redo' ? re : b.dataset.q1 === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
-    $$('.zsc .zq button', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc'), box = boxOf(c, 'hifz'), rbox = boxOf(c, 'rev'), redo = b.dataset.q1 === 'redo', on = b.classList.contains('on'), sug = (box.dataset.sug || '').split(',');
-      const here = () => { if (!['حاضر', 'متأخر'].includes(stOf(c))) { setSt(c, 'حاضر'); c.dataset.q = 1; } }, gone = (other) => { if (c.dataset.q && !getR(other)) { setSt(c, ''); delete c.dataset.q; } };
+    const paintQ = (c) => { const v = getR(boxOf(c, 'hifz')), w = getR(boxOf(c, 'rev')), gr = grades[c.dataset.st].grade, re = gr === 'يُعاد' && !!v, no = gr === d.no_hifz && !!v;
+      $$('.zq:not(.zpay) button', c).forEach(b => { const on = b.dataset.q2 ? b.dataset.q2 === w : b.dataset.q1 === 'redo' ? re : b.dataset.q1 === 'none' ? no : b.dataset.q1 === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
+    $$('.zsc [data-pay]', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc'), g = grades[c.dataset.st], k = b.dataset.pay;
+      if (g.pay.includes(k)) g.pay = g.pay.filter(x => x !== k); else { g.pay = [...g.pay, k]; if (!['حاضر', 'متأخر'].includes(stOf(c))) setSt(c, 'حاضر'); }
+      keep.touch(); paintPay(); recount(); nameNext(); if (joint) paintActs(); });
+    paintPay();
+    $$('.zsc .zq:not(.zpay) button', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc'), box = boxOf(c, 'hifz'), rbox = boxOf(c, 'rev'), redo = { redo: 'يُعاد', none: d.no_hifz }[b.dataset.q1], on = b.classList.contains('on'), sug = (box.dataset.sug || '').split(',');
+      const here = () => { if (!['حاضر', 'متأخر'].includes(stOf(c))) { setSt(c, 'حاضر'); c.dataset.q = 1; } }, gone = (other) => { if (c.dataset.q && !getR(other) && !paid(c).length) { setSt(c, ''); delete c.dataset.q; } };
       if (b.dataset.q2) { if (on) { putR(rbox, ''); setG(c, 'rgrade', ''); gone(box); } else { here(); putR(rbox, b.dataset.q2); } }
       else if (on && redo) setG(c, 'grade', '');
       else if (on) { putR(box, sug[1] ? [sug[0], sug[1], sug[0], ''].join() : ''); setG(c, 'grade', ''); gone(rbox); }
       else { here(); if (!redo || !getR(box)) putR(box, redo ? $('[data-q1]', c).dataset.q1 : b.dataset.q1);
-        if (redo) setG(c, 'grade', 'يُعاد'); }
+        if (redo) setG(c, 'grade', redo); }
       keep.touch(); recount(); nameNext(); if (M.isPhone()) fold.set(c, false); });
     if (!joint) { const all = () => cards.forEach(paintQ); ['input', 'change', 'click'].forEach(ev => view.addEventListener(ev, all)); all(); }
     const bBox = joint ? $('[data-r="board"]', view) : null, vBox = joint ? $('[data-r="brev"]', view) : null;
     let bWas = joint ? getR(bBox) : '', vWas = joint ? getR(vBox) : '';
-    const actOf = (c) => { const s = stOf(c); return !s ? '' : s.startsWith('غائب') ? 'abs' : !getR(boxOf(c, 'hifz')) ? 'came' : grades[c.dataset.st].grade === 'يُعاد' ? 'redo' : 'ok'; };
+    const actOf = (c) => { const s = stOf(c); return !s ? '' : s.startsWith('غائب') ? 'abs' : !getR(boxOf(c, 'hifz')) || grades[c.dataset.st].grade === d.no_hifz ? 'came' : grades[c.dataset.st].grade === 'يُعاد' ? 'redo' : 'ok'; };
     const paintActs = () => { if (!joint) return; recount(); $$('.zsc').forEach(c => { const a = actOf(c), v = getR(boxOf(c, 'hifz')), g = grades[c.dataset.st].grade, s = stOf(c);
       $$('[data-act]', c).forEach(b => { b.classList.toggle('on', b.dataset.act === a); b.setAttribute('aria-pressed', b.dataset.act === a); });
-      const ms = $('.zmiss', c); if (ms) ms.hidden = a === 'ok' && v !== getR(bBox) && v.startsWith($('[data-miss]', ms).dataset.miss.split(',').slice(0, 2).join() + ',');
       $('.zown', c).textContent = [v && v !== getR(bBox) ? 'لوحه: ' + M.rangeText(v.split(',').map(Number), rw) : '', g && g !== 'يُعاد' ? g : '', s === 'متأخر' || s === 'غائب بعذر' ? s : ''].filter(Boolean).join(' · '); }); };
     const act = (c, k, own) => {
-      if (k === 'abs') { if (stOf(c) !== 'غائب بعذر') setSt(c, 'غائب'); ['hifz', 'rev'].forEach(x => putR(boxOf(c, x), '')); setG(c, 'grade', ''); setG(c, 'rgrade', ''); return true; }
+      if (k === 'abs') { if (stOf(c) !== 'غائب بعذر') setSt(c, 'غائب'); ['hifz', 'rev'].forEach(x => putR(boxOf(c, x), '')); setG(c, 'grade', ''); setG(c, 'rgrade', ''); grades[c.dataset.st].pay = []; paintPay(); return true; }
       const b = own || getR(bBox); if (k !== 'came' && !b) { toast('حدّد لوح اليوم أوّلًا: من أين، وإلى أين', 'err'); bBox.scrollIntoView({ block: 'center' }); return false; }
       if (stOf(c) !== 'متأخر') setSt(c, 'حاضر');
-      const g = grades[c.dataset.st].grade; putR(boxOf(c, 'hifz'), k === 'came' ? '' : b); setG(c, 'grade', k === 'redo' ? 'يُعاد' : k === 'came' || g === 'يُعاد' ? '' : g);
+      const g = grades[c.dataset.st].grade; putR(boxOf(c, 'hifz'), k === 'came' ? '' : b); setG(c, 'grade', k === 'redo' ? 'يُعاد' : k === 'came' || g === 'يُعاد' || g === d.no_hifz ? '' : g);
       if (getR(vBox) && !getR(boxOf(c, 'rev'))) putR(boxOf(c, 'rev'), getR(vBox));
       return true; };
     if (joint) {
       $$('[data-act]', view).forEach(b => b.onclick = () => { const c = b.closest('.zsc');
-        if (b.classList.contains('on')) { setSt(c, ''); ['hifz', 'rev'].forEach(x => putR(boxOf(c, x), '')); setG(c, 'grade', ''); setG(c, 'rgrade', ''); }   // لمسة ثانية تتراجع
+        if (b.classList.contains('on')) { setSt(c, ''); ['hifz', 'rev'].forEach(x => putR(boxOf(c, x), '')); setG(c, 'grade', ''); setG(c, 'rgrade', ''); grades[c.dataset.st].pay = []; paintPay(); }   // لمسة ثانية تتراجع
         else if (!act(c, b.dataset.act)) return; keep.touch(); paintActs(); });
       $('#allok').onclick = () => { for (const c of $$('.zsc')) if (!actOf(c) && !act(c, 'ok')) return; keep.touch(); paintActs(); };
-      $$('[data-miss]', view).forEach(b => b.onclick = () => { const m = b.dataset.miss.split(','), t = getR(bBox).split(',');   // المتّصل بلوح اليوم يُسمَّع معه
-        if (act(b.closest('.zsc'), 'ok', t.length === 4 && m[2] === t[0] && Number(m[3]) + 1 === Number(t[1]) ? [m[0], m[1], t[2], t[3]].join() : m.join())) { keep.touch(); paintActs(); } });
       // تغيّر لوح اليوم: يتبعه من كان على اللوح السابق، ومن له لوح مختلف لا يُمَسّ
       const follow = () => { const b = getR(bBox), v = getR(vBox); if (!M.restoring) $$('.zsc').forEach(c => { const p = ['ok', 'redo', 'came'].includes(actOf(c));
           if (b && bWas && b !== bWas && getR(boxOf(c, 'hifz')) === bWas) putR(boxOf(c, 'hifz'), b);
@@ -991,17 +1007,20 @@ img{width:34mm;height:34mm}
           let hifz, rev;
           try { hifz = readRange($('[data-r="hifz"]', c)); rev = readRange($('[data-r="rev"]', c)); }
           catch (err) { fold.set(c, true, true); throw new Error(name + ': ' + err.message); }
-          const state = $(`input[name="z_${sid}"]:checked`, c)?.value || (hifz || rev ? 'حاضر' : '');
+          const state = $(`input[name="z_${sid}"]:checked`, c)?.value || (hifz || rev || paid(c).length ? 'حاضر' : '');
           if (hifz && !(state === 'حاضر' || state === 'متأخر')) fold.set(c, true, true); if (hifz && !(state === 'حاضر' || state === 'متأخر')) throw new Error(name + ': سُجِّل له حفظ وهو غائب');
-          return { student_id: sid, name, state, hifz, grade: grades[sid].grade, rev, rgrade: grades[sid].rgrade, note: $('[data-note]', c).value }; });
-        await api.put('/zad/session/' + id, { rows, ...day, notes: $('#f_snotes').value });
+          return { student_id: sid, name, state, hifz, grade: grades[sid].grade, rev, rgrade: grades[sid].rgrade, pay: state.startsWith('غائب') ? [] : paid(c).map(x => x.split(',').map(Number)), note: $('[data-note]', c).value }; });
+        await api.put('/zad/session/' + id, { rows, ...day, talk: talkOf(), notes: $('#f_snotes').value });
         keep.clean(n); toast('حُفظت الجلسة'); return true;
       } catch (err) { toast(err.message, 'err'); return false; }
     };
+    const tkBy = $('#f_talk_by'), talkOf = () => { const v = tkBy.value; return { by: v.startsWith('s:') ? 'student' : v, sid: v.startsWith('s:') ? v.slice(2) : '', name: $('#f_talk_name').value, topic: $('#f_talk_topic').value }; };
+    if (tkBy && !ro) tkBy.onchange = () => { $('#talk-g').hidden = tkBy.value !== 'guest'; if (M.restoring) $('#talk details').open = true; };
     const marks = { get: () => grades, set: (o) => { for (const k in o) if (grades[k]) Object.assign(grades[k], o[k]);
+      paintPay();
       $$('.zg[data-g]').forEach(b => b.classList.toggle('on', grades[b.closest('.zsc').dataset.st][b.dataset.g] === b.dataset.v)); } };
     const keep = ro ? null : M.hold({ save, back: 'zad', extra: marks, paint: (x) => { const t = $('#z-state'); if (t) { t.textContent = x ? 'لم تُحفظ بعد' : 'حُفظت'; t.className = 'tag ' + (x ? 'warn' : 'ok'); } } });
-    if (keep) { ['input', 'change'].forEach(ev => $$('.zsc, #f_snotes', view).forEach(x => x.addEventListener(ev, keep.touch)));
+    if (keep) { ['input', 'change'].forEach(ev => $$('.zsc, #talk, #f_snotes', view).forEach(x => x.addEventListener(ev, keep.touch)));
       $$('.zg, [data-clear]', view).forEach(x => x.addEventListener('click', keep.touch)); }
     ['#save', '#save2'].forEach(k => { if ($(k, view)) $(k, view).onclick = async (e) => { const b = e.currentTarget; b.disabled = true; const ok = await save(); b.disabled = false; if (ok && !keep.count()) M.render(); }; });
     if ($('#to-par')) $('#to-par').onclick = () => askGuardians(keep, save, 'zad/' + id);
@@ -1041,6 +1060,12 @@ img{width:34mm;height:34mm}
           </div>
         </div>
 
+        <div class="card" id="zd"><header><h3>ديون الحفظ${sm.debt_n ? ` <span class="tag warn">${esc(ayT(sm.debt_n))}</span>` : ''}</h3>${ro ? '' : `<button class="btn-2 btn-s" id="zd-add">${icon('plus')} دَين</button>`}</header>
+          ${sm.debts.length ? `<ul class="skip-l">${sm.debts.map(x => `<li><span><b>${esc(x.text)}</b><br><small class="muted">${esc([{ 'غائب': 'غاب عن لوحه', 'يُعيد': 'سمّعه ولم يُقبل', 'حفظ بعضه': 'حفظ بعض اللوح' }[x.why] || x.why, M.dt(x.at), x.note].filter(Boolean).join(' · '))}</small></span>${ro ? '' : `<button type="button" class="btn-link" data-zoff="${x.v.join()}">أسقطه</button>`}</li>`).join('')}</ul>
+            <p class="muted" style="margin:.6rem 0 0;font-size:var(--t1)">${ro ? '' : 'يقضيها في جلسة التسميع: تظهر تحت اسمه، فالمس ما سمّعه منها.'}</p>` : '<p class="muted" style="margin:0">لا دَين عليه. وما لم يحفظه من المطلوب يظهر هنا وحده حتّى يسمّعه.</p>'}
+          ${st.debt_off.length ? `<details class="opt"><summary>ما أُسقط عنه <small>${st.debt_off.length}</small></summary><ul class="skip-l">${[...st.debt_off].reverse().map(x => `<li><span>${esc(x.text)}<br><small class="muted">${esc([M.dt(x.at), x.by].filter(Boolean).join(' · '))}</small></span>${ro ? '' : `<button type="button" class="btn-link" data-zon="${esc(x.id)}">أعده</button>`}</li>`).join('')}</ul></details>` : ''}
+        </div>
+
         <div class="card"><header><h3>${icon('mushaf')} خريطة الحفظ: الأحزاب الستّون</h3>
           ${ro ? '' : `<button class="btn-2 btn-s" id="prior">${editPrior ? `${icon('check')} تمّ` : 'تحديد المحفوظ قبل الالتحاق'}</button>`}</header>
           ${editPrior ? `<div class="msg info" style="margin-top:0">انقر الأحزاب التي كان يحفظها قبل التحاقه بالحلقة، ثمّ «تمّ». تُحسب في خريطته دون أن تُنسب إلى الحلقة.</div>` : ''}
@@ -1059,6 +1084,9 @@ img{width:34mm;height:34mm}
                 <b>${g.ayahs > 0 ? esc(g.text) : '—'}</b></div>`).join('')}</div>`; })() : '<p class="muted" style="margin:0">لا جلسات بعد.</p>'}</div>
         </div>
 
+        ${d.talks.length ? `<div class="card" id="zt"><header><h3>كلماته التربوية <span class="tag">${d.talks.length}</span></h3></header>
+          <ul class="skip-l">${d.talks.slice(0, 12).map(x => `<li><span><b>${esc(x.topic || 'بلا موضوع مكتوب')}</b><br><small class="muted">${esc(M.dt(x.date))}</small></span></li>`).join('')}</ul></div>` : ''}
+
         <div class="card" id="zx"><header><h3>الامتحانات</h3>${ro ? '' : `<button class="btn-2 btn-s" id="zx-add">${icon('plus')} امتحان</button>`}</header>
           ${due.length ? `<p style="margin-top:0">${due.length === 1 ? `أتمّ الجزء ${due[0]} ولم يُمتحن فيه بعد.` : `أتمّ أجزاء لم يُمتحن فيها بعد: ${due.join('، ')}.`}</p>` : ''}
           ${st.exams.length ? `<ul class="skip-l">${st.exams.map(x => `<li><span><b>${esc(x.what)}</b> <span class="tag ${GRADE_TAG[x.grade] || ''}">${esc(x.grade)}</span><br><small class="muted">${esc([M.dt(x.date), 'عند ' + x.by, x.note].filter(Boolean).join(' · '))}</small></span>${ro ? '' : `<button type="button" class="btn-link bad" data-zxdel="${esc(x.id)}">حذف</button>`}</li>`).join('')}</ul>` : due.length ? '' : '<p class="muted" style="margin:0">يُمتحن الطالب إذا أتمّ جزءًا أو ختم موسمه، عند غير معلّمه.</p>'}
@@ -1074,7 +1102,7 @@ img{width:34mm;height:34mm}
         <div class="card"><header><h3>سجلّ التسميع</h3></header>
           ${d.history.length ? `<div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>الحضور</th><th>الحفظ الجديد</th><th>المراجعة</th><th>ملاحظة</th></tr></thead><tbody>
             ${d.history.map(h => `<tr><td><b>${esc(M.dt(h.date))}</b></td><td>${stateTag(h.state)}</td>
-              <td>${h.hifz ? `${esc(h.hifz)} ${h.grade ? `<span class="tag ${GRADE_TAG[h.grade] || ''}">${esc(h.grade)}</span>` : ''}` : '<span class="muted">—</span>'}</td>
+              <td>${h.hifz ? `${esc(h.hifz)} ${h.grade ? `<span class="tag ${GRADE_TAG[h.grade] || ''}">${esc(h.grade)}</span>` : ''}` : h.pay.length ? '' : '<span class="muted">—</span>'}${h.pay.length ? `${h.hifz ? '<br>' : ''}<small>قضى دَينًا: ${esc(h.pay.join('، '))}</small>` : ''}</td>
               <td>${h.rev ? `${esc(h.rev)} ${h.rgrade ? `<span class="tag ${GRADE_TAG[h.rgrade] || ''}">${esc(h.rgrade)}</span>` : ''}` : '<span class="muted">—</span>'}</td>
               <td class="muted">${esc(nz(h.note, ''))}</td></tr>`).join('')}</tbody></table></div>` : empty('لا جلسات بعد', '')}
         </div></div>`;
@@ -1084,6 +1112,15 @@ img{width:34mm;height:34mm}
         editPrior = true; draw();
       };
       if (editPrior) $$('.zt').forEach(b => b.onclick = () => { const h = Number(b.dataset.h); prior.has(h) ? prior.delete(h) : prior.add(h); b.classList.toggle('pre'); });
+      const put = async (b, t) => { await api.put('/zad/student/' + id, b); toast(t); M.render(); };
+      if ($('#zd-add')) $('#zd-add').onclick = () => modal({ title: 'دَين على ' + st.full_name,
+        body: '<p class="msg info" style="margin-top:0">لما سبق التسجيل في التطبيق. وما فات في الجلسات يُحسب وحده.</p>'
+          + `<div class="field"><label for="zd_s">السورة</label><select id="zd_s" name="s"><option value="">السورة</option>${surahOpts()}</select></div>`
+          + field('من الآية', 'a1', { type: 'number', value: 1, min: 1 }) + field('إلى الآية', 'a2', { type: 'number', min: 1 }) + field('ملاحظة', 'note', { placeholder: 'اختياريّة' }),
+        actions: [{ label: 'حفظ', run: async (b) => { await put({ debt: vals(b) }, 'أُضيف الدَّين'); } }] });
+      $$('[data-zoff]', view).forEach(b => b.onclick = async () => { const v = b.dataset.zoff.split(',').map(Number);
+        if (await M.confirmBox(`إسقاط «${M.rangeText(v, d.circle.riwaya)}» عن الطالب؟ لا يُطالَب به، ولا يُحسب في محفوظه.`, { title: 'إسقاط دَين', yes: 'أسقطه', soft: true })) await put({ debt_off: v }, 'أُسقط الدَّين'); });
+      $$('[data-zon]', view).forEach(b => b.onclick = () => put({ debt_on: b.dataset.zon }, 'عاد إلى ديونه'));
       if ($('#zx-add')) $('#zx-add').onclick = () => modal({ title: 'امتحان ' + st.full_name,
         body: select('في ماذا؟', 'what', [...Array.from({ length: 30 }, (_, j) => `الجزء ${j + 1}`), 'ختام الموسم', 'ختمة كاملة'], due.length ? `الجزء ${due[due.length - 1]}` : 'ختام الموسم')
           + field('من امتحنه؟', 'by', { required: true, placeholder: 'اسم الممتحن، وهو غير معلّمه' }) + select('النتيجة', 'grade', d.grades, d.grades[0])
@@ -1549,8 +1586,11 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     else {
       l.push(`هذه حصيلة ${r.name} من ${at}، ${day}:`, `• الحضور: ${r.state === 'متأخر' ? 'حضور مع تأخّر' : 'حاضر'}`);
       const g = (x) => x === 'يُعاد' ? ' (يحتاج إلى إعادته)' : x ? ` (التقدير: ${x})` : '';
-      l.push(r.hifz ? `• الحفظ الجديد: ${r.hifz}${g(r.grade)}` : '• لم يُسجَّل حفظ جديد في هذه الجلسة');
+      l.push(r.hifz ? `• الحفظ الجديد: ${r.hifz}${g(r.grade)}` : r.owe ? `• لم يحفظ المقدار المطلوب: ${r.owe}` : '• لم يُسجَّل حفظ جديد في هذه الجلسة');
+      if (r.pay?.length) l.push(`• سمّع ممّا بقي عليه: ${r.pay.join('، ')}`);
       if (r.rev) l.push(`• المراجعة: ${r.rev}${g(r.rgrade)}`);
+      if (r.debts?.length) l.push(`• بقي عليه من الحفظ: ${r.debts.slice(0, 3).join('، ')}${r.debts.length > 3 ? `، و${M.countAr(r.debts.length - 3, 'مقدار آخر', 'مقداران آخران', 'مقادير أخرى', 'مقدارًا آخر')}` : ''}`);
+      if (d.talk?.sid === r.id) l.push(`• قدّم الكلمة التربوية${d.talk.topic ? ': ' + d.talk.topic : ''}، بارك الله فيه.`); else if (d.talk?.topic) l.push(`• الكلمة التربوية: ${d.talk.topic}`);
       if (r.method) l.push(`• طريقة الحفظ: ${r.method}`);
       if (r.total && r.total !== 'لا شيء بعد') l.push(`• مجموع المحفوظ: ${r.total}`);
       l.push('نرجو أن تعينوا على المراجعة في البيت، بارك الله فيكم.');
@@ -1566,7 +1606,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     // ما فُتح من الرسائل: على هذا الجهاز وحده، ويُنسى بعد ثلاثة أيّام كالمسوّدات. وإن تغيّر ما سُجّل عادت الرسالة غير مرسلة
     const key = `mq_draft|sent|${M.state.myId || ''}|${path}`, hash = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
     let sent = {}; try { sent = JSON.parse(localStorage.getItem(key))?.m || {}; } catch { /* لا شيء */ }
-    const facts = (r) => hash(JSON.stringify([r.state, r.hifz, r.grade, r.rev, r.rgrade])), own = {}, withNote = {};
+    const facts = (r) => hash(JSON.stringify([r.state, r.hifz, r.grade, r.rev, r.rgrade, ...(r.owe ? [r.owe] : []), ...(r.pay?.length ? [r.pay] : [])])), own = {}, withNote = {};
     const text = (r) => own[r.id] ?? guardianText(d, r, withNote[r.id]), url = (r) => `https://wa.me/${waNum(r.phone)}?text=${encodeURIComponent(text(r))}`, away = d.rows.filter(r => r.state.startsWith('غائب')).length;
     let only = false;
     const item = (r) => { const n = waNum(r.phone), done = sent[r.id] === facts(r);
