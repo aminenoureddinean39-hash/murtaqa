@@ -191,7 +191,7 @@ img{width:34mm;height:34mm}
       const bits = [];
       if (has1(p, 'followup')) bits.push('كلّ النوادي');
       const gs = groups.filter(g => (p.group_ids || []).includes(g.id)), cs = circles.filter(c => (p.circle_ids || []).includes(c.id));
-      if (gs.length) bits.push((gs.length > 2 ? '' : 'فوج ') + names(gs, '', '', 'أفواج', 'فوجًا'));
+      if (gs.length) bits.push((gs.length > 2 || /^فوج/.test(gs[0].name) ? '' : 'فوج ') + names(gs, '', '', 'أفواج', 'فوجًا'));
       if (has1(p, 'circle_teacher') && cs.length) bits.push(names(cs, '', '', 'حلقات', 'حلقة'));
       if (lacks(p)) bits.push(`<span class="tag bad">${lacks(p)}</span>`);
       const mods = (p.modules || []).filter(k => k !== 'manhal' && !(k === 'zad' && cs.length)).map(k => M.MODULE_KEYS[k]).filter(Boolean);
@@ -210,7 +210,7 @@ img{width:34mm;height:34mm}
       { k: 'club_followup', t: 'متابع النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_followup')) },
       // مقعد المدرسة القرآنيّة يظهر حيث الحلقات
       ...(circles.some(x => x.club_id === c.id && x.status !== 'متوقّفة') || act.some(p => p.club_id === c.id && has1(p, 'quran_head')) ? [{ k: 'quran_head', t: M.ROLES.quran_head, main: true, no: 'شاغر', who: act.filter(p => p.club_id === c.id && has1(p, 'quran_head')) }] : []),
-      ...groups.filter(g => g.club_id === c.id && !M.groupOff(g)).map(g => ({ k: 'mentor', id: g.id, t: 'فوج ' + g.name, no: 'بلا مربٍّ', who: act.filter(p => has1(p, ...MENT) && (p.group_ids || []).includes(g.id)),
+      ...groups.filter(g => g.club_id === c.id && !M.groupOff(g)).map(g => ({ k: 'mentor', id: g.id, t: M.grpT(g.name), no: 'بلا مربٍّ', who: act.filter(p => has1(p, ...MENT) && (p.group_ids || []).includes(g.id)),
         main: act.some(p => has1(p, 'mentor') && (p.group_ids || []).includes(g.id)), wait: (g.staff || []).filter(s => !s.account_id).map(s => s.name) })),
       ...circles.filter(x => (x.club_id || '') === c.id && x.status !== 'متوقّفة').map(x => ({ k: 'circle_teacher', id: x.id, t: x.name, no: 'بلا معلّم', who: act.filter(p => has1(p, 'circle_teacher') && (p.circle_ids || []).includes(x.id)), wait: x.teacher ? [x.teacher] : [] }))
     ].map(x => ({ ...x, club: c.id, empty: x.main === undefined ? !x.who.length : !x.main })).filter(x => c.id || x.id);
@@ -289,7 +289,7 @@ img{width:34mm;height:34mm}
     };
     const bodyOf = (p) => ({ name: p.name || '', roles: M.rolesOf(p).filter(r => p.roles?.length || p.role || r !== 'mentor'), club_id: p.club_id || '', group_ids: [...(p.group_ids || [])], circle_ids: [...(p.circle_ids || [])], modules: [...(p.modules || [])], status: p.status || 'active' });
     const placeForm = (k, club, id) => {
-      const t = k === 'mentor' ? 'فوج ' + groups.find(g => g.id === id).name : k === 'circle_teacher' ? circles.find(c => c.id === id).name : `${M.ROLES[k]} في ${inClub(club)}`;
+      const t = k === 'mentor' ? M.grpT(groups.find(g => g.id === id).name) : k === 'circle_teacher' ? circles.find(c => c.id === id).name : `${M.ROLES[k]} في ${inClub(club)}`;
       const inIt = (p) => k === 'mentor' ? has1(p, ...MENT) && (p.group_ids || []).includes(id) : k === 'circle_teacher' ? has1(p, k) && (p.circle_ids || []).includes(id) : has1(p, k) && p.club_id === club;
       // الطلبات الجديدة أوّلًا، ثمّ أهل النادي، ثمّ غيرهم
       const L = [...reqs.map(r => ({ id: r.id, name: r.name || 'مستخدم', s: 'طلب دخول جديد', o: 0, r })),
@@ -657,7 +657,7 @@ img{width:34mm;height:34mm}
   function joined(r, gid) {
     const o = M.orgNow();
     modal({ title: 'تمّ الحفظ', body: `<div class="saved"><span class="saved-i">${icon('check')}</span>
-        <p><b>${esc(r.full_name)}</b> صار من متربّي فوج <b>${esc(r.group)}</b>${r.circle ? `، وهو باقٍ في <b>${esc(r.circle)}</b>` : ''}.</p>
+        <p><b>${esc(r.full_name)}</b> صار من متربّي <b>${esc(M.grpT(r.group))}</b>${r.circle ? `، وهو باقٍ في <b>${esc(r.circle)}</b>` : ''}.</p>
         ${o ? `<p class="muted">حُفظ في: ${esc(o.name)}${o.note ? ` (${esc(o.note)})` : ''}</p>` : ''}</div>`,
       actions: [{ label: 'افتح الفوج', run: async () => { sessionStorage.setItem('gtab', 'members'); M.go('group', gid); } }] });
   }
@@ -3295,7 +3295,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   const myGroupOptions = () => M.state.groups.filter(g => M.okGroup(g.id) && !M.groupOff(g)).map(g => ({ v: g.id, t: `${g.name} · ${g.club_name}` }));
   const noGroupMsg = () => modal({ title: 'لم يُسنَد إليك فوجٌ بعد',
     body: `<p style="margin-top:0">يسجّل المربّي حصص فوجه وموادّها بنفسه، ولكنّ حسابك لم يُربط بفوجٍ بعد.</p>
-      <p style="margin-bottom:0">اطلب من رئيس النادي أو الإدارة: <b>الصلاحيات ← إسناد نطاق ← الأفواج</b>، وتأشير فوجك. فإذا حُفظ ظهر لك زرّ «تسجيل حصة» على فوجك مباشرة.</p>` });
+      <p style="margin-bottom:0">اطلب من إدارة المنظومة: <b>الصلاحيات ← تعديل ← أفواجه</b>، وتأشير فوجك. فإذا حُفظ ظهر لك زرّ «تسجيل حصة» على فوجك مباشرة.</p>` });
   // خانة الشهر التربويّ: تقترح الأسماء، وتقبل اسمًا خاصًّا
   const monthList = (root, labels, date) => { const i = $('[name=month_label]', root); if (!i) return;
     const tag = M.seasonTag(date || M.today()); labels = labels.filter(x => M.isRamL(x) || M.monParts(x).tag === tag);   // أشهر الموسم وحدها

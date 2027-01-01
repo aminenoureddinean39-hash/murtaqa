@@ -339,8 +339,8 @@
     const rc = oversees && !st().admin && ['club_manager', 'club_followup'].some(M.has) && st().user?.club_id && M.allowedViews().includes('ready') ? st().user.club_id : null;
     const rdy = rc ? await M.readiness([rc]).then(l => l[0]).catch(() => null) : null;
     if (!el.isConnected) return;
-    // حصص أفواجي لها بطاقتها، والميثاق له سطره: فلا تتكرّر في القائمة
-    const pend = all.filter(x => !(x.g === 'ses' && teach.some(g => g.id === x.arg)) && !(x.g === 'zad' && zc.length <= 3));
+    // حصص أفواجي وحلقاتي لها بطاقتها، والميثاق له سطره: فلا تتكرّر في القائمة. وما فات من حلقات النادي يبقى سطره لمن يتابعها
+    const pend = all.filter(x => !(x.g === 'ses' && teach.some(g => g.id === x.arg)) && !(x.own && zc.length <= 3));
     const pi = pend.findIndex(x => x.g === 'me'); if (pi > 2) pend.splice(2, 0, pend.splice(pi, 1)[0]);
     const cid = inOff ? O.curClub() : null;
     const meet = meets.filter(m => m.club_id === cid && m.status === 'مبرمج' && (m.date || '') >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -2217,7 +2217,7 @@
     // الإعلام: منشور جاهز حان موعده
     for (const p of posts.filter(x => x.status === 'جاهز' && (x.date || t0) <= t0 && O.canTg(x.club_id) && own(x.club_id)))
       out.push({ g: 'act', t: O.tgBlock(p, acts.find(a => a.id === p.activity_id)) ? 'أكمل ما ينقصه قبل النشر' : 'انشره في القناة', s: `${p.title} · ${O.dt(p.date)}`, urg: 'warn', view: 'tg' });
-    for (const x of await safe(O.circleDue)) if (x.due && !x.done) out.push({ g: 'zad', t: x.back ? `لم تُسجَّل جلسة ${M.dayOf(x.due)}` : 'سجّل تسميع اليوم',
+    for (const x of await safe(O.circleDue)) if (x.due && !x.done) out.push({ g: 'zad', own: 1, t: x.back ? `لم تُسجَّل جلسة ${M.dayOf(x.due)}` : 'سجّل تسميع اليوم',
       s: `${x.c.name}${[M.circleTime(x.c, x.due)].filter(Boolean).map(t => ' · ' + t).join('')} · ${O.dt(x.due)}`, urg: x.back ? 'bad' : 'warn', run: () => M.newCircleSession(x.c.id, x.due) });
     // متابع النادي (أو رئيسه إن لم يكن له متابع): ما فات من لقاءات النادي بلا تسجيل، ومنه الفوج أو الحلقة التي لا حساب لصاحبها فلا يذكّره أحد
     const watch = !st().admin && myC && !M.clubOff(myC) && (M.has('club_followup') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('club_followup'))));

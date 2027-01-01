@@ -486,7 +486,7 @@
     const cs = (await centers()).filter(may); if (!cs.length) return toast('أضف المركز أوّلًا', 'err');
     const c = current(cs), zad = M.okModule('zad'), [members, students, circles, had] = await Promise.all([M.rowsOf('members'), zad ? M.rowsOf('students') : [], zad ? M.rowsOf('circles') : [], M.rowsOf('campers')]);
     const live = (x) => (x.status || 'نشط') === 'نشط', src = [];
-    M.state.groups.filter(g => g.status !== 'متوقف' && M.okGroup(g.id)).forEach(g => { const l = members.filter(m => m.group_id === g.id && live(m)); if (l.length) src.push({ v: 'g:' + g.id, t: /^فوج/.test(g.name) ? g.name : 'فوج ' + g.name, mine: g.club_id === c.club_id, l }); });
+    M.state.groups.filter(g => g.status !== 'متوقف' && M.okGroup(g.id)).forEach(g => { const l = members.filter(m => m.group_id === g.id && live(m)); if (l.length) src.push({ v: 'g:' + g.id, t: M.grpT(g.name), mine: g.club_id === c.club_id, l }); });
     circles.filter(x => M.okClub(x.club_id) && x.status !== 'متوقّفة').forEach(z => { const l = students.filter(s => s.circle_id === z.id && s.status !== 'منقطع'); if (l.length) src.push({ v: 'c:' + z.id, t: /^حلقة/.test(z.name) ? z.name : 'حلقة ' + z.name, mine: z.club_id === c.club_id, l }); });
     if (!src.length) return toast('لا أفواج ولا حلقات فيها أسماء في نطاقك', 'err'); src.sort((a, b) => b.mine - a.mine);
     const on = new Map();
@@ -516,7 +516,7 @@
     const sign = (on, t, s) => `<li class="${on ? 'on' : ''}">${on ? icon('check') : '<i></i>'}<span><b>${t}</b> ${s}</span></li>`;
     const card = ({ p, src, s }) => { const x = marks[p.id], [t, k] = STAGE[s.stage], free = src !== 'group' && !p.member_id;
       return `<div class="zs zo" data-c="${esc(p.id)}"><div class="zs-h"><b>${esc(p.full_name)}</b>${free ? `<span class="tag ${k}">${t}</span>` : ''}</div>
-        <div class="muted" style="font-size:var(--t1)">${SRC[src]}${p.joined ? ` · ضُمّ إلى فوج ${esc(M.state.groups.find(g => g.id === p.joined_to)?.name || '')} ${esc(M.dt(p.joined))}` : p.later ? ' · يُدعى إلى النشاط القادم' : ''}</div>
+        <div class="muted" style="font-size:var(--t1)">${SRC[src]}${p.joined ? ` · ضُمّ إلى ${esc(M.grpT(M.state.groups.find(g => g.id === p.joined_to)?.name))} ${esc(M.dt(p.joined))}` : p.later ? ' · يُدعى إلى النشاط القادم' : ''}</div>
         ${p.nom ? `<div class="msg info zo-n">رشّحه للفوج ${esc(p.nom.by)}</div>` : ''}
         <ul class="zo-l">${sign(s.on.att, 'مواظب:', s.n ? `حضر ${s.att} من ${s.n}` : 'لم يُسجَّل حضوره')}${sign(s.on.hz, 'حافظ:', s.hzN ? `سمّع ${s.hz} من ${s.hzN}` : 'لا مقرّر بعد')}${sign(s.on.did, 'عامل:', s.didN ? `عمل ${s.did} من ${s.didN}` : 'لا عمل بعد')}${sign(s.on.star, 'مبادر:', s.star ? `برز ${M.countAr(s.star, 'مرّة', 'مرّتين', 'مرّات', 'مرّة')}` : 'لم يبرز بعد')}</ul>
         ${short || !(p.work || ed) ? '' : `<div class="zo-k">${p.work ? `<span><b>عمله:</b> ${esc(workT(p.work))}${p.work.sup ? `، ويشرف عليه ${esc(p.work.sup)}` : ''}</span> ${p.work.done ? '<span class="tag ok">أنجزه</span>' : '<span class="tag mut">يعمل عليه</span>'}` : ''}${ed ? `<button class="btn-link" data-work>${p.work ? 'تعديل' : 'اختر له عملًا يصنعه'}</button>` : ''}</div>`}
