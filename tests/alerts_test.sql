@@ -36,6 +36,9 @@ select t_as(4); select t_ok((select count(*) from docs where col = 'contacts') =
 select t_as(3); select t_ok(not exists (select 1 from docs where col = 'contacts'), 'assistant does not'); select t_as(6); select t_ok(not exists (select 1 from docs where col = 'contacts'), 'colleague does not');
 select t_as(9); select t_ok(not exists (select 1 from docs where col = 'contacts'), 'other head does not'); select t_as(5); select t_ok(not exists (select 1 from docs where col = 'contacts'), 'central: through the head');
 select t_ok(exists (select 1 from docs where col = 'groups'), 'other documents as before');
+reset role; update docs set data = '{"role":"quran_head","roles":["quran_head"],"club_id":"n1"}' where path = 'access/' || u(6); set role authenticated; select t_as(6);
+select t_yes(al('q1', 6, 7), 'quran head alerts the teacher of his club'); select t_no(al('x8', 6, 2), 'quran head: no mentor'); select t_no(al('x9', 6, 4), 'quran head: not upwards');
+select t_as(4); select t_yes(al('q2', 4, 6), 'head alerts the quran head');
 reset role;
 select t_ok((select data->>'by_name' from docs where path = 'alerts/c1') = 'مربّي ف1', 'name comes from the account');
 delete from auth.users where id = u(2)::uuid;

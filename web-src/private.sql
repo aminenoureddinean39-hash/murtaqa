@@ -64,6 +64,9 @@ begin
   if c = 'staff' and d->>'account_id' = me then return true; end if;
   if c = 'members' and a->'roles' ?| array['mentor', 'assistant'] and coalesce(a->'group_ids' ? (d->>'group_id'), false) then return true; end if;
   if c = 'students' and coalesce(a->'circle_ids' ? (d->>'circle_id'), false) then return true; end if;
+  -- مدير المدرسة القرآنيّة: هواتف طلبة حلقات ناديه وحدها
+  if c = 'students' and a->'roles' ? 'quran_head' and coalesce(a->>'club_id', '') <> ''
+    and coalesce(a->>'club_id' = (select data->>'club_id' from public.docs where org = o and path = 'circles/' || (d->>'circle_id')), false) then return true; end if;
   if c in ('trainees', 'campers', 'center_staff', 'activities') then
     if c = 'activities' and d->>'by_id' = me then return true; end if;
     if c in ('trainees', 'activities') then club := d->>'club_id';

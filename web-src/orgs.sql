@@ -310,14 +310,14 @@ begin
   if (select kind from public.orgs where id = o) is distinct from 'org' and o <> 'main' then raise exception 'trial' using errcode = '42501'; end if;
   select coalesce(jsonb_agg(x), '[]'::jsonb) into rs from jsonb_array_elements_text(coalesce(roles, '[]'::jsonb)) x
     where x in ('admin', 'followup', 'club_manager', 'club_followup', 'module_lead', 'mentor', 'assistant', 'raheel',
-      'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty', 'awtad_lead', 'circle_teacher');
+      'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty', 'awtad_lead', 'circle_teacher', 'quran_head');
   if jsonb_array_length(rs) = 0 then rs := '["mentor"]'::jsonb; end if;
   if c is not null and not exists (select 1 from public.docs d where d.org = o and d.path = 'clubs/' || c) then
     raise exception 'no club' using errcode = '23514'; end if;
   if nullif(trim(circle), '') is not null and not exists (select 1 from public.docs d where d.org = o and d.path = 'circles/' || trim(circle)) then
     raise exception 'no circle' using errcode = '23514'; end if;
   -- صفات المكتب لا تعمل إلا في نادٍ
-  if c is null and rs ?| array['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'] then
+  if c is null and rs ?| array['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty', 'quran_head'] then
     raise exception 'club needed' using errcode = '23514'; end if;
   select jsonb_agg(x) into ms from jsonb_array_elements_text(coalesce(mods, '[]'::jsonb)) x
     where x in ('manhal', 'zad', 'rawahil', 'sabili', 'nour', 'awtad');

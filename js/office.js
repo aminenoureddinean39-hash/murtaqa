@@ -2221,11 +2221,12 @@
       s: `${x.c.name}${[M.circleTime(x.c, x.due)].filter(Boolean).map(t => ' · ' + t).join('')} · ${O.dt(x.due)}`, urg: x.back ? 'bad' : 'warn', run: () => M.newCircleSession(x.c.id, x.due) });
     // متابع النادي (أو رئيسه إن لم يكن له متابع): ما فات من لقاءات النادي بلا تسجيل، ومنه الفوج أو الحلقة التي لا حساب لصاحبها فلا يذكّره أحد
     const watch = !st().admin && myC && !M.clubOff(myC) && (M.has('club_followup') || (M.has('club_manager') && !accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('club_followup'))));
-    if (watch) {
+    const quran = !st().admin && !!myC && !M.clubOff(myC) && M.has('quran_head');   // ومدير المدرسة القرآنيّة: الحلقات وحدها
+    if (watch || quran) {
       const own = new Set(st().scope?.groups || []), [ses, sks] = await Promise.all([safe(() => M.rowsOf('sessions')), safe(() => M.rowsOf('skips'))]), miss = [], runs = [];
-      if (ses.length) for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف' && !(own.has(x.id) && M.has('mentor')))) {
+      if (watch && ses.length) for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف' && !(own.has(x.id) && M.has('mentor')))) {
         const d = M.groupDue(g, ses, sks); if (d.back && d.miss) miss.push(`${g.name} (${M.dayOf(d.date)})`); }
-      for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف')) if (M.skipRun(g.id, ses, sks) > 1) runs.push(g);
+      if (watch) for (const g of st().groups.filter(x => x.club_id === myC && x.status !== 'متوقف')) if (M.skipRun(g.id, ses, sks) > 1) runs.push(g);
       const say = (l, one, two, many) => l.length === 1 ? one : l.length === 2 ? two : `${l.length} ${many}`, list = (l) => l.slice(0, 4).join('، ') + (l.length > 4 ? '…' : '');
       if (miss.length) out.push({ g: 'ses', t: say(miss, 'فوج لم تُسجَّل حصّته', 'فوجان لم تُسجَّل حصّتاهما', 'أفواج لم تُسجَّل حصصها'), s: list(miss), urg: 'bad', view: 'sessions' });
       if (allow.includes('zad')) {
@@ -2295,7 +2296,10 @@
       month: ['يكتب ملاحظات الشهر في تقرير الفوج'], from: 'توجيهات متابع النادي', to: 'متابع النادي (بما يسجّله من حصص)' },
     { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
     { k: 'circle_teacher', sees: 'حلقاته في «الزاد» وطلبتها، وحدها.', week: ['يفتح جلسة التسميع في يومها، ويؤشّر الحضور', 'يسجّل لكلّ طالب حفظه الجديد ومراجعته وتقديره', 'يضغط «أبلغ الأولياء» بعد الحفظ، فتُفتح حصيلة كلّ طالب في واتساب وليّه'],
-      month: ['ينظر في «لم يسمّعوا منذ أسبوعين» ويتّصل بأوليائهم'], from: 'رئيس النادي أو الإدارة: حلقته وقائمة طلبتها، ومتابع النادي: توصية زيارته', to: 'رئيس النادي ومتابعه (بما يسجّله من تسميع)' },
+      month: ['ينظر في «لم يسمّعوا منذ أسبوعين» ويتّصل بأوليائهم'], from: 'مدير المدرسة القرآنيّة أو رئيس النادي: حلقته وقائمة طلبتها، وتوصية من زاره', to: 'مدير المدرسة القرآنيّة، أو رئيس النادي ومتابعه (بما يسجّله من تسميع)' },
+    { k: 'quran_head', sees: 'حلقات ناديه كلّها في «الزاد»: معلّميها وطلبتها وجلساتها، ولا يرى الأفواج التربويّة.',
+      week: ['يتابع انتظام جلسات التسميع؛ وما لم يُسجَّل منها يظهر في «مهامّي»', 'يزور الحلقات: خمسة بنود وتوصية للمعلّم', 'يضيف الحلقات والطلبة، وينقل الطالب من حلقة إلى حلقة'],
+      month: ['ينظر في تقدّم الطلبة ومن لم يسمّع منذ أسبوعين', 'يرشّح للأفواج التربويّة من رآه أهلًا، ورئيس النادي يضمّه'], from: 'معلّمي الحلقات: تسميعهم وملاحظاتهم', to: 'رئيس النادي' },
     { k: 'club_followup', sees: 'أفواج ناديه وحلقاته كلّها.',
       week: ['يتابع انتظام تسجيل الحصص', 'ينزل إلى الأفواج ويملأ استمارة النزول', 'يزور حلقات القرآن في ناديه: خمسة بنود وتوصية للمعلّم'],
       month: ['يكتب تقرير المتابعة في «الخليّة» ويرفعه'], from: 'المربّين: حصصهم وملاحظاتهم', to: 'رئيس النادي' },
@@ -2385,7 +2389,7 @@
   const { esc, $, $$, icon, toast, modal, select, area, vals } = M;
   const st = () => M.state, me = () => st().myId;
   const safe = (p) => Promise.resolve().then(p).catch(() => []);
-  const RANK = [['admin', 7], ['followup', 6], ['awtad_lead', 5], ['club_manager', 4], ['club_followup', 3], ['module_lead', 3],
+  const RANK = [['admin', 7], ['followup', 6], ['awtad_lead', 5], ['club_manager', 4], ['club_followup', 3], ['module_lead', 3], ['quran_head', 3],
     ...['mentor', 'circle_teacher', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].map(r => [r, 2]), ['assistant', 1]];
   const rolesRaw = (a) => Array.isArray(a?.roles) && a.roles.length ? a.roles : [a?.role || 'mentor'];
   const rank = (rs) => (RANK.find(([r]) => rs.includes(r)) || [, 0])[1];
@@ -2404,6 +2408,7 @@
       if (rf >= 6) return rt >= 3 || ![...t.c].some(c => led.has(c));
       return (fr.includes('awtad_lead') && (is('club_manager') || is('activities')))
         || (fr.some(r => ['club_manager', 'club_followup', 'module_lead'].includes(r)) && !!f.club_id && t.c.has(f.club_id))
+        || (fr.includes('quran_head') && is('circle_teacher') && !!f.club_id && t.c.has(f.club_id))
         || (fr.includes('module_lead') && !f.club_id && is('club_manager'))
         || (fr.includes('mentor') && is('assistant') && (f.group_ids || []).some(g => t.g.includes(g))); });
   }

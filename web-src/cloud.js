@@ -754,9 +754,9 @@
   // بطاقات المنظومات في «حسابي»
   // الصفات من التطبيق نفسه، فلا تتخلّف القائمة عنه. ومن عمله في نادٍ لا يُضاف بلا ناديه
   const roleT = (r) => Murtaqa.ROLES[r] || r;
-  const needClub = (r) => [...Murtaqa.CLUB_HEADS, ...Murtaqa.OFFICE_ROLES].includes(r);
+  const needClub = (r) => Murtaqa.IN_CLUB.includes(r);
   const noClub = (r) => ['admin', 'followup', 'awtad_lead', 'raheel', 'circle_teacher'].includes(r);
-  const roleMods = (r) => r === 'club_manager' ? ['manhal', 'awtad'] : r === 'awtad_lead' ? ['awtad'] : r === 'circle_teacher' ? ['zad'] : ['followup', 'admin'].includes(r) ? Object.keys(Murtaqa.MODULE_KEYS) : ['manhal'];
+  const roleMods = (r) => r === 'club_manager' ? ['manhal', 'awtad'] : r === 'awtad_lead' ? ['awtad'] : ['circle_teacher', 'quran_head'].includes(r) ? ['zad'] : ['followup', 'admin'].includes(r) ? Object.keys(Murtaqa.MODULE_KEYS) : ['manhal'];
   async function orgCards(el) {
     const o = curOrg();
     const list = orgs.map(x => `<li><button type="button" class="${x.id === org ? '' : 'btn-2 '}btn-s" data-sw="${esc(x.id)}" ${x.id === org ? 'disabled' : ''}>${x.id === org ? 'الحاليّة' : 'انتقل'}</button>

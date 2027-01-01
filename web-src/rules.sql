@@ -18,11 +18,11 @@ language sql stable security definer set search_path = public as $$
     or exists (select 1 from public.docs where org = o and path in (select 'groups/' || g from jsonb_array_elements_text(a->'group_ids') g) and data->>'club_id' = club);
 $$;
 
--- الحلقة القرآنيّة: معلّمها، وصفات النادي في ناديها
+-- الحلقة القرآنيّة: معلّمها، وصفات النادي ومدير المدرسة القرآنيّة في ناديها
 create or replace function public.murtaqa_ok_circle(o text, a jsonb, cid text) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(a->'roles' ? 'followup' or a->'circle_ids' ? cid
-    or (a->'roles' ?| array['club_manager', 'club_followup', 'module_lead'] and coalesce(a->>'club_id', '') <> ''
+    or (a->'roles' ?| array['club_manager', 'club_followup', 'module_lead', 'quran_head'] and coalesce(a->>'club_id', '') <> ''
       and a->>'club_id' = (select data->>'club_id' from public.docs where org = o and path = 'circles/' || cid)), false);
 $$;
 
@@ -49,7 +49,7 @@ begin
   elsif c = 'sessions' then
     return public.murtaqa_ok_group(o, a, d->>'group_id') and not (del and helper);
   elsif c = 'circles' then   -- الحلقة نفسها لصفات ناديها؛ والتي لا نادي لها للإدارة والمتابع المركزي
-    return a->'roles' ?| array['club_manager', 'club_followup', 'module_lead'] and coalesce(a->>'club_id', '') <> '' and coalesce(a->>'club_id' = d->>'club_id', false);
+    return a->'roles' ?| array['club_manager', 'club_followup', 'module_lead', 'quran_head'] and coalesce(a->>'club_id', '') <> '' and coalesce(a->>'club_id' = d->>'club_id', false);
   elsif c = 'living' then   -- المعايشة: لمن في نطاقه الفوج
     return public.murtaqa_ok_group(o, a, d->>'group_id');
   elsif c = 'skips' then   -- حصّة لم تنعقد: لمن يسجّل حصص الفوج أو الحلقة
@@ -132,12 +132,12 @@ begin
       select r || coalesce(array_agg(x.org || '/' || substr(path, 8)), '{}') into r from public.docs where org = x.org and col = 'groups'
         and (substr(path, 8) = any (gl)
           or (rl ?| array['club_manager', 'club_followup', 'module_lead'] and data->>'club_id' = club)
-          or (k = 'people' and ((rl ?| array['mentor', 'assistant', 'activities', 'circle_teacher'] and data->>'club_id' = any (cl))
+          or (k = 'people' and ((rl ?| array['mentor', 'assistant', 'activities', 'circle_teacher', 'quran_head'] and data->>'club_id' = any (cl))
             or rl ? 'awtad_lead' or (rl ? 'module_lead' and club is null and a->'modules' ? 'awtad'))));
     elsif k = 'circles' then
       select r || coalesce(array_agg(x.org || '/' || substr(path, 9)), '{}') into r from public.docs where org = x.org and col = 'circles'
         and (coalesce(a->'circle_ids' ? substr(path, 9), false)
-          or (rl ?| array['club_manager', 'club_followup', 'module_lead'] and data->>'club_id' = club)
+          or (rl ?| array['club_manager', 'club_followup', 'module_lead', 'quran_head'] and data->>'club_id' = club)
           or (a->'modules' ? 'zad' and not rl ? 'circle_teacher' and (coalesce(data->>'club_id', '') = '' or data->>'club_id' = club)));
     end if;
   end loop;

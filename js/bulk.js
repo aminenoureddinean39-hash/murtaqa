@@ -303,7 +303,7 @@
       const where = (x) => P ? (x.gid ? parents(kind).find(g => g.id === x.gid)?.name : '—') : x.newClub ? x.newClub + ' (جديد)' : x.cid ? M.clubName(x.cid) : '—';
       b.innerHTML = `
         <p style="margin-top:0" data-sum><b>${R.go.length ? 'سيُضاف ' + cnt(kind, R.go.length) : 'لا شيء يُضاف بعد'}</b>${skip ? ` <span class="muted">· يُترك ${skip}</span>` : ''}${warn ? ` <span class="muted">· فيه ملاحظة ${warn}</span>` : ''}</p>
-        ${hid ? '<div class="msg">الهواتف والعناوين وتواريخ الميلاد لن تُحفظ: يكتبها ' + (Q ? 'معلّم الحلقة' : 'مربّي الفوج') + ' أو رئيس النادي أو الإدارة.</div>' : ''}
+        ${hid ? '<div class="msg">الهواتف والعناوين وتواريخ الميلاد لن تُحفظ: يكتبها ' + (Q ? 'معلّم الحلقة أو مدير المدرسة القرآنيّة' : 'مربّي الفوج') + ' أو رئيس النادي أو الإدارة.</div>' : ''}
         ${R.need.length ? `<div class="card flat" style="margin-bottom:.8rem"><h3 style="margin-top:0">${P ? (Q ? 'حلقات' : 'أفواج') + ' لم يعرفها التطبيق' : 'نوادٍ لم يعرفها التطبيق'}</h3>
           ${R.need.map(n => `<div class="field"><label>«${esc(n.label)}»${n.many ? ' <span class="muted">في أكثر من نادٍ</span>' : ''}</label><select data-need="${esc(n.key)}">
             ${opts([...(n.club ? n.opts.map(c => ({ v: c.id, t: c.name })) : gOpts(n.opts)), ...(n.club && M.canEditClubs() ? [{ v: 'new', t: '+ أنشئ ناديًا بهذا الاسم' }] : []), { v: 'skip', t: 'اتركه ولا تُدخله' }], D.pick[n.key], 'اختر')}</select></div>`).join('')}</div>` : ''}

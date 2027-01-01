@@ -9,7 +9,7 @@
 create or replace function public.murtaqa_rank(r jsonb) returns int
 language sql immutable set search_path = public as $$
   select case when r ? 'admin' then 7 when r ? 'followup' then 6 when r ? 'awtad_lead' then 5 when r ? 'club_manager' then 4
-    when r ?| array['club_followup', 'module_lead'] then 3 when r ?| array['mentor', 'circle_teacher', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'] then 2
+    when r ?| array['club_followup', 'module_lead', 'quran_head'] then 3 when r ?| array['mentor', 'circle_teacher', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'] then 2
     when r ? 'assistant' then 1 else 0 end;
 $$;
 -- صفات حسابٍ ونواديه كما يقرؤها التطبيق؛ وغير موجود أو موقوف: لا شيء
@@ -42,6 +42,7 @@ begin
   end if;
   return coalesce((f->'r' ? 'awtad_lead' and t->'r' ?| array['club_manager', 'activities'])
     or (f->'r' ?| array['club_manager', 'club_followup', 'module_lead'] and f->>'club' <> '' and t->'clubs' ? (f->>'club'))
+    or (f->'r' ? 'quran_head' and t->'r' ? 'circle_teacher' and f->>'club' <> '' and t->'clubs' ? (f->>'club'))
     or (f->'r' ? 'module_lead' and f->>'club' = '' and t->'r' ? 'club_manager')
     or (f->'r' ? 'mentor' and t->'r' ? 'assistant' and exists (select 1 from jsonb_array_elements_text(f->'g') v where t->'g' ? v)), false);
 end $$;

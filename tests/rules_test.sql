@@ -123,11 +123,38 @@ select t_ok((select data->>'member_id' from docs where path = 'students/u1') = '
 select t_no($q$ insert into docs (org, path, data) values ('main','members/zu9','{"full_name":"ب","group_id":"f1"}'), ('main','students/u2','{"full_name":"ب","circle_id":"q2","member_id":"zu9"}')
   on conflict (org, path) do update set data = excluded.data $q$, 'head: a student of another club');
 select t_ok(not exists (select 1 from docs where path = 'members/zu9'), 'refused link leaves no stray card');
+-- مدير المدرسة القرآنيّة في ن1: الحلقات كرئيس النادي، ولا شيء من الأفواج والحسابات
+reset role;
+update docs set data = '{"role":"quran_head","roles":["quran_head"],"club_id":"n1","modules":["zad"]}' where path = 'access/00000000-0000-0000-0000-000000000003';
+set role authenticated; select t_as(3);
+select t_yes($q$ insert into docs (org, path, data) values ('main','circles/q5','{"name":"ح5","club_id":"n1"}') $q$, 'quran head: new circle in his club');
+select t_yes($q$ update docs set data = data || '{"place":"م٢"}' where path = 'circles/q1' $q$, 'quran head: edits a circle');
+select t_no($q$ insert into docs (org, path, data) values ('main','circles/q6','{"name":"ح6","club_id":"n2"}') $q$, 'quran head: no circle in another club');
+select t_no($q$ update docs set data = data || '{"club_id":"n2"}' where path = 'circles/q1' $q$, 'quran head: no handing over');
+select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'circles/q2' $q$, 'quran head: other club circle');
+select t_yes($q$ insert into docs (org, path, data) values ('main','students/u5','{"full_name":"هـ","circle_id":"q5","_pii":{"guardian_phone":"0555"}}') $q$, 'quran head: new student');
+select t_yes($q$ update docs set data = data || '{"circle_id":"q5"}' where path = 'students/u3' $q$, 'quran head: moves a student between his circles');
+select t_no($q$ update docs set data = data || '{"circle_id":"q2"}' where path = 'students/u5' $q$, 'quran head: not to another club');
+select t_no($q$ update docs set data = data || '{"circle_id":"q1"}' where path = 'students/u2' $q$, 'quran head: cannot pull a student');
+select t_yes($q$ update docs set data = data || '{"notes":"ن"}' where path = 'circle_sessions/z1' $q$, 'quran head: session of his club');
+select t_no($q$ update docs set data = data || '{"notes":"ن"}' where path = 'circle_sessions/z2' $q$, 'quran head: session of another club');
+select t_ok((select count(*) from jsonb_object_keys(murtaqa_private('main','students'))) = 3 and not murtaqa_private('main','students') ? 'students/u2', 'quran head sees phones of his circles only');
+select t_ok(murtaqa_private('main','members') = '{}'::jsonb and not murtaqa_private('main','staff') ? 'staff/s1', 'quran head sees no phone of a group');
+select t_ok((select count(*) from docs where col = 'circle_sessions') = 1 and not exists (select 1 from docs where col = 'students' and data->>'circle_id' = 'q2'), 'quran head reads his circles only');
+select t_ok(not exists (select 1 from docs where col = 'sessions'), 'quran head reads no group session');
+select t_no($q$ insert into docs (org, path, data) values ('main','members/qh1','{"full_name":"أ","group_id":"f1"}') $q$, 'quran head: no members');
+select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'groups/f1' $q$, 'quran head: no groups');
+select t_no($q$ update docs set data = data || '{"club_id":"n2"}' where path = 'access/00000000-0000-0000-0000-000000000003' $q$, 'quran head: cannot widen himself');
 select t_as(6);  -- أنشطة ن1
 select t_no($q$ delete from docs where path = 'students/u1' $q$, 'activities: no students');
 select t_as(1);
 select t_yes($q$ select 1 from murtaqa_invite('main','t@x.org','["circle_teacher"]',null,'["zad"]','q2') $q$, 'owner invites a teacher to his circle');
 reset role;
+set role authenticated; select t_as(1);
+do $$ begin perform murtaqa_invite('main','h@x.org','["quran_head"]',null,'["zad"]'); raise exception 'FAIL quran head without a club'; exception when check_violation then null; end $$;
+select t_yes($q$ select 1 from murtaqa_invite('main','h@x.org','["quran_head"]','n1','["zad"]') $q$, 'owner invites a quran head');
+reset role;
+select t_ok((select data->'roles' from org_invites where email = 'h@x.org') = '["quran_head"]'::jsonb, 'invite carries the quran head');
 select t_ok((select data from org_invites where email = 't@x.org') = '{"role":"circle_teacher","roles":["circle_teacher"],"modules":["zad"],"circle_ids":["q2"]}'::jsonb, 'invite carries the circle');
 
 -- ---------- هواتف المدرسة والمراكز والأنشطة ----------

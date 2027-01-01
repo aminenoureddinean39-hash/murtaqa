@@ -82,7 +82,7 @@ async function admins(org: string) {
 // إشعار صاحب الإسناد: صلاحية أُسندت أو عُدّلت، أو مهمّة متابعة أُسندت إليه
 const ROLES: Record<string, string> = {
   admin: 'الإدارة العامة', followup: 'المتابع المركزي', club_followup: 'متابع النادي', club_manager: 'رئيس النادي',
-  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'متربٍّ', circle_teacher: 'معلّم حلقة', awtad_lead: 'مسؤول أوتاد المركزي',
+  mentor: 'مربّي فوج', module_lead: 'مسؤول مشروع', assistant: 'مساعد مربّي', raheel: 'متربٍّ', circle_teacher: 'معلّم حلقة', quran_head: 'مدير المدرسة القرآنيّة', awtad_lead: 'مسؤول أوتاد المركزي',
   secretary: 'مسؤول الإدارة', activities: 'مسؤول الأنشطة', media: 'مسؤول الإعلام', sabili_lead: 'مسؤول هذه سبيلي', training: 'مسؤول التكوين', duty: 'المداوم'
 };
 const UUID = /^[0-9a-f-]{36}$/;
@@ -118,7 +118,7 @@ async function assigned(body: { type: string; path?: string; org?: string; op?: 
       const gs = Array.isArray(d.group_ids) ? d.group_ids as string[] : [];
       if ((rs.includes('mentor') || rs.includes('assistant')) && gs.includes(String(doc.group_id))) to.add(a.path.split('/')[1]);
       if (rs.includes('circle_teacher') && doc.circle_id && Array.isArray(d.circle_ids) && (d.circle_ids as string[]).includes(String(doc.circle_id))) to.add(a.path.split('/')[1]);
-      if ((rs.includes('club_manager') || rs.includes('club_followup')) && d.club_id && d.club_id === doc.club_id) to.add(a.path.split('/')[1]);
+      if ((rs.includes('club_manager') || rs.includes('club_followup') || (rs.includes('quran_head') && doc.circle_id)) && d.club_id && d.club_id === doc.club_id) to.add(a.path.split('/')[1]);
     }
     to.delete(String(body.actor || ''));
     const g = doc.circle_id ? await nameOf(org, 'circles', String(doc.circle_id)) : await nameOf(org, 'groups', String(doc.group_id));

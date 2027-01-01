@@ -10,7 +10,7 @@ for (const [id, d] of [['a', '2026-12-18'], ['b', '2026-12-22'], ['c', '2027-02-
 st['centers/z1'] = { club_id: club, season: 'مركز الشتاء', kind: 'شتوي', start: '2026-12-18', end: '2026-12-26', level: 'بنيان' };
 // كلّ صفة وحدها، ثمّ أزواج شائعة
 const known = new Set(Object.values(st).flatMap(d => d.roles || (d.role && d.status ? [d.role] : [])));
-const sets = [...known].filter(r => r !== 'raheel').map(r => [r]).concat([['sabili_lead', 'secretary'], ['sabili_lead', 'circle_teacher'], ['mentor', 'sabili_lead']]);
+const sets = [...known].filter(r => r !== 'raheel').map(r => [r]).concat([['quran_head'], ['quran_head', 'circle_teacher'], ['mentor', 'quran_head'], ['duty', 'quran_head'], ['sabili_lead', 'secretary'], ['sabili_lead', 'circle_teacher'], ['mentor', 'sabili_lead']]);
 (async () => {
   const br = await chromium.launch(); let n = 0;
   const one = async ([roles, day]) => {

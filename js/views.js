@@ -177,12 +177,12 @@ img{width:34mm;height:34mm}
       const n = norm(nm); if (!n) return null;
       const c = seats.filter(s => !s.account_id && norm(s.name) && (n.includes(norm(s.name)) || norm(s.name).includes(n)));
       return c.length === 1 ? c[0] : null; };
-    const MENT = ['mentor', 'assistant'], WIDE = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'];
+    const MENT = ['mentor', 'assistant'], WIDE = ['admin', 'followup', 'club_manager', 'club_followup', 'module_lead'], SEAT = [...M.CLUB_HEADS, 'quran_head'];
     const has1 = (p, ...r) => M.rolesOf(p).some(x => r.includes(x));
     // ينقصه مكان: فلا يستطيع أن يعمل
     const lacks = (p) => has1(p, 'circle_teacher') && !circles.some(c => (p.circle_ids || []).includes(c.id)) ? 'بلا حلقة: لا يستطيع تسجيل التسميع'
       : has1(p, ...MENT) && !p.group_ids?.length && !has1(p, ...WIDE) ? 'بلا فوج: لا يستطيع تسجيل الحصص'
-      : has1(p, ...M.CLUB_HEADS, ...M.OFFICE_ROLES) && !p.club_id ? 'بلا نادٍ: لا يرى شيئًا' : '';
+      : has1(p, ...M.IN_CLUB) && !p.club_id ? 'بلا نادٍ: لا يرى شيئًا' : '';
     const roleTag = (r) => `<span class="tag ${r === 'admin' ? 'gold' : r === 'followup' ? 'mut' : ''}">${esc(M.ROLES[r] || r)}</span>`;
     const names = (l, one, two, few, many) => l.length > 2 ? M.countAr(l.length, one, two, few, many) : l.map(x => esc(x.name)).join('، ');
     const clubOfP = (p) => has1(p, 'admin', 'followup', 'awtad_lead') ? '*' : p.club_id || groups.find(g => (p.group_ids || []).includes(g.id))?.club_id || circles.find(c => (p.circle_ids || []).includes(c.id))?.club_id || '';
@@ -208,6 +208,8 @@ img{width:34mm;height:34mm}
     const placesOf = (c) => [
       { k: 'club_manager', t: 'رئيس النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_manager')) },
       { k: 'club_followup', t: 'متابع النادي', who: act.filter(p => p.club_id === c.id && has1(p, 'club_followup')) },
+      // مقعد المدرسة القرآنيّة يظهر حيث الحلقات
+      ...(circles.some(x => x.club_id === c.id && x.status !== 'متوقّفة') || act.some(p => p.club_id === c.id && has1(p, 'quran_head')) ? [{ k: 'quran_head', t: M.ROLES.quran_head, main: true, no: 'شاغر', who: act.filter(p => p.club_id === c.id && has1(p, 'quran_head')) }] : []),
       ...groups.filter(g => g.club_id === c.id && !M.groupOff(g)).map(g => ({ k: 'mentor', id: g.id, t: 'فوج ' + g.name, no: 'بلا مربٍّ', who: act.filter(p => has1(p, ...MENT) && (p.group_ids || []).includes(g.id)),
         main: act.some(p => has1(p, 'mentor') && (p.group_ids || []).includes(g.id)), wait: (g.staff || []).filter(s => !s.account_id).map(s => s.name) })),
       ...circles.filter(x => (x.club_id || '') === c.id && x.status !== 'متوقّفة').map(x => ({ k: 'circle_teacher', id: x.id, t: x.name, no: 'بلا معلّم', who: act.filter(p => has1(p, 'circle_teacher') && (p.circle_ids || []).includes(x.id)), wait: x.teacher ? [x.teacher] : [] }))
@@ -243,7 +245,7 @@ img{width:34mm;height:34mm}
     const CAP = 25, keepOpen = (key) => { let s; try { s = new Set(JSON.parse(sessionStorage.getItem(key) || '[]')); } catch { s = new Set(); } return s; };
     const track = (box, key) => $$('.ac-sec', box).forEach(d => d.addEventListener('toggle', () => { const s = keepOpen(key); s[d.open ? 'add' : 'delete'](d.dataset.k); sessionStorage.setItem(key, JSON.stringify([...s])); }));
     const FILT = [['all', 'الكلّ', () => true], ['mentor', 'المربّون', (p) => has1(p, 'mentor')], ['assistant', 'المساعدون', (p) => has1(p, 'assistant')], ['teacher', 'معلّمو الحلقات', (p) => has1(p, 'circle_teacher')],
-      ['heads', 'الرؤساء والمتابعون', (p) => has1(p, ...M.CLUB_HEADS)], ['office', 'أعضاء المكاتب', (p) => has1(p, ...M.OFFICE_ROLES)], ['top', 'المركز', (p) => has1(p, 'admin', 'followup', 'awtad_lead', 'module_lead')],
+      ['heads', 'الرؤساء والمتابعون', (p) => has1(p, ...SEAT)], ['office', 'أعضاء المكاتب', (p) => has1(p, ...M.OFFICE_ROLES)], ['top', 'المركز', (p) => has1(p, 'admin', 'followup', 'awtad_lead', 'module_lead')],
       ['raheel', 'المتربّون', (p) => has1(p, 'raheel')], ['lacks', 'ينقصه مكان', (p) => p.status !== 'suspended' && !!lacks(p)], ['off', 'موقوف', (p) => p.status === 'suspended']];
     const rank = (p) => Math.min(...M.rolesOf(p).map(r => M.ROLE_ORDER.indexOf(r)).filter(i => i >= 0), 99);
     const blob = new Map(people.map(p => { const c = clubOfP(p), gs = groups.filter(g => (p.group_ids || []).includes(g.id)), cs = circles.filter(x => (p.circle_ids || []).includes(x.id));
@@ -304,7 +306,7 @@ img{width:34mm;height:34mm}
           const x = L.find(y => y.id === pick); if (!x) throw new Error('اختر شخصًا من القائمة');
           const rl = k === 'mentor' ? role : k, o = x.p ? bodyOf(x.p) : { name: x.r.name || '', roles: [], club_id: '', group_ids: [], circle_ids: [], modules: [], status: 'active' };
           // نادٍ آخر لصاحب صفة في ناديه: لا يُنقل دون علم من يُسند
-          if (club && M.CLUB_HEADS.includes(k) && o.club_id && o.club_id !== club && !(await M.confirmBox(`${x.name} في ${inClub(o.club_id)}. بهذا الإسناد ينتقل إلى ${inClub(club)}.`, { title: 'نقل من نادٍ إلى نادٍ', yes: 'انقله', no: 'رجوع' }))) return true;
+          if (club && SEAT.includes(k) && o.club_id && o.club_id !== club && !(await M.confirmBox(`${x.name} في ${inClub(o.club_id)}. بهذا الإسناد ينتقل إلى ${inClub(club)}.`, { title: 'نقل من نادٍ إلى نادٍ', yes: 'انقله', no: 'رجوع' }))) return true;
           if (!o.roles.includes(rl)) o.roles = [...o.roles.filter(r => r !== 'raheel' && !(rl === 'mentor' && r === 'assistant' && !o.group_ids.length)), rl];
           if (k === 'mentor') { o.group_ids = [...new Set([...o.group_ids, id])]; if (!o.club_id) o.club_id = club;
             const st = seats.filter(s => !s.account_id && s.group.id === id && seatRole(s) === rl), g1 = guessSeat(x.name, x.r?.email); if (!seatOf(x.id) && g1 && st.some(s => s.id === g1.id)) o.staff_id = g1.id; }
@@ -322,6 +324,7 @@ img{width:34mm;height:34mm}
       { g: 'الأفواج والحلقات', t: 'معلّم حلقة قرآنيّة', roles: ['circle_teacher'], mods: ['zad'], need: 'يسجّل التسميع في حلقاته ويضيف طلبتها، ولا يدخل الأفواج التربويّة.' },
       { g: 'قيادة النادي', t: 'رئيس النادي', roles: ['club_manager'], mods: ['manhal', 'awtad'], need: 'يرى ناديه كلّه، ويعتمد تقرير متابعه أو يعيده بملاحظة.' },
       { g: 'قيادة النادي', t: 'متابع النادي', roles: ['club_followup'], mods: ['manhal'], need: 'يتابع أفواج ناديه وحلقاته، ويزورها، ويرفع تقرير المتابعة الشهريّ.' },
+      { g: 'قيادة النادي', t: M.ROLES.quran_head, roles: ['quran_head'], mods: ['zad'], need: 'له في حلقات ناديه ما لرئيس النادي: يضيف الحلقات والطلبة ويعدّلها، ويرى التسميع والتقدّم، ويزور المعلّمين. ولا يدخل الأفواج التربويّة.' },
       ...M.OFFICE_ROLES.map(r => ({ g: 'مكتب النادي', t: 'عضو مكتب: ' + M.ROLES[r], roles: [r], mods: [], need: 'يعمل في مكتب ناديه، ولا تُفتح له بيانات الأفواج والمتربّين.' + (r === 'activities' ? ' وهو ممثّل أوتاد في ناديه.' : '') })),
       { g: 'المركز', t: 'المتابع المركزي', roles: ['followup'], mods: Object.keys(M.MODULE_KEYS), club: false, need: 'يرى النوادي كلّها ويضيف ويعدّل ويعتمد التقارير نهائيًّا؛ والحذف والصلاحيات للإدارة العامة.' },
       { g: 'المركز', t: 'مسؤول أوتاد المركزي', roles: ['awtad_lead'], mods: ['awtad'], club: false, need: 'يرى نشاطات الأندية الميدانية كلّها، ويعتمد المبيت والمخيّم.' },
@@ -400,8 +403,8 @@ img{width:34mm;height:34mm}
       if (!roles.length) throw new Error('اختر صفته من «ماذا يعمل؟»');
       if (roles.some(r => MENT.includes(r)) && !roles.some(r => WIDE.includes(r)) && !group_ids.length && !v.staff_id) throw new Error('اختر فوج المربّي؛ فبه يسجّل حصصه وموادّها');
       if (roles.includes('circle_teacher') && !circle_ids.length) throw new Error(circles.length ? 'اختر حلقة المعلّم' : 'أنشئ الحلقة أوّلًا في «الزاد»، ثمّ أسندها إلى معلّمها');
-      if (roles.some(r => [...M.CLUB_HEADS, ...M.OFFICE_ROLES].includes(r)) && !v.club_id) throw new Error('هذه الصفة تعمل في نادٍ بعينه: اختر النادي');
-      return { ...v, staff_id: v.staff_id ?? '', roles, group_ids, circle_ids, modules: modules.length ? modules : [roles.includes('circle_teacher') ? 'zad' : 'manhal'] };
+      if (roles.some(r => M.IN_CLUB.includes(r)) && !v.club_id) throw new Error('هذه الصفة تعمل في نادٍ بعينه: اختر النادي');
+      return { ...v, staff_id: v.staff_id ?? '', roles, group_ids, circle_ids, modules: modules.length ? modules : [...(roles.some(r => ['circle_teacher', 'quran_head'].includes(r)) ? ['zad'] : []), ...(roles.every(r => ['circle_teacher', 'quran_head', 'raheel'].includes(r)) ? [] : ['manhal'])] };
     };
     const saveFor = async (id, b) => { const v = readForm(b); handCheck(b); await handSave(b, hand); await api.put('/access/' + id, v); M.render(); toast('حُفظ النطاق'); };
     const edit = (id) => { const p = people.find(x => x.id === id); hand = [];
@@ -2491,8 +2494,9 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   // أبواب العمل اليوميّ لكلّ صفة: أربعة على الأكثر [الصفحة، الاسم، الأيقونة، اللسان]
   const quickOf = () => {
     const A = M.allowedViews(), g = M.state.scope?.groups || [], has = M.has;
-    const l = M.teacherOnly() ? [['zad', 'طلبة حلقتي', 'users', 'students'], ['zad', 'تقدّم الطلبة', 'chart', 'prog'], ['zad', 'جلسات التسميع', 'calendar', 'rec'], ['zad', 'الترشيح للفوج', 'flag', 'out']]
-      : M.fieldOnly() ? [g.length === 1 ? ['group', 'فوجي', 'layers', g[0]] : ['groups', 'أفواجي', 'layers'], ['tasks', 'متابعة الغائبين', 'check'], ['library', 'تحضير الحصّة', 'book'], has('circle_teacher') ? ['zad', 'حلقتي', 'mushaf', 'home'] : g.length === 1 ? ['monthly', 'التقرير الشهريّ', 'chart', g[0]] : ['sessions', 'الحصص', 'calendar']]
+    const l = M.teacherOnly() && has('quran_head') ? [['zad', 'الحلقات', 'mushaf', 'circles'], ['zad', 'الطلبة', 'users', 'students'], ['zad', 'تقدّم الطلبة', 'chart', 'prog'], ['visits', 'زيارات الحلقات', 'clip']]
+      : M.teacherOnly() ? [['zad', 'طلبة حلقتي', 'users', 'students'], ['zad', 'تقدّم الطلبة', 'chart', 'prog'], ['zad', 'جلسات التسميع', 'calendar', 'rec'], ['zad', 'الترشيح للفوج', 'flag', 'out']]
+      : M.fieldOnly() ? [g.length === 1 ? ['group', 'فوجي', 'layers', g[0]] : ['groups', 'أفواجي', 'layers'], ['tasks', 'متابعة الغائبين', 'check'], ['library', 'تحضير الحصّة', 'book'], has('quran_head') ? ['zad', 'الحلقات', 'mushaf', 'home'] : has('circle_teacher') ? ['zad', 'حلقتي', 'mushaf', 'home'] : g.length === 1 ? ['monthly', 'التقرير الشهريّ', 'chart', g[0]] : ['sessions', 'الحصص', 'calendar']]
       : M.state.admin ? [['clubs', 'النوادي', 'building'], ['groups', 'الأفواج', 'layers'], ['reports', 'التقارير', 'chart'], ['access', 'الصلاحيات', 'users']]
       : has('followup') ? [['clubs', 'النوادي', 'building'], ['groups', 'الأفواج', 'layers'], ['cell', 'الخليّة', 'path'], ['reports', 'التقارير', 'chart']]
       : has('club_manager') ? [['groups', 'الأفواج', 'layers'], ['meetings', 'الاجتماعات', 'users'], ['activities', 'الأنشطة', 'flag'], ['club_monthly', 'تقرير النادي', 'chart']]
@@ -2517,7 +2521,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
       <section class="hub${field ? ' lite' : ''}">
         <img class="hub-logo" src="logos/murtaqa-mark.webp" alt="مُرتقى" onerror="this.remove()">
         <h2>منظومةٌ واحدة لكلّ مشاريع العمل مع الجيل</h2>
-        ${M.teacherOnly() ? `<button class="pill-cta" data-go="zad"><span>افتح حلقتي</span><i aria-hidden="true"></i></button>`
+        ${M.teacherOnly() ? `<button class="pill-cta" data-go="zad"><span>${M.has('quran_head') ? 'افتح الحلقات' : 'افتح حلقتي'}</span><i aria-hidden="true"></i></button>`
           : M.officeOnly() ? `<button class="pill-cta" data-go="office"><span>افتح مكتبي</span><i aria-hidden="true"></i></button>`
           : M.allowedViews().includes('dashboard') ? `<button class="pill-cta" data-go="dashboard"><span>افتح لوحتك</span><i aria-hidden="true"></i></button>`
           : `<button class="pill-cta" data-go="visits"><span>استمارة النزول</span><i aria-hidden="true"></i></button>`}

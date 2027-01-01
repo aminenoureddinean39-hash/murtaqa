@@ -616,28 +616,33 @@ const Murtaqa = (() => {
     secretary: 'مسؤول الإدارة', activities: 'مسؤول الأنشطة', media: 'مسؤول الإعلام', sabili_lead: 'مسؤول هذه سبيلي',
     training: 'مسؤول التكوين', duty: 'المداوم',
     // معلّم الحلقة القرآنيّة: حلقاته المسنَدة وحدها في الزاد
-    circle_teacher: 'معلّم حلقة'
+    circle_teacher: 'معلّم حلقة',
+    // مدير المدرسة القرآنيّة: له في حلقات ناديه ما لرئيس النادي، في الزاد وحده
+    quran_head: 'مدير المدرسة القرآنيّة'
   };
   /* الإعلام (notes/media.md): قسم عمليّ خفيف: صفة وصفحة ومنشورات وزرّ في بطاقة النشاط.
      وMEDIA_TRACK متابعته الدقيقة، وهي موقوفة حتّى يُتّفق على صورتها: المادّة الإعلامية في «هذه سبيلي»، والتقرير الشهريّ، والتذكير في «مهامّي» */
   const MEDIA = window.MQ_MEDIA !== false, MEDIA_TRACK = MEDIA && window.MQ_MEDIA_TRACK === true;
   const ROLE_ORDER = ['admin', 'followup', 'club_manager', 'club_followup', 'secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty',
-    'awtad_lead', 'module_lead', 'mentor', 'assistant', 'circle_teacher', 'raheel'].filter(r => MEDIA || r !== 'media');
+    'awtad_lead', 'module_lead', 'quran_head', 'mentor', 'assistant', 'circle_teacher', 'raheel'].filter(r => MEDIA || r !== 'media');
   // صفات المكتب: تعمل في نادي صاحبها، ولا تفتح بيانات الأفواج والمتربّين
   const OFFICE_ROLES = ['secretary', 'activities', 'media', 'sabili_lead', 'training', 'duty'].filter(r => MEDIA || r !== 'media');
   // من كانت صفته في الإعلام: تبقى في سجلّه لتعود معه، ولا يُعمل بها
   const heldMedia = (a) => !MEDIA && [...(Array.isArray(a?.roles) ? a.roles : []), a?.role].includes('media');
   const CLUB_HEADS = ['club_manager', 'club_followup'];
+  // صفات لا تعمل إلّا في نادٍ بعينه
+  const IN_CLUB = [...CLUB_HEADS, 'quran_head', ...OFFICE_ROLES];
   // صاحب صفة «متربٍّ» وحدها: يرى المشاريع ويملأ استمارة النزول، ولا يدخل غيرها
   const onlyRaheel = () => !state.admin && !!state.user && (state.user.roles || []).every(r => r === 'raheel');
   // أهل الميدان وحدهم: مربّي الفوج ومساعده ومعلّم الحلقة، دون صفة أخرى. شاشاتهم عمل اليوم وحده
-  const fieldOnly = () => !state.admin && !!state.user && ['mentor', 'assistant', 'circle_teacher'].some(has)
-    && (state.user.roles || []).every(r => ['mentor', 'assistant', 'circle_teacher', 'raheel'].includes(r));
+  const fieldOnly = () => !state.admin && !!state.user && ['mentor', 'assistant', 'circle_teacher', 'quran_head'].some(has)
+    && (state.user.roles || []).every(r => ['mentor', 'assistant', 'circle_teacher', 'quran_head', 'raheel'].includes(r));
   // صاحب صفات المكتب وحدها (دون صفة تربوية): لا يرى صفحات الأفواج والمتربّين
   const officeOnly = () => !state.admin && !!state.user && (state.user.roles || []).some(r => OFFICE_ROLES.includes(r))
-    && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || r === 'raheel' || r === 'circle_teacher');
-  // معلّم الحلقة وحدها: الزاد وما يلزمه، دون صفحات الأفواج والمتربّين
-  const teacherOnly = () => !state.admin && !!state.user && has('circle_teacher') && (state.user.roles || []).every(r => r === 'raheel' || r === 'circle_teacher');
+    && (state.user.roles || []).every(r => OFFICE_ROLES.includes(r) || ['raheel', 'circle_teacher', 'quran_head'].includes(r));
+  // أهل الحلقات وحدهم (المعلّم ومدير المدرسة القرآنيّة): الزاد وما يلزمه، دون صفحات الأفواج والمتربّين
+  const teacherOnly = () => !state.admin && !!state.user && ['circle_teacher', 'quran_head'].some(has) && (state.user.roles || []).every(r => ['raheel', 'circle_teacher', 'quran_head'].includes(r));
+  const quranOf = (cid) => has('quran_head') && !!cid && cid === state.user.club_id;
   // عضو مكتب نادٍ: رئيسه ومتابعه وأصحاب صفات المكتب، والإدارة والمتابع المركزي على كلّ النوادي
   const inOffice = () => !!state.user && (state.admin || has('followup') || [...CLUB_HEADS, ...OFFICE_ROLES].some(has));
   const rolesOf = (a) => {
@@ -674,9 +679,9 @@ const Murtaqa = (() => {
   /* الحلقات القرآنيّة مستقلّة عن الأفواج، ولها معلّموها. القاعدة نفسها في الخادم (web-src/rules.sql).
      الكتابة: معلّم الحلقة في حلقته، وصفات النادي في ناديها، والمتابع المركزي والإدارة. والاطّلاع لمن له «الزاد» في النادي. */
   const zadWrite = (c) => !!c && !state.suspended && state.writable && (seesAll() || sc().circles.includes(c.id) || canCircle(c.club_id));
-  const canCircle = (cid) => !state.suspended && state.writable && (seesAll() || (okModule('zad') && okClubLead(cid)));
+  const canCircle = (cid) => !state.suspended && state.writable && (seesAll() || (okModule('zad') && (okClubLead(cid) || quranOf(cid))));
   const canAddCircle = () => canCircle(state.user?.club_id);
-  const canSeeStudent = (c) => state.admin || (!!c && (sc().circles.includes(c.id) || (has('club_manager') && !!state.user.club_id && c.club_id === state.user.club_id)));
+  const canSeeStudent = (c) => state.admin || (!!c && (sc().circles.includes(c.id) || quranOf(c.club_id) || (has('club_manager') && !!state.user.club_id && c.club_id === state.user.club_id)));
   /* هواتف مدرسة الرواحل ومركز النور وبطاقات الأنشطة: للإدارة، ورئيس النادي ومن يُعدّ السجلّ في ناديه، ومسؤول المشروع. وهي في الخادم كذلك (web-src/private.sql) */
   const CONTACT = { trainees: ['rawahil', 'training'], campers: ['nour'], center_staff: ['nour'], activities: [null, 'activities'] };
   const canSeeContact = (kind, cid, project) => { const [m, ...posts] = CONTACT[kind], mod = m || project;
@@ -700,8 +705,8 @@ const Murtaqa = (() => {
     club: { t: 'إضافة نادٍ', v: 'clubs', may: () => canEditClubs(), no: 'لا نادي بعد', who: 'تُضيف النواديَ إدارةُ المنظومة أو المتابع المركزي.' },
     group: { t: 'إضافة فوج', v: 'groups', may: () => canAddGroup(), no: 'لا أفواج بعد', who: 'يُضيف الأفواجَ رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
     member: { t: 'إضافة متربٍّ', v: 'members', may: () => canAddMembers(), no: 'لا متربّين بعد', who: 'يُضيف المتربّين مربّي الفوج أو رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
-    circle: { t: 'إضافة حلقة', v: 'zad', tab: ['tab_zad', 'circles'], may: () => canAddCircle(), no: 'لا حلقات بعد', who: 'تُضيف الحلقاتِ إدارةُ المنظومة أو رئيسُ النادي ومتابعُه.' },
-    student: { t: 'إضافة طالب', v: 'zad', tab: ['tab_zad', 'students'], may: () => !readOnly() && (canAddCircle() || sc().circles.length > 0), no: 'لا طلبة بعد', who: 'يُضيف الطلبةَ معلّمُ الحلقة أو رئيسُ النادي ومتابعُه.' },
+    circle: { t: 'إضافة حلقة', v: 'zad', tab: ['tab_zad', 'circles'], may: () => canAddCircle(), no: 'لا حلقات بعد', who: 'تُضيف الحلقاتِ إدارةُ المنظومة أو رئيسُ النادي ومتابعُه أو مديرُ المدرسة القرآنيّة.' },
+    student: { t: 'إضافة طالب', v: 'zad', tab: ['tab_zad', 'students'], may: () => !readOnly() && (canAddCircle() || sc().circles.length > 0), no: 'لا طلبة بعد', who: 'يُضيف الطلبةَ معلّمُ الحلقة أو مديرُ المدرسة القرآنيّة أو رئيسُ النادي ومتابعُه.' },
     trainee: { t: 'إضافة متكوّن', v: 'rawahil', tab: ['tab_rawahil', 'trainees'], may: () => !readOnly(), no: 'لا متكوّنين بعد', who: 'يُضيف المتكوّنين مسؤولُ التكوين أو رئيسُ النادي.' },
     center: { t: 'إضافة مركز', v: 'nour', tab: ['tab_nour', 'centers'], may: () => !readOnly(), no: 'لا مركز بعد', who: 'يُضيف المراكزَ مسؤولُ المشروع أو رئيسُ النادي.' }
   };
@@ -772,9 +777,9 @@ const Murtaqa = (() => {
     const roles = rolesOf(doc), role = roles[0];
     const clubs = doc?.club_id ? [doc.club_id] : [];
     const groups = Array.isArray(doc?.group_ids) ? doc.group_ids : [];
-    const teach = roles.includes('circle_teacher'), circles = teach && Array.isArray(doc?.circle_ids) ? doc.circle_ids : [];
-    const modules = [...(Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : teach ? ['zad'] : ['manhal'])];
-    if (teach && !modules.includes('zad')) modules.push('zad');
+    const teach = roles.includes('circle_teacher'), zad = teach || roles.includes('quran_head'), circles = teach && Array.isArray(doc?.circle_ids) ? doc.circle_ids : [];
+    const modules = [...(Array.isArray(doc?.modules) && doc.modules.length ? doc.modules : zad && !roles.some(r => ['mentor', 'assistant', ...CLUB_LEVEL].includes(r)) ? ['zad'] : ['manhal'])];
+    if (zad && !modules.includes('zad')) modules.push('zad');
     // مسؤول التكوين يعمل في مدرسة الرواحل، ومسؤول «هذه سبيلي» في مشروعها
     if (roles.includes('training') && !modules.includes('rawahil')) modules.push('rawahil');
     if (roles.includes('sabili_lead') && !modules.includes('sabili')) modules.push('sabili');
@@ -882,11 +887,11 @@ const Murtaqa = (() => {
     { k: 'zad.care', t: 'معاملة الطلبة', i: 'رفق وتشجيع، وتوجيه الخطأ بلا إحراج، وعدل بين القويّ والضعيف.' }
   ];
   const circleVisitScore = (scores = {}) => { const got = CIRCLE_VISIT.map(x => +scores[x.k] || 0).filter(v => v >= 1 && v <= 4); return got.length ? Math.round(got.reduce((a, b) => a + b, 0) / (got.length * 4) * 100) : null; };
-  const canVisitCircle = (c) => !!c && !state.suspended && (seesAll() || okClubLead(c.club_id));
+  const canVisitCircle = (c) => !!c && !state.suspended && (seesAll() || okClubLead(c.club_id) || quranOf(c.club_id));
   async function circleVisitClean(body) {
     const c = (await rowsOf('circles')).find(x => x.id === String(body.circle_id || ''));
     if (!c) throw new Error('اختر الحلقة التي زرتها');
-    if (!canVisitCircle(c)) throw new Error('زيارة الحلقة لمتابع ناديها ورئيسه، وللإدارة والمتابع المركزي');
+    if (!canVisitCircle(c)) throw new Error('زيارة الحلقة لمتابع ناديها ورئيسه ومدير المدرسة القرآنيّة، وللإدارة والمتابع المركزي');
     const scores = {}; for (const { k } of CIRCLE_VISIT) { const v = +(body.scores || {})[k]; if (v >= 1 && v <= 4) scores[k] = v; }
     if (Object.keys(scores).length < 3) throw new Error('قيّم ثلاثة بنود على الأقلّ');
     const date = fixDone(S(body.date, 10) || today(), 'الزيارة'), rows = (await rowsOf('circle_sessions')).filter(s => s.circle_id === c.id && s.date === date).flatMap(s => Object.values(s.rows || {})).filter(r => r.state);
@@ -1491,7 +1496,7 @@ const Murtaqa = (() => {
     return { q, qp, done, surahs, ayahs };
   }
   // معلّم الحلقة لا يرى إلا حلقاته، ما لم تكن له صفة في النادي كلّه
-  const zadOk = (c) => okModule('zad') && (seesAll() || (!!c && (sc().circles.includes(c.id) || ((!has('circle_teacher') || sc().clubLevel) && okClub(c.club_id)))));
+  const zadOk = (c) => okModule('zad') && (seesAll() || (!!c && (sc().circles.includes(c.id) || quranOf(c.club_id) || ((!has('circle_teacher') || sc().clubLevel) && okClub(c.club_id)))));
   const zadCircles = async () => (await rowsOf('circles')).filter(zadOk);
   /* سجلّات طالب مرتّبة زمنيًّا. وسجلّه يتبعه: من نُقل إلى حلقة أخرى بقي له ما سمّعه في الأولى.
      ومن لا يرى جلسات حلقته السابقة يقرأ نسختها التي حُفظت في بطاقته ساعة نقله (past) */
@@ -1546,7 +1551,7 @@ const Murtaqa = (() => {
     const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k), no = () => { throw new Error('هذا خارج نطاق صلاحيتك'); };
     if (name === 'circles') {
       if (cur && !canCircle(cur.club_id)) no();
-      if (body && (!cur || has('club_id')) && !canCircle(S(body.club_id, 60))) { if (!S(body.club_id, 60) && okClubLead(state.user?.club_id)) throw new Error('اختر نادي الحلقة'); no(); }
+      if (body && (!cur || has('club_id')) && !canCircle(S(body.club_id, 60))) { if (!S(body.club_id, 60) && canAddCircle()) throw new Error('اختر نادي الحلقة'); no(); }
       return;
     }
     const cs = await rowsOf('circles'), at = (id) => cs.find(c => c.id === id);
@@ -2049,7 +2054,7 @@ const Murtaqa = (() => {
     // استمارات النزول: يملؤها كلّ من له حساب؛ ويراها صاحبها، ومن يتولّى الفوج أو ناديه، والمتابع المركزي
     if (path === '/visits' || p[0] === 'visits') {
       const mine = (v) => !!state.myId && v.by_id === state.myId;
-      const sees = (v) => seesAll() || mine(v) || okClubLead(v.club_id) || (v.group_id && okGroup(v.group_id)) || (v.circle_id && sc().circles.includes(v.circle_id));
+      const sees = (v) => seesAll() || mine(v) || okClubLead(v.club_id) || (v.group_id && okGroup(v.group_id)) || (v.circle_id && (sc().circles.includes(v.circle_id) || quranOf(v.club_id)));
       const cs = await rowsOf('circles').catch(() => []);
       const cleanAny = (b) => b.circle_id !== undefined ? circleVisitClean(b) : visitClean(b, state.groups);
       const canEdit = (v) => !state.suspended && (state.admin || mine(v));
@@ -2710,7 +2715,7 @@ const Murtaqa = (() => {
     if (p[0] === 'notify' && p[1] === 'phone' && ['members', 'students'].includes(p[2]) && p[3] && method === 'PUT') {
       const x = await oneOf(p[2], p[3]); if (!x) throw new Error('البطاقة غير موجودة');
       if (p[2] === 'members') needWriteIn(okGroup(x.group_id) && canSeePrivate(x.group_id) && !assistantOnly());
-      else { const c = await oneOf('circles', x.circle_id); if (!zadWrite(c) || !canSeeStudent(c)) throw new Error('رقم الوليّ يكتبه معلّم الحلقة أو رئيس النادي أو الإدارة'); }
+      else { const c = await oneOf('circles', x.circle_id); if (!zadWrite(c) || !canSeeStudent(c)) throw new Error('رقم الوليّ يكتبه معلّم الحلقة أو مدير المدرسة القرآنيّة أو رئيس النادي أو الإدارة'); }
       const ph = fixPhone(body.phone); if (!ph) throw new Error('اكتب رقم الوليّ');
       await mutate(p[2], p[3], (cur) => clean({ ...(cur || x), id: undefined, guardian_phone: ph })); return { phone: ph };
     }
@@ -3381,7 +3386,7 @@ const Murtaqa = (() => {
     { k: 'alerts', t: 'الملاحظات والتنبيهات', i: 'send' },
     { k: 'sessions', t: 'الحصص', i: 'calendar', sec: 'العمل التربوي' },
     { k: 'ramadan', t: 'رمضان', i: 'moon', only: () => !!ramOf(today(), 45, 10) },
-    { k: 'zad', t: 'حلقتي', i: 'mushaf', only: () => !state.admin && has('circle_teacher') },
+    { k: 'zad', get t() { return has('quran_head') ? 'الحلقات' : 'حلقتي'; }, i: 'mushaf', only: () => !state.admin && ['circle_teacher', 'quran_head'].some(has) },
     { k: 'members', t: 'المتربّون', i: 'users' }, { k: 'groups', t: 'الأفواج', i: 'layers' },
     { k: 'clubs', t: 'النوادي', i: 'building' }, { k: 'cell', t: 'الخليّة', i: 'path', sec: 'التقارير والتقييم' },
     { k: 'visits', t: 'النزول الميداني', i: 'clip' }, { k: 'reports', t: 'التقارير', i: 'chart' },
@@ -3395,7 +3400,7 @@ const Murtaqa = (() => {
   // والباقي كلّه في «المزيد». والمربّي أحوج إلى أسماء متربّيه منه إلى لوحة الأرقام
   const TABS = ['hub', 'inbox', 'dashboard', 'sessions', 'zad'], FIELD_TABS = ['hub', 'sessions', 'zad', 'members', 'inbox'];
   // عضو المكتب: صفحة عمله أمام إبهامه، لا داخل «المزيد»
-  const POST_TAB = { activities: 'activities', media: 'tg', duty: 'duty', sabili_lead: 'sabili', training: 'rawahil', awtad_lead: 'awtad', secretary: 'creports', circle_teacher: 'zad' };
+  const POST_TAB = { activities: 'activities', media: 'tg', duty: 'duty', sabili_lead: 'sabili', training: 'rawahil', awtad_lead: 'awtad', secretary: 'creports', circle_teacher: 'zad', quran_head: 'zad' };
   const TAB_T = { activities: 'الأنشطة', creports: 'التقارير' };
   // المشاريع ليست في القائمة الجانبيّة، فلها هنا اسمها ورمزها
   const TAB_X = { rawahil: { t: 'المدرسة', i: 'book' }, sabili: { t: 'هذه سبيلي', i: 'path' }, awtad: { t: 'أوتاد', i: 'flag' } };
@@ -3583,7 +3588,7 @@ const Murtaqa = (() => {
       if (tg) v.push('tg'); if (duty) v.push('duty');
       for (const k of ['rawahil', 'sabili', 'nour', 'awtad']) if (okModule(k)) v.push(k);
       if (okModule('sabili')) v.push('sab_visit'); if (okModule('nour')) v.push('nour_meet');
-      if (has('circle_teacher')) v.push('zad', 'zad_session', 'zad_student');
+      if (has('circle_teacher') || has('quran_head')) v.push('zad', 'zad_session', 'zad_student', ...(has('quran_head') ? ['visits', 'visit'] : []));
       return v;
     }
     if (teacherOnly()) return ['hub', 'inbox', 'zad', 'zad_session', 'zad_student', 'tasks', 'visits', 'visit', 'roles', 'about', 'ops'];
@@ -3611,7 +3616,7 @@ const Murtaqa = (() => {
     let saved = {}; try { saved = JSON.parse(localStorage.getItem('mq-navfold') || '{}'); } catch { /* لا تخزين */ }
     const main = new Set();
     if (state.admin || has('followup')) secs.forEach(x => main.add(x));
-    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead', 'circle_teacher'].some(has)) { main.add('العمل التربوي'); main.add('التقارير والتقييم'); }
+    if (['mentor', 'assistant', 'club_manager', 'club_followup', 'module_lead', 'awtad_lead', 'circle_teacher', 'quran_head'].some(has)) { main.add('العمل التربوي'); main.add('التقارير والتقييم'); }
     if (inOffice()) main.add('مكتب النادي');
     if (['mentor', 'assistant', 'module_lead'].some(has)) main.add('العلم والتحضير');
     const cur = (() => { let s0 = ''; for (const n of NAV) { if (n.sec) s0 = n.sec; if (n.k === state.view) return s0; } return ''; })();
@@ -4241,6 +4246,6 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, seasonTag, monParts, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddMember, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
-    CIRCLE_VISIT, canVisitCircle, circleVisitHtml, circleVisitWire,
+    CIRCLE_VISIT, IN_CLUB, canVisitCircle, circleVisitHtml, circleVisitWire,
     nameField, turnName, personKey, ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();
