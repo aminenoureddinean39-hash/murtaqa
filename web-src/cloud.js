@@ -222,7 +222,7 @@
 
   /* البيانات الشخصيّة (الهاتف والعنوان وتاريخ الميلاد والبريد) في جدول مستقلّ في الخادم (web-src/private.sql):
      تصل مدموجةً في وثائقها لمن يحقّ له وحده، وتُرسل عند الحفظ في مفتاح _pii فيعزلها الخادم. */
-  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'],
+  const PRIV = { members: ['phone', 'guardian_phone', 'address', 'birth_date'], joins: ['phone', 'guardian_phone', 'address', 'birth_date'], circles: ['email', 'email_old'], students: ['guardian_phone', 'birth_date'], staff: ['phone', 'email', 'invited'], access: ['email'], access_requests: ['email'],
     trainees: ['phone'], campers: ['phone'], center_staff: ['phone'], activities: ['contacts'] };
   const loadPriv = async (col, path = null) => (PRIV[col] ? await rest('POST', 'rpc/murtaqa_private', { body: { o: org, c: col, p: path } }) : null) || {};
   const splitPriv = (col, data) => {

@@ -443,6 +443,7 @@ const Murtaqa = (() => {
       { k: 'name', t: 'اسم الحلقة', type: 'text', req: 1, col: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'teacher', t: 'المعلّم', type: 'text', col: 1, sug: 1 },
+      { k: 'email', t: 'بريد المعلّم', type: 'email', priv: 1, ph: 'name@gmail.com' },
       { k: 'inside', t: 'هل المعلّم من أعضاء المنظومة؟', type: 'select', opts: ['نعم', 'لا'], x: 1 },
       { k: 'riwaya', t: 'الرواية', type: 'select', opts: ['ورش', 'حفص'], col: 1, def: 'ورش' },
       { k: 'place', t: 'المكان', type: 'text', x: 1, sug: 1 },
@@ -534,6 +535,7 @@ const Murtaqa = (() => {
     if (!canSeeContact(name, c)) throw new Error(name === 'trainees' ? 'هاتف المتكوّن يكتبه رئيس ناديه أو مسؤول التكوين أو الإدارة.' : 'الهاتف يكتبه رئيس نادي المركز أو الإدارة. اختر المركز أوّلًا، وتأكّد أنّ له ناديًا.');
   };
   const entFields = (name) => ENT[name]?.fields || [];
+  const fixMail = (v) => { const m = S(v, 160)?.toLowerCase() || ''; if (m && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(m)) throw new Error('البريد غير مكتوب كما ينبغي، مثاله: name@gmail.com'); return m; };
   function entSanitize(name, body, cur = {}) {
     const o = { ...cur };
     delete o.id;
@@ -545,7 +547,7 @@ const Murtaqa = (() => {
       if (f.k === 'birth_date') { o[f.k] = fixBirth(v, cur[f.k]); continue; }
       if (f.req && ['title', 'season', 'name'].includes(f.k)) { o[f.k] = fixTitle(v, cur[f.k], f.t); continue; }
       if (f.type === 'date') { o[f.k] = fixPlan(v, cur[f.k], f.t); continue; }
-      o[f.k] = f.type === 'number' ? fixNum(v, cur[f.k], f.min ?? 0, f.max ?? 100000, f.t) : f.type === 'tel' ? fixPhone(v, cur[f.k]) : f.type === 'clock' ? fixTime(v, cur[f.k]) : S(v, f.type === 'area' ? 3000 : 200);
+      o[f.k] = f.type === 'number' ? fixNum(v, cur[f.k], f.min ?? 0, f.max ?? 100000, f.t) : f.type === 'tel' ? fixPhone(v, cur[f.k]) : f.type === 'email' ? fixMail(v) : f.type === 'clock' ? fixTime(v, cur[f.k]) : S(v, f.type === 'area' ? 3000 : 200);
     }
     // توقيت كلّ يوم على حدة، إن اختلفت الأوقات
     if (name === 'circles') {
@@ -703,6 +705,12 @@ const Murtaqa = (() => {
     if (Object.keys(p).length || Object.keys(s).length) x.contacts = JSON.stringify({ p, s }); return x; };
   // إضافة المتربّين: لمن يدير الفوج، وللمربّي في فوجه وحده. والنقل والحذف لمن يدير الفوج (canManageGroup)
   const canAddMember = (gid) => canManageGroup(gid) || (!state.suspended && state.writable && has('mentor') && sc().groups.includes(gid));
+  // مساعد المربّي يقترح متربّيًا لفوجه، فيُضاف بموافقة مربّيه أو رئيس ناديه أو نائبه. والموافق يرى هاتف الوليّ، فلا يضيع بالضمّ
+  const canOfferMember = (gid) => !canAddMember(gid) && !state.suspended && state.writable && has('assistant') && sc().groups.includes(gid);
+  // المربّي يضيف مساعده في فوجه. ودخول المساعد إلى حسابه تفعّله الإدارة العامة
+  const AIDE = 'مساعد المربّي', canAddAide = (gid) => !canManageGroup(gid) && !state.suspended && state.writable && has('mentor') && sc().groups.includes(gid);
+  const canStaff = (s) => canManageGroup(s.group_id) || (canAddAide(s.group_id) && s.role === AIDE && !s.account_id);
+  const canPassMember = (gid) => canAddMember(gid) && canSeePrivate(gid);
   const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has) || state.groups.some(g => canAddMember(g.id)));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف متربّين ولا يحذف حصصًا
   /* ما يلزم قبل غيره: النادي ثمّ الفوج ثمّ المتربّون، والحلقة ثمّ طلبتها. لكلّ واحد موضع إضافته ومن يضيفه؛
@@ -710,7 +718,7 @@ const Murtaqa = (() => {
   const ADD = {
     club: { t: 'إضافة نادٍ', v: 'clubs', may: () => canEditClubs(), no: 'لا نادي بعد', who: 'تُضيف النواديَ إدارةُ المنظومة أو المتابع المركزي.' },
     group: { t: 'إضافة فوج', v: 'groups', may: () => canAddGroup(), no: 'لا أفواج بعد', who: 'يُضيف الأفواجَ رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
-    member: { t: 'إضافة متربٍّ', v: 'members', may: () => canAddMembers(), no: 'لا متربّين بعد', who: 'يُضيف المتربّين مربّي الفوج أو رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
+    member: { t: 'إضافة متربٍّ', v: 'members', may: () => canAddMembers() || state.groups.some(g => canOfferMember(g.id)), no: 'لا متربّين بعد', who: 'يُضيف المتربّين مربّي الفوج أو رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
     circle: { t: 'إضافة حلقة', v: 'zad', tab: ['tab_zad', 'circles'], may: () => canAddCircle(), no: 'لا حلقات بعد', who: 'تُضيف الحلقاتِ إدارةُ المنظومة أو رئيسُ النادي ومتابعُه أو مديرُ المدرسة القرآنيّة.' },
     student: { t: 'إضافة طالب', v: 'zad', tab: ['tab_zad', 'students'], may: () => !readOnly() && (canAddCircle() || sc().circles.length > 0), no: 'لا طلبة بعد', who: 'يُضيف الطلبةَ معلّمُ الحلقة أو مديرُ المدرسة القرآنيّة أو رئيسُ النادي ومتابعُه.' },
     trainee: { t: 'إضافة متكوّن', v: 'rawahil', tab: ['tab_rawahil', 'trainees'], may: () => !readOnly(), no: 'لا متكوّنين بعد', who: 'يُضيف المتكوّنين مسؤولُ التكوين أو رئيسُ النادي.' },
@@ -971,7 +979,7 @@ const Murtaqa = (() => {
   }
   // ما في الفوج من متربّين وسجلّات وصلاحيات
   async function groupUsage(gid) {
-    const skip = ['skips', 'living', 'clubs', 'groups', 'axes', 'staff', 'followups', 'office_cfg', 'guide', 'guide_notes'];
+    const skip = ['skips', 'living', 'joins', 'clubs', 'groups', 'axes', 'staff', 'followups', 'office_cfg', 'guide', 'guide_notes'];
     const cols = BACKUP_COLS.filter(c => !skip.includes(c));
     const counts = await Promise.all(cols.map(async c => [c, (await rowsOf(c)).filter(r => r.group_id === gid).length]));
     const records = counts.filter(x => x[1]).map(([c, n]) => ({ t: CLUB_RECS[c] || 'سجلّات أخرى', n }));
@@ -989,7 +997,7 @@ const Murtaqa = (() => {
     for (const f of fus.filter(x => mids.has(x.member_id))) await docOf('followups', f.id).delete();
     for (const id of mids) await docOf('members', id).delete();
     for (const st of staff.filter(x => x.group_id === gid)) await docOf('staff', st.id).delete();
-    for (const c of ['skips', 'living']) for (const x of (await rowsOf(c).catch(() => [])).filter(x => x.group_id === gid)) await docOf(c, x.id).delete();
+    for (const c of ['skips', 'living', 'joins']) for (const x of (await rowsOf(c).catch(() => [])).filter(x => x.group_id === gid)) await docOf(c, x.id).delete();
     await docOf('groups', gid).delete();
   }
 
@@ -1335,7 +1343,7 @@ const Murtaqa = (() => {
     'circles', 'students', 'circle_sessions', 'trainees', 'lessons', 'missions', 'media',
     'centers', 'center_staff', 'campers', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_weeks', 'sab_team', 'trips', 'trip_members', 'tasks', 'monthly_notes', 'member_notes', 'cell_reports', 'ops',
     'guide', 'guide_notes', 'pledges', 'meetings', 'activities', 'office_reports', 'tg_posts', 'duty_log', 'weekly', 'office_cfg', 'club_evals',
-    'preps', 'visits', 'skips', 'living'];
+    'preps', 'visits', 'skips', 'living', 'joins'];
 
   /* ---------- الخليّة: متابع النادي ← رئيس النادي ← المتابع المركزي ---------- */
   const CR = { DRAFT: 'مسوّدة', HEAD: 'عند رئيس النادي', CENTRAL: 'عند المتابع المركزي', RET: 'مُعاد للتعديل', OK: 'معتمد' };
@@ -1523,6 +1531,11 @@ const Murtaqa = (() => {
   // التكرار، والحلقة المتوقّفة، ونقل الطالب بسجلّه
   async function entLogic(name, doc, cur, body) {
     if (name === 'circles') {
+      // بريد المعلّم: تفعّله الإدارة، فإن كتبه غيرها انتظرها في «مهامّي»
+      if ((doc.email || '') !== (cur?.email || '')) {
+        if (!doc.email && cur?.mail === 'ok' && !state.admin) throw new Error('هذا البريد مفعَّل. اكتب البريد الصحيح مكانه، أو اطلب من الإدارة العامة إلغاءه.');
+        if (cur?.mail === 'ok' && cur.email) doc.email_old = cur.email;   // ليُلغى إن لم يدخل به صاحبه
+        doc.mail = doc.email ? 'wait' : undefined; }
       const key = (v) => nmKey(v).replace(/^(ال)?حلقه /, '');
       if (!cur || key(cur.name) !== key(doc.name) || cur.club_id !== doc.club_id)
         await oneName('circles', doc.name, key, cur?.id, 'في هذا النادي حلقة بهذا الاسم.', c => (c.club_id || '') === (doc.club_id || ''));
@@ -1730,6 +1743,24 @@ const Murtaqa = (() => {
       return { ok: true };
     }
 
+    /* بريد معلّم الحلقة: إن كان له حساب أُسندت إليه الحلقة، وإلّا أُضيف بريده مسبقًا فيدخل إلى حلقته مباشرة */
+    if (p[0] === 'circles' && p[2] === 'mail' && method === 'POST') {
+      if (!state.admin) throw new Error('هذه الصفحة للإدارة العامة');
+      const c = await oneOf('circles', p[1]), rpc = window.MurtaqaCloud?.rpcOrg; if (!c || !rpc) throw new Error('السجلّ غير موجود');
+      const m = S(c.email, 160)?.toLowerCase() || '', is = (x) => String(x.email || '').toLowerCase() === m, mine = (v) => (v.data?.circle_ids || []).includes(c.id);
+      const [acc, reqs, info] = await Promise.all([rowsOf('access'), rowsOf('access_requests'), rpc('murtaqa_org_info')]), inv = info?.invites || [];
+      const a = m && acc.find(is), r = m && !a && reqs.find(is), had = m && inv.find(is); let how = 'none';
+      if (a?.status === 'suspended') throw new Error(`هذا البريد لحساب موقوف (${a.name}). نشّطه أوّلًا من «الصلاحيات».`);
+      if (!a && !r && had && !mine(had)) throw new Error('لهذا البريد دعوة سابقة لم يدخل بها صاحبها بعد. فإذا دخل فأسند إليه الحلقة من «الصلاحيات».');
+      const old = S(c.email_old, 160)?.toLowerCase(); for (const v of inv) if (old && mine(v) && !is(v) && String(v.email).toLowerCase() === old) await rpc('murtaqa_uninvite', { mail: v.email });   // بريد سابق صُحّح
+      if (a || r) { const o = a || r, roles = a ? rolesOf(a) : [];
+        await routeApi('PUT', '/access/' + o.id, {}, { name: a ? a.name : r.name || c.teacher, roles: [...new Set([...roles, 'circle_teacher'])], club_id: a?.club_id || c.club_id, group_ids: a?.group_ids || [],
+          circle_ids: [...new Set([...(a && roles.includes('circle_teacher') ? a.circle_ids || [] : []), c.id])], modules: [...new Set([...(a?.modules || []), 'zad'])], status: 'active' }); how = 'account'; }
+      else if (m) { await rpc('murtaqa_invite', { mail: m, roles: ['circle_teacher'], club: c.club_id || null, circle: c.id, mods: ['zad'] }); how = 'invite'; }
+      const { id, email_old, ...d } = c; if (m || email_old) await docOf('circles', id).set(clean({ ...d, mail: m ? 'ok' : undefined }));
+      return { ok: true, how, name: a?.name || c.teacher || '' };
+    }
+
     /* --- الكيانات العامّة --- */
     if (ENT[p[0]]) {
       const name = p[0];
@@ -1752,8 +1783,8 @@ const Murtaqa = (() => {
         if (first?.req && !S(body[first.k])) throw new Error(first.t + ' مطلوب');
         if (name === 'missions' && body.status !== MISSION_DONE) fixDue(body.due);   // وما أُنجز يُسجَّل بتاريخه
         const doc = entCheck(name, entSanitize(name, body)); await entLogic(name, doc, null, body); await phoneGate(name, doc, null);
-        await docOf(name, uid()).set(clean(doc));
-        return { ok: true };
+        const nid = uid(); await docOf(name, nid).set(clean(doc));
+        return { ok: true, id: nid };
       }
       if (p.length === 2 && method === 'PUT') {
         const cur = await oneOf(name, p[1]); if (!cur) throw new Error('السجلّ غير موجود');
@@ -1977,7 +2008,7 @@ const Murtaqa = (() => {
       // بريد المربّي لمن يدير الفوج وحده؛ ومن له حساب ولم يُكتب بريده يُؤخذ من حسابه
       const acc = canManageGroup(p[1]) ? await rowsOf('access') : [];
       const staff = (await rowsOf('staff')).filter(s => s.group_id === p[1])
-        .map(s => { if (canManageGroup(p[1])) return s.email || !s.account_id ? s : { ...s, email: acc.find(a => a.id === s.account_id)?.email }; const { email, invited, ...r } = s; return r; });
+        .map(s => { if (canStaff(s)) return s.email || !s.account_id ? s : { ...s, email: acc.find(a => a.id === s.account_id)?.email }; const { email, invited, ...r } = s; return r; });
       const t = tally(sessions);
       const coverage = state.axes.map(a => ({ name: a.name,
         count: sessions.filter(s => s.axis_1 === a.name || s.axis_2 === a.name).length }));
@@ -2030,10 +2061,10 @@ const Murtaqa = (() => {
 
     /* --- الطاقم (المربّون) --- */
     if (path === '/staff' && method === 'POST') {
-      needWriteIn(canManageGroup(String(body.group_id)));
+      const aide = canAddAide(String(body.group_id)); if (aide) body = { ...body, role: AIDE }; needWriteIn(aide || canManageGroup(String(body.group_id)));
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
       await oneName('staff', body.name, nmKey, null, 'هذا المربّي مسجّل في الفوج من قبل.', s => s.group_id === String(body.group_id));
-      const see = canSeeStaffPrivate(String(body.group_id));
+      const see = aide || canSeeStaffPrivate(String(body.group_id));
       const id = uid(), email = see ? await seatMail(body.email) : null;
       await docOf('staff', id).set(clean({ name: fixName(body.name, null, 'اسم المربّي'), phone: see ? fixPhone(body.phone) : undefined, email: email || undefined,
         role: body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ', group_id: String(body.group_id) }));
@@ -2041,10 +2072,10 @@ const Murtaqa = (() => {
     }
     // تعديل بطاقة المربّي؛ والصفة لا تتغيّر بعد ربط الحساب لأنّ صلاحيته بُنيت عليها
     if (p[0] === 'staff' && p[1] && method === 'PUT') {
-      const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
+      const st = await oneOf('staff', p[1]); needWriteIn(st && canStaff(st)); const aide = canAddAide(st.group_id); if (aide) { const { invited, ...b } = body; body = { ...b, role: AIDE }; }
       if (!S(body.name)) throw new Error('اسم المربّي مطلوب');
       if (nmKey(body.name) !== nmKey(st.name)) await oneName('staff', body.name, nmKey, st.id, 'هذا المربّي مسجّل في الفوج من قبل.', s => s.group_id === st.group_id);
-      const see = canSeeStaffPrivate(st.group_id);
+      const see = aide || canSeeStaffPrivate(st.group_id);
       const { id, ...d } = st, email = see ? await seatMail(body.email, id) : st.email;
       const role = st.account_id ? st.role : body.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'مربٍّ';
       const next = { ...d, name: fixName(body.name, st.name, 'اسم المربّي'), phone: see ? fixPhone(body.phone, st.phone) || undefined : st.phone, email: email || undefined, role };
@@ -2053,7 +2084,7 @@ const Murtaqa = (() => {
       return { ok: true, id, email };
     }
     if (p[0] === 'staff' && p[1] && method === 'DELETE') {
-      const st = await oneOf('staff', p[1]); needWriteIn(st && canManageGroup(st.group_id));
+      const st = await oneOf('staff', p[1]); needWriteIn(st && canStaff(st));
       await docOf('staff', p[1]).delete(); return { ok: true };
     }
 
@@ -2099,14 +2130,33 @@ const Murtaqa = (() => {
       }).sort((a, b) => String(a.club_name + a.group_name + a.full_name)
         .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar', { numeric: true }));
     }
+    /* متربّون اقترحهم المساعد: لا يدخلون كشفًا ولا عددًا حتّى يوافق مربّي الفوج أو رئيس النادي أو نائبه */
+    if (path === '/joins' && method === 'GET') return (await rowsOf('joins')).filter(x => okGroup(x.group_id)).map(x => ({ ...x, mine: !!state.myId && x.by_id === state.myId, may: canPassMember(x.group_id) })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    if (p[0] === 'joins' && p[1]) {
+      const cur = await oneOf('joins', p[1]); if (!cur) throw new Error('سبق أن نُظر في هذا الاسم. حدّث الصفحة.');
+      if (method === 'DELETE') { needWriteIn(canPassMember(cur.group_id) || (!!state.myId && cur.by_id === state.myId)); await docOf('joins', p[1]).delete(); return { ok: true }; }
+      needWriteIn(canPassMember(cur.group_id)); const { id, by, by_id, at, no, club_id, ...d } = cur;
+      if (p[2] === 'no' && method === 'POST') { await docOf('joins', id).set(clean({ ...cur, id: undefined, no: clean({ by: state.user.full_name, at: today(), note: S(body.note, 300) }) })); return { ok: true }; }
+      if (p[2] === 'ok' && method === 'POST') {
+        needLive(cur.group_id); const all = await rowsOf('members');
+        if (!body.same_ok) { const x = all.find(m => m.group_id === cur.group_id && personKey(m.full_name) === personKey(cur.full_name));
+          if (x) throw Object.assign(new Error('في هذا الفوج متربٍّ بهذا الاسم.'), { code: 'same_name', off: x.status !== 'نشط' ? x.status : '' }); }
+        await docOf('members', id).set(clean({ ...d, code: await newCode(all), status: 'نشط' })); await docOf('joins', id).delete(); return { ok: true, id };
+      }
+    }
     if (path === '/members' && method === 'POST') {
-      needWriteIn(canAddMember(String(body.group_id)));
+      const offer = canOfferMember(String(body.group_id)); needWriteIn(offer || canAddMember(String(body.group_id)));
       if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
       needLive(String(body.group_id));
       if (!body.same_ok) { const x = (await rowsOf('members')).find(m => m.group_id === String(body.group_id) && personKey(m.full_name) === personKey(body.full_name));
         if (x) throw Object.assign(new Error('في هذا الفوج متربٍّ بهذا الاسم.'), { code: 'same_name', off: x.status !== 'نشط' ? x.status : '' }); }
-      const mid = uid(); await docOf('members', mid).set(await newMember(body));
+      const mid = uid();
+      if (offer) { const gid = String(body.group_id);
+        if ((await rowsOf('joins')).some(x => x.group_id === gid && !x.no && personKey(x.full_name) === personKey(body.full_name))) throw new Error('هذا الاسم أُرسل من قبل، وهو ينتظر الموافقة.');
+        const { code, status, ...d } = await newMember(body); await docOf('joins', mid).set(clean({ ...d, club_id: groupOf(gid)?.club_id || undefined, by: state.user.full_name, by_id: state.myId, at: today() }));
+        return { ok: true, id: mid, wait: true }; }
+      await docOf('members', mid).set(await newMember(body));
       return { ok: true, id: mid };
     }
     if (p[0] === 'members' && p[1] && p.length === 2 && method === 'PUT') {
@@ -3164,12 +3214,12 @@ const Murtaqa = (() => {
   addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented || !win?.leave || !win.body.isConnected) return;
     if ([...document.querySelectorAll('.modal-bg')].pop() !== win.body.closest('.modal-bg')) return; e.preventDefault(); win.leave(); });
 
-  function confirmBox(text, { title = 'تأكيد', yes = 'نعم، تابع', no = 'تراجع' } = {}) {
+  function confirmBox(text, { title = 'تأكيد', yes = 'نعم، تابع', no = 'تراجع', soft } = {}) {
     return new Promise((resolve) => {
       const root = document.createElement('div');
       root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:420px">
         <header><h3>${esc(title)}</h3></header><div class="body"><p style="margin:0">${esc(text)}</p></div>
-        <div class="foot"><button class="btn-danger" data-y>${esc(yes)}</button>
+        <div class="foot"><button ${soft ? '' : 'class="btn-danger"'} data-y>${esc(yes)}</button>
         <button class="btn-2" data-n>${esc(no)}</button></div></div></div>`;
       document.body.appendChild(root);
       const done = (v) => { root.remove(); resolve(v); };
@@ -3186,7 +3236,7 @@ const Murtaqa = (() => {
   const field = (label, name, o = {}) => `
     <div class="field"><label for="f_${name}">${esc(label)}</label>
     <input id="f_${name}" name="${name}" type="${o.type || 'text'}" value="${esc(o.value ?? '')}"
-      ${o.required ? 'required' : ''} ${o.min != null ? `min="${esc(o.min)}"` : ''} ${o.max != null ? `max="${esc(o.max)}"` : ''} ${o.type === 'tel' ? 'dir="ltr" inputmode="tel" maxlength="40"' : ''} ${o.list ? `list="l_${name}"` : ''} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''}>${o.list ? `<datalist id="l_${name}">${o.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : ''}</div>`;
+      ${o.required ? 'required' : ''} ${o.min != null ? `min="${esc(o.min)}"` : ''} ${o.max != null ? `max="${esc(o.max)}"` : ''} ${o.type === 'tel' ? 'dir="ltr" inputmode="tel" maxlength="40"' : o.type === 'email' ? 'dir="ltr" autocomplete="off"' : ''} ${o.list ? `list="l_${name}"` : ''} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''}>${o.list ? `<datalist id="l_${name}">${o.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : ''}</div>`;
   const TIMES = ['بعد الفجر', 'بعد الظهر', 'بعد العصر', 'بعد المغرب', 'بعد العشاء'];
   const timeField = (label, name, value, ph = '16:00 أو بعد العصر') => field(label, name, { value: softTime(value) || value, placeholder: ph, list: TIMES }).replace('<input ', '<input data-clk ');
   // «05:00» قد يُقصد بها الخامسة مساءً: نقرؤها لصاحبها، ونصحّحها بلمسة
@@ -3790,11 +3840,11 @@ const Murtaqa = (() => {
   // تسلسل العرض: إن انتهى عرض قديم بعد عرض أحدث (اتّصال بطيء ونقر سريع) أُعيد عرض الصفحة الأخيرة
   // ما تقرؤه الصفحة من قوائم، ليُطلب معًا من البداية
   const NEED = {
-    hub: () => [...(allowedViews().includes('dashboard') || state.scope?.groups?.length ? ['members', 'sessions', 'skips'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
+    hub: () => [...(allowedViews().includes('dashboard') || state.scope?.groups?.length ? ['members', 'sessions', 'skips', 'joins'] : []), ...(okModule('zad') ? ['circles', 'students'] : []), ...(okModule('rawahil') ? ['trainees', 'lessons'] : []),
       ...(okModule('sabili') ? ['missions', 'media', 'sab_visits'] : []), ...(okModule('nour') ? ['centers', 'campers'] : []), ...(okModule('awtad') ? ['activities'] : []),
       ...(Murtaqa.inOffice?.() ? ['meetings', 'office_reports', 'activities'] : [])],
     zad_student: () => ['circles', 'circle_sessions', 'members'],
-    group: () => ['members', 'sessions', 'followups', 'staff', 'skips', 'living'],
+    group: () => ['members', 'sessions', 'followups', 'staff', 'skips', 'living', 'joins'],
     ramadan: () => ['members', 'sessions', 'skips', 'living', 'activities'],
     parents: () => ['members', 'sessions', 'staff', 'member_notes'],
   };
@@ -4254,5 +4304,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddMember, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     CIRCLE_VISIT, IN_CLUB, canVisitCircle, circleVisitHtml, circleVisitWire,
-    nameField, grpT, isDeputy, roleNames, turnName, personKey, ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    canOfferMember, canPassMember, canAddAide, canStaff, nameField, grpT, isDeputy, roleNames, turnName, personKey, ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

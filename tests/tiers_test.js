@@ -66,7 +66,8 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     ok(g1.name === 'فوج الأنصار' && g1.level === 'بنيان' && g1.status === 'نشط', 'لا يغيّر اسم الفوج ولا مستواه ولا حالته');
     ok(g1.meeting_day === 'السبت' && g1.place === 'المسجد', 'ويضبط موعد لقاء فوجه ومكانه');
     ok(!(await T(`return api.post('/staff', { name: 'س', group_id: 'g1' })`)).ok, 'لا يضيف إلى الطاقم');
-    ok(!(await T(`return api.del('/staff/s2')`)).ok, 'لا يزيل أحدًا من الطاقم');
+    ok(!(await T(`return api.del('/staff/s1')`)).ok, 'لا يزيل مربّيًا من الطاقم');
+    ok((await T(`return api.del('/staff/s2')`)).ok, 'ويزيل مساعده الذي لا حساب له');
     ok(!(await T(`return api.put('/members/m1', { full_name: 'أنس', group_id: 'g2' })`)).ok, 'لا ينقل راحلةً إلى فوجٍ آخر');
     ok(!(await T(`return api.del('/members/m1')`)).ok, 'لا يحذف راحلة');
     ok((await T(`return M.allowedViews().includes('club_monthly')`)).v === false, 'لا يرى تقرير النادي الشهري');
@@ -86,11 +87,11 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     ok(id.ok, 'يسجّل حصّة في فوجه');
     ok((await T(`return api.put('/sessions/${id.v}', { rows: [{ member_id: 'm1', state: 'حاضر' }] })`)).ok, 'يسجّل الحضور');
     ok(!(await T(`return api.del('/sessions/${id.v}')`)).ok, 'لا يحذف الحصّة');
-    ok(!(await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g1' })`)).ok, 'لا يضيف رواحل');
+    const sg = await T(`const r = await api.post('/members', { full_name: 'جديد', group_id: 'g1' }); return [r.wait, (await api.get('/members')).some(m => m.full_name === 'جديد')].join()`); ok(sg.ok && sg.v === 'true,false', 'يقترح متربّيًا ولا يدخله الفوج');
     ok(!(await T(`return api.put('/members/m1', { full_name: 'تغيير', group_id: 'g1' })`)).ok, 'لا يعدّل بيانات الرواحل');
     ok(!(await T(`return api.put('/groups/g1', { name: 'تغيير' })`)).ok, 'لا يعدّل الفوج');
     await pg.evaluate(() => Murtaqa.go('group', 'g1')); await pg.waitForTimeout(600);
-    ok(!(await pg.$('#edit-group')) && !(await pg.$('#add-member')), 'لا تظهر له أزرار تعديل الفوج وإضافة الرواحل');
+    ok(!(await pg.$('#edit-group')) && /اقتراح/.test(await pg.innerText('#add-member')), 'لا يعدّل الفوج، وزرّه «اقتراح متربٍّ»');
     ok(!!(await pg.$('#new-session')), 'يظهر له زرّ تسجيل الحصّة');
   });
 

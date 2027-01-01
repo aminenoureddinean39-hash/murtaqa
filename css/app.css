@@ -2080,3 +2080,12 @@ details.club-sec>.grid{padding:.7rem}
 .zc-v{display:block;width:100%;text-align:start;background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;color:var(--ink-2);font-size:var(--t1);font-weight:400;padding:.5rem 0 0;min-height:44px}
 .zc-v:hover{background:none;color:var(--ink)}.zc-v span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink)}
 .chip[hidden],.field[hidden],[data-for][hidden],.ac-rq[hidden]{display:none}
+
+/* متربّون اقترحهم المساعد */
+.jn{border:1px solid var(--line-2);border-radius:12px;padding:.3rem .9rem;margin:0 0 1rem;background:var(--surface)}
+.jn h3{margin:.6rem 0 .2rem;font-size:var(--t2)}
+.jn-i{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;padding:.7rem 0;border-top:1px solid var(--line-2)}
+.jn-i b,.jn-i small{display:block}.jn-i small{color:var(--ink-2);font-size:var(--t1);margin-top:.15rem}.jn-i .jn-no{color:var(--bad)}
+.jn-a{display:flex;align-items:center;gap:.5rem}
+/* الطاقم على الهاتف: لا جدول يُسحب */
+@media (max-width:640px){.stf,.stf tbody{display:block;width:100%;min-width:0}.stf tr{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .8rem;padding:.7rem 0;border-bottom:1px solid var(--line-2)}.stf tr:last-child{border:0}.stf td{display:block;padding:0;border:0}.stf td:nth-child(-n+2){flex:1 0 100%;max-width:100%}}

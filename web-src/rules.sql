@@ -43,9 +43,12 @@ begin
   if c = 'groups' then
     return public.murtaqa_manages_club(o, d->>'club_id') or (not del and not helper and a->'group_ids' ? k);
   elsif c = 'staff' then
-    return public.murtaqa_manages_group(o, d->>'group_id');
+    -- والمربّي يضيف مساعده في فوجه، ما لم يُربط بحساب
+    return public.murtaqa_manages_group(o, d->>'group_id') or coalesce(a->'roles' ? 'mentor' and a->'group_ids' ? (d->>'group_id') and d->>'role' = 'مساعد المربّي' and coalesce(d->>'account_id', '') = '', false);
   elsif c = 'members' then
     return public.murtaqa_manages_group(o, d->>'group_id') or (not del and not helper and public.murtaqa_ok_group(o, a, d->>'group_id'));
+  elsif c = 'joins' then   -- متربٍّ يقترحه المساعد في فوجه: يكتب ما اقترحه هو، ويبتّ فيه المربّي ومن يدير الفوج
+    return public.murtaqa_manages_group(o, d->>'group_id') or (public.murtaqa_ok_group(o, a, d->>'group_id') and (not helper or coalesce(d->>'by_id' = me, false)));
   elsif c = 'sessions' then
     return public.murtaqa_ok_group(o, a, d->>'group_id') and not (del and helper);
   elsif c = 'circles' then   -- الحلقة نفسها لصفات ناديها؛ والتي لا نادي لها للإدارة والمتابع المركزي
@@ -153,11 +156,11 @@ drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated using (
   case when col in ('followups', 'member_notes') then public.murtaqa_sees_note(org, path, data)
   when col in ('members', 'sessions', 'students', 'circle_sessions', 'visits', 'tasks', 'monthly_notes', 'cell_reports', 'club_evals',
-      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'living', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_team') then
+      'office_reports', 'weekly', 'duty_log', 'meetings', 'tg_posts', 'skips', 'living', 'nour_meets', 'nour_marks', 'sab_places', 'sab_visits', 'sab_team', 'joins') then
     org = any ((select public.murtaqa_reach('all'))::text[])
     or case
       when col = 'members' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('people'))::text[])
-      when col in ('sessions', 'living') then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
+      when col in ('sessions', 'living', 'joins') then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[])
       when col in ('students', 'circle_sessions') then org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'skips' then org || '/' || (data->>'group_id') = any ((select public.murtaqa_reach('groups'))::text[]) or org || '/' || (data->>'circle_id') = any ((select public.murtaqa_reach('circles'))::text[])
       when col = 'visits' then data->>'by_id' = (select auth.uid())::text or org || '/' || (data->>'club_id') = any ((select public.murtaqa_reach('lead'))::text[])

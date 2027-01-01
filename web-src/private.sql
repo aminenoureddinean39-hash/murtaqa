@@ -27,6 +27,8 @@ create or replace function public.murtaqa_private_keys(c text) returns text[]
 language sql immutable set search_path = public as $$
   select case c
     when 'members' then array['phone', 'guardian_phone', 'address', 'birth_date']
+    when 'joins' then array['phone', 'guardian_phone', 'address', 'birth_date']
+    when 'circles' then array['email', 'email_old']
     when 'students' then array['guardian_phone', 'birth_date']
     when 'staff' then array['phone', 'email', 'invited']
     when 'trainees' then array['phone']
@@ -62,8 +64,12 @@ begin
   a := public.murtaqa_my_access(o);
   if a is null or d is null then return false; end if;
   if c = 'staff' and d->>'account_id' = me then return true; end if;
-  if c = 'members' and a->'roles' ?| array['mentor', 'assistant'] and coalesce(a->'group_ids' ? (d->>'group_id'), false) then return true; end if;
+  if c = 'staff' and d->>'role' = 'مساعد المربّي' and a->'roles' ? 'mentor' and coalesce(a->'group_ids' ? (d->>'group_id'), false) then return true; end if;
+  if c in ('members', 'joins') and a->'roles' ?| array['mentor', 'assistant'] and coalesce(a->'group_ids' ? (d->>'group_id'), false) then return true; end if;
   if c = 'students' and coalesce(a->'circle_ids' ? (d->>'circle_id'), false) then return true; end if;
+  -- بريد معلّم الحلقة: لمن يعدّل الحلقة نفسها
+  if c = 'circles' then return a->'roles' ? 'followup' or (a->'roles' ?| array['club_manager', 'club_followup', 'module_lead', 'quran_head']
+    and coalesce(a->>'club_id', '') <> '' and coalesce(a->>'club_id' = d->>'club_id', false)); end if;
   -- مدير المدرسة القرآنيّة: هواتف طلبة حلقات ناديه وحدها
   if c = 'students' and a->'roles' ? 'quran_head' and coalesce(a->>'club_id', '') <> ''
     and coalesce(a->>'club_id' = (select data->>'club_id' from public.docs where org = o and path = 'circles/' || (d->>'circle_id')), false) then return true; end if;
@@ -80,7 +86,7 @@ begin
   if not a->'roles' ? 'club_manager' or coalesce(a->>'club_id', '') = '' then return false; end if;
   if c = 'access' then club := d->>'club_id';
   elsif c = 'students' then select data->>'club_id' into club from public.docs where org = o and path = 'circles/' || (d->>'circle_id');
-  elsif c in ('members', 'staff') then
+  elsif c in ('members', 'joins', 'staff') then
     select data->>'club_id' into club from public.docs where org = o and path = 'groups/' || (d->>'group_id');
   end if;
   return coalesce(club = a->>'club_id', false);
@@ -121,7 +127,9 @@ begin
       raise exception 'seat account' using errcode = '42501'; end if;
   elsif usr and tg_op = 'DELETE' then
     if c = 'groups' and not public.murtaqa_is_admin(old.org) then raise exception 'group delete' using errcode = '42501'; end if;
-    if c in ('members', 'staff') and not public.murtaqa_manages_group(old.org, old.data->>'group_id') then
+    -- مساعد لم يُربط بحساب: يزيله مربّيه أيضًا، وقواعد الكتابة (murtaqa_may) تتحقّق من فوجه
+    if c in ('members', 'staff') and not public.murtaqa_manages_group(old.org, old.data->>'group_id')
+       and not (c = 'staff' and coalesce(old.data->>'role' = 'مساعد المربّي', false) and coalesce(old.data->>'account_id', '') = '') then
       raise exception 'member delete' using errcode = '42501'; end if;
   end if;
   if tg_op = 'DELETE' then return old; end if;

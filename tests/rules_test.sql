@@ -60,6 +60,35 @@ select t_no($q$ delete from docs where path = 'sessions/s1' $q$, 'assistant: no 
 select t_yes($q$ delete from docs where path = 'skips/f1_2026-01-08' $q$, 'assistant: undo a skip in his group');
 select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'groups/f1' $q$, 'assistant: no group edit');
 select t_no($q$ update docs set data = data || '{"stage":"م"}' where path = 'members/x1' $q$, 'assistant: no member edit');
+select t_no($q$ insert into docs (path, data) values ('members/mn3', '{"full_name":"د","group_id":"f1"}') $q$, 'assistant: cannot add a member himself');
+select t_yes($q$ insert into docs (path, data) values ('joins/j1', '{"full_name":"د","group_id":"f1","by_id":"00000000-0000-0000-0000-000000000003","_pii":{"guardian_phone":"0577"}}') $q$, 'assistant: proposes a member');
+select t_no($q$ insert into docs (path, data) values ('joins/j2', '{"full_name":"د","group_id":"f2","by_id":"00000000-0000-0000-0000-000000000003"}') $q$, 'assistant: not in another group');
+select t_no($q$ insert into docs (path, data) values ('joins/j3', '{"full_name":"د","group_id":"f1","by_id":"00000000-0000-0000-0000-000000000002"}') $q$, 'assistant: not in another name');
+select t_ok((select not data ? 'guardian_phone' and not data ? '_pii' from docs where path = 'joins/j1'), 'proposal phone left docs');
+select t_as(2);
+select t_ok(murtaqa_private('main','joins')->'joins/j1'->>'guardian_phone' = '0577', 'mentor sees the proposal phone');
+select t_yes($q$ insert into docs (path, data) values ('joins/j4', '{"full_name":"هـ","group_id":"f1","by_id":"00000000-0000-0000-0000-000000000002"}') $q$, 'mentor writes in his group');
+select t_yes($q$ insert into docs (path, data) values ('staff/h1', '{"name":"م","role":"مساعد المربّي","group_id":"f1","_pii":{"email":"h@x.org"}}') $q$, 'mentor: adds his assistant');
+select t_ok((select not data ? 'email' from docs where path = 'staff/h1') and murtaqa_private('main','staff')->'staff/h1'->>'email' = 'h@x.org', 'mentor sees his assistant email, kept private');
+select t_no($q$ insert into docs (path, data) values ('staff/h2', '{"name":"م","role":"مساعد المربّي","group_id":"f2"}') $q$, 'mentor: no assistant in another group');
+select t_no($q$ insert into docs (path, data) values ('staff/h3', '{"name":"م","role":"مربٍّ","group_id":"f1"}') $q$, 'mentor: cannot add a mentor');
+select t_no($q$ update docs set data = data || '{"role":"مربٍّ"}' where path = 'staff/h1' $q$, 'mentor: cannot turn an assistant into a mentor');
+select t_no($q$ update docs set data = data || '{"account_id":"00000000-0000-0000-0000-000000000009"}' where path = 'staff/h1' $q$, 'mentor: cannot link an account');
+select t_no($q$ select murtaqa_seat_invite('main', 'h1', 'h@x.org') $q$, 'mentor: cannot open the login');
+select t_as(3);
+select t_no($q$ insert into docs (path, data) values ('staff/h4', '{"name":"م","role":"مساعد المربّي","group_id":"f1"}') $q$, 'assistant: cannot add an assistant');
+select t_no($q$ delete from docs where path = 'staff/h1' $q$, 'assistant: cannot remove one');
+select t_as(2); select t_yes($q$ delete from docs where path = 'staff/h1' $q$, 'mentor: removes his unlinked assistant');
+select t_as(3);
+select t_no($q$ delete from docs where path = 'joins/j4' $q$, 'assistant: cannot remove what is not his');
+select t_as(9);
+select t_ok(not exists (select 1 from docs where col = 'joins'), 'other head: sees no proposals');
+select t_ok(murtaqa_private('main','joins') = '{}'::jsonb, 'other head: nor their phones');
+select t_as(6);
+select t_ok(not exists (select 1 from docs where col = 'joins'), 'activities officer: sees no proposals');
+select t_as(4);
+select t_ok(murtaqa_private('main','joins')->'joins/j1'->>'guardian_phone' = '0577', 'head sees the proposal phone');
+select t_yes($q$ delete from docs where path = 'joins/j1' $q$, 'head settles a proposal');
 select t_as(4);  -- رئيس ن1
 select t_yes($q$ insert into docs (org, path, data) values ('main','groups/f8','{"name":"ف","club_id":"n1"}') $q$, 'head: new group in his club');
 select t_no($q$ insert into docs (org, path, data) values ('main','groups/f7','{"name":"ف","club_id":"n2"}') $q$, 'head: not in another club');
@@ -113,6 +142,9 @@ select t_no($q$ update docs set data = data || '{"notes":"ن"}' where path = 'ci
 select t_ok(murtaqa_private('main','students') = '{}'::jsonb, 'mentor sees no student phone');
 select t_as(4);  -- رئيس ن1
 select t_yes($q$ update docs set data = data || '{"place":"م"}' where path = 'circles/q1' $q$, 'head: circle of his club');
+select t_yes($q$ update docs set data = data || '{"_pii":{"email":"t@x.org"}}' where path = 'circles/q1' $q$, 'head: teacher email');
+select t_ok((select not data ? 'email' from docs where path = 'circles/q1') and murtaqa_private('main','circles')->'circles/q1'->>'email' = 't@x.org', 'teacher email is private');
+select t_as(2); select t_ok(murtaqa_private('main','circles') = '{}'::jsonb, 'mentor sees no teacher email'); select t_as(4);
 select t_no($q$ update docs set data = data || '{"place":"م"}' where path = 'circles/q3' $q$, 'head: circle without a club');
 select t_no($q$ update docs set data = data || '{"club_id":"n2"}' where path = 'circles/q1' $q$, 'head: no handing over to another club');
 select t_ok((select count(*) from jsonb_object_keys(murtaqa_private('main','students'))) = 2, 'head sees phones of his club circles');

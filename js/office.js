@@ -2151,16 +2151,17 @@
 
   async function collect() {
     if (M.onlyRaheel()) return [];
-    const out = [], t0 = today(), allow = M.allowedViews();
+    const out = [], t0 = today(), allow = M.allowedViews(), mailOn = st().admin && !!window.MurtaqaCloud;
     const cfClub = M.has('club_followup') && !st().admin && O.live() && allow.includes('cell') ? st().user?.club_id : null;
     const lead = await O.leadsOf().catch(() => O.isHead), own = (cid) => !O.centralOnly(cid) || lead(cid);
-    const [tasks, meets, acts, ps, reps, evs, cells, posts, sessions, missions, accs] = await Promise.all([
+    const [tasks, meets, acts, ps, reps, evs, cells, posts, sessions, missions, accs, joins, circs, crew] = await Promise.all([
       safe(() => M.api.get('/tasks')), safe(() => M.rowsOf('meetings')), safe(() => M.rowsOf('activities')),
       M.inOffice() ? O.pledgeState().catch(() => ({ none: true })) : { none: true },
       M.inOffice() ? safe(() => O.repPending(lead)) : [], allow.includes('ceval') ? safe(() => O.evalPending(lead)) : [],
       allow.includes('cell') ? safe(() => M.rowsOf('cell_reports')) : [], M.MEDIA_TRACK && allow.includes('tg') ? safe(() => M.rowsOf('tg_posts')) : [],
       allow.includes('sessions') && ((st().scope?.groups || []).length || cfClub) ? safe(() => M.rowsOf('sessions')) : [],
-      allow.includes('sabili') || M.has('club_manager') ? safe(() => M.rowsOf('missions')) : [], M.has('club_manager') && !st().admin ? safe(() => M.rowsOf('access')) : []]);
+      allow.includes('sabili') || M.has('club_manager') ? safe(() => M.rowsOf('missions')) : [], M.has('club_manager') && !st().admin ? safe(() => M.rowsOf('access')) : [],
+      st().admin || (st().scope?.groups || []).length || M.has('club_manager') ? safe(() => M.api.get('/joins')) : [], mailOn ? safe(() => M.rowsOf('circles')) : [], mailOn ? safe(() => M.rowsOf('staff')) : []]);
     // ثغور حلّ موعدها أو فات: لمسؤول هذه سبيلي في ناديه، ولرئيس النادي إن لم يكن فيه مسؤول
     const myC = st().user?.club_id, hasLead = accs.some(a => a.status !== 'suspended' && a.club_id === myC && M.rolesOf(a).includes('sabili_lead'));
     if (!st().admin && O.live() && myC && (M.has('sabili_lead') || (M.has('club_manager') && !hasLead && allow.includes('sabili')))) {
@@ -2189,6 +2190,22 @@
     // طلبات الدخول: للإدارة وحدها، أوّل ما تراه (صاحبها لا يعمل حتى تُسنَد صفته)
     if (st().admin) for (const r of await safe(() => M.api.get('/access_requests')))
       out.push({ g: 'req', t: `طلب دخول: ${r.name || 'مستخدم'}`, s: `أسنِد إليه صفته أو تجاهله${r.at ? ' · ' + O.dt(r.at) : ''}`, urg: r.at && r.at <= M.daysAgo(3) ? 'bad' : 'warn', view: 'access' });
+    // متربّون اقترحهم المساعدون: لمربّي الفوج ورئيس ناديه ونائبه، وللإدارة إن طال انتظارهم. ومن رُدّ يعلم به من اقترحه
+    const toGrp = (id) => () => { sessionStorage.setItem('gtab', 'members'); M.go('group', id); };
+    for (const x of joins) { const gn = st().groups.find(g => g.id === x.group_id)?.name || '';
+      if (x.no) { if (x.mine) out.push({ g: 'ses', t: `لم يُقبل في الفوج: ${x.full_name}`, s: x.no.note || gn, urg: 'warn', run: toGrp(x.group_id) }); }
+      else if (x.may && (!st().admin || x.at <= M.daysAgo(3))) out.push({ g: 'appr', t: `متربٍّ جديد ينتظر موافقتك: ${x.full_name}`, s: [gn, x.by && 'اقترحه ' + x.by].filter(Boolean).join(' · '), urg: x.at <= M.daysAgo(3) ? 'bad' : 'warn', run: toGrp(x.group_id) }); }
+    // بريد معلّم كتبه رئيس النادي: تفعّله الإدارة بضغطة
+    if (st().admin && window.MurtaqaCloud?.rpcOrg) for (const c of circs.filter(c => c.mail === 'wait' && c.email))
+      out.push({ g: 'req', t: `فعّل بريد معلّم: ${c.teacher || c.name}`, s: `${c.name}${c.club_id ? ' · ' + M.clubName(c.club_id) : ''}`, urg: 'warn', run: async () => {
+        if (!(await M.confirmBox(`يدخل صاحب البريد ${c.email} إلى حلقة «${c.name}» معلّمًا لها، ويرى طلبتها وهواتف أوليائهم.`, { title: 'تفعيل بريد المعلّم', yes: 'فعّله', no: 'ليس الآن', soft: true }))) return;
+        try { const r = await M.api.post(`/circles/${c.id}/mail`, {}); M.render(); M.toast(r.how === 'account' ? `أُسندت الحلقة إلى حساب ${r.name}` : 'فُعّل: سيجد حلقته عند دخوله'); } catch (e) { M.toast(e.message, 'err'); } } });
+    // مربٍّ أو مساعد كُتب بريده في بطاقته ولم يُفعَّل دخوله بعد
+    if (st().admin && window.MurtaqaCloud?.seatInvite) for (const s of crew.filter(s => s.email && !s.account_id && s.invited !== s.email)) {
+      const g = st().groups.find(x => x.id === s.group_id); if (!g || M.groupOff(g)) continue;
+      out.push({ g: 'req', t: `فعّل دخول ${s.role === 'مساعد المربّي' ? 'مساعد مربٍّ' : 'مربٍّ'}: ${s.name}`, s: [g.name, g.club_id && M.clubName(g.club_id)].filter(Boolean).join(' · '), urg: 'warn', run: async () => {
+        if (!(await M.confirmBox(`يدخل صاحب البريد ${s.email} إلى فوج «${g.name}» بصفة ${s.role === 'مساعد المربّي' ? 'مساعد المربّي' : 'المربّي'}، ويرى متربّيه وهواتف أوليائهم.`, { title: 'تفعيل الدخول', yes: 'فعّله', no: 'ليس الآن', soft: true }))) return;
+        try { await window.MurtaqaCloud.seatInvite(s.id, s.email); await M.api.put('/staff/' + s.id, { name: s.name, phone: s.phone, email: s.email, role: s.role, invited: s.email }); M.render(); M.toast('فُعّل: سيجد فوجه عند دخوله'); } catch (e) { M.toast(e.message, 'err'); } } }); }
     // المهامّ المسندة إليّ
     for (const t of tasks.filter(x => x.mine && x.status === M.TASK_OPEN)) {
       const soon = t.due && t.due <= M.daysAgo(-7);
@@ -2293,9 +2310,9 @@
   const { esc, $, $$, icon } = M;
   const R = [
     { k: 'mentor', sees: 'فوجه ومتربّيه وحصصه، والمكتبة والتحضير.',
-      week: ['يضيف متربّي فوجه أوّل مرّة، ثمّ كلّ من التحق بعدهم', 'يسجّل الحصّة: الحضور والموادّ والمحاور', 'في بنيان: يضغط «أبلغ الأولياء» بعد الحفظ، فتُفتح رسالة كلّ وليّ في واتساب', 'يتابع الغائبين والمتعثّرين من «متابعة المتربّين»', ...(window.MurtaqaCloud ? ['في رواسي ورسوخ: يعطي المتربّي رابط حسابه، ويراجع وِرده الذي أرسله قبل اللقاء'] : [])],
+      week: ['يضيف متربّي فوجه أوّل مرّة، ثمّ كلّ من التحق بعدهم، ويوافق على من يقترحه مساعده', 'يضيف مساعده من «الطاقم» في صفحة الفوج، وتفعّل الإدارة دخوله', 'يسجّل الحصّة: الحضور والموادّ والمحاور. وإن لم تنعقد كتب سببها بضغطة', 'في بنيان: يضغط «أبلغ الأولياء» بعد الحفظ، فتُفتح رسالة كلّ وليّ في واتساب', 'يتابع الغائبين والمتعثّرين من «متابعة المتربّين»', ...(window.MurtaqaCloud ? ['في رواسي ورسوخ: يعطي المتربّي رابط حسابه، ويراجع وِرده الذي أرسله قبل اللقاء'] : [])],
       month: ['يكتب ملاحظات الشهر في تقرير الفوج'], from: 'توجيهات متابع النادي', to: 'متابع النادي (بما يسجّله من حصص)' },
-    { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
+    { k: 'assistant', sees: 'أفواجه التي أُسندت إليه.', week: ['يعين المربّي في تسجيل الحصّة والمتابعة', 'يقترح متربّيًا جديدًا، فيُضاف بموافقة المربّي أو رئيس النادي أو نائبه'], month: [], from: 'مربّي الفوج', to: 'مربّي الفوج' },
     { k: 'circle_teacher', sees: 'حلقاته في «الزاد» وطلبتها، وحدها.', week: ['يفتح جلسة التسميع في يومها، ويؤشّر الحضور', 'يسجّل لكلّ طالب حفظه الجديد ومراجعته وتقديره', 'يضغط «أبلغ الأولياء» بعد الحفظ، فتُفتح حصيلة كلّ طالب في واتساب وليّه'],
       month: ['ينظر في «لم يسمّعوا منذ أسبوعين» ويتّصل بأوليائهم'], from: 'مدير المدرسة القرآنيّة أو رئيس النادي: حلقته وقائمة طلبتها، وتوصية من زاره', to: 'مدير المدرسة القرآنيّة، أو رئيس النادي ومتابعه (بما يسجّله من تسميع)' },
     { k: 'quran_head', sees: 'حلقات ناديه كلّها في «الزاد»: معلّميها وطلبتها وجلساتها، ولا يرى الأفواج التربويّة.',
