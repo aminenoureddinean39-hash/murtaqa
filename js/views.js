@@ -2427,7 +2427,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   const ABOUT_URL = 'https://murtaqa39.github.io/';
   const LADDER = [
     { r: 'مساعد المربّي', d: 'يسجّل الحصّة والحضور في فوجه، ولا يحذف ولا يضيف متربّين.' },
-    { r: 'المربّي', d: 'فوجه كاملًا: الحصص والحضور وتصحيح بيانات متربّيه، وموعد اللقاء ومكانه.' },
+    { r: 'المربّي', d: 'فوجه كاملًا: يضيف متربّيه ويصحّح بياناتهم، ويسجّل الحصص والحضور، ويضبط موعد اللقاء ومكانه.' },
     { r: 'متابع النادي', d: 'أفواج ناديه كلّها: يضيف المتربّين والمربّين وينقلهم، ويقرأ تقارير النادي.' },
     { r: 'رئيس النادي', d: 'ما للمتابع، مع إدارة الأفواج واعتماد تقرير النادي ورفعه.' },
     { r: 'المتابع المركزي', d: 'كلّ النوادي والأفواج، والنقل بينها، والتقارير الجامعة.' },
@@ -2927,7 +2927,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
           <td class="muted lx">${esc(nz(m.phone, ''))}</td>
           <td class="${m.status === 'نشط' ? 'lx' : 'l1'}">${m.status === 'نشط' ? '<span class="tag ok">نشط</span>' : `<span class="tag mut">${esc(m.status)}</span>`}</td>
           <td class="le"><button class="btn-link" data-view="${m.id}">الملفّ</button></td></tr>`).join('')}</tbody></table></div>`
-        : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canManageGroup(g.id) ? `<p><button id="add-first">${icon('plus')} إضافة متربٍّ</button></p>` : 'يضيفهم رئيس النادي أو إدارة المنظومة.'}</div>`,
+        : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canAddMember(g.id) ? `<p><button id="add-first">${icon('plus')} إضافة متربٍّ</button>${M.bulk?.on() ? ` <button class="btn-2" id="bulk-first">${icon('clip')} إدخال جماعيّ</button>` : ''}</p>` : 'يضيفهم مربّي الفوج أو رئيس النادي.'}</div>`,
 
       sessions: () => d.sessions.length ? `<div class="tw"><table class="lite"><thead><tr>
           <th>التاريخ</th><th>اليوم</th><th class="num">الحصة</th><th>المادّتان</th><th class="num">الحضور</th><th></th>
@@ -3000,7 +3000,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
              ['coverage', 'المحاور المطروقة'], ['staff', 'الطاقم']]
             .map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}
         </div>
-        ${!M.canManageGroup(g.id) || tab !== 'members' || !d.members.length ? '' : `<p style="margin:0 0 .7rem"><button class="btn-2 btn-s" id="add-member">${icon('plus')} إضافة متربٍّ</button></p>`}
+        ${!M.canAddMember(g.id) || tab !== 'members' || !d.members.length ? '' : `<p style="margin:0 0 .7rem"><button class="btn-2 btn-s" id="add-member">${icon('plus')} إضافة متربٍّ</button></p>`}
         <div id="pane">${(panes[tab] || panes.members)()}</div>
       </div>`;
 
@@ -3023,6 +3023,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     M.ramadan.wire(view, d.members);
     if ($('#new-session')) $('#new-session').onclick = () => newSession(g.id);
     ['#add-member', '#add-first'].forEach(x => { if ($(x)) $(x).onclick = () => memberForm(null, g.id); });
+    if ($('#bulk-first')) $('#bulk-first').onclick = () => M.bulk.open('members', g.id);
     // بطاقة المربّي: اسمه وهاتفه وبريد حسابه. إذا حفظتها الإدارة صار البريد دعوةً تربطه بمقعده عند دخوله
     const canInvite = M.state.admin && !!window.MurtaqaCloud?.seatInvite;
     const seeStaff = M.canSeeStaffPrivate(g.id);
@@ -3061,7 +3062,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   const memberForm = (m, presetGroup) => { const see = m ? M.canSeePrivate(m.group_id) : (presetGroup ? M.canSeePrivate(presetGroup) : M.state.groups.some(g => M.canSeePrivate(g.id))); return modal({
     title: m ? 'تعديل بيانات متربٍّ' : 'إضافة متربٍّ',
     body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
-      `<div class="row">${select('الفوج', 'group_id', M.groupOptions(m?.group_id), m?.group_id || presetGroup || '')}
+      `<div class="row">${select('الفوج', 'group_id', M.groupOptions(m?.group_id).filter(o => m ? o.v === m.group_id || M.canManageGroup(m.group_id) : M.canAddMember(o.v)), m?.group_id || presetGroup || '')}
        ${see ? field('هاتف الوليّ', 'guardian_phone', { type: 'tel', value: m?.guardian_phone }) : ''}</div>` + M.more(`
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
        ${see ? field('هاتف المتربّي نفسه', 'phone', { type: 'tel', value: m?.phone }) : ''}</div>
@@ -3142,7 +3143,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
         <td class="le" style="white-space:nowrap"><button class="btn-link" data-view="${m.id}">الملفّ</button>
           ${M.readOnly() || M.assistantOnly() ? '' : `<button class="btn-link" data-ed="${m.id}">تعديل</button>`}</td>
       </tr>`).join('')}</tbody></table></div>${all.length > shown ? `<div class="more-row"><button class="btn-2" id="more">عرض المزيد (${all.length - shown} أخرى)</button></div>` : ''}${hide ? `<div class="more-row"><button class="btn-link" id="gone">${M.countAr(gone, 'منقطع أو منتقل واحد', 'منقطعان أو منتقلان', 'من المنقطعين والمنتقلين', 'من المنقطعين والمنتقلين')}: إظهار</button></div>` : ''}`
-        : members.length ? empty('لا نتائج', 'جرّب تغيير التصفية أو البحث.') : M.state.groups.length ? empty('لا متربّين بعد', M.canAddMembers() ? 'أضفهم واحدًا واحدًا، أو دفعة واحدة من «إدخال جماعيّ».' : 'يُضيفهم رئيسُ النادي أو متابعُه أو إدارة المنظومة.') : empty('لا أفواج بعد', 'المتربّي في فوج؛ فالفوج أوّلًا.', M.state.clubs.length ? 'group' : 'club');
+        : members.length ? empty('لا نتائج', 'جرّب تغيير التصفية أو البحث.') : M.state.groups.length ? empty('لا متربّين بعد', M.canAddMembers() ? 'أضفهم واحدًا واحدًا، أو دفعة واحدة من «إدخال جماعيّ».' : 'يُضيفهم مربّي الفوج أو رئيسُ النادي أو متابعُه.') : empty('لا أفواج بعد', 'المتربّي في فوج؛ فالفوج أوّلًا.', M.state.clubs.length ? 'group' : 'club');
       if ($('#more')) $('#more').onclick = () => { shown += PAGE * 2; draw(true); };
       if ($('#gone')) $('#gone').onclick = () => { f.gone = true; shown = Math.max(shown, 1e4); draw(true); };
     };
@@ -3482,7 +3483,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
               <span class="wcaret">${ro ? 'عرض' : 'تسجيل'}</span></button></td>
             <td><input data-note aria-label="ملاحظة عن ${esc(r.full_name || 'المتربّي')}" value="${esc(r.note || '')}" placeholder="ملاحظة" ${ro ? 'disabled' : ''}></td>
           </tr>`).join('')}</tbody></table></div>`
-          : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canManageGroup(s.group_id) ? 'أضف متربّي الفوج أوّلًا ليظهروا في كشف الحضور.' : 'يظهرون في كشف الحضور حين يضيفهم رئيس النادي.'}${ro || !M.canManageGroup(s.group_id) ? '' : `<p><button class="btn-2" data-go="group" data-arg="${s.group_id}">إضافة المتربّين</button></p>`}</div>`}
+          : `<div class="empty"><b>لا متربّين في هذا الفوج</b>${M.canAddMember(s.group_id) ? 'أضف متربّي الفوج أوّلًا ليظهروا في كشف الحضور.' : 'يظهرون في كشف الحضور حين يضيفهم المربّي أو رئيس النادي.'}${ro || !M.canAddMember(s.group_id) ? '' : `<p><button class="btn-2" data-go="group" data-arg="${s.group_id}">إضافة المتربّين</button></p>`}</div>`}
         ${ro ? '' : `<div class="save-foot"><button id="save2">${icon('check')} حفظ الحصة</button>${s.level === 'بنيان' && d.rows.length && M.canSeePrivate(s.group_id) ? `<button type="button" class="btn-2" id="to-par">${icon('send')} أبلغ الأولياء</button>` : ''}<span id="save-state" data-save-state role="status"></span>
           <button type="button" class="btn-link" id="to-content">${icon('book')} مضمون الحصة ↓</button></div>`}
       </div>

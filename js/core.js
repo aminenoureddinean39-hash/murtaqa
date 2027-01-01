@@ -686,14 +686,16 @@ const Murtaqa = (() => {
     if (x.participants) x.participants = x.participants.map(({ gphone, ...r }) => { if (gphone && !r.pid) p[r.k] = gphone; return r; });
     if (x.staff) x.staff = x.staff.map(({ phone, ...r }) => { if (phone) s[r.name] = phone; return r; });
     if (Object.keys(p).length || Object.keys(s).length) x.contacts = JSON.stringify({ p, s }); return x; };
-  const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has));
+  // إضافة المتربّين: لمن يدير الفوج، وللمربّي في فوجه وحده. والنقل والحذف لمن يدير الفوج (canManageGroup)
+  const canAddMember = (gid) => canManageGroup(gid) || (!state.suspended && state.writable && has('mentor') && sc().groups.includes(gid));
+  const canAddMembers = () => !state.suspended && state.writable && (state.admin || ['followup', 'club_manager', 'club_followup'].some(has) || state.groups.some(g => canAddMember(g.id)));
   // مساعد المربّي وحده (دون صفة أعلى): يسجّل الحصص والحضور والمتابعة، ولا يضيف متربّين ولا يحذف حصصًا
   /* ما يلزم قبل غيره: النادي ثمّ الفوج ثمّ المتربّون، والحلقة ثمّ طلبتها. لكلّ واحد موضع إضافته ومن يضيفه؛
      فالصفحة الفارغة تفتح نموذج الإضافة نفسه، ولا تُحيل إلى صفحة أخرى، ولا يقف زرّ عند «أضف كذا أوّلًا». */
   const ADD = {
     club: { t: 'إضافة نادٍ', v: 'clubs', may: () => canEditClubs(), no: 'لا نادي بعد', who: 'تُضيف النواديَ إدارةُ المنظومة أو المتابع المركزي.' },
     group: { t: 'إضافة فوج', v: 'groups', may: () => canAddGroup(), no: 'لا أفواج بعد', who: 'يُضيف الأفواجَ رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
-    member: { t: 'إضافة متربٍّ', v: 'members', may: () => canAddMembers(), no: 'لا متربّين بعد', who: 'يُضيف المتربّين رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
+    member: { t: 'إضافة متربٍّ', v: 'members', may: () => canAddMembers(), no: 'لا متربّين بعد', who: 'يُضيف المتربّين مربّي الفوج أو رئيسُ النادي أو متابعُه أو إدارة المنظومة.' },
     circle: { t: 'إضافة حلقة', v: 'zad', tab: ['tab_zad', 'circles'], may: () => canAddCircle(), no: 'لا حلقات بعد', who: 'تُضيف الحلقاتِ إدارةُ المنظومة أو رئيسُ النادي ومتابعُه.' },
     student: { t: 'إضافة طالب', v: 'zad', tab: ['tab_zad', 'students'], may: () => !readOnly() && (canAddCircle() || sc().circles.length > 0), no: 'لا طلبة بعد', who: 'يُضيف الطلبةَ معلّمُ الحلقة أو رئيسُ النادي ومتابعُه.' },
     trainee: { t: 'إضافة متكوّن', v: 'rawahil', tab: ['tab_rawahil', 'trainees'], may: () => !readOnly(), no: 'لا متكوّنين بعد', who: 'يُضيف المتكوّنين مسؤولُ التكوين أو رئيسُ النادي.' },
@@ -2082,8 +2084,7 @@ const Murtaqa = (() => {
         .localeCompare(String(b.club_name + b.group_name + b.full_name), 'ar', { numeric: true }));
     }
     if (path === '/members' && method === 'POST') {
-      // إضافة المتربّين لصفات النادي فما فوقها؛ المربّي يعدّل بيانات متربّي فوجه ولا يضيف
-      needWriteIn(canManageGroup(String(body.group_id)));
+      needWriteIn(canAddMember(String(body.group_id)));
       if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
       needLive(String(body.group_id));
@@ -4231,7 +4232,7 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
   const ramMay = (gid) => canManageGroup(gid) || (!readOnly() && okGroup(gid) && has('mentor') && !assistantOnly());
   return { hjParts, inRam, isRamL, ramOf, RAM_SLOTS, ramSlot, ramSuggest, ramMay, meetsOn, meetTime, groupDue, groupNext, nextSession, monthSize, sessionNoOpts, LIVE_KINDS, liveOf, plusDays, MEDIA, MEDIA_TRACK, heldMedia, removeDoc, unsaved, saveOver, merge3, MOVED, dt, grpUnit, memUnit, memCount, hijri, withHijri, wardRec, hold, state, api, esc, $, $$, today, daysAgo, pct, nz, bar, icon, toast, confirmBox, modal, lineChart, barChart, leave, fixPlan, fixUrl, fixName, nmKey,
     field, area, select, vals, is, readOnly, canEditStructure, loadRefs, groupOptions, axisOptions, dayOptions, EDU_MONTHS, fixMonth, nextEduMonth, seasonTag, monParts, dayIdx, fixDay, daysIn, lastDue, normAr, finder,
-    alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddCircle, canSeeStudent, teacherOnly,
+    alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddMember, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     CIRCLE_VISIT, canVisitCircle, circleVisitHtml, circleVisitWire,
     ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };

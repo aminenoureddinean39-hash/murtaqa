@@ -35,6 +35,9 @@ select t_no($q$ update docs set data = data || '{"meeting_day":"س"}' where path
 select t_no($q$ insert into docs (org, path, data) values ('main','groups/f9','{"name":"ف","club_id":"n1"}') $q$, 'mentor: new group');
 select t_yes($q$ update docs set data = data || '{"stage":"1"}' where path = 'members/x1' $q$, 'mentor: own member');
 select t_no($q$ update docs set data = data || '{"stage":"1"}' where path = 'members/x2' $q$, 'mentor: other member');
+select t_yes($q$ insert into docs (path, data) values ('members/mn1', '{"full_name":"ج","group_id":"f1"}') $q$, 'mentor: adds to his own group');
+select t_no($q$ insert into docs (path, data) values ('members/mn2', '{"full_name":"ج","group_id":"f2"}') $q$, 'mentor: not to another group');
+select t_no($q$ delete from docs where path = 'members/mn1' $q$, 'mentor: cannot delete a member');
 select t_no($q$ insert into docs (org, path, data) values ('main','axes/a2','{"name":"م"}') $q$, 'mentor: axes');
 select t_no($q$ insert into docs (org, path, data) values ('main','config/ward','{"items":[]}') $q$, 'mentor: config');
 select t_no($q$ update docs set data = '{"name":"x"}' where path = 'clubs/n1' $q$, 'mentor: club');

@@ -151,7 +151,7 @@
 
   /* ---------- الفحص ---------- */
   const cap = (v, n) => (tidy(v).slice(0, n) || null);
-  const usableGroups = () => M.state.groups.filter(g => M.canManageGroup(g.id) && !M.clubOff(g.club_id));
+  const usableGroups = () => M.state.groups.filter(g => M.canAddMember(g.id) && !M.clubOff(g.club_id));
   const usableClubs = (kind) => M.liveClubs().filter(c => kind === 'circles' ? M.canCircle(c.id) : M.canAddGroup(c.id));
   const parents = (kind) => kind === 'students' ? circ : usableGroups();
   const seePriv = (kind, id) => kind === 'students' ? M.canSeeStudent(circ.find(c => c.id === id)) : M.canSeePrivate(id);
@@ -253,6 +253,7 @@
     if (kind === 'members' && !usableGroups().length) return M.needFirst('group', 'المتربّون في أفواج.', '#bulk');
     const d = drafts[kind] ||= { text: '', group: '', club: '', level: '' };
     if (preset && parents(kind).some(g => g.id === preset)) d.group = preset;
+    if (kind === 'members' && usableGroups().length === 1) d.group = usableGroups()[0].id;
     if (kind === 'students' && circ.length === 1) d.group = circ[0].id;   // معلّم حلقة واحدة
     modal({ title: T[kind].t, wide: true,
       body: `<div class="field"><label for="f_text">الصق القائمة هنا</label>
@@ -332,7 +333,7 @@
       const items = go.map(x => ({ id: M.uid(), data: M.clean(x.data) }));
       await M.setMany('students', items, progress); made.students = items.map(i => i.id);
     } else if (kind === 'members') {
-      if (!M.canAddMembers() || go.some(x => !M.canManageGroup(x.gid))) throw new Error('هذا خارج نطاق صلاحيتك');
+      if (!M.canAddMembers() || go.some(x => !M.canAddMember(x.gid))) throw new Error('هذا خارج نطاق صلاحيتك');
       const used = [...await M.rowsOf('members')], items = [];
       for (const x of go) { const code = await M.newCode(used); used.push({ code });
         items.push({ id: M.uid(), data: M.clean({ code, ...x.data, world_stage: 'الاستقامة الراشدة', join_date: today(), status: 'نشط' }) }); }
@@ -351,10 +352,12 @@
   }
 
   function finish(kind, made) {
-    const n = made[kind].length, can = ppl(kind) || kind === 'circles' || M.state.admin;   // حذف الأفواج للإدارة وحدها
+    const n = made[kind].length, own = kind === 'members' && !M.seesAll() && !['club_manager', 'club_followup'].some(M.has),   // المربّي يضيف ولا يحذف
+      can = !own && (ppl(kind) || kind === 'circles' || M.state.admin);   // حذف الأفواج للإدارة وحدها
     modal({ title: 'تمّ الحفظ', body: `<p style="margin-top:0">أُضيف <b>${cnt(kind, n)}</b>${made.staff ? `، ومعها أسماء ${made.staff.length} من المربّين` : ''}${made.clubs ? `، و${made.clubs.length === 1 ? 'نادٍ جديد' : made.clubs.length + ' نوادٍ جديدة'}` : ''}.</p>
         ${kind === 'groups' ? '<p>والخطوة التالية: أدخل المتربّين، ثمّ اكتب بريد كلّ مربٍّ في «الطاقم» ليُربط بفوجه.</p>' : ''}
         ${kind === 'circles' ? '<p>والخطوة التالية: أدخل الطلبة، ثمّ أسند كلّ حلقة إلى حساب معلّمها من «الصلاحيات».</p>' : ''}
+        ${own ? '<p class="muted" style="margin-bottom:0;font-size:var(--t2)">إن دخل اسم خطأً فصحّحه من «تعديل»، أو اطلب حذفه من رئيس النادي.</p>' : ''}
         ${can ? '<p class="muted" style="margin-bottom:0;font-size:var(--t2)">إن أخطأت القائمة فتراجع الآن: يُحذف ما أُضيف في هذه الدفعة وحدها.</p>' : ''}`,
       actions: [...(kind === 'circles' ? [{ label: 'إدخال الطلبة', run: async () => { setTimeout(() => open('students')); } }] : []),
         ...(kind === 'groups' ? [{ label: 'إدخال المتربّين', run: async () => { setTimeout(() => open('members')); } }] : []),

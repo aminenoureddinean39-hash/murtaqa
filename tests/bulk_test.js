@@ -153,7 +153,13 @@ const MOCK = `
   check('officer: told that phones are not saved', /لن تُحفظ/.test(await modal())); await act(); await close();
   ms = await all('members');
   check('officer: saved in own club, no phone', ms.some(m => m.full_name === 'نوح سامي' && !m.guardian_phone) && ms.find(m => m.full_name === 'ليث سامي')?.group_id === 'g1');
-  await as('mentor'); await go('members'); check('mentor has no import', !(await pg.$('#bulk')));
+  const was = (await all('members')).length; await as('mentor'); await go('members'); check('mentor: import offered', !!(await pg.$('#bulk')));
+  await paste('members', T([['الاسم الكامل', 'هاتف الولي'], ['هاشم نوري', '0550000011'], ['وائل نوري', '']]));
+  check('mentor: names without a group go to his own', /مسعود/.test(await modal())); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/mbulk1.png' });
+  await act(); ms = await all('members'); check('mentor: list saved in his group, with the phone', ms.length === was + 2 && ['هاشم نوري', 'وائل نوري'].every(n => ms.find(m => m.full_name === n)?.group_id === 'g1') && ms.some(m => m.guardian_phone === '0550000011'), String(ms.length - was));
+  check('mentor: no undo that the server would refuse', !(await pg.$('.modal .btn-danger')) && /رئيس النادي/.test(await modal())); await pg.waitForTimeout(400); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/mbulk2.png' }); await close();
+  await paste('members', T([['الاسم الكامل', 'الفوج'], ['غريب نوري', 'الأرقم']])); await pg.waitForTimeout(200); await pg.click('.modal .foot [data-i="0"]').catch(() => {}); await pg.waitForTimeout(400);
+  check('mentor: a name for another group is not put there', !(await all('members')).some(m => m.full_name === 'غريب نوري' && m.group_id !== 'g1'), JSON.stringify((await all('members')).find(m => m.full_name === 'غريب نوري') || 0));
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await br.close(); srv.close();
 })().catch(e => { console.log('Error:', e.message); process.exit(1); });

@@ -29,7 +29,7 @@ async function open(br, id, { w = 390, empty } = {}) {
     await p.evaluate(() => Murtaqa.removeDoc('members', 'zz', async () => { Reflect.deleteProperty(window.__s, 'members/zz'); }, 'حُذف')); ok(m && !(await p.$('.toast button')), 'who cannot see the phone is not offered an undo that would lose it');
   }, async () => {
     const p = await open(br, by('mentor'), { empty: true }); await p.waitForTimeout(500); ok(/فوجك بلا متربّين بعد/.test(await p.innerText('#view')) && !await p.$('[data-reg]'), 'empty group: home says add members first'); await p.click('.next-b [data-tg=group]'); await p.waitForTimeout(400);
-    ok(/يضيفهم رئيس النادي/.test(await p.innerText('#pane')) && !await p.$('#add-first'), 'mentor: told who adds them, no dead button');
+    await p.click('#add-first'); await p.fill('.modal [name=full_name]', 'متربٍّ أوّل'); await p.click('.modal .foot button'); await p.waitForTimeout(500); ok(/متربٍّ أوّل/.test(await p.innerText('#pane')), 'mentor: adds the first member of his own group');
   }, async () => {
     const p = await open(br, by('club_manager'), { empty: true }); await p.waitForTimeout(600); const t = await p.innerText('#view'); ok(/بلا متربّين بعد: 4 أفواج/.test(t) && /لا فوج تأخّر/.test(t), 'manager, first day: groups without members, not late ones'); await p.at('group', g); const b = await p.$('#add-first'), r = await b?.boundingBox(); ok(r && r.x >= 0 && r.x + r.width <= 390, 'the add button is in view'); await b.click(); ok(await p.isVisible('.modal [name=full_name]'), 'and opens the form');
   }, async () => {

@@ -58,7 +58,8 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     ok(ms.ok && ms.v.join() === 'm1', 'يرى رواحل فوجه وحدهم');
     ok((await T(sessOK('g1', '2026-12-01'))).ok, 'يسجّل حصّة في فوجه');
     ok(!(await T(sessOK('g2', '2026-12-01'))).ok, 'لا يسجّل حصّة في فوجٍ آخر من ناديه');
-    ok(!(await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g1' })`)).ok, 'لا يضيف راحلة (الإضافة لمتابع النادي ورئيسه)');
+    const nw = await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g1' })`); ok(nw.ok, 'يضيف متربّيًا إلى فوجه');
+    ok(!(await T(`return api.post('/members', { full_name: 'جديد', group_id: 'g2' })`)).ok, 'ولا يضيف إلى فوج آخر من ناديه'); ok(!(await T(`return api.del('/members/${nw.v.id}')`)).ok, 'ولا يحذف من أضافه');
     ok((await T(`return api.put('/members/m1', { full_name: 'أنس بن علي', group_id: 'g1' })`)).ok, 'يصحّح بيانات راحلة في فوجه');
     await T(`return api.put('/groups/g1', { name: 'تغيير', level: 'رسوخ', status: 'متوقف', meeting_day: 'السبت', place: 'المسجد' })`);
     const g1 = (await T(`await M.loadRefs(); return (await api.get('/groups')).find(g => g.id === 'g1')`)).v;
@@ -73,9 +74,10 @@ const sessOK = (g, d) => `const r = await api.post('/sessions', { group_id: '${g
     ok(!(await T(`return api.get('/reports/club_periods?club_id=c1')`)).ok, 'وأشهر تقارير النادي كذلك');
     ok((await T(`return M.allowedViews().includes('cell')`)).v === false, 'لا يدخل الخليّة');
     await pg.evaluate(() => Murtaqa.go('group', 'g1')); await pg.waitForTimeout(600);
-    ok(!(await pg.$('#add-member')) && !!(await pg.$('#edit-meet')), 'في صفحة فوجه: لا زرّ لإضافة راحلة، وله زرّ موعد اللقاء ومكانه');
+    ok(!!(await pg.$('#add-member')) && !!(await pg.$('#edit-meet')) && !(await pg.$('#edit-group')), 'في صفحة فوجه: زرّ إضافة متربٍّ، وموعد اللقاء ومكانه، ولا تعديل للفوج');
     await pg.evaluate(() => Murtaqa.go('members')); await pg.waitForTimeout(600);
-    ok(!(await pg.$('#add')), 'ولا زرّ «إضافة متربٍّ» في صفحة المتربّين');
+    await pg.click('#add'); await pg.waitForSelector('.modal [name=group_id]'); ok((await pg.$$eval('.modal [name=group_id] option', o => o.map(x => x.value).join())) === 'g1', 'والنموذج لا يعرض إلّا فوجه');
+    if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/madd.png' });
   });
 
   console.log('مساعد المربّي:');
