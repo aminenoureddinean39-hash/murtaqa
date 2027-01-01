@@ -114,6 +114,10 @@ const Murtaqa = (() => {
   const fixTitle = (v, cur, what = 'الاسم') => { const s = S(v, 200); if (!s || (cur && s === cur)) return s;
     if ((s.match(/\p{L}/gu) || []).length < 2) throw new Error(`${what} غير واضح: اكتبه بالحروف.`); return s; };
   const nmKey = (v) => normAr(v).replace(/(^| )ابن(?= )/g, '$1بن').replace(/(^| )عبد (?=ال)/g, '$1عبد');
+  // الاسم قبل اللقب في التطبيق كلّه. ومن كُتب لقبه أوّلًا فهو الشخص نفسه، فلا يُضاف مرّتين
+  const personKey = (v) => nmKey(v).split(' ').sort().join(' ');
+  // ينقل أوّل الاسم إلى آخره. واللقب المركّب من كلمات: لمسة لكلّ كلمة
+  const turnName = (v) => { const w = S(v, 120).split(/\s+/).filter(Boolean), n = /^(بن|ابن|عبد|أبو|ابو|بو|ولد|أولاد|اولاد|آل)$/.test(w[0] || '') ? 2 : 1; return w.length > n ? [...w.slice(n), ...w.slice(0, n)].join(' ') : w.join(' '); };
   const groupKey = (v) => nmKey(v).replace(/^(ال)?فوج /, ''), clubKey = (v) => nmKey(v).replace(/^(ال)?نادي /, '');
   const askDay = (v, cur) => {
     const s = String(v ?? '').trim(); if (!s) return null; if (cur && s === String(cur).trim()) return fixDay(s);
@@ -447,7 +451,7 @@ const Murtaqa = (() => {
       { k: 'status', t: 'الحالة', type: 'select', opts: ['نشطة', 'متوقّفة'], col: 1, def: 'نشطة', x: 1 },
       { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     students: { module: 'zad', label: 'الطالب', fields: [
-      { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
+      { k: 'full_name', t: 'الاسم واللقب', type: 'text', req: 1, col: 1, person: 1 },
       { k: 'circle_id', t: 'الحلقة', type: 'ref', ref: 'circles', col: 1, must: 1 },
       { k: 'birth_date', t: 'تاريخ الميلاد', type: 'date', priv: 1, x: 1 },
       { k: 'guardian_phone', t: 'هاتف الوليّ', type: 'tel', col: 1, priv: 1 },
@@ -457,7 +461,7 @@ const Murtaqa = (() => {
       { k: 'notes', t: 'ملاحظات', type: 'area', x: 1 } ] },
     // ----- مدرسة الرواحل -----
     trainees: { module: 'rawahil', label: 'المتكوّن', fields: [
-      { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
+      { k: 'full_name', t: 'الاسم واللقب', type: 'text', req: 1, col: 1, person: 1 },
       { k: 'club_id', t: 'النادي', type: 'ref', ref: 'clubs', col: 1, must: 1, def: 'club' },
       { k: 'cohort', t: 'الفوج', type: 'select', opts: ['فوج الخميس', 'فوج السبت'], col: 1, must: 1 },
       { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 },
@@ -508,7 +512,7 @@ const Murtaqa = (() => {
         'مشرف مادّة', 'مسؤول الترفيه', 'معلّم القرآن'] },
       { k: 'phone', t: 'الهاتف', type: 'tel', col: 1, priv: 1 } ] },
     campers: { module: 'nour', label: 'المتربّي', fields: [
-      { k: 'full_name', t: 'الاسم الكامل', type: 'text', req: 1, col: 1 },
+      { k: 'full_name', t: 'الاسم واللقب', type: 'text', req: 1, col: 1, person: 1 },
       { k: 'center_id', t: 'المركز', type: 'ref', ref: 'centers', must: 1 },
       { k: 'src', t: 'من أين؟', type: 'select', opts: ['من خارج نشاطنا', 'من حلقة قرآنيّة', 'من فوج تربويّ'], col: 1, def: 'من خارج نشاطنا' },
       { k: 'age', t: 'السنّ', type: 'number', min: 3, max: 99, col: 1 },
@@ -1523,7 +1527,7 @@ const Murtaqa = (() => {
     }
     if (name !== 'students' && name !== 'trainees') return;
     const twin = (msg, off) => { throw Object.assign(new Error(msg), { code: 'same_name', off }); };
-    const same = async () => !cur || nmKey(cur.full_name) !== nmKey(doc.full_name) ? (await rowsOf(name)).filter(x => x.id !== cur?.id && nmKey(x.full_name) === nmKey(doc.full_name)) : [];
+    const same = async () => !cur || personKey(cur.full_name) !== personKey(doc.full_name) ? (await rowsOf(name)).filter(x => x.id !== cur?.id && personKey(x.full_name) === personKey(doc.full_name)) : [];
     if (name === 'trainees') {
       if (!body.same_ok && (await same()).some(x => x.club_id === doc.club_id && x.cohort === doc.cohort)) twin('في هذا الفوج من المدرسة متكوّن بهذا الاسم.');
       return;
@@ -2088,7 +2092,7 @@ const Murtaqa = (() => {
       if (!S(body.full_name)) throw new Error('اسم المتربّي مطلوب');
       if (!body.group_id) throw new Error('الفوج مطلوب');
       needLive(String(body.group_id));
-      if (!body.same_ok) { const x = (await rowsOf('members')).find(m => m.group_id === String(body.group_id) && nmKey(m.full_name) === nmKey(body.full_name));
+      if (!body.same_ok) { const x = (await rowsOf('members')).find(m => m.group_id === String(body.group_id) && personKey(m.full_name) === personKey(body.full_name));
         if (x) throw Object.assign(new Error('في هذا الفوج متربٍّ بهذا الاسم.'), { code: 'same_name', off: x.status !== 'نشط' ? x.status : '' }); }
       const mid = uid(); await docOf('members', mid).set(await newMember(body));
       return { ok: true, id: mid };
@@ -2100,8 +2104,8 @@ const Murtaqa = (() => {
       if (body.group_id && String(body.group_id) !== cur.group_id) needWriteIn(canManageGroup(cur.group_id) && canManageGroup(String(body.group_id)));
       if (body.group_id && String(body.group_id) !== cur.group_id) needLive(String(body.group_id));
       if (!body.same_ok) { const to = body.group_id ? String(body.group_id) : cur.group_id, nm = S(body.full_name) || cur.full_name;
-        if (to !== cur.group_id || nmKey(nm) !== nmKey(cur.full_name)) {
-          const x = (await rowsOf('members')).find(m => m.id !== p[1] && m.group_id === to && nmKey(m.full_name) === nmKey(nm));
+        if (to !== cur.group_id || personKey(nm) !== personKey(cur.full_name)) {
+          const x = (await rowsOf('members')).find(m => m.id !== p[1] && m.group_id === to && personKey(m.full_name) === personKey(nm));
           if (x) throw Object.assign(new Error('في هذا الفوج متربٍّ بهذا الاسم.'), { code: 'same_name', off: '' }); } }
       await docOf('members', p[1]).set(clean({
         ...cur, id: undefined, full_name: fixName(body.full_name, cur.full_name, 'اسم المتربّي') || cur.full_name,
@@ -3164,6 +3168,9 @@ const Murtaqa = (() => {
   }
 
   /* ---------- الحقول ---------- */
+  // اسم شخص: الاسم أوّلًا، وزرّ يقلب ما كُتب معكوسًا
+  const nameField = (label, name, o = {}) => field(label, name, { placeholder: 'الاسم أوّلًا ثمّ اللقب', ...o }).replace(/<\/div>\s*$/, '<button type="button" class="btn-link turn" data-turn>اللقب مكتوب أوّلًا؟ اقلبه</button></div>');
+  document.addEventListener('click', (e) => { const i = e.target.closest?.('[data-turn]')?.parentElement.querySelector('input'); if (!i) return; i.value = turnName(i.value); i.dispatchEvent(new Event('input', { bubbles: true })); });
   const field = (label, name, o = {}) => `
     <div class="field"><label for="f_${name}">${esc(label)}</label>
     <input id="f_${name}" name="${name}" type="${o.type || 'text'}" value="${esc(o.value ?? '')}"
@@ -4235,5 +4242,5 @@ insert into public.docs(org, path, data) select 'main', x.path, x.data from x, q
     alertsOn, SKIP_WHY, offDay, dueNow, nextDue, skipRun, regular, zadEnds, rangeText, more, again, adds, addMenu, findPages, needFirst, addBtn, goAdd, whoAdds: (k) => ADD[k].who, zadWrite, canSeeContact, actIn, actOut, folds, foldSet, isPhone, fresh, seesAll, okClubLead, TRAITS, canCircle, canAddMember, canAddCircle, canSeeStudent, teacherOnly,
     wardFor, weekDays, MONTH_SESSIONS, sessionKind, sessionTitle, SESSION_KIND_T, SESSION_NO_OPTS, IMPACT, ACT_TYPES, rowFrac, wardAgg, modeOf, isP, scaleMax, SCALE_DEFAULT, countAr, saveCsv, saveFile, dayOf, hooks, route: defRoute, render, go, boot, WARD_DEFAULT, LOGO, ENT, entFields,
     CIRCLE_VISIT, canVisitCircle, circleVisitHtml, circleVisitWire,
-    ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
+    nameField, turnName, personKey, ROLES, ROLE_ORDER, groupOff, isDate, yearsAgo, softTime, fixTime, WEEK, seg, segPick, span, daysField, suggest, when, FOLLOW, circleWhen, circleTime, fixPhone, fixNum, timeField, mutate, fieldOnly, orgNow, missionDone, missionLate, okClub, rolesOf, has, onlyRaheel, periodsOf, cellDue, dtIn, visitFormHtml, visitRead, visitWire, VISIT_SCALE, VISIT_SECTIONS, VISIT_BANDS, VISIT_DAYS, visitBand, visitScore, visitClean, docOf, setMany, newCode, rowsOf, oneOf, uid, clean, setTogether, nmKey, okGroup, seesAll, MODULE_KEYS, okModule, okClubLead, canManageGroup, canSeePrivate, canSeeStaffPrivate, canAddMembers, assistantOnly, canEditMeeting: (gid) => canManageGroup(gid) || (state.writable && okGroup(gid) && has('mentor') && !assistantOnly()), canAddGroup, canEditClubs, clubOff, liveClubs, allowedViews, TASK_OPEN, TASK_DONE, TASK_CANCEL, monthName, OFFICE_ROLES, CLUB_HEADS, officeOnly, inOffice, myClub, canManageOffice, activeAcc, clubName, groupOf, alertsFor, needWrite, syncSupabase: runSync, syncInfo };
 })();

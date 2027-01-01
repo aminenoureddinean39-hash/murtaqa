@@ -15,6 +15,9 @@
   const latin = (v) => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
   // للمقارنة وحدها: تُهمل الحركات والهمزات والتاء المربوطة، فلا يضيع اسمٌ بسبب رسمه
   const norm = (v) => tidy(v).replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  // أسماء شائعة لا تكون ألقابًا في الغالب: تكشف السطر الذي كُتب لقبه أوّلًا، فيُنبَّه إليه ولا يُغيَّر وحده
+  const GIVEN = new Set('محمد احمد محمود مصطفى علي عمر عثمان حمزة بلال انس ياسين يوسف ابراهيم اسماعيل اسحاق يعقوب ادم نوح ايوب يونس هارون موسى عيسى زكريا يحيى داود سليمان صالح هود حسن حسين حسام وائل هيثم مؤيد معاذ سعد سعيد خالد طارق زياد زيد اسامة اسلام ايمن امين اكرم اشرف انيس بشير جمال كمال كريم رياض رمزي رضا رشيد سفيان سامي سمير شعيب صابر صهيب طه عادل عاصم عبدالله عبدالرحمن عبدالرحمان عبدالقادر عبدالرؤوف عبدالحق عبدالجبار عبدالحميد عبدالعزيز عبدالكريم عبدالمالك عبدالنور عبدالهادي عبدالباسط عبدالحكيم عبدالوهاب عبدالغني عبدالسلام فارس فراس فؤاد قصي لقمان لزهاري مازن مالك مراد مروان معتز معتصم منير مهدي نبيل نضال نذير وسيم وليد ياسر البراء الطيب الطاهر العيد الامين البشير'.split(' ').map(x => norm(x)));
+  const lastFirst = (v) => { const w = normName(v).replace(/(^| )\S+ الدين(?= |$)/g, '$1' + norm('محمد')).split(' ').filter(Boolean); return w.length > 1 && !GIVEN.has(w[0]) && GIVEN.has(w[w.length - 1]); };
   const normName = (v) => norm(v).replace(/(^| )ابن(?= )/g, '$1بن').replace(/(^| )عبد (?=ال)/g, '$1عبد');
   const normGroup = (v) => normName(v).replace(/^(ال)?(فوج|حلقه) /, '');
   const normClub = (v) => norm(v).replace(/^(ال)?نادي /, '');
@@ -66,7 +69,7 @@
   /* ---------- الأعمدة ---------- */
   const F = {
     members: [
-      { k: 'full_name', t: 'الاسم الكامل', h: ['الاسم', 'الاسم الكامل', 'الاسم واللقب', 'الاسم و اللقب', 'اللقب والاسم', 'اللقب و الاسم', 'الأسماء', 'اسم المتربي', 'المتربي', 'اسم الراحلة', 'الراحلة', 'اسم الفرد', 'اسم الطالب'] },
+      { k: 'full_name', t: 'الاسم واللقب', h: ['الاسم', 'الاسم الكامل', 'الاسم واللقب', 'الاسم و اللقب', 'اللقب والاسم', 'اللقب و الاسم', 'الأسماء', 'اسم المتربي', 'المتربي', 'اسم الراحلة', 'الراحلة', 'اسم الفرد', 'اسم الطالب'] },
       { k: 'last_name', t: 'اللقب (في عمود وحده)', h: ['اللقب'] },
       { k: 'group', t: 'الفوج', h: ['الفوج', 'اسم الفوج', 'المجموعة'] },
       { k: 'club', t: 'النادي', h: ['النادي', 'اسم النادي'] },
@@ -91,7 +94,7 @@
     ]
   };
   F.students = [
-    { k: 'full_name', t: 'الاسم الكامل', h: [...F.members[0].h, 'الملتحق', 'اسم الملتحق', 'التلميذ', 'اسم التلميذ'] },
+    { k: 'full_name', t: 'الاسم واللقب', h: [...F.members[0].h, 'الملتحق', 'اسم الملتحق', 'التلميذ', 'اسم التلميذ'] },
     F.members[1],
     { k: 'group', t: 'الحلقة', h: ['الحلقة', 'اسم الحلقة'] },
     { k: 'club', t: 'النادي', h: ['النادي', 'اسم النادي'] },
@@ -116,13 +119,14 @@
   for (const k in F) for (const f of F[k]) f.hn = f.h.map(norm);
   const SERIAL = ['الرقم', 'رقم', 'ر', 'ت', 'ن', '#', 'العدد', 'الترتيب'].map(norm);
 
+  const HLAST = ['اللقب والاسم', 'اللقب و الاسم'].map(norm);
   function columns(kind, rows) {
     const head = rows[0].map(norm), found = head.map(h => F[kind].find(f => f.hn.includes(h))?.k || (SERIAL.includes(h) ? '-' : ''));
     const named = found.filter(x => x && x !== '-').length;
     // سطر العناوين: عنوانان معروفان، أو عنوان واحد في قائمة من عمود أو عمودين
     if (named >= 2 || (named && rows[0].length <= 2)) {
       const used = new Set();
-      return { head: true, map: found.map(k => { if (!k || k === '-' || used.has(k)) return '-'; used.add(k); return k; }) };
+      return { head: true, flip: head.some(h => HLAST.includes(h)), map: found.map(k => { if (!k || k === '-' || used.has(k)) return '-'; used.add(k); return k; }) };
     }
     const map = rows[0].map(() => ''), used = new Set();
     const give = (i, k) => { if (!map[i] && !used.has(k)) { map[i] = k; used.add(k); } };
@@ -165,7 +169,9 @@
     body.forEach((r, i) => {
       const x = { i, warn: [], bad: '', data: {} };
       if (ppl(D.kind)) {
-        const name = [unlist(at(r, 'full_name')), tidy(at(r, 'last_name'))].filter(Boolean).join(' ').slice(0, 120);
+        let name = [unlist(at(r, 'full_name')), tidy(at(r, 'last_name'))].filter(Boolean).join(' ').slice(0, 120);
+        for (let k = (D.flip ? 1 : 0) + (D.turn?.[i] || 0); k > 0; k--) name = M.turnName(name);
+        x.last = lastFirst(name);
         x.title = name; const gt = tidy(at(r, 'group')), ct = tidy(at(r, 'club'));
         let gid = null;
         if (gt) {
@@ -187,7 +193,9 @@
           if (exist.has(id)) x.bad = Q ? 'مسجَّل في الحلقة من قبل' : 'مسجَّل في الفوج من قبل';
           else if (seen.has(id)) x.bad = 'مكرّر في القائمة';
           else { seen.add(id); if (exist.names.has(normName(name))) x.warn.push(Q ? 'الاسم نفسه في حلقة أخرى' : 'الاسم نفسه في فوج آخر'); }
+          if (!x.bad && exist.keys?.has(gid + '|' + M.personKey(name))) { x.rev = 1; x.warn.push(Q ? 'في الحلقة بترتيب معكوس، فلم يُختر' : 'في الفوج بترتيب معكوس، فلم يُختر'); }
           if (!name.includes(' ')) x.warn.push('اسم بلا لقب');
+          else if (x.last) x.warn.push('لعلّ اللقب مكتوب أوّلًا');
         }
         const bd = tidy(at(r, 'birth_date')); let iso = bd ? date(bd) : null;
         if (iso && (iso > M.yearsAgo(3) || iso < M.yearsAgo(99))) { iso = null; x.warn.push('تاريخ الميلاد غير معقول، يُترك فارغًا'); }
@@ -223,14 +231,14 @@
         x.data = Q ? { name, club_id: cid, teacher: x.mentor, riwaya: rw || 'ورش', day, time: cap(time, 40), place: cap(at(r, 'place'), 160), status: 'نشطة', notes: cap(at(r, 'notes'), 2000) }
           : { name, club_id: cid, level, gender: gender || 'ذكور', meeting_day: day, meeting_time: cap(time, 40), place: cap(at(r, 'place'), 160), status: 'نشط', notes: cap(at(r, 'notes'), 2000) };
       }
-      x.off = D.off.has(i); out.push(x);
+      x.off = D.off.has(i) || (!!x.rev && !D.yes?.has(i)); out.push(x);
     });
     return { rows: out, need: [...need.values()], go: out.filter(x => !x.bad && !x.off) };
   }
   // ما في القاعدة الآن، لا ما في الذاكرة: قد يكون غيري أضاف قبل لحظات
   async function existing(kind) {
     const list = await M.rowsOf(kind), s = new Set(list.map(m => ppl(kind) ? (m.group_id || m.circle_id) + '|' + normName(m.full_name) : m.club_id + '|' + normGroup(m.name)));
-    s.names = new Set(ppl(kind) ? list.map(m => normName(m.full_name)) : []); s.list = list; return s;
+    s.names = new Set(ppl(kind) ? list.map(m => normName(m.full_name)) : []); s.list = list; if (ppl(kind)) s.keys = new Set(list.map(m => (m.group_id || m.circle_id) + '|' + M.personKey(m.full_name))); return s;
   }
 
   /* ---------- الواجهة ---------- */
@@ -240,9 +248,9 @@
   const drafts = {};   // ما لُصق ولم يُحفظ يبقى إن أُغلقت النافذة خطأً
   const opts = (list, cur, first) => `<option value="">${esc(first)}</option>` + list.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
   const gOpts = (list) => list.map(g => ({ v: g.id, t: g.club_id ? `${g.name} · ${M.clubName(g.club_id)}` : g.name }));
-  const SAMPLE = { members: ['الاسم الكامل', 'الفوج', 'النادي', 'تاريخ الميلاد', 'المستوى الدراسي', 'اسم الوليّ', 'هاتف الوليّ'],
+  const SAMPLE = { members: ['الاسم واللقب', 'الفوج', 'النادي', 'تاريخ الميلاد', 'المستوى الدراسي', 'اسم الوليّ', 'هاتف الوليّ'],
     groups: ['الفوج', 'النادي', 'المستوى', 'يوم اللقاء', 'الساعة', 'المكان', 'المربّي'],
-    students: ['الاسم الكامل', 'الحلقة', 'تاريخ الميلاد', 'هاتف الوليّ', 'المحفوظ عند الالتحاق'], circles: ['الحلقة', 'النادي', 'المعلّم', 'الرواية', 'الأيّام', 'التوقيت', 'المكان'] };
+    students: ['الاسم واللقب', 'الحلقة', 'تاريخ الميلاد', 'هاتف الوليّ', 'المحفوظ عند الالتحاق'], circles: ['الحلقة', 'النادي', 'المعلّم', 'الرواية', 'الأيّام', 'التوقيت', 'المكان'] };
 
   async function open(kind, preset) {
     if (!on()) return;
@@ -303,15 +311,18 @@
           <div class="grid g3" style="margin-top:.6rem">${D.map.map((k, i) => `<div class="field"><label>${esc(D.rows[D.head ? 1 : 0]?.[i] || D.rows[0][i] || 'عمود ' + (i + 1))}</label>
             <select data-col="${i}">${opts(F[kind].map(f => ({ v: f.k, t: f.t })), k, 'لا تُدخله')}</select></div>`).join('')}</div>
           <label style="display:flex;gap:.5rem;align-items:center;font-size:var(--t2)"><input type="checkbox" data-head style="width:auto" ${D.head ? 'checked' : ''}> السطر الأوّل عناوين</label></details>
+        ${P ? `<label style="display:flex;gap:.5rem;align-items:center;margin-bottom:.6rem"><input type="checkbox" data-flip style="width:auto" ${D.flip ? 'checked' : ''}> اللقب مكتوب أوّلًا في القائمة كلّها، فاقلبها</label>` : ''}
         <div class="tw"><table class="lite"><thead><tr><th></th><th>${P ? 'الاسم' : par}</th><th>${P ? par : 'النادي'}</th><th>البيانات</th><th>الحال</th></tr></thead><tbody>
           ${shown.map(x => `<tr${x.bad || x.off ? ' style="opacity:.65"' : ''}><td><input type="checkbox" style="width:auto" data-row="${x.i}" aria-label="إدخال ${esc(x.title)}" ${x.bad ? 'disabled' : x.off ? '' : 'checked'}></td>
-            <td><b>${esc(x.title || '—')}</b></td><td>${esc(where(x))}</td><td class="muted" style="font-size:var(--t1)">${esc(facts(x)) || '—'}</td>
+            <td><b>${esc(x.title || '—')}</b>${P && x.title.includes(' ') ? ` <button type="button" class="btn-link" data-turn1="${x.i}" aria-label="قلب ${esc(x.title)}">اقلب</button>` : ''}</td><td>${esc(where(x))}</td><td class="muted" style="font-size:var(--t1)">${esc(facts(x)) || '—'}</td>
             <td>${x.bad ? `<span class="tag bad">${esc(x.bad)}</span>` : x.warn.length ? `<span class="tag warn">${esc(x.warn.join('، '))}</span>` : '<span class="tag ok">جاهز</span>'}</td></tr>`).join('')}</tbody></table></div>
         ${shown.length < R.rows.length ? `<button type="button" class="btn-link" data-all>عرض الكلّ (${R.rows.length})</button>` : ''}`;
       $$('[data-need]', b).forEach(s => s.onchange = () => { D.pick[s.dataset.need] = s.value; draw(b); });
       $$('[data-col]', b).forEach(s => s.onchange = () => { const i = +s.dataset.col; D.map = D.map.map((k, j) => j === i ? s.value || '-' : k === s.value ? '-' : k); draw(b); });
-      $$('[data-row]', b).forEach(c => c.onchange = () => { D.off[c.checked ? 'delete' : 'add'](+c.dataset.row); draw(b); });
-      $('[data-head]', b).onchange = (e) => { D.head = e.target.checked; D.off.clear(); draw(b); };
+      $$('[data-row]', b).forEach(c => c.onchange = () => { D.off[c.checked ? 'delete' : 'add'](+c.dataset.row); (D.yes ||= new Set())[c.checked ? 'add' : 'delete'](+c.dataset.row); draw(b); });
+      $$('[data-turn1]', b).forEach(c => c.onclick = () => { (D.turn ||= {})[c.dataset.turn1] = (D.turn[c.dataset.turn1] || 0) + 1; draw(b); $(`[data-turn1="${c.dataset.turn1}"]`, b)?.focus(); });
+      if ($('[data-flip]', b)) $('[data-flip]', b).onchange = (e) => { D.flip = e.target.checked; D.turn = {}; draw(b); };
+      $('[data-head]', b).onchange = (e) => { D.head = e.target.checked; D.off.clear(); D.turn = {}; D.yes = null; draw(b); };
       if ($('[data-all]', b)) $('[data-all]', b).onclick = () => { D.all = 1; draw(b); };
       const save = $('[data-i="0"]', b.parentElement); if (save) { save.textContent = R.go.length ? `حفظ (${R.go.length})` : "حفظ"; save.disabled = !R.go.length; }
     };

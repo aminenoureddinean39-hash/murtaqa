@@ -160,6 +160,14 @@ const MOCK = `
   check('mentor: no undo that the server would refuse', !(await pg.$('.modal .btn-danger')) && /رئيس النادي/.test(await modal())); await pg.waitForTimeout(400); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/mbulk2.png' }); await close();
   await paste('members', T([['الاسم الكامل', 'الفوج'], ['غريب نوري', 'الأرقم']])); await pg.waitForTimeout(200); await pg.click('.modal .foot [data-i="0"]').catch(() => {}); await pg.waitForTimeout(400);
   check('mentor: a name for another group is not put there', !(await all('members')).some(m => m.full_name === 'غريب نوري' && m.group_id !== 'g1'), JSON.stringify((await all('members')).find(m => m.full_name === 'غريب نوري') || 0));
+  await close(); await paste('members', T([['الاسم واللقب', 'هاتف الولي'], ['دركي إبراهيم', ''], ['بن سالم وائل', ''], ['نوري هاشم', '']])); await pg.waitForTimeout(200);
+  check('surname first is pointed out', ((await modal()).match(/لعلّ اللقب مكتوب أوّلًا/g) || []).length === 2, await modal()); check('known person in reverse order is not picked', /بترتيب معكوس/.test(await modal()) && (await pg.textContent('.modal .foot [data-i="0"]')).includes('(2)'));
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/turn1.png' });
+  await pg.click('[data-turn1="0"]'); check('one row turned', /إبراهيم دركي/.test(await modal()) && /بن سالم وائل/.test(await modal()));
+  await pg.click('[data-flip]'); const tx = await modal(); check('whole list turned', /إبراهيم دركي/.test(tx) && /وائل بن سالم/.test(tx) && /مسجَّل في الفوج من قبل/.test(tx), tx); await pg.waitForTimeout(300); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/turn2.png' });
+  await act(); check('saved with the first name first', (await all('members')).some(m => m.full_name === 'وائل بن سالم')); await close();
+  await pg.evaluate(() => document.querySelector('#add').click()); await pg.waitForSelector('.modal [name=full_name]'); check('turn button hidden while empty', !(await pg.isVisible('.modal [data-turn]')));
+  await pg.fill('.modal [name=full_name]', 'بده زكري حسام'); await pg.click('.modal [data-turn]'); await pg.click('.modal [data-turn]'); check('compound surname: two touches', (await pg.inputValue('.modal [name=full_name]')) === 'حسام بده زكري'); await pg.waitForTimeout(400); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '/turn3.png' });
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await br.close(); srv.close();
 })().catch(e => { console.log('Error:', e.message); process.exit(1); });

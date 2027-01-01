@@ -172,6 +172,8 @@ a.btn-link{display:inline-flex;align-items:center;gap:.4rem;border-radius:var(--
 .btn-danger{background:var(--surface);color:var(--bad);border-color:var(--line)}
 .btn-danger:hover{background:var(--bad-soft);border-color:var(--bad-soft);color:var(--bad)}
 .btn-s{padding:.24rem .58rem;font-size:var(--t1)}
+.field input:placeholder-shown~.turn{display:none}
+.btn-link.turn{font-weight:400;padding-inline:0}
 .btn-link{background:none;border:0;color:var(--brand-2);padding:.1rem .3rem;font-weight:600;font-size:var(--t2)}
 .btn-link:hover{background:var(--brand-soft)}
 .btn-link.bad{color:var(--bad)}

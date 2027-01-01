@@ -496,7 +496,7 @@
         <div class="tabs2" role="tablist"><button type="button" class="${up ? '' : 'on'}" data-m="in">الدخول</button><button type="button" class="${up ? 'on' : ''}" data-m="up">حساب جديد</button></div>
         ${note ? `<div class="msg info">${note}</div>` : ''}${invited() ? `<div class="msg info">أرسل إليك مربّيك رابط حسابك. ${up ? 'سجّل ببريدك أنت' : 'ادخل بحسابك'}، فيُربط ببطاقتك في فوجك.</div>` : ''}
         <div data-gbox></div>
-        ${up ? '<label>الاسم الكامل<input name="fullname" autocomplete="name" required maxlength="80" placeholder="كما يعرفه الإخوة"></label>' : ''}
+        ${up ? '<label>الاسم واللقب<input name="fullname" autocomplete="name" required maxlength="80" placeholder="الاسم أوّلًا ثمّ اللقب"></label>' : ''}
         <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required inputmode="email"></label>
         <label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
         <div class="msg err hidden" data-err></div>

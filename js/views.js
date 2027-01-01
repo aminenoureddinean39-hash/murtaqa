@@ -333,7 +333,7 @@ img{width:34mm;height:34mm}
       const mods = p.modules || ['manhal'], now = PRESETS.findIndex(x => x.roles[0] === roles[0] && roles.length === 1), free = seats.filter(s => !s.account_id || s.account_id === p.id);
       const club0 = p.club_id || (fresh && M.liveClubs().length === 1 ? M.liveClubs()[0].id : ''), gs = [...new Set(PRESETS.map(x => x.g))];
       return `
-        ${many ? '' : field('الاسم كما يظهر', 'name', { value: cur?.name || p.name || '' })}
+        ${many ? '' : M.nameField('الاسم واللقب', 'name', { value: cur?.name || p.name || '' })}
         <div class="field"><label for="f_preset">ماذا ${many ? 'يعملون' : 'يعمل'}؟</label>
           <select id="f_preset"><option value="">${roles.length ? (roles.length > 1 ? 'أكثر من صفة' : esc(M.ROLES[roles[0]])) : 'اختر صفته'}</option>${gs.map(g => `<optgroup label="${g}">${PRESETS.map((x, i) => x.g !== g ? '' : `<option value="${i}" ${i === now ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</optgroup>`).join('')}</select>
           <div class="muted" id="preset-hint" style="font-size:var(--t2);margin-top:.25rem">${now >= 0 ? esc(PRESETS[now].need) : ''}</div></div>
@@ -499,7 +499,7 @@ img{width:34mm;height:34mm}
         [{ v: '', t: '—' }, ...choices(f, v).map(x => ({ v: x.id, t: x.name || x.full_name || x.title || x.season }))], v);
       if (f.type === 'clock') return M.timeField(f.t, f.k, v);
       if (f.type === 'days') return M.daysField(f.t, f.k, v);
-      return field(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, placeholder: f.ph, required: f.req, list: f.list });
+      return (f.person ? M.nameField : field)(f.t, f.k, { value: v, type: ['number', 'date', 'tel'].includes(f.type) ? f.type : 'text', min: f.min, max: f.max, ...(f.ph ? { placeholder: f.ph } : {}), required: f.req, list: f.list });
     };
 
     // موعد الحلقة: الأيّام أوّلًا، ثمّ أموحّد توقيتها أم يختلف، ثمّ خانة واحدة أو خانة لكلّ يوم باسمه
@@ -3027,7 +3027,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
     // بطاقة المربّي: اسمه وهاتفه وبريد حسابه. إذا حفظتها الإدارة صار البريد دعوةً تربطه بمقعده عند دخوله
     const canInvite = M.state.admin && !!window.MurtaqaCloud?.seatInvite;
     const seeStaff = M.canSeeStaffPrivate(g.id);
-    const staffForm = (s = {}) => field('الاسم', 'name', { required: true, value: s.name }) + (!seeStaff
+    const staffForm = (s = {}) => M.nameField('الاسم واللقب', 'name', { required: true, value: s.name }) + (!seeStaff
       ? '<p class="muted" style="font-size:var(--t1);margin:.1rem 0 .6rem">هاتف المربّي وبريده يراهما ويكتبهما رئيس النادي وإدارة المنظومة وحدهم.</p>' : field('الهاتف', 'phone', { type: 'tel', value: s.phone }) +
       field('البريد الإلكترونيّ الذي يدخل به إلى حسابه', 'email', { type: 'email', value: s.email, placeholder: 'name@gmail.com' }) +
       `<p class="muted" style="font-size:var(--t1);margin:-.2rem 0 .6rem">${s.account_id ? 'له حساب مربوط بهذا المقعد. تغيير البريد هنا يغيّر المعلومة في بطاقته وحدها، ولا يغيّر بريد دخوله.'
@@ -3061,7 +3061,7 @@ h3{font-size:12.5px;color:#352B5E;margin:12px 0 5px;border-bottom:1px solid #E6E
   const privHint = '<p class="muted" style="font-size:var(--t1);margin:.1rem 0 .6rem">الهاتف والعنوان وتاريخ الميلاد يراها ويكتبها مربّي الفوج ومساعده ورئيس النادي وإدارة المنظومة وحدهم.</p>';
   const memberForm = (m, presetGroup) => { const see = m ? M.canSeePrivate(m.group_id) : (presetGroup ? M.canSeePrivate(presetGroup) : M.state.groups.some(g => M.canSeePrivate(g.id))); return modal({
     title: m ? 'تعديل بيانات متربٍّ' : 'إضافة متربٍّ',
-    body: field('الاسم الكامل', 'full_name', { value: m?.full_name, required: true }) +
+    body: M.nameField('الاسم واللقب', 'full_name', { value: m?.full_name, required: true }) +
       `<div class="row">${select('الفوج', 'group_id', M.groupOptions(m?.group_id).filter(o => m ? o.v === m.group_id || M.canManageGroup(m.group_id) : M.canAddMember(o.v)), m?.group_id || presetGroup || '')}
        ${see ? field('هاتف الوليّ', 'guardian_phone', { type: 'tel', value: m?.guardian_phone }) : ''}</div>` + M.more(`
        <div class="row">${field('اسم الوليّ', 'guardian_name', { value: m?.guardian_name })}
